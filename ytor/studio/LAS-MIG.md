@@ -1,6 +1,6 @@
 # Studion
 
-Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 3, *Rörelser*, och steg 4, *Grå studio*, är byggda, och på steg 1 personerna, deras samtycke och *Ny filmdealer*. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
+Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 3, *Rörelser*, steg 4, *Grå studio*, och steg 5, *Lägg ut*, är byggda, och på steg 1 personerna, deras samtycke och *Ny filmdealer*. Resten säger än bara vad det ska göra och när det byggs. Hur det ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
 
 Studion är ett eget projekt under `/studio` på webbens adress. Då finns varken webbens databasadress eller spelserverns hemlighet i dess process, och `granser.json` fäller en import av plånboken och ingressen.
 
@@ -11,21 +11,23 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `sida.ts` | `skyddadSida`. Varje sida går genom den. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
 | `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
-| `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
+| `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något. Med molnets lager får sidorna i `SIDOR` också skicka filer till leverantörens adress |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
-| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och rutten. Se *Ladda upp en tagning* |
+| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
-| `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de fyra rutterna. Se *Spara scenen* |
+| `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de sex rutterna. Se *Spara scenen* och *Steg 5, Lägg ut* |
+| `lagg-ut/` | Det som Lägg ut gör på servern, i ruttens transaktion. Se *Steg 5, Lägg ut* |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
 | `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer: kontraktet med webbläsaren och rutten. Se *Steg 1, Input* |
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
+| `lagerval.ts` | Läser miljön och väljer fillager: det lokala, molnets eller inget. Ren kod, så att `proxy.ts` och `lager.ts` gör samma val. Se *Lagret* |
 | `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
 | `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
 | `senaste.ts` | Vilka scener som står under *Senaste arbetet*. Ren kod |
-| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener* och i krocken |
+| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener*, i krocken och i steg 5 |
 | `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/jobbrad.tsx`, `delar/jobblage.ts`, `texter/jobb.ts` | Raden som visar ett jobb medan det pågår. `jobblage.ts` frågar servern, utan React. Se *Visa ett jobb* |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
@@ -183,11 +185,13 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 
 ## Ladda upp en tagning
 
-`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och bilder ur den med snitten märkta. Länken dit står överst i steg 3. Här går det inte att flytta ett snitt, kapa eller radera.
+`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och en remsa med bilder ur den. På remsan står ett streck där filmen delas, och strecken går att flytta. Under *Mer* raderas tagningen. Länken till sidan står överst i steg 3. Att kapa filmen till klipp kommer senare.
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
 | `POST /api/tagningar`, med `Tagningsfraga` | `innehall.skriva` | Köar jobbet `las-tagning` för en film som redan är uppe. Svarar med `jobb`, eller `tagning` när filmen redan är läst. Samma fråga igen ger samma svar |
+| `PUT /api/tagningar/[id]/snitt`, med `Snittfraga` | `innehall.skriva` | Sparar strecken som en ny version, eller lägger ut dem ur följden när tagningen saknar snitt. Samma fråga igen ger samma svar. Hann någon före blir det 409 `inaktuell` |
+| `POST /api/tagningar/[id]/radera`, med `{ dealer }` | `innehall.skriva` | Tar bort tagningen. 409 `anvands` bär klippen som är gjorda ur den. Samma fråga igen ger samma svar |
 
 | Fil i `app/(studion)/3-rorelser/tagning/` | Innehåll |
 |---|---|
@@ -195,12 +199,38 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `ladda-upp.tsx`, `inlasning.ts` | Frågorna och uppladdningen. `inlasning.ts` prövar filmen före uppladdningen och frågar rutten, utan React |
 | `foljden-val.tsx`, `foljden.ts` | Vad dealern gör, i ordning. `foljden.ts` räknar vad som går att välja, utan React |
 | `forloppet.tsx` | Jobbet medan filmen läses, och vad filmen ska uppfylla när den inte duger |
-| `oppnad.tsx` | Tagningen. Remsan rullar i sin egen ram, också med piltangenterna |
+| `oppnad.tsx` | Tagningen: uppgifterna, filmen, remsan, hur filmen är delad och *Mer* |
+| `snitt.tsx` | Remsan med strecken: välj, flytta, spara och ångra. Utan snitt: följden och *Lägg ut strecken*. Remsan rullar i sin egen ram, också med piltangenterna |
+| `rutorna.ts` | Bilden för en ruta och hoppet vid ett streck, utan React |
+| `skarv.tsx` | *Spela skarven*: en sekund före strecket och en efter, med två filmer i varandra |
+| `radera.tsx` | *Mer* med *Radera tagningen*, frågan, och klippen som hindrar den |
+| `strecksvar.ts` | De två frågorna till servern och vad ett nej betyder, utan React |
+| `fokus.tsx` | Fokus efter ett sidbyte, och raden om att tagningen är raderad |
 
 - **Adressen bär allt:** `?dealer=<id>`, och `jobb` eller `tagning`. Sidan går att ladda om medan filmen läses. Bara id:n, aldrig ett namn.
 - **En dealer som är en verklig person** får ett besked i stället för uppladdningen när grinden är stängd eller personens ja saknas.
 - **Följden är frivillig.** Utan den, eller när rörelserna inte går ihop, sparas tagningen utan snitt och sidan säger det.
 - **Webbläsarens prov är en hjälp.** Jobbet i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md) prövar filmen igen, och är det som gäller.
+
+### Flytta strecken
+
+- **Filmen ändras aldrig.** Det som sparas är en ny lista med tider, och den gamla finns kvar. Reglerna för hur långt ett streck får gå står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md#så-flyttas-ett-streck).
+- **Räkna alltid med `strecken()` ur de sparade kanterna,** aldrig ur det som står på skärmen. Annars växer en avrundning för varje steg. Flytten är osparad tills *Spara strecken*, och raden ovanför knappen säger det. Lämnas sidan innan dess frågar webbläsaren först.
+- **Strecket flyttas en ruta eller en sekund i taget.** Ett steg som är längre än strecket får gå stannar vid gränsen.
+- **Följden går inte att ändra när strecken är utlagda,** och det står vid knappen. Blev den fel raderas tagningen och filmen laddas upp igen.
+- **Hoppet säger hur olika rutan före och rutan efter strecket är.** Grönt betyder att bilderna är lika, inte att strecket står rätt: det avgör ögat, med *Spela skarven*. Det första och det sista strecket har inget hopp, för där börjar och slutar filmen.
+- **De två bilderna i ett hopp har alltid samma källa.** Är båda sparade som stillbilder används de, annars läses båda ur filmen. Blandas de mäter talet komprimeringen.
+- **Går en ruta inte att läsa säkert står det *Inte mätt*,** aldrig ett gissat tal. Webbläsaren säger vid vilken tid bilden hör hemma, och `rutorna.ts` prövar det mot filmens första, sista och mittersta ruta. En film med ojämn takt, eller ett rutantal som är fel med en, blir därför *Inte mätt*. Strecken går att flytta ändå.
+- **Kommer filmen inte fram är det ett tillfälligt fel.** Hämtningen görs om en gång av sig själv, och sedan vid nästa flytt eller nästa tryck på *Spela skarven*. Ett nytt tryck avbryter det förra men aldrig mätningen av filmen. Bara en film som är framme och ändå inte går att mäta får sitt nej för gott.
+- **Remsan visar jämnt fördelade bilder,** och rutorna intill ett streck på själva strecket. Det valda strecket rullas fram av sig självt, och bara remsan rullar.
+- **Knappar som inte går att använda just nu har `aria-disabled`,** inte `disabled`. Annars tappar knappen fokus mitt i en rad tryck.
+
+### Radera en tagning
+
+- **Filmen, dockans film, bilderna ur den och strecken försvinner,** och det går inte att ångra.
+- **Den går inte att radera så länge ett klipp är gjort ur den,** också ett som är tillbakadraget. Då finns inget ja att trycka på, och rutan säger vilka klipp det är. Kom klippet till efter att sidan ritades säger servern nej, och rutan byts mot samma lista.
+- **Ett tappat svar frågas om en gång.** Tappas det också säger sidan att ingen vet, och ett nytt tryck är ofarligt.
+- **Klickprovet läser** `data-remsan`, `data-ruta`, `data-snitt`, `data-hopp` (`gront`, `gult` eller `rott`) och `data-skarv`.
 
 ## Steg 4, Grå studio
 
@@ -302,7 +332,7 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **Scenen i adressen** är `scen=<id>.<revision>`, efter valen. Revisionen är sparningen som valen bygger på, så att en omladdad gammal flik får krocken och inte skriver över det nya. Val utan `scen` är en ny scen. Namnet står aldrig i adressen.
 - **`scen` läses bara i webbläsaren** och står därför inte i sidans rad i `sidor.ts`.
 - **Samma innehåll är aldrig en krock.** Då skrivs inget, och revisionen står still.
-- **Bara utkastet ändras här.** Det som är låst eller utlagt rörs inte. Ett nytt namn på en låst scen syns bara i studion tills scenen läggs ut. Att lägga ut en scen kommer med steg 5.
+- **Bara utkastet ändras här.** Det som är låst eller utlagt rörs inte. Ett nytt namn på en låst scen syns bara i studion tills scenen läggs ut. Det gör steg 5.
 
 ### Dina scener
 
@@ -326,6 +356,34 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **En utlagd scen frågar före *Lägg undan*.** Bolagen kan inte välja den i nya spel, och spel som visar den fortsätter.
 - **Nästa slag i biblioteket** får en egen mapp bredvid `scener` och en rad i `sidor.ts`.
 
+## Steg 5, Lägg ut
+
+Den sparade scenen, bolagen som ska få den, vad som händer, och kvittot. Scenen är den som `scen=` i adressen pekar på, annars den som fliken hade öppen i steg 4. Utan scen visar sidan en ritad bild och vägen till steg 4.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/scener/[scen]/forkontroll`, med `{ revision }` | `scen.tilldela` | Det som syns före trycket: scenen, bristerna, anmärkningarna, bolagen och spelen som byter. Skriver inget |
+| `POST /api/scener/[scen]/lagg-ut`, med `{ nyckel, revision, bolag }` | `scen.tilldela` | Lägger ut. Allt eller inget, och samma `nyckel` igen ger samma kvitto |
+
+| Fil | Innehåll |
+|---|---|
+| `lagg-ut/lagg-ut.ts` | Ordningen för förkontrollen och trycket, och journalen |
+| `lagg-ut/frys.ts` | Låser scenen som en ny version när något är ändrat, och prövar den |
+| `lagg-ut/spelen.ts` | Bolagens lås, tilldelningen, spelen som följer med och Scouts nya spel |
+| `app/(studion)/5-lagg-ut/lagg-ut.tsx` | Sidan: bilden, bolagen, knappen och krocken |
+| `app/(studion)/5-lagg-ut/foljder.tsx`, `kvitto.tsx` | *Det här händer* eller *Det här saknas* före trycket, och kvittot efter |
+| `app/(studion)/5-lagg-ut/laggforsok.ts` | De två frågorna, nyckeln, och när knappen är låst. Utan React |
+| `texter/lagg-ut.ts` | Orden. Bristerna och anmärkningarna är serverns egna meningar |
+
+- **Bara det som är sparat läggs ut.** Är `revision` inte den senaste sparningen blir svaret 409 `krock` med det sparade, som i steg 4. Inget är då utlagt.
+- **Ett tryck har en nyckel,** som webbläsaren gör. Den är kvar tills svaret går att läsa. Ett tappat svar heter aldrig klart: sidan säger att den inte vet, och samma tryck igen lägger aldrig ut två gånger. Ändras valen är det ett nytt tryck.
+- **409 `inaktuell`** betyder att ett bolag ändrades i samma stund. Inget är skrivet, och frågan ställs en gång till av sig själv.
+- **Bristerna** låser knappen. Kommer de först efter trycket är svaret 422 `ofullstandig`, och listan tar fokus. Anmärkningarna stoppar inte.
+- **Scout är förvalt** tills Scout har ett spel med scenen. Spelet får scenens namn och öppnas direkt. Ett annat bolag får scenen bland sina val i *Nytt spel*, och ett avstängt bolag går inte att välja.
+- **Spelen som redan visar scenen** byter vid nästa runda, också hos bolag som inte är valda. Går inget att ändra är knappen låst.
+- **Är bara namnet nytt** går det också att lägga ut. Bolagen ser då det nya namnet, versionen är densamma, och spel som redan finns behåller sina namn.
+- **Kvittot säger *Utläggning 3*.** Ordet version och id:n syns aldrig på sidan, och scenens namn står aldrig i en adress.
+
 ## Ladda upp en fil
 
 Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som tar emot en fil, och vet inget om lagret.
@@ -333,7 +391,7 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
 | `POST /api/filer/tillstand` | `innehall.skriva` | Prövar slag, typ, storlek och person. Svarar med en adress som gäller den filen i 15 minuter |
-| `PUT` till adressen | Signaturen i adressen | Webbläsaren skickar filen direkt till lagret, med huvudena ur svaret |
+| `PUT` till adressen | Signaturen i adressen, eller nyckeln i huvudena | Webbläsaren skickar filen direkt till lagret, med huvudena ur svaret |
 | `POST /api/filer/[tillstand]/klar`, med `{}` | `innehall.skriva` | Läser hela filen, räknar avtrycket och registrerar den. Först då är den klar. Samma fråga igen ger samma fil |
 | `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en rörelse, ett filmklipp eller en persons fil, också i delar |
 
@@ -359,7 +417,18 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 ### Lagret
 
-`lagret()` ger studions fillager, eller `null`: då svarar rutterna 503 (`lagring`). I dag godtas bara det på den egna datorn, på `http://localhost`. Molnets lager byts in i `lager.ts`, utan att skärmen ändras. Protokollet står överst i filen, och startprogrammet i [prov/klick](../../prov/klick/LAS-MIG.md) svarar på det.
+`lasLagerval` i `lagerval.ts` läser miljön, och `lagret()` i `lager.ts` ger fillagret, eller `null`. Skärmen och rutterna vet inte vilket lager som gäller.
+
+| Miljön | Lager |
+|---|---|
+| `FILLAGER` och `FILLAGER_NYCKEL` duger, och `STUDIO_PRIVAT_NYCKEL` är tom | Det lokala, på `http://localhost`. Protokollet står överst i `lager.ts`, och startprogrammet i [prov/klick](../../prov/klick/LAS-MIG.md) svarar på det |
+| `STUDIO_PRIVAT_NYCKEL` duger, `PUBLIK_ADRESS` är https, båda `FILLAGER`-namnen är tomma och inget av namnen under *Inställningar* som inte får finnas finns | Molnets privata lager |
+| Allt annat, också när båda är ifyllda | Inget: rutterna svarar 503 (`lagring`) |
+
+- **Nyckeln till molnets lager stannar på servern.** Webbläsaren får en egen nyckel för en enda fil, i `huvuden` i `Tillstandssvar`. En fil hämtas bara genom `GET /api/fil/[id]`, aldrig från leverantörens adress.
+- **Före den första nyckeln prövas lagret:** en fil på några byte sparas, läses och tas bort, en gång per process. Går det inte blir svaret `lagring`, och nästa försök prövar igen. Annars hade en förväxlad nyckel kunnat lägga en persons fil i det publika lagret.
+- **Säkerhetsregeln** släpper fram `UPPLADDNINGSADRESS` ur `@scout/grund-filer/format` i `connect-src`, på varje sida i `SIDOR` och bara med molnets lager. Rutter och okända adresser får den aldrig.
+- **Grinden är densamma i båda lägena.** Ett tillstånd nekas innan lagret tillfrågas.
 
 ## Klippvalen
 
@@ -412,13 +481,16 @@ Sex till är valfria och gäller bara steg 3 och 4. De läses i `filer.ts`, och 
 | `FILMFILER` | Bara steg 4: början på adressen till filmdealerns filmer och kortens spår, bara på den egna adressen, till exempel `/lokala-filer/publikt`. Filens väg i lagret läggs till | `https://` och `FILVARD` används. Saknas den också har ingen filmdealer några klipp på sidan |
 | `DOCKSPAR` | Bara steg 3: namnen på rörelserna som har ett spår bredvid sin fil, med blanksteg emellan | *Justera* säger *Kommer* på varje klipp |
 
-Tre gäller filerna. De har inget förval, och ett trasigt värde räknas som tomt:
+Fyra gäller filerna. De har inget förval. Ett trasigt värde ger inget lager, se *Lagret*:
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `FILLAGER` | Fillagrets adress, bara `http://localhost:<port>/…` | Rutterna för filer svarar 503 |
+| `FILLAGER` | Det lokala fillagrets adress, bara `http://localhost:<port>/…` | Rutterna för filer svarar 503, om inte molnets lager är valt |
 | `FILLAGER_NYCKEL` | Nyckeln till det: 32 till 200 bokstäver, siffror, `_` och `-`. Startprogrammet gör en ny varje gång | Som ovan |
+| `STUDIO_PRIVAT_NYCKEL` | Nyckeln till det privata lagret i molnet. Bara i produktionen, aldrig tillsammans med de två ovan | Rutterna för filer svarar 503, om inte det lokala lagret är valt |
 | `PERSONFILER_OPPNA` | Grinden, se ovan | Varje fil med en verklig person nekas |
+
+**De här får inte finnas i studions miljö, inte ens tomma,** för leverantörens paket läser dem på egen hand: allt som börjar på `BLOB_`, `VERCEL_BLOB_` eller `NEXT_PUBLIC_VERCEL_BLOB_`, samt `DEBUG` och `NEXT_PUBLIC_DEBUG`. Finns ett av dem räknas molnets lager som saknat. Koppla därför aldrig lagret till projektet med leverantörens färdiga variabler.
 
 **Rummen ur lagret återstår.** Där har varje bild en egen adress, med filens id och avtryck, så en gemensam början räcker inte. Den leverans som lägger dörren `lasStudioval` i `innehall/scener` byter ut `RUMSBILDER` mot adresserna därifrån.
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
-import { lasMiljo, personfilerOppna, Startfel } from '../miljo.ts';
+import { lasMiljo, modellatkomst, personfilerOppna, Startfel } from '../miljo.ts';
 import { ANNAT_PROJEKT, FORVAXLAD, MOLNMILJO } from './pahittat-moln.ts';
 
 const REPOT = resolve(import.meta.dirname, '../../..');
@@ -22,6 +22,9 @@ const { DEALERWORKER_FILMAPP: _, ...UTAN_FILMAPP } = HEL;
 /** En hel miljö i produktionen. */
 const MOLN = { ...UTAN_FILMAPP, ...MOLNMILJO };
 const nyckelMed = (...delar: string[]): string => ['vercel', 'blob', ...delar].join('_');
+
+/** Modelltjänstens två värden. Programmet startar utan dem. */
+const MODELL = { DEALERWORKER_MODELLTJANST_ADRESS: 'https://hemlig-tjanst.example.test', DEALERWORKER_MODELLTJANST_NYCKEL: 'hemligt-ord' };
 
 /** Starten nekas med variabelns namn, och inget av det som stod i miljön syns någonstans i felet. */
 function nekas(byten: NodeJS.ProcessEnv, namn: string, text: RegExp, hel: NodeJS.ProcessEnv = HEL): void {
@@ -99,8 +102,18 @@ test('bara exakt ja öppnar grinden för filer med en verklig person', () => {
   assert.equal(personfilerOppna({ PERSONFILER_OPPNA: 'ja' }), true);
 });
 
+test('modelltjänstens adress och nyckel ges bara tillsammans, hindrar aldrig starten och syns aldrig i ett fel', () => {
+  assert.deepEqual(modellatkomst(MODELL), { adress: MODELL.DEALERWORKER_MODELLTJANST_ADRESS, nyckel: MODELL.DEALERWORKER_MODELLTJANST_NYCKEL });
+  assert.equal(modellatkomst({}), null);
+  for (const namn of Object.keys(MODELL)) for (const varde of [undefined, '', '  ']) assert.equal(modellatkomst({ ...MODELL, [namn]: varde }), null, namn);
+  const startad = lasMiljo(HEL);
+  for (const byten of [MODELL, { DEALERWORKER_MODELLTJANST_ADRESS: 'inte en adress' }]) assert.deepEqual(lasMiljo({ ...HEL, ...byten }), startad);
+  nekas({ ...MODELL, DEALERWORKER_MAPP: undefined }, 'DEALERWORKER_MAPP', /saknas\.$/);
+});
+
 test('i produktionen ger de fyra variablerna molnets lager', () => {
-  assert.deepEqual(lasMiljo({ ...MOLN, ANNAN_NYCKEL: 'hemligt', DEBUG_NIVA: '1', EGEN_BLOB_MAPP: 'hemligt' }), {
+  // Modelltjänstens två värden är inte lagrens, och hindrar inte starten här heller.
+  assert.deepEqual(lasMiljo({ ...MOLN, ...MODELL, ANNAN_NYCKEL: 'hemligt', DEBUG_NIVA: '1', EGEN_BLOB_MAPP: 'hemligt' }), {
     databas: HEL.DEALERWORKER_DATABAS_URL,
     mapp: HEL.DEALERWORKER_MAPP,
     filer: {

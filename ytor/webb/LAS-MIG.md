@@ -215,7 +215,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 - **Nyckeln** i begäran är ny för varje försök, utom efter ett oklart svar (`okant` och `lagring`). Då är fälten låsta, och *Försök igen* skickar exakt samma begäran, så att det aldrig blir två spel. Låset släpper vid ett nej som visar att spelet inte finns (`AVGJORT` i `spelval.ts`).
 - **Gränserna** skickas som nivåns nyckel, aldrig som belopp. Sidan läser bara `@scout/spel-blackjack/kontrakt/`, aldrig `./spelbord`.
 - **En dealer med flera scener** får den första som klarar prövningen. Klarar ingen den står dealern i text under raden och går inte att välja. En stillbild är märkt *Utan dealer än*.
-- **Lobbyn visar inte valen än,** och bordet bara när det finns ett lager. Det står vid kortet. Den PR som ritar dem stryker `lobbyn.rad` i `texter/spelbolag/nytt.ts`.
+- **Lobbyn visar inte valen än,** och bordet bara när det finns ett lager. Vid kortet står att de syns vid spelbordet. Den PR som ritar dem stryker `lobbyn.rad` i `texter/spelbolag/nytt.ts`.
 - **Efter ett ja** öppnas *Era spel* med `?utlagt=<spelets adress>`, och överst står att spelet är öppet, med en länk till lobbyn. Sidan visar bara ett öppet spel som den själv har läst (`utlagt` i `spelen.ts`).
 
 ## Ändra ett spel
@@ -338,7 +338,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 | 4 | Kontot mot bordets bolag, med `provaSpelartilltrade` | *Ditt konto gäller inte vid det här bordet*. Är spelarens eget konto stängt står det i stället |
 | 5 | Bordets id | 404 |
 
-- Steg 3 till 5 ligger i `bordsstart.ts`, som tar källorna som argument. `prov/bordssida.test.ts` prövar varje nej utan databas.
+- Steg 3 till 5 ligger i `bordsstart.ts`, som tar källorna som argument. `prov/bordssida.test.ts` prövar varje nej utan databas. Tabellen av nej står i `prov/bordskallan.ts`, och rutten nedan prövas mot samma.
 - **Okänt, pausat, borttaget och fel form ger samma sida,** `not-found.tsx`. Inget nej bär bordets id.
 - **Ett lagringsfel är aldrig 404.** `slaUppAdress` säger *saknas* också när databasen inte svarar, med felet som orsak. `ellerSaknas` läser orsaken, och då visas *Något gick fel*.
 - Ingen `loading.tsx` här heller, av samma skäl som i lobbyn.
@@ -347,19 +347,29 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 
 **Scenen bakom bordet**
 
-- `lasBordsstart` ger spelets bolag, scenens id, version och bolagets val av bakgrund och bord, ur spelets version. De stannar på servern: bara den färdiga scenen och spelarens lista går till webbläsaren.
-- `bordsscen.ts` läser scenen med `lasKalla`, i `rita`, alltså efter prövningen av spelaren. Anropa den aldrig i sidans egen läsning: där fäller ett fel hela sidan.
-- **`null` är platt bord,** och bordet går att spela som vanligt. Det blir det utan lager (då ställs ingen fråga), när scenen inte går att visa, när läsningen faller och när den tar mer än 2 sekunder. De två sista ger en rad i loggen.
+- `lasBordsstart` ger spelets bolag, spelets version, scenens id, version och bolagets val av bakgrund och bord (`Scenval`). De stannar på servern: bara det färdiga `Scenpaket` går till webbläsaren, med scenen, filmdealerns klipp och spelarens lista.
+- **`lasScenpaket` i `scenpaket.ts` är den enda vägen till scenen,** för sidan och för rutten. Den läser i egna transaktioner, efter prövningen av spelaren. Anropa den aldrig i den läsning som prövar: där fäller ett fel allt.
+- `bordsscen.ts` läser scenen, och klippen i **scenens låsta version** av filmdealern med `lasScenklipp` ur [filmklippen](../../innehall/filmklipp/LAS-MIG.md#lagringen). Båda i samma läsning.
+- **`scen: null` är platt bord,** och bordet går att spela som vanligt. Det blir det utan lager (då ställs ingen fråga), när scenen inte går att visa och när en filmdealer inte har ett enda klipp kvar. **Faller läsningen, eller tar den mer än 2 sekunder, ger `lasScenpaket` `null`** och en rad i loggen. Sidan öppnar då platt, och ett bord som redan är öppet behåller sin scen.
+- **Faller bara listan under *Mer*** ger `lasScenpaket` också `null`: rutten hade annars bytt spelarens val till förvalet. Sidan skickar `utanLista` och får scenen utan menyval.
 - `lasLager` i `delar/lager.ts` säger var filerna ligger, ur `FILVARD` eller `FILVAG`. Bara filer i det publika lagret får en adress.
-- `hamtaScen` svarar `null`: scenen från öppningen gäller hela besöket, också när bolaget lägger ut en ny version.
+
+**En ny scen mitt i besöket: `GET /api/spelare/scen?bord=<id>&version=<nr>`**
+
+- Bordet frågar när spelservern säger en annan version av spelet än den som paketet har. Klienten avgör när den nya scenen visas: aldrig mitt i en runda.
+- **Spelaren prövas som på sidan,** i samma funktion, mot spelet som det är nu. Bolaget, spelet och scenen läses ur bordet. Sist läses den version som frågan gäller. En äldre version än den aktuella går bra: den som öppnar sidan mitt i en runda får den nyaste scenen av sidan, och hämtar här den som rundan spelas i.
+- **Varje nej är samma 404:** ett okänt bord, ett annat bolags bord, ett spel som är pausat eller borttaget, ett stängt konto och en version som är högre än den aktuella. Svaret säger alltså aldrig att bordet finns. Utloggad får 401. En fråga utan `bord` eller `version` är 422, innan något bord läses. Ett lagringsfel är 503, aldrig 404.
+- Svaret är 200 med ett `Scenpaket`, eller med `null` när scenen eller listan inte gick att läsa just nu. Nästa insatsfönster frågar igen.
+- `hamta-scen.ts` frågar från webbläsaren och ger `null` vid varje nej, fel och svar för en annan version. Då behåller bordet sin scen.
 
 **Spelarens val av bakgrund och bord**
 
-- `bordsval.ts` läser listan efter scenen, i `rita`, med `lasBolagsval` för **spelets bolag**: aldrig spelarens, och aldrig något ur webbläsaren. Scouts spelare får alltså samma lista som bolagets egna.
+- `bordsval.ts` läser listan efter scenen, med `lasBolagsval` för **spelets bolag**: aldrig spelarens, och aldrig något ur webbläsaren. Scouts spelare får alltså samma lista som bolagets egna.
 - Ut går bara id, namn och utseende. Dealrar, scener och bolag stannar på servern. Vad spelaren har valt vet servern inte: det sparas i webbläsaren, och klienten slår upp det i listan.
 - **Förvalet står först:** det som scenen redan visar. Har bolaget inte kvar det står det ändå först, och bakgrunden har då namnet `null`.
 - En platt bild och ett bord med en annan form än scenens är inte med. Scenen kan inte byta till dem. Två bord med samma filt, tryck och trä är ett val: det första.
-- **`null` är inget menyval.** Det blir det utan lager, scen, docka eller bordets fil (då ställs ingen fråga), när varken bakgrund eller bord har två val, när läsningen faller och när den tar mer än 1 sekund. De två sista ger en rad i loggen.
+- Listan är densamma för en docka och en filmdealer.
+- **`lista: null` är inget menyval.** Det blir det utan lager, scen, dealer eller bordets fil (då ställs ingen fråga), och när varken bakgrund eller bord har två val. Faller läsningen, eller tar den mer än 1 sekund, är hela svaret `null`, med en rad i loggen.
 
 ## Inställningar
 

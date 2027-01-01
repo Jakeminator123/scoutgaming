@@ -33,7 +33,7 @@ export const kopiera = (fragare: Fragare, tabell: string, urval: string, andrat:
   fragare.query(`INSERT INTO ${tabell} SELECT (jsonb_populate_record(r, $1::jsonb)).* FROM ${tabell} r WHERE ${urval}`, [JSON.stringify(andrat)]);
 
 const TYP: Partial<Record<Slag, string>> = {
-  personer: 'application/pdf', dockor: 'model/gltf-binary', rorelser: 'application/json', scener: 'image/webp',
+  personer: 'application/pdf', dockor: 'model/gltf-binary', rorelser: 'application/json', scener: 'image/webp', filmklipp: 'video/mp4',
 };
 /** En fil i registret. Med person är den privat och bär märket. Svaret är dess id. */
 export async function nyFil(pool: Databaspool, id: string, slag: Slag, personId: string | null, store: Fil['store'] = 'blob'): Promise<string> {

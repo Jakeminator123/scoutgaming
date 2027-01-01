@@ -86,7 +86,8 @@ export function scenplanen({ lage, presentation }: Scenram, forra: Scenplan | nu
 
 /** Så länge går hon från en ställning till en annan när två rörelser inte möts, i ms. Samma tid som i visning/scen3d. */
 const OVERGANG_MS = 600;
-const VAGEN_DIT: ReadonlySet<string> = new Set(['till-skon', 'dra-kort']);
+/** Vägen till ett kort. Den görs precis före kortet. */
+export const VAGEN_DIT: ReadonlySet<string> = new Set(['till-skon', 'dra-kort']);
 
 /**
  * Stegen med sina filer, och `ligger`: rutan då allt som planen ändrar på bordet är gjort. En rörelse som inte kom fram är null,

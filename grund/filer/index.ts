@@ -12,6 +12,7 @@ export {
   SLAG,
   type Slag,
   STORSTA_FIL,
+  UPPLADDNINGSADRESS,
 } from './format.ts';
 export { skapaPrivatLager } from './lager.ts';
 export { skapaPubliktLager } from './publikt.ts';

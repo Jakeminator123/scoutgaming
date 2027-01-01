@@ -16,6 +16,8 @@ const FACIT: Record<string, [forsok: number, garAttAvbryta: boolean, andamal: st
   'filma-docka': [3, true, 'bygga', false],
   'red-ut-kop': [3, false, 'bygga', false],
   'las-tagning': [3, true, 'bygga', false],
+  'kopa-vyer': [1, true, 'leverantor', true],
+  'kopa-yta': [1, true, 'leverantor', true],
 };
 
 test('varje typ har sina regler, inga andra typer finns, och bara de kostnadsfria får köas om', () => {

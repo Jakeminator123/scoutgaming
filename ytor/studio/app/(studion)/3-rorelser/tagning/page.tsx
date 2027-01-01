@@ -7,6 +7,7 @@ import { skyddadSida } from '../../../../sida.ts';
 import { studioadress } from '../../../../steg.ts';
 import { lasTagningssidan, type Tagningsrad, type Tagningssida } from '../../../../tagningen.ts';
 import { tagning as ord } from '../../../../texter/tagning.ts';
+import { Besked } from './fokus.tsx';
 import { Forloppet } from './forloppet.tsx';
 import { tagningslank } from './inlasning.ts';
 import { LaddaUpp } from './ladda-upp.tsx';
@@ -65,7 +66,8 @@ function Innehallet({ dealrar, vald, person, jobb, tagningar, oppnad, filmer }: 
   );
   return (
     <>
-      {visas ? <Tagningen dealer={vald.id} tagning={visas} /> : null}
+      <Besked key={visas?.id ?? 'ingen'} />
+      {visas ? <Tagningen dealer={vald.id} tagning={visas} filmer={filmer} /> : null}
       {oppnad === 'saknas' ? <Tomt rubrik={ord.borttagen.rubrik} ikon={ikon}>{ord.borttagen.rad}</Tomt> : null}
       {laser ? <Forloppet jobb={laser} /> : null}
       {/* En film i taget. Medan den läses, och medan en tagning visas, står inget formulär i vägen. */}

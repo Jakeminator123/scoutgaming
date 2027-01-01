@@ -11,7 +11,7 @@ import type { Leverantor } from '../leverantor/typer.ts';
 import { lasUnderlag } from '../leverantor/underlag.ts';
 import type { Jobbkod } from '../typer.ts';
 import { jobbraden } from './hjalp.ts';
-import { grinden, nyttId, varld } from './hjalp-leverantor.ts';
+import { grinden, nyttId, provbild, varld } from './hjalp-leverantor.ts';
 import { pahittadFilmtjanst } from './pahittad-filmtjanst.ts';
 
 type Tjanst = ReturnType<typeof pahittadFilmtjanst>;
@@ -183,12 +183,13 @@ test('personens gräns: utan öppen grind, båda ja:en och bara personens egna f
 test('en trasig, saknad, för stor eller fel sorts fil stoppar före köpet', GRANS, async (t) => {
   const v = await medFiler(t);
   const tjanst = pahittadFilmtjanst();
-  const halften = 26 * 1024 * 1024;
+  const [halften, bild] = [26 * 1024 * 1024, await provbild('A')];
   const fall: readonly (readonly [vad: string, filer: string[]])[] = [
-    ['ett annat innehåll i lagret', [await v.fil(301, { innehall: Buffer.from('prov A'), lagrat: Buffer.from('prov B') })]],
+    ['ett annat innehåll i lagret', [await v.fil(301, { innehall: bild, lagrat: await provbild('B') })]],
     ['ingen fil i lagret', [await v.fil(302), await v.fil(303, { lagrat: null })]],
-    ['för stora tillsammans', [await v.fil(304, { innehall: Buffer.alloc(halften, 1) }), await v.fil(305, { typ: 'video/mp4', innehall: Buffer.alloc(halften, 2) })]],
+    ['för stora tillsammans', [await v.fil(304, { innehall: Buffer.concat([bild, Buffer.alloc(halften)]) }), await v.fil(305, { typ: 'video/mp4', innehall: Buffer.alloc(halften, 2) })]],
     ['fel sort', [await v.fil(306, { typ: 'application/json' })]],
+    ['inte en bild, fast registret säger det', [await v.fil(307, { innehall: Buffer.from('prov') })]],
   ];
   const jobben: string[] = [];
   for (const [nr, [, filer]] of fall.entries()) jobben.push(await v.jobb(101 + nr, {}, { filer }));

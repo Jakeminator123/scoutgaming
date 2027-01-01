@@ -2,21 +2,30 @@
 //
 // Inget här når tillbaka till bordet, och inget kastas ut. Allt drivs av timrar på serverns tid, aldrig av att en bild ritas: i en
 // flik som ingen ser kommer inga bilder. Korten ligger därför i tid också när dealern inte har rört sig.
+//
+// Dealern är en docka eller på film. Planen, tiderna och gränserna är desamma. Dockan hinner ikapp genom att ställas på rutan för
+// nu. Filmen börjar i stället på nästa hela klipp, och står still på sin sista bild när inget händer.
 import type { KortId } from '@scout/innehall-bord/format';
+import type { Scenklipp } from '@scout/innehall-filmklipp/format';
 import { type Bakning, lasBakning } from '@scout/innehall-rigg/bakfil';
 import type { Spelscen } from '@scout/innehall-scener/format';
 import type { Bordskort } from '@scout/visning-klippvaljare';
-import type { Docka, Uppspelare } from '@scout/visning-scen3d';
+import type { Docka, Filmdealer, Filmrorelse, Uppspelare } from '@scout/visning-scen3d';
 import { medTidsgrans, type Tidtagare } from './avbryt.ts';
 import type { Scenkalla } from './bordslage.ts';
+import { filmleden, filmrader, filmrorelsen } from './filmplanen.ts';
 import { VILAN } from './moment.ts';
 import { dockleden, RUTOR_PER_SEKUND, type Scenplan, scenplanen, vilan } from './scenplanen.ts';
 
-/** platt: scenen är stängd och kommer inte tillbaka under besöket. hamtar: bordet är platt så länge. dealer: scenen syns. */
+/** platt: scenen är stängd och kommer inte tillbaka. hamtar: bordet är platt så länge. dealer: scenen syns. */
 export type Scenlage = 'platt' | 'hamtar' | 'dealer';
-export type Scenyta = Pick<Uppspelare, 'klar' | 'lagg' | 'docka' | 'bytTillbehor' | 'vidPlatser' | 'stang'>;
+/** Det som filmdealern behöver utifrån: filmerna ur minnet, en timer och klockan som planen går på. */
+export type Filmdelar = { hamta(adress: string): Promise<Blob>; efter(ms: number, gor: () => void): () => void; nu(): number };
+export type Scenyta = Pick<Uppspelare, 'klar' | 'lagg' | 'docka' | 'bytTillbehor' | 'vidPlatser' | 'stang'> & { filmdealer(delar: Filmdelar): Filmdealer };
 export type Scenspelarval = {
   kalla: Scenkalla; scen: Spelscen;
+  /** Filmdealerns klipp. Tom för en docka. */
+  klipp: readonly Scenklipp[];
   telefon: boolean;
   /** Den som tittar vill ha mindre rörelse: dealern står still och korten läggs direkt. */
   lugn: boolean;
@@ -37,6 +46,10 @@ const RORELSEN_MS = 10_000, SAMTIDIGT = 4;
 const FORSOK = 3;
 /** Så länge väntar en plan på rörelser som är på väg, i ms. Aldrig förbi dess första kort. */
 const PLANENS_VANTAN_MS = 1_500;
+/** En film är större än en rörelse. Planen väntar på den så länge det är minst så här långt kvar till första kortet, i ms. */
+const FILMENS_FORSPRANG_MS = 3_000;
+/** Så många filmer ligger kvar i minnet. */
+const FILMER = 24;
 /** Så många rutor får dealern ligga efter när ett kort ska ligga. */
 const EFTER = 10;
 /** Hinner en långsam dator inte till slutet frågar spelaren igen så här ofta, i ms. */
@@ -44,9 +57,17 @@ const IGEN_MS = 250;
 /** En webbläsares timer klarar högst 24 dygn, och tiden till nästa sak kan vara längre. */
 const LANGSTA_VANTAN_MS = 60_000;
 
-/** Rörelserna, några i taget. En som saknas, är trasig eller dröjer ger null, och fäller aldrig något. */
-function skapaHamtning({ hamta, tid }: Pick<Scenspelarval, 'hamta' | 'tid'>, las: typeof lasBakning, stangning: AbortSignal, vidSvar: () => void) {
-  const klara = new Map<string, Bakning>(), missar = new Map<string, number>(), pagar = new Set<string>();
+/** En film som är hämtad. */
+type Hamtad = { readonly film: Blob; readonly rorelse: Filmrorelse };
+
+/**
+ * Rörelserna eller filmerna, några i taget. En som saknas, är trasig eller dröjer ger null, och fäller aldrig något. `las` hämtar och
+ * packar upp en. Är fler än `hogst` kvar släpps den som är äst bland dem som inte `behovs`.
+ */
+function skapaHamtning<T>({ las, tid, stangning, vidSvar, hogst = Infinity, behovs = () => false }: {
+  las(fil: string, avbryt: AbortSignal): Promise<T>; tid: Tidtagare; stangning: AbortSignal; vidSvar(): void; hogst?: number; behovs?(fil: string): boolean;
+}) {
+  const klara = new Map<string, T>(), missar = new Map<string, number>(), pagar = new Set<string>();
   let ko: readonly string[] = [];
   /** Den som väntar på nästa svar. */
   const vantande: (() => void)[] = [];
@@ -56,7 +77,11 @@ function skapaHamtning({ hamta, tid }: Pick<Scenspelarval, 'hamta' | 'tid'>, las
     try {
       // Den som hämtar kan strunta i signalen. Då är det ändå slut här.
       const avbruten = new Promise<never>((_, nej) => { signal.addEventListener('abort', () => nej(signal.reason), { once: true }); });
-      klara.set(fil, await Promise.race([hamta(fil, signal).then(las), avbruten]));
+      klara.set(fil, await Promise.race([las(fil, signal), avbruten]));
+      for (const gammal of klara.keys()) {
+        if (klara.size <= hogst) break;
+        if (gammal !== fil && !behovs(gammal)) klara.delete(gammal);
+      }
     } catch {
       missar.set(fil, (missar.get(fil) ?? 0) + 1);
     }
@@ -75,7 +100,7 @@ function skapaHamtning({ hamta, tid }: Pick<Scenspelarval, 'hamta' | 'tid'>, las
     }
   }
   const vantar = (filer: readonly string[]): boolean => filer.some((fil) => pagar.has(fil) || ko.includes(fil));
-  const bakningen = (fil: string): Bakning | null => klara.get(fil) ?? null;
+  const den = (fil: string): T | null => klara.get(fil) ?? null;
   /** Ställer filerna först i kön, eller sist när ingen väntar på dem. */
   function begar(filer: readonly string[], sist = false): void {
     const nya = [...new Set(filer)].filter((fil) => !klara.has(fil) && !pagar.has(fil) && (missar.get(fil) ?? 0) < FORSOK);
@@ -83,11 +108,11 @@ function skapaHamtning({ hamta, tid }: Pick<Scenspelarval, 'hamta' | 'tid'>, las
     nasta();
   }
   return {
-    begar, vantar, bakningen,
-    async hamtad(fil: string): Promise<Bakning | null> {
+    begar, vantar, den,
+    async hamtad(fil: string): Promise<T | null> {
       begar([fil]);
       while (vantar([fil])) await new Promise<void>((klar) => { vantande.push(klar); });
-      return bakningen(fil);
+      return den(fil);
     },
   };
 }
@@ -100,18 +125,26 @@ const samma = (a: readonly Bordskort[], b: readonly Bordskort[]): boolean =>
  * bara i proven, där uppackningen annars går på datorns egen tid.
  */
 export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = lasBakning): { lage(): Scenlage; ligger(): readonly KortId[]; synsIgen(): void; stang(): void } {
-  const { kalla, scen, lugn, tid } = val;
+  const { kalla, scen, klipp, lugn, tid } = val;
   const stangning = new AbortController();
-  const rorelser = skapaHamtning(val, las, stangning.signal, () => skydda(stega));
+  const gemensamt = { tid, stangning: stangning.signal, vidSvar: () => skydda(stega) };
+  const bakningar = skapaHamtning({ ...gemensamt, las: async (fil, avbryt) => las(await val.hamta(fil, avbryt)) });
+  const filmer = skapaHamtning({ ...gemensamt, las: hamtaFilmen, hogst: FILMER, behovs: (fil) => planensFiler().includes(fil) });
+  const pafilm = scen.dealer.slag === 'film';
+  const rorelser = pafilm ? filmer : bakningar;
+  const rader = pafilm ? filmrader(klipp) : scen.rorelser;
   let lage: Scenlage = 'hamtar';
   let yta: Scenyta | null = null;
-  let docka: Docka | null = null;
+  /** Den av de två som scenen har, när hennes första bild är framme. */
+  let docka: Docka | null = null, film: Filmdealer | null = null;
   let plan: Scenplan | null = null;
   /** Planens led, eller null när valet inte gick att göra. Då läggs korten direkt på sin tid. */
   let steg: ReturnType<Scenplan['leden']> | null = null;
   /** Planen som dealern gör, rutan då alla dess kort ligger, och om hon är klar med den och vilar. */
   let gor: { readonly nyckel: string; readonly ligger: number; vilar: boolean } | null = null;
   let lagda: readonly Bordskort[] = [];
+  /** Filmen går, eller har gått, sedan korten senast lades direkt. */
+  let filmad = false;
   let timer: { readonly id: unknown } | null = null;
 
   /** Ett fel stänger scenen och når aldrig den som anropade. */
@@ -139,12 +172,15 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
     tid.rensa(vakt);
     slapp();
     lagda = [];
-    try {
-      yta?.stang();
-    } catch {
-      // Grafiken kan redan vara borta.
+    // Filmdealern först: hon har egna timrar.
+    for (const del of [film, yta]) {
+      try {
+        del?.stang();
+      } catch {
+        // Grafiken kan redan vara borta.
+      }
     }
-    [yta, docka] = [null, null];
+    [yta, docka, film] = [null, null, null];
   }
   function fall(): void {
     if (stangning.signal.aborted) return;
@@ -162,7 +198,7 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
     if (ram.forsta) gor = null;
     if (ny.nyckel !== plan?.nyckel) {
       try {
-        steg = ny.leden(scen.rorelser);
+        steg = ny.leden(rader);
       } catch {
         steg = null;
       }
@@ -170,7 +206,7 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
     }
     plan = ny;
     // Bordet väntar medan lyssnaren kör. Det tunga görs i en egen timer.
-    if (docka) senare(0);
+    if (docka || film) senare(0);
   }
   function senare(ms: number): void {
     rensa();
@@ -185,8 +221,13 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
   }
   /** Korten på plats, och dealern i vila. */
   function laggDirekt(kort: readonly Bordskort[]): void {
-    if (gor === null && samma(kort, lagda)) return;
+    if (gor === null && !filmad && samma(kort, lagda)) return;
     gor = null;
+    if (film) {
+      // Ett klipp som går ställs på sin sista bild, och den står kvar.
+      filmad = false;
+      return film.spela([], { bord: { kort }, paTid: true });
+    }
     if (!framme()) docka!.stall(sista());
     yta!.lagg({ kort });
   }
@@ -195,7 +236,7 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
    * rutan då alla kort ligger.
    */
   function borja({ bord, steg: leden }: NonNullable<typeof steg>, ruta: number): number {
-    let gjorda = dockleden(leden, rorelser.bakningen);
+    let gjorda = dockleden(leden, bakningar.den);
     try {
       docka!.spela(gjorda.led, { bord });
     } catch {
@@ -206,12 +247,23 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
     if (ruta >= 1) stall(ruta);
     return gjorda.ligger;
   }
+  /** Filmens led från och med nu. Klockan lägger korten, så ett klipp som inte går att spela tar bara bort handen. */
+  function borjaFilmen(stegen: NonNullable<typeof steg>, sedan: number): void {
+    const { bord, led } = filmleden(stegen, (fil) => filmer.den(fil)?.rorelse ?? null, sedan);
+    filmad = true;
+    try {
+      film!.spela(led, { bord, paTid: true });
+    } catch {
+      const utan = filmleden(stegen, () => null, sedan);
+      film!.spela(utan.led, { bord: utan.bord, paTid: true });
+    }
+  }
   /** Ett varv i vilan, med korten som de ligger. Går det inte att spela står hon still. */
   function vila(nu: number): void {
     const nuLage = kalla.las()?.lage;
-    const rad = nuLage && vilan(scen.rorelser, nuLage, nu);
-    if (rad) rorelser.begar([rad.fil]);
-    const bakning = rad && rorelser.bakningen(rad.fil);
+    const rad = nuLage && vilan(rader, nuLage, nu);
+    if (rad) bakningar.begar([rad.fil]);
+    const bakning = rad && bakningar.den(rad.fil);
     if (!bakning) return;
     try {
       docka!.spela([{ bakning, lagger: null }]);
@@ -222,7 +274,7 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
 
   /** Allt som ska ha hänt vid det här laget. Går att köra när som helst, och ställer själv nästa tid. */
   function stega(): void {
-    if (!docka || !plan) return;
+    if ((!docka && !film) || !plan) return;
     const nu = kalla.nu(), kort = plan.kort(nu);
     let nasta = plan.tider.find((en) => en > nu) ?? Infinity;
     if (lugn || !val.synlig()) laggDirekt(kort);
@@ -231,20 +283,25 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
         if (gor?.nyckel !== plan.nyckel || !samma(kort, lagda)) laggDirekt(kort);
         gor ??= { nyckel: plan.nyckel, ligger: 0, vilar: false };
       } else if (gor?.nyckel !== plan.nyckel) {
-        const senast = Math.min(plan.borjan + PLANENS_VANTAN_MS, nasta);
+        const langst = film && nasta < Infinity ? Math.max(plan.borjan + PLANENS_VANTAN_MS, nasta - FILMENS_FORSPRANG_MS) : plan.borjan + PLANENS_VANTAN_MS;
+        const senast = Math.min(langst, nasta);
         if (nu < senast && rorelser.vantar(planensFiler())) {
           if (!samma(kort, lagda)) laggDirekt(kort);
           nasta = senast;
+        } else if (film) {
+          borjaFilmen(steg, nu - plan.borjan);
+          gor = { nyckel: plan.nyckel, ligger: 0, vilar: false };
         } else {
           const ligger = borja(steg, plan.ruta(nu));
           gor = { nyckel: plan.nyckel, ligger, vilar: false };
         }
-      } else if (!gor.vilar && !framme()) {
+      } else if (docka && !gor.vilar && !framme()) {
         // Vid planens slut ligger allt, vad hon än har hunnit. Handen tillbaka till vilan får ta sin tid: ingen väntar på den.
         if (plan.slut !== null && nu >= plan.slut && docka.ruta() < gor.ligger) stall(Math.max(gor.ligger, plan.ruta(nu)));
         else if (docka.ruta() < plan.ruta(nu) - EFTER) stall(plan.ruta(nu));
       }
-      if (gor?.nyckel === plan.nyckel) {
+      // Filmen har sina egna timrar för korten, och ingen vila som rör sig.
+      if (docka && gor?.nyckel === plan.nyckel) {
         if (framme()) {
           gor.vilar = true;
           vila(nu);
@@ -259,39 +316,95 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
     if (nasta < Infinity) senare(nasta - nu);
   }
 
-  /** Den första vilan som går att läsa. Alla slutar i samma ställning. */
+  /** Vilorna, förvalet först. Alla slutar i samma ställning. */
+  const vilorna = (): readonly string[] => rader.filter(({ handling, till }) => handling === 'vila' && till.namn === VILAN)
+    .toSorted((a, b) => Number(b.val === 'forval') - Number(a.val === 'forval')).map(({ fil }) => fil);
+  /** Den första vilan som går att läsa. */
   async function grundvilan(): Promise<Bakning> {
-    const vilor = scen.rorelser.filter(({ handling, till }) => handling === 'vila' && till.namn === VILAN);
-    for (const { fil } of vilor.toSorted((a, b) => Number(b.val === 'forval') - Number(a.val === 'forval'))) {
-      const bakning = await rorelser.hamtad(fil);
+    for (const fil of vilorna()) {
+      const bakning = await bakningar.hamtad(fil);
       if (bakning) return bakning;
     }
     throw new Error('Dealern har ingen vila, och utan den syns hon inte.');
+  }
+  /** Filmen och dess kortspår. Spåret först: är det trasigt behövs inte filmen. */
+  async function hamtaFilmen(fil: string, avbryt: AbortSignal): Promise<Hamtad> {
+    const klippet = klipp.find((ett) => ett.film === fil);
+    const rorelse = klippet && filmrorelsen(klippet, klippet.spar === null ? null : JSON.parse(new TextDecoder().decode(await val.hamta(klippet.spar, avbryt))));
+    if (!rorelse) throw new Error('Klippet har inget kortspår som går att läsa.');
+    const innehall = await val.hamta(fil, avbryt);
+    if (innehall.length === 0) throw new Error('Filmen är tom.');
+    return { film: new Blob([innehall as Uint8Array<ArrayBuffer>], { type: /\.webm($|\?)/.test(fil) ? 'video/webm' : 'video/mp4' }), rorelse };
+  }
+  /** Hennes första bild: vilan om hon har en, annars början på det första klipp som går att visa. */
+  async function forstaBilden(dealern: Filmdealer, forst: Promise<Hamtad | null>): Promise<void> {
+    for (const [nr, fil] of bildordningen().entries()) {
+      const hamtad = await (nr === 0 ? forst : filmer.hamtad(fil));
+      if (stangning.signal.aborted) return;
+      try {
+        if (hamtad) return await dealern.visa(hamtad.rorelse);
+      } catch {
+        // Nästa klipp.
+      }
+    }
+    throw new Error('Inget av filmdealerns klipp går att visa.');
+  }
+  const bildordningen = (): readonly string[] => [...new Set([...vilorna(), ...rader.map(({ fil }) => fil)])];
+  async function oppna(): Promise<Scenyta | null> {
+    const oppnad = await val.oppna(fall);
+    if (stangning.signal.aborted) {
+      oppnad.stang();
+      return null;
+    }
+    yta = oppnad;
+    await oppnad.klar;
+    if (stangning.signal.aborted) return null;
+    oppnad.bytTillbehor({ sko: scen.sko, slask: scen.slask });
+    return oppnad;
   }
   async function starta(): Promise<void> {
     const { dealer, filer: { bord, dockaTelefon } } = scen;
     // Den som anropade ska ha fått sin spelare innan vidLage körs.
     await Promise.resolve();
-    if (dealer.slag !== 'docka' || bord === null) return fall();
+    if (dealer.slag === 'stillbild' || (pafilm && rader.length === 0) || bord === null) return fall();
     try {
-      const vilans = grundvilan();
-      // Felet tas emot nedan. Fram till dess får det inte bli ett fel som ingen fångar.
-      vilans.catch(() => {});
-      vidRam();
-      const oppnad = await val.oppna(fall);
-      if (stangning.signal.aborted) return oppnad.stang();
-      yta = oppnad;
-      await yta.klar;
-      yta.bytTillbehor({ sko: scen.sko, slask: scen.slask });
-      const framstalld = await yta.docka({ fil: (val.telefon ? dockaTelefon : null) ?? dealer.fil, vila: await vilans });
-      if (stangning.signal.aborted) return;
-      docka = framstalld;
+      if (dealer.slag === 'film') {
+        const forst = filmer.hamtad(bildordningen()[0]!);
+        vidRam();
+        const oppnad = await oppna();
+        if (!oppnad) return;
+        const dealern = oppnad.filmdealer({
+          async hamta(adress) {
+            const hamtad = filmer.den(adress);
+            if (!hamtad) throw new Error('Filmen är inte hämtad.');
+            return hamtad.film;
+          },
+          efter(ms, gor) {
+            const id = tid.satt(() => skydda(gor), ms);
+            return () => tid.rensa(id);
+          },
+          nu: () => kalla.nu(),
+        });
+        await forstaBilden(dealern, forst);
+        if (stangning.signal.aborted) return dealern.stang();
+        film = dealern;
+      } else {
+        const vilans = grundvilan();
+        // Felet tas emot nedan. Fram till dess får det inte bli ett fel som ingen fångar.
+        vilans.catch(() => {});
+        vidRam();
+        const oppnad = await oppna();
+        if (!oppnad) return;
+        const framstalld = await oppnad.docka({ fil: (val.telefon ? dockaTelefon : null) ?? dealer.fil, vila: await vilans });
+        if (stangning.signal.aborted) return;
+        docka = framstalld;
+      }
       stega();
       if (stangning.signal.aborted) return;
       lage = 'dealer';
       tid.rensa(vakt);
       saga();
-      if (!lugn) rorelser.begar(scen.rorelser.map(({ fil }) => fil), true);
+      if (!lugn) rorelser.begar(rader.map(({ fil }) => fil).slice(0, pafilm ? FILMER : Infinity), true);
     } catch {
       fall();
     }
@@ -305,7 +418,7 @@ export function skapaScenspelare(val: Scenspelarval, las: typeof lasBakning = la
     ligger: () => (lage === 'dealer' ? lagda.map(({ id }) => id) : []),
     synsIgen() {
       gor = null;
-      if (docka) skydda(stega);
+      if (docka || film) skydda(stega);
     },
     stang() {
       if (!stangning.signal.aborted) stangScenen();

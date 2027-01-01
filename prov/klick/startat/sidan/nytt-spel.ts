@@ -47,12 +47,13 @@ export async function provaNyttSpel(sida: Page, adress: string): Promise<void> {
     assert.equal(await namn.inputValue(), spelet);
   };
   const [, andra, senaste] = EGNA_SCENER.map((scen) => scen.namn);
+  // Den senast tilldelade scenen står först och är förvald. Borden har samma ordning.
   await valt(senaste!, 'Kvällsblå', 'Vinröd', senaste!);
   await tabbaTill(sida, dealern, ord.dealer.rubrik);
-  await tryck('ArrowUp');
+  await tryck('ArrowDown');
   await valt(andra!, 'Studio', 'Casinogrön', andra!);
   await tabbaTill(sida, bordet, ord.bord);
-  await tryck('ArrowDown');
+  await tryck('ArrowUp');
   await valt(andra!, 'Studio', 'Vinröd', andra!);
 
   // Ett tomt namn stoppas i fältet, och fokus är kvar där.

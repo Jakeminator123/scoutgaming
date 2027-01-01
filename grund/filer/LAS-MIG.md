@@ -7,9 +7,9 @@ Lagret för dockor, bilder, film och andra filer, registret över dem och tillst
 | Dörr | Släpper ut | För |
 |---|---|---|
 | `@scout/grund-filer` | `skapaPrivatLager`, `skapaPubliktLager`, `aterprova`, `registreraFil`, `lasFil`, uppladdningens steg, `sistaTillstand`, raderingens steg, `FilFel`, typerna och allt i `./format` | Servern |
-| `@scout/grund-filer/format` | `SLAG`, `FILTYPER`, `STORSTA_FIL`, `filsokvag`, `lasFilsokvag`, `provaFilpost`, `sammaFiltyp`, `publikAdress`. Ren kod | Alla, också webbläsaren |
+| `@scout/grund-filer/format` | `SLAG`, `FILTYPER`, `STORSTA_FIL`, `filsokvag`, `lasFilsokvag`, `provaFilpost`, `sammaFiltyp`, `publikAdress`, `UPPLADDNINGSADRESS`. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/lokal` | `skapaLokalKlient`, en filklient som lagrar i en mapp på den egna datorn. Kastar i `production` | Lokal körning och prov |
-| `@scout/grund-filer/blob` | `skapaPrivatKlient` och `skapaPublikKlient`, filklienterna mot leverantören i molnet. Bara den här dörren laddar paketet `@vercel/blob` | Tjänsterna i molnet, aldrig webbläsaren |
+| `@scout/grund-filer/blob` | `skapaPrivatKlient` och `skapaPublikKlient`, filklienterna mot leverantören i molnet. `skapaUtfardare` och `beskrivUppladdning`, nyckeln som webbläsaren laddar upp en fil med och hur den skickas. Bara den här dörren laddar paketet `@vercel/blob` | Tjänsterna i molnet, aldrig webbläsaren |
 | `@scout/grund-filer/bildform` | `lasBildform` och `STORSTA_SIDA`: en stillbilds slag och mått, lästa ur innehållet. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/pekare` | `lasFilerForPekare`: låser filernas rader innan en ny rad pekar på dem. `lasScenensFiler`: låser filerna i en ny låst scen | `lagring.ts` i `innehall/*`, bara på servern |
 
@@ -32,8 +32,9 @@ Fem steg, med korta transaktioner. Filen läses mellan dem, eftersom det kan ta 
 ```ts
 // 1. Raden sparas innan leverantören ger en nyckel.
 const rad = await transaktion(pool, (tx) => bestallTillstand(tx, { slag, personId, sha256, bytes, contentType, skapadAv, nu }));
-// 2. Efter commit. Svaret går till webbläsaren, som laddar upp filen.
-const tillstand = await hamtaNyckel(utfardare, rad);
+// 2. Efter commit. adress, metod och huvuden går till webbläsaren, som skickar filen som kropp och inget annat.
+const { token } = await hamtaNyckel(skapaUtfardare(() => privatNyckel), rad);
+const { adress, metod, huvuden } = beskrivUppladdning({ path: rad.path, contentType: rad.contentType, nyckel: token });
 
 // 3. När filen är uppe. nu är klockslaget då det här anropet kom in, samma i steg 3 och 5.
 const sparad = await lasTillstand(pool, { tillstandId, skapadAv, nu });
@@ -146,14 +147,14 @@ Varje fel är ett `FilFel` med en fast kod och en status, se `fel.ts`. `lamnaUt`
 | `cache.ts` | Nedladdade filer på disk, högst 400 MB. En fil som används rensas aldrig |
 | `utlamning.ts` | Svaret: delar av filen, 304, CSP med sandbox, och bilaga för allt utom bild, film och GLB |
 | `leverantor.ts` | Tidsgränserna, prövningen av leverantörens svar och felens diagnos |
-| `blob.ts` | Översätter `BlobKlient` till `@vercel/blob`. Prövar sökvägen, lagret och nyckeln före varje anrop |
+| `blob.ts` | Översätter `BlobKlient` till `@vercel/blob` och gör webbläsarens nyckel. Prövar sökvägen, lagret och nyckeln före varje anrop |
 
 - En fil som inte ryms i cachen läses tillbaka utan att skrivas på disk när den sparas. `lamnaUt` och `medProvadFil` skriver alltid filen på disk, så en stor fil kräver en tjänst med egen disk.
 - Lokalt räcker `{ klient: async () => skapaLokalKlient(mapp), nyckel: () => 'lokal' }`. Nyckeln får inte vara tom.
 
 ### Lagret i molnet
 
-[Dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#molnets-lager) är inkopplad, och studion är det inte än. En tjänst skapar lagren så här, med en nyckel per lager ur sin egen miljö:
+Studion är inkopplad, se *Lagret* i [studion](../../ytor/studio/LAS-MIG.md), och [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#molnets-lager) likaså. En tjänst skapar lagren så här, med en nyckel per lager ur sin egen miljö:
 
 ```ts
 const privat = skapaPrivatLager({ klient: async () => skapaPrivatKlient(), nyckel: () => privatNyckel });
@@ -163,6 +164,10 @@ const publikt = skapaPubliktLager({ klient: async () => skapaPublikKlient(), nyc
 - När en fil sparas eller läses sitter åtkomsten i funktionen. Den privata klienten ber alltid om privat åtkomst och den publika alltid om publik. Ber anroparen om det andra lagret blir det `nekad`, utan anrop.
 - **När en fil prövas eller tas bort avgör bara nyckeln vilket lager det gäller.** Leverantörens `head` och `del` har ingen åtkomst att ange. Med det andra lagrets nyckel svarar `taBort` att filen är borta fast den ligger kvar, och `markeraRaderad` skriver det för alltid. En tjänst som tar bort filer ska därför vid varje start spara, läsa och ta bort en påhittad fil i varje lager, innan städningen och `radera-person` slås på. Inkopplingen bygger det, med ett prov där nycklarna är förväxlade.
 - Använd klienten bara genom lagren. Ett fel direkt ur klienten bär paketets text och ibland en adress, så det loggas aldrig. Lagren gör om det till ett `FilFel`, och `vidFel` får en diagnos utan text.
+- **Webbläsarens nyckel** gäller en sökväg, en innehållstyp, högst så många byte och till `gallerTill`. Den skriver aldrig över och lägger aldrig till i namnet. `skapaUtfardare` tar det privata lagrets nyckel, och det finns ingen för det publika: dit laddar webbläsaren aldrig upp.
+- Två villkor ryms inte i den. **Exakt antal byte:** `provaUppladdning` läser hela filen och jämför storlek och avtryck innan den registreras. **Privat åtkomst:** den står i ett huvud som webbläsaren skickar. En fil som hamnar publikt registreras aldrig, för servern läser bara från den privata värden.
+- Är lagrens nycklar förväxlade hamnar uppladdade filer i fel lager. Startprovet ovan ska därför gå igenom innan en tjänst ger ut en enda nyckel.
+- Webbläsaren skickar till `UPPLADDNINGSADRESS`, inte till lagrets egen värd. Sidans säkerhetsregel (`connect-src`) måste släppa fram den, annars stoppas varje uppladdning.
 - En publik fil kan ligga kvar hos andra efter `taBort`, tills livslängden har gått ut.
 - Paketet gör själv om ett anrop som leverantören inte kunde svara på, men aldrig en läsning av filen. En hel fil skickas då igen, en ström aldrig.
 - **Ett fel ur `spara` säger inte om filen sparades.** Tappas svaret, eller kommer avbrottet eller tidsgränsen när filen redan ligger hos leverantören, blir det `lagring` eller `avbruten` och filen ligger kvar. Den går då inte att spara igen på samma id. Den som sparar en privat fil från en tjänst skriver därför en rad med sökvägen före `spara`, som uppladdningen gör med sitt tillstånd. Annars hittar varken städningen eller raderingen av en person filen.

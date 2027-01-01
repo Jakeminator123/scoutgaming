@@ -2,12 +2,12 @@
 
 Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har fyra dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` och `./film/tagningen` av dess prov, `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger, och `./filma` av kommandot som filmar dockan och av startprogrammet, se [Filma dockan](#filma-dockan).
 
-Det finns två jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), och `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning). I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
+Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka), och `kopa-vyer` och `kopa-yta`, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta). **Köpen är avstängda.** I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
 | `start.ts`, `program.ts` | Startordningen, signalerna och slutkoden |
-| `miljo.ts` | Läser variablerna ur processens miljö och väljer läge, och grinden för filer med en verklig person |
+| `miljo.ts` | Läser variablerna ur processens miljö och väljer läge, grinden för filer med en verklig person, och modelltjänstens adress och nyckel |
 | `lagren.ts` | Öppnar fillagren: en mapp på den egna datorn, eller [molnets två lager](#molnets-lager) |
 | `slinga.ts` | Hämtar jobb, städar när kön är tom, vilar och stannar |
 | `stadning.ts` | Tar bort filer en gång per dygn, se [Städningen](#städningen) |
@@ -18,10 +18,18 @@ Det finns två jobbkoder: `radera-person`, se [Raderingen av en person](#raderin
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/radera-person.ts` | Raderar en person: tar filerna, väntar in resten och tömmer namnen |
 | `jobb/las-tagning.ts` | Gör en uppladdad film till en tagning med stillbilder och det första snittet |
+| `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna och sparar en version |
+| `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version |
+| `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
+| `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de tre har gemensamt: dealerns person, versionen, filerna och vilket stopp ett nej blir |
+| `jobb/modellkop.ts` | Ett köps väg hos modelltjänsten: pröva, köp en gång, vänta, hämta hem, pröva filerna, spara och avsluta. `hamtaKopet` är slutet av vägen och köper aldrig |
+| `jobb/vyer.ts`, `jobb/yta.ts` | Jobben `kopa-vyer` och `kopa-yta`: vilka filer som går, vad som kommer tillbaka och vad som duger |
 | `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `filer`, `skicka`, `leta`, `hamta` och `radera` |
 | `leverantor/skicka.ts` | `skickaTillLeverantor`: den enda vägen till ett köp, med grinden, personens ja och filernas person inkopplade |
 | `leverantor/underlag.ts` | `lasUnderlag`: läser filerna till ett köp ur det privata lagret, innan köpet görs |
+| `leverantor/klient.ts` | Det som klienterna delar: beställ en gång, leta efter ett tappat svar, läs läget och radera |
 | `leverantor/film.ts` | Filmtjänstens klient. Den har ingen väg ut på nätet, och bara proven använder den |
+| `leverantor/modell.ts` | Modelltjänstens klient, för vyerna och ytan. Den har ingen väg ut på nätet |
 | `jobb/latt-bord.ts` | Gör bordets 3D-fil lätt nog för en telefon och prövar den mot måtten |
 | `jobb/gor-docka.ts` | Gör dockmappen till `--docka` ur basdockans 3D-fil och det uppackade rörelsepaketet: den lätta dockan, en bakad fil för varje av dockans första rader och `docka.json`. Körs för hand på den egna datorn, rör ingen databas och godkänner inget |
 | `jobb/startinnehall.ts` | Lägger in det som ska finnas från början: borden, bakgrunderna med rummen, riggen, en dealer, en låst stillbildsscen, dockan med sina rörelser, tre låsta scener med henne, och samma docka som filmdealer med en låst scen |
@@ -54,6 +62,7 @@ För sig startas den med `node tjanster/dealerworker/start.ts`. `NODE_ENV=produc
 
 - Värdena läses bara ur processens miljö, aldrig ur en fil. Saknas en variabel säger felet vilken, aldrig ett värde.
 - `PERSONFILER_OPPNA` är grinden för filer med en verklig person, samma variabel som i studion. Bara exakt `ja` öppnar, och utan den är den stängd. Den sätts aldrig i en fil i repot, och `prov/klick/start.ts` skickar den inte vidare hit.
+- `DEALERWORKER_MODELLTJANST_ADRESS` och `DEALERWORKER_MODELLTJANST_NYCKEL` hör till modelltjänsten. De är valfria, har inget förval och läses först när ett köp ska göras. Saknas någon av dem går inget att köpa, och allt annat går som vanligt. Inget av dem är satt någonstans, och de räcker inte ensamma: koden har ingen koppling till tjänsten.
 - Starten nekas med en annan roll, ett schema utan de versioner som behövs, en klocka som skiljer mer än 60 s från databasens, en annan process på samma mapp och okända poster i mappen `jobb/`. I produktionen nekas den också av det som står under [Molnets lager](#molnets-lager).
 - Före det första jobbet töms det som en tidigare process lämnade, och varje rad som blev öppen får sitt svar.
 - Slutkod 0 är ett snällt stopp. 1 är en nekad start eller ett avbrott som nästa start får städa efter.
@@ -135,7 +144,30 @@ Studion köar `las-tagning` för en film som är uppladdad. Uppgiften är `Tagni
 - **Koderna:** `underlag` är en film som inte duger, är borta eller redan är någon annans tagning. `samtycke` är en stängd grind, ett ja som saknas och en film som inte är dealerns persons. Skärmen gör meningen.
 - **Framsteget är** `{ steg, tal }` med stegen `hamtar`, `laser` och `sparar`. Bara `sparar` har tal: `klara` och `alla`, i bilder.
 - **Går följden inte ihop sparas tagningen utan snitt.** Det är inget fel: snittet görs då för hand.
-- Lokalt får dealerworkern aldrig `PERSONFILER_OPPNA` av `prov/klick/start.ts`, så en film av en person ger `samtycke` där.
+- Lokalt får dealerworkern aldrig `PERSONFILER_OPPNA` av `prov/klick/start.ts`, så en film, en docka eller en bild av en person ger `samtycke` där.
+
+## Ta emot en docka
+
+Studion köar jobben när en fil är uppladdad. Kontrollen i webbläsaren räknas inte: allt räknas om ur filen i lagret, med koden i [innehall/dockor](../../innehall/dockor/LAS-MIG.md#ta-emot-en-färdig-docka).
+
+| Jobb | Payload | Mål |
+|---|---|---|
+| `ta-emot-docka` | `dealer`, `fil` och `handprofil` (`man`, `prov70`, `kvinna` eller `null`) | `dealer/<id>/fil/<id>` |
+| `latta-varianter` | `dealer` och `version` | `dealer/<id>/<version>` |
+| `tvatta-bild` | `fil`, och `dealer` när bilden följde med en docka | `person/<id>/fil/<id>` |
+
+Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bild är bara för steg 2 i studion, som säger hur det gick.
+
+- **Ett nej om filen är ett svar, aldrig ett fel.** Jobbet blir klart, och svaret är steget i dess sista framsteg (`Docksvar`). Kastar koden skickas framsteget aldrig, och skärmen hade inte fått veta varför. `Jobbstopp` är bara för lagret, personens ja och ett underlag som är borta.
+- **Talen i framsteget:** `ogonMun` och `namnBort` är 1 när det gäller. `version` är numret. `narmast` är platsen i `HANDPROFILER` och kommer bara med svaret `handstorlek`.
+- **Versionens nummer räknas ut före avslutet,** för framsteget skickas innan raden skrivs. Tar någon annan numret emellan sparas inget, och jobbet görs om.
+- **Grinden för filer med en person prövas igen,** innan jobbet läser en fil av en person och före varje ny fil. Studion prövade den när jobbet köades. Är den stängd blir det `samtycke`, som för en film.
+- **Personens ja prövas när jobbet börjar, före varje fil och i transaktionen som sparar.** Låsen tas i ordningen person, dealer, filer.
+- **Filens rad skrivs före filen, i en egen transaktion** (`sparaFil`). Bryts jobbet mitt i hittar raderingen av personen filen ändå. Id:t räknas ur innehållet och den som filen hör till, så ett omförsök ger samma fil.
+- **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.
+- **En bild** tas emot som JPEG, PNG eller WebP och behåller sitt slag. Kopian är rätt vänd och högst 4 096 punkter, utan plats, kamera och tid. En SVG nekas, för den kan bära text och hämta annat.
+- **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
+- Rörelserna bakas inte för en mottagen docka än. Numret på nästa bakning väljs av den leverans som bygger bakningen som jobb.
 
 ## Containern
 
@@ -214,14 +246,21 @@ Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot 
 
 1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
 2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. För `radera-person` är det en `Jobbkod<Raderingslager>`. Bara typer i listan hämtas.
-3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person` och bildernas rader i `las-tagning`.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person`, filernas rader i `las-tagning`, `kopa-vyer` och `kopa-yta`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.
 
 ## Köpa hos en leverantör
 
-Ingen riktig leverantör finns, och ingen jobbtyp är betald. `leverantor/film.ts` är en klient utan ledning: den som skickar frågorna vidare till tjänsten finns bara i proven, som en påhittad tjänst i minnet. Vad som ska vara klart innan köpen öppnas står i [grund/jobb](../../grund/jobb/LAS-MIG.md). `prov/leverantor.test.ts` faller om en fil läggs till i `leverantor/`, om något där når nätet, om programmet läser klienten eller om en betald typ får en kod.
+Ingen riktig leverantör finns. `leverantor/film.ts` och `leverantor/modell.ts` är klienter utan ledning: den som skickar frågorna vidare till tjänsten finns bara i proven, som en påhittad tjänst i minnet. Vad som ska vara klart innan köpen öppnas står i [grund/jobb](../../grund/jobb/LAS-MIG.md#öppna-spärren).
+
+| Lås | Var |
+|---|---|
+| Ingen prislista, inget tak, och bara två betalda typer | `grund/jobb`, prövat i dess `prov/kop-avstangd.test.ts` |
+| Ingen koppling till en tjänst, och inget svar på vad som är beviset för en persons ja. `jobb/index.ts` lägger in de två jobbkoderna utan dem. Saknas något av dem slutar jobbet med `leverantor` innan något läses | Här, prövat i `prov/leverantor.test.ts` |
+
+`prov/leverantor.test.ts` faller också om en fil läggs till i `leverantor/`, om något i den eller i köpens jobbkoder når nätet, om programmet läser filmklienten eller om en betald typ till får en kod.
 
 **Jobbkoden**
 
@@ -231,13 +270,15 @@ Ingen riktig leverantör finns, och ingen jobbtyp är betald. `leverantor/film.t
 
 | Kod | När |
 |---|---|
-| `samtycke` | Personens ja saknas, eller en fil hör till någon annan än köpets person. En fil utan märke som ändå hör till någon nekas alltid, och likaså varje fil av slaget `personer` |
-| `underlag` | En fil saknas, är på väg bort, är trasig eller ligger inte i det privata lagret. Bara PNG, JPEG, WebP och MP4, högst 50 MB tillsammans |
+| `samtycke` | Personens ja saknas, eller en fil hör till någon annan än köpets person. En fil utan märke som ändå hör till någon nekas alltid. En fil av slaget `personer` nekas om den inte är en vald vy i köpets eget öppna bygge, om den är beviset för ett ja, och om ingen kan svara på det |
+| `underlag` | En fil saknas, är på väg bort, är trasig eller ligger inte i det privata lagret. Bara PNG, JPEG, WebP och MP4, högst 50 MB tillsammans. En bild ska gå att läsa till slutet och ha högst 100 megapixel |
 | `leverantor` | Köpet har en person och grinden är stängd, svaret är nej eller oklart, eller taket är borttaget eller sänkt |
 
 Grinden, personens ja och filernas person prövas i samma transaktion som sparar köpet. Ett nej där skickar inget.
 
-**Beviset för personens ja skickas aldrig.** Det bär namn och underskrift eller röst, och ja:et gäller bara bilder, filmer och dockan. Beviset är alltid av slaget `personer`, men det är personens egna bilder också, och ingen dörr skiljer dem åt. Därför nekas hela slaget. Ska personens bilder skickas behövs först en dörr i `innehall/personer` som svarar på om filen är ett bevis. Byt då raden i `kravFiler` mot den, och ta aldrig bara bort den.
+**En bild går iväg utan sina uppgifter.** `lasUnderlag` vrider den rätt och skriver om den, för en kamera eller ett bildprogram kan ha lagt namnet, platsen och en text i filen. Originalet i lagret är orört. **En film skickas som den är,** med sina uppgifter. Ingen jobbkod skickar någon än, och innan filmköpen öppnas ska också filmen tvättas.
+
+**Beviset för personens ja skickas aldrig.** Det bär namn och underskrift eller röst, och ja:et gäller bara bilder, filmer och dockan. Beviset är alltid av slaget `personer`, men det är personens egna bilder också, och ingen dörr skiljer dem åt. Därför nekas hela slaget, med ett enda undantag: en vy som en människa har valt, i det öppna bygge som payloaden pekar ut och som hör till köpets dealer. Det läses i samma transaktion som sparar köpet. Någon kan ha valt beviset som en vy. Därför frågar `kravFiler` också `arBevis`, och utan den går ingen fil av slaget. Bara proven har en: den riktiga ska vara dörren `arSamtyckesbevis` i `innehall/personer`, som inte finns än. Den som kopplar in tjänsten ger båda i `Kopval`.
 
 **Klienten**
 
@@ -249,9 +290,47 @@ Grinden, personens ja och filernas person prövas i samma transaktion som sparar
 - **Ett belopp som inte går att läsa är ett fel,** aldrig 0. Krediter är hela tal, och klienten räknar inga belopp.
 - **Ett fel bär bara koden,** aldrig leverantörens text, numret eller referensen.
 
+## Köpet av vyer och yta
+
+Dockans yta görs av tre köp, ett per jobb. Mellan dem väljer en människa. Payloaden är `{ bygge, steg, filer }`, och ytan får också ha `detalj`.
+
+| Jobb | Steg | Skickas, i ordning | Kommer tillbaka | Krediter |
+|---|---|---|---|---:|
+| `kopa-vyer` | `front` | `rakt-fram`, `hoger-25`, `hoger-45`, `vanster-25`, `vanster-45` | En bild, vinkeln `front` | 12 |
+| `kopa-vyer` | `vyer` | `front`, `hoger-45`, `vanster-45` | Tre bilder, `vy-1` till `vy-3` | 12 |
+| `kopa-yta` | `yta` | `front`, sidan och ryggen. De två sista är valda bland `vy-1` till `vy-3` | En GLB av slaget `yta` | 30, med `detalj` 40 |
+
+Krediterna är lästa i games och står inte i koden. De läses om hos tjänsten innan prislistan skrivs. Taken ska vara 100 krediter per köp och 400 per dygn.
+
+1. Saknas kopplingen, `arBevis`, adressen eller nyckeln blir det `leverantor`, innan något läses. Har köpet en person och grinden är stängd blir det samma kod, innan någon bild läses.
+2. Payloadens filer ska vara exakt byggets valda vyer i tabellens ordning, i ett öppet bygge med köpets dealer och person. Annars `underlag`. Har någon valt om sedan köpet godkändes skickas alltså inget.
+3. `lasUnderlag` läser filerna, och `skickaTillLeverantor` köper. Där prövas grinden, personens ja, valet och taket en gång till.
+4. `hamtaKopet` frågar tjänsten var femte sekund, hämtar filerna och prövar dem: alla eller ingen. Kommer inget svar, eller är tjänsten upptagen eller nere (408, 425, 429 och 5xx), frågar den så länge jobbet har tid. Efter fem svar i rad som inte går att läsa ger den upp.
+5. Filernas rader skrivs före filerna, med personens märke. Id:t räknas ur köpet och innehållet, så en hämtning till ger samma filer.
+6. `las` tar låsen på person och dealer, sparar filerna i bygget och avslutar köpet, allt i en transaktion. Ingen fil blir vald av sig själv.
+
+- **Inget köps om.** Tar tiden slut (30 och 60 minuter), stoppas jobbet eller faller något efter köpet, står köpet kvar som skickat med sitt nummer. `hamtaKopet` hämtar det då från ett `red-ut-kop`, med köpets egen payload. Den avslutar köpet i `las`, för ett `red-ut-kop` måste göra det före `klart`.
+- **En bild duger** när den går att läsa till slutet som PNG, JPEG eller WebP, inte rör sig, har minst 32 punkter på varje sida, högst 40 megapixel och högst 20 MB. Två lika bilder duger inte.
+- **En yta duger** när filen är en hel GLB med bara trianglar och minst en färgbild, utan skelett och klipp, och högst 250 MB.
+- **Ett köp utan fil är ändå klart.** Jobbet lyckas, köpet är misslyckat med beloppet som drogs, och framsteget är `{ steg, tal: { krediter } }`. Skärmen gör meningen:
+
+| Steg | Betyder |
+|---|---|
+| `misslyckades` | Tjänsten kunde inte göra det |
+| `duger-inte` | Det som kom hem var trasigt, för stort eller för få. Inget är sparat |
+| `sparas-inte` | Personen raderas. Inget är sparat i bygget. Köpet är avslutat, men raderingen väntar tills tjänsten har raderat sitt och beviset står på köpet. Den koden finns inte än (6.8-2) |
+| `over-priset` | Filerna är sparade, men tjänsten drog mer än det högsta priset som godkändes |
+
+- **Drogs mer än det högsta priset** står skillnaden i `tal.over`, vilket av stegen det än är. Det verkliga beloppet sparas på köpet och räknas mot dygnets tak. Köpet är redan gjort, så det går inte att neka.
+- **Annars är steget** `vantar`, `hamtar` eller `sparar`, utan tal.
+- **Koderna:** `leverantor` är också ett belopp som inte går att läsa. Det blir aldrig 0: köpet står öppet och räknas med högsta priset. `samtycke` efter köpet betyder att ja:et till att bygga saknar sin bevisfil. Också då står köpet kvar.
+- **Stängs grinden medan tjänsten arbetar** hämtas inget hem om en person. Jobbet slutar med `leverantor`, och köpet står kvar med sitt nummer tills grinden är öppen igen. Raderas personen avslutas köpet ändå.
+- **Ett återkallat ja till leverantören** stoppar nya köp, men det som redan är köpt hämtas hem. Det som ligger kvar hos tjänsten tas bort med klientens `radera`.
+- **Filernas rader skrivs före `las`, i en egen kort transaktion,** av samma skäl som i `las-tagning`. Skriv aldrig något annat där.
+
 ## Prov
 
-`node prov/databas/kor.ts tjanster/dealerworker` kör allt. Molnets lager prövas mot `prov/pahittat-moln.ts`: leverantörens riktiga paket med ett utbytt nät och påhittade nycklar, så inget prov når leverantören. `prov/hjalp.ts` köar jobb som rollen studio och läser facit som admin. `prov/hjalp-leverantor.ts` lägger in köp, personer och filer, och `prov/pahittad-filmtjanst.ts` är filmtjänsten som proven styr. Den slår aldrig ihop två beställningar med samma referens, så ett dubbelt köp syns.
+`node prov/databas/kor.ts tjanster/dealerworker` kör allt. Molnets lager prövas mot `prov/pahittat-moln.ts`: leverantörens riktiga paket med ett utbytt nät och påhittade nycklar, så inget prov når leverantören. `prov/hjalp.ts` köar jobb som rollen studio och läser facit som admin. `prov/hjalp-leverantor.ts` lägger in köp, personer och filer, och `prov/pahittad-filmtjanst.ts` och `prov/pahittad-modelltjanst.ts` är tjänsterna som proven styr. De slår aldrig ihop två beställningar med samma referens, så ett dubbelt köp syns.
 
 ## Bordets fil
 
