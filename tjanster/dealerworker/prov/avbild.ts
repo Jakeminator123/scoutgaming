@@ -35,6 +35,9 @@ export const arProv = (fil: string): boolean => /(?:^|\/)prov\/|\.test\.ts$/.tes
 
 /** Platsen i avbilden. Jobben når Blender här. */
 export const BLENDER = '/opt/blender/blender';
+/** Avbilden börjar som root i den här filen, som gör i ordning disken och kör kommandot som node. */
+export const STARTFIL = `${DEALERWORKERN}/som-node.sh`;
+export const BORJAN = ['/bin/sh', `/app/${STARTFIL}`];
 /** Varje miljö ligger i /opt/python/<miljö> och installeras ur python/<miljö>.txt. */
 export const PYTHONMILJOER = ['matning', 'rigg'] as const;
 export type Last = { namn: string; version: string; sha256: string };
@@ -145,9 +148,10 @@ console.log(JSON.stringify({
 const VARIABLER = new Set(['PATH', 'NODE_VERSION', 'YARN_VERSION', 'NODE_ENV']);
 
 async function lasAvbilden(): Promise<void> {
-  type Installning = { User?: string; WorkingDir?: string; Cmd?: string[]; Env?: string[]; ExposedPorts?: object | null };
+  type Installning = { User?: string; WorkingDir?: string; Entrypoint?: string[] | null; Cmd?: string[]; Env?: string[]; ExposedPorts?: object | null };
   const installning = lasSvar<Installning>('docker image inspect', await docker(['image', 'inspect', '--format', '{{json .Config}}', AVBILD]));
-  krav(installning.User === 'node' && installning.WorkingDir === `/app/${DEALERWORKERN}`, 'Avbilden har fel användare eller mapp.');
+  krav(!installning.User && installning.WorkingDir === `/app/${DEALERWORKERN}`, 'Avbilden har fel användare eller mapp.');
+  krav(installning.Entrypoint?.join(' ') === BORJAN.join(' '), `Avbilden börjar inte i ${STARTFIL}, så programmet kör som root.`);
   krav(installning.Cmd?.join(' ') === 'node start.ts', 'Avbilden startar inte start.ts.');
   krav(Object.keys(installning.ExposedPorts ?? {}).length === 0, 'Avbilden har en öppen port.');
   // Bara namnet skrivs ut: en variabel som inte hör dit kan bära vad som helst.
@@ -173,6 +177,62 @@ async function lasAvbilden(): Promise<void> {
   ];
   krav(vantade.size > 0 && fel.length === 0, `${fel.length} fel i avbildens filer:\n${fel.slice(0, 20).join('\n')}`);
   skriv(`Användaren har uid ${last.uid} och kan inte ändra koden. ${vantade.size} filer ur repot, och inga andra utanför node_modules.`);
+}
+
+/**
+ * Som värden monterar en ny disk: tom, och bara root får skriva i den. En volym hade inte visat något, för docker ger den samma
+ * ägare som /data har i avbilden.
+ */
+const ROOTS_DISK = ['--tmpfs', '/data:mode=0755,uid=0,gid=0'];
+/** Körs i avbilden: vem Node är, vem Blender är när Node startar det, och vem som äger sökvägarna i argumenten. null finns inte. */
+const VEM = String.raw`const fs = require('node:fs');
+const status = fs.readFileSync('/proc/self/status', 'utf8');
+const falt = (namn) => new RegExp('^' + namn + ':(.*)$', 'm').exec(status)[1].split(/\s+/).filter(Boolean);
+const agaren = (vag) => { try { const { uid } = fs.lstatSync(vag); return uid === 0 ? 'root' : uid === process.getuid() ? 'node' : String(uid); } catch { return null; } };
+const skrivbar = (vag) => { try { fs.writeFileSync(vag + '/prov', ''); fs.rmSync(vag + '/prov'); return true; } catch { return false; } };
+const flaggor = ['--background', '--factory-startup', '--disable-autoexec', '--offline-mode', '--python-exit-code', '1'];
+const uttryck = 'import os; print("\\nUID", *os.getresuid(), flush=True)';
+const blender = require('node:child_process').spawnSync('${BLENDER}', [...flaggor, '--python-expr', uttryck], { encoding: 'utf8', timeout: 45000 });
+const vagar = process.argv.slice(1);
+console.log(JSON.stringify({
+  pid: process.pid, hem: process.env.HOME, formagor: [...falt('CapPrm'), ...falt('CapEff')],
+  node: [...falt('Uid'), ...falt('Gid'), ...falt('Groups')].map(Number),
+  blender: (/^UID (.+)$/m.exec(blender.stdout)?.[1] ?? '').split(' ').filter(Boolean).map(Number),
+  agare: Object.fromEntries(vagar.map((vag) => [vag, agaren(vag)])), skrivbara: vagar.filter(skrivbar),
+}));`;
+type Vem = { pid: number; hem: string; formagor: string[]; node: number[]; blender: number[]; agare: Record<string, string | null>; skrivbara: string[] };
+/** fore körs som root innan avbildens egen början, för det som docker inte kan ställa i ordning. */
+type Diskfall = { namn: string; flaggor: readonly string[]; mapp?: string; fore?: string; agare: Record<string, 'root' | 'node' | null> };
+const DISKFALL: readonly Diskfall[] = [
+  { namn: 'ny', flaggor: ROOTS_DISK, agare: { '/data': 'root', '/data/arbete': 'node' } },
+  // Bara mappen själv får en ny ägare, inte det som ligger i den eller bredvid.
+  { namn: 'anvand', flaggor: ROOTS_DISK, fore: 'mkdir /data/arbete /data/annat && touch /data/arbete/fil', agare: { '/data/arbete': 'node', '/data/arbete/fil': 'root', '/data/annat': 'root' } },
+  { namn: 'saknas', flaggor: [], fore: 'rmdir /data', agare: { '/data': null } },
+  { namn: 'skrivskyddad', flaggor: ['--tmpfs', `${ROOTS_DISK[1]},ro`], agare: { '/data': 'root', '/data/arbete': null } },
+  { namn: 'lank', flaggor: ROOTS_DISK, fore: 'mkdir /srv/annans && ln -s /srv/annans /data/arbete', agare: { '/srv/annans': 'root', '/data/arbete': 'root' } },
+  { namn: 'utanfor', flaggor: ROOTS_DISK, mapp: '/data/../srv/annans', fore: 'mkdir /srv/annans', agare: { '/srv/annans': 'root' } },
+  // Redan node: startfilen kör bara kommandot.
+  { namn: 'redan-node', flaggor: [...ROOTS_DISK, '--user', 'node'], agare: { '/data': 'root', '/data/arbete': null } },
+];
+
+/** Node och Blender är aldrig root, hur disken än ser ut, och arbetsmappen på en disk som root äger går att skriva i. */
+async function provaDisken(): Promise<void> {
+  for (const { namn, flaggor, mapp = '/data/arbete', fore, agare } of DISKFALL) {
+    const kommando = ['node', '--input-type=commonjs', '--eval', VEM, ...Object.keys(agare)];
+    const svar = await korContainer(
+      `scout-dealerworker-disk-${namn}`, ['--network', 'none', ...flaggor, ...(fore ? ['--entrypoint', '/bin/sh'] : [])],
+      fore ? ['-c', `${fore} && exec "$@"`, 'sh', ...BORJAN, ...kommando] : kommando, { miljo: { DEALERWORKER_MAPP: mapp } },
+    );
+    const vem = lasSvar<Vem>(`Disken ${namn}`, svar);
+    const sag = `Disken ${namn}: ${JSON.stringify(vem)}`;
+    krav(vem.node.length >= 8 && vem.node.every((id) => id > 0) && vem.formagor.every((en) => /^0+$/.test(en)), `Node kör som root eller har kvar roots rättigheter. ${sag}`);
+    krav(vem.blender.length === 3 && vem.blender.every((id) => id > 0), `Blender kör som root eller startade inte. ${sag}`);
+    // Är Node inte process 1 når värdens SIGTERM inte fram till det.
+    krav(vem.pid === 1 && vem.hem === '/home/node', `Startfilen ligger kvar framför Node, eller så är hemmappen inte nodes. ${sag}`);
+    krav(JSON.stringify(vem.agare) === JSON.stringify(agare), `Fel ägare. ${sag}`);
+    krav(vem.skrivbara.join() === Object.keys(agare).filter((vag) => agare[vag] === 'node').join(), `Fel mappar går att skriva i. ${sag}`);
+  }
+  skriv(`Node och Blender kör aldrig som root, och arbetsmappen går att skriva i på en disk som root äger. ${DISKFALL.length} fall: ${DISKFALL.map(({ namn }) => namn).join(', ')}.`);
 }
 
 async function provaFilmen(): Promise<void> {
@@ -213,16 +273,17 @@ async function korTjansten(mapp: string, { adress, ca }: { adress: string; ca: s
   // inga nycklar. Därför provas att båda går i avbilden med filerna på disken, inte att de går i molnet.
   const miljo = {
     NODE_ENV: 'development', NODE_EXTRA_CA_CERTS: '/ca.pem',
-    DEALERWORKER_DATABAS_URL: adress, DEALERWORKER_MAPP: '/data/arbete', DEALERWORKER_FILMAPP: '/data/filer',
+    DEALERWORKER_DATABAS_URL: adress, DEALERWORKER_MAPP: '/data/arbete', DEALERWORKER_FILMAPP: '/tmp/filer',
   };
   skriv('Kommandot och tjänsten provas med NODE_ENV=development: i produktionen krävs nycklarna till molnets lager.');
 
-  const bytet = await korContainer('scout-dealerworker-bytet', flaggor, ['node', 'far-rullas-ut.ts'], { miljo });
+  // Utan disken och med kommandot som i LAS-MIG.md: startfilen körs två gånger, och den andra gången är den redan node.
+  const bytet = await korContainer('scout-dealerworker-bytet', flaggor, ['sh', 'som-node.sh', 'node', 'far-rullas-ut.ts'], { miljo });
   krav(bytet.kod === 0, `far-rullas-ut.ts ska ge 0 med en tom kö, och gav ${bytet.kod}:\n${bytet.ut}`);
   skriv(bytet.ut.trim());
 
   const tjansten = 'scout-dealerworker-tjanst';
-  const start = await korContainer(tjansten, ['--detach', ...flaggor], [], { miljo });
+  const start = await korContainer(tjansten, ['--detach', ...flaggor, ...ROOTS_DISK], [], { miljo });
   krav(start.kod === 0, `Containern startade inte:\n${start.ut}`);
   const logg = async (): Promise<string> => (await docker(['logs', tjansten])).ut;
   const slut = Date.now() + 60_000;
@@ -231,6 +292,8 @@ async function korTjansten(mapp: string, { adress, ca }: { adress: string; ca: s
     krav(Date.now() < slut, `Tjänsten blev inte startad på 60 sekunder:\n${await logg()}`);
     await vanta(500);
   }
+  const ettan = await docker(['exec', '--user', 'node', tjansten, 'cat', '/proc/1/status']);
+  krav(/^Uid:(?:\t[1-9]\d*){4}$/m.test(ettan.svar), `Tjänsten kör som root, eller så gick det inte att läsa:\n${ettan.ut}`);
   // Som värden gör vid en utrullning: SIGTERM, och tid att lämna tillbaka jobbet.
   await docker(['stop', '-t', '90', tjansten], { tidMs: 120_000 });
   const kod = await lasContainer(tjansten, '{{.State.ExitCode}}');
@@ -362,6 +425,8 @@ if (import.meta.main) {
     await lasAvbilden();
     steg('läser avbildens storlek');
     await provaStorleken();
+    steg('provar användaren och disken');
+    await provaDisken();
     steg('provar FFmpeg utan nät');
     await provaFilmen();
     steg('provar Blender utan nät');

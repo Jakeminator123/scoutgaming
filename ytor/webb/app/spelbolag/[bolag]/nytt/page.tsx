@@ -11,11 +11,11 @@ export const metadata: Metadata = { title: nytt.rubrik };
 
 export default skyddadSida<'/spelbolag/[bolag]/nytt', NyttSpelsidan>(
   '/spelbolag/[bolag]/nytt',
-  ({ data: { bolag, harFlera, valen, forval } }) => (
+  ({ aktor, data: { bolag, harFlera, valen, forval } }) => (
     <Bolagsskal bolag={bolag} harFlera={harFlera} vag="/spelbolag/[bolag]">
       <Sida rubrik={nytt.rubrik} ingress={forval ? nytt.ingress : undefined} atgarder={<Marke>{nytt.demo}</Marke>} className="gap-8">
         {forval ? (
-          <Spelformular bolag={bolag.slug} valuta={bolag.valuta} valen={valen} forval={forval} />
+          <Spelformular konto={aktor.kontoId} bolag={bolag.slug} valuta={bolag.valuta} valen={valen} forval={forval} />
         ) : (
           <Tomt rubrik={nytt.tomt.rubrik}>{nytt.tomt.rad}</Tomt>
         )}
