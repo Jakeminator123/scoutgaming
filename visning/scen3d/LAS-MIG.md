@@ -16,6 +16,7 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 - **`docka`** ställer dealern vid bordet. Se Dockan.
 - **`skapaFilmdealer`** spelar en hand med film i stället för dockan. Se Filmdealern.
 - **`visaPose`** och **`punkt`** visar en färdig pose på dealern och säger var handen syns på ytan. Se Posen.
+- **`stillbild`** ger scenen som JPEG i ett eget mått, eller null. Se Stillbilden.
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
@@ -130,6 +131,14 @@ För studions finlir. Spelarens sidor behöver den inte.
 - **`punkt(del, sida)`** ger handleden, armbågen eller blickpunkten i CSS-punkter. `sida` är hennes egen. Den gäller också utan pose, utom för blicken, som bara finns i en pose. Fråga igen när ytan ändrar storlek.
 - **`meter`** räknar om ett drag: så många punkter gånger `meter` är flytten längs bilden, på det avståndet från kameran.
 
+## Stillbilden
+
+`stillbild({ bredd, hojd })` ger en JPEG av scenen som den är nu, i just de bildpunkterna och med bordets kamera, hur liten ytan på sidan än är.
+
+- **Ytan lånas** för en ritning, och har sedan sin storlek och sin bild igen, också när något går fel. Allt sker i samma anrop, för webbläsaren sparar inte bilden på ytan.
+- **Null** är svaret före `klar`, efter `stang()`, när bilden inte gick att ta och när `arTom` säger att den är helt svart eller helt genomskinlig. Löftet nekas aldrig.
+- **Den vet inte om allt är framme.** Vänta själv på `bytBakgrund` och `docka` först.
+
 ## Filerna
 
 | Fil | Gör |
@@ -151,6 +160,7 @@ För studions finlir. Spelarens sidor behöver den inte.
 | `docka.ts` | Tar dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
 | `inspelning.ts` | Ritar dockan med mask, för den som filmar henne. Egen dörr |
 | `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
+| `stillbild.ts` | Scenen som JPEG, och `arTom`: om bilden är tom |
 | `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild, och om bilden har en mask under sig |
 | `studio.ts` | Lamporna, omgivningsljuset, den mörka fonden och golvet |
 | `bakgrund.ts` | Byter bakgrund, och ser till att det sista valet vinner |
@@ -186,4 +196,4 @@ För studions finlir. Spelarens sidor behöver den inte.
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Stillbilden prövas med en påhittad ritare och ritade bilder, och på riktigt när studion lägger ut en scen. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.

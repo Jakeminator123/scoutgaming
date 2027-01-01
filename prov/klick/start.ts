@@ -8,6 +8,7 @@ import process from 'node:process';
 import { lasFilmmapp } from '@scout/tjanster-dealerworker/filma';
 import { lasDockfiler } from '@scout/tjanster-dealerworker/jobb/dockan';
 import { taPort } from './provsida.ts';
+import { medBilderna } from './startprogram/bilderna.ts';
 import { brevtext, type LokaltBrev, skapaBrevlada } from './startprogram/brevladan.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
@@ -55,7 +56,7 @@ export async function oppnaWebben(
   // Före fördelaren, så att lagret stängs efter den och dess anslutningar.
   if (lager) attStanga.push(lager.stang);
   const svara = medFiler(skapaFordelare(regler, portar), filer);
-  const fordelare = await taPort(lager?.framfor(svara) ?? svara, ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta);
+  const fordelare = await taPort(lager?.framfor(medBilderna(svara, filer, lager.nyckel)) ?? svara, ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta);
   const efter = (steg: number): number | undefined => egna && fordelare.port + steg;
   // Fördelaren stänger inte förrän varje öppen anslutning är bruten.
   attStanga.push(fordelare.stang, async () => uppgradering.stang());

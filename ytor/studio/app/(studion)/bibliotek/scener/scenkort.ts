@@ -1,4 +1,5 @@
 // Ett kort i Dina scener: läget, vad som saknas, valen som bilden ritas ur och länken till steg 4. Ren kod.
+import { lasFilsokvag } from '@scout/grund-filer/format';
 import type { Scenpost, Scenutkast } from '@scout/innehall-scener/format';
 import { scenlank } from '../../../../scenadress.ts';
 import { studioadress } from '../../../../steg.ts';
@@ -15,6 +16,8 @@ export type Scenkort = {
   readonly lage: Scenpost['lage'] | 'ofullstandig';
   readonly brister: readonly Brist[];
   readonly utkast: Scenutkast;
+  /** Adressen till bilden som togs när scenen lades ut. Null när den saknas, och när scenen är ändrad sedan dess: då gäller ritningen. */
+  readonly bild: string | null;
   readonly lank: string;
   /** Minst ett bolag har scenen, också när den är ofullständig. */
   readonly utlagd: boolean;
@@ -45,8 +48,15 @@ function urLasta(last: Scenpost['last'], utbud: Utbud): Scenutkast {
   };
 }
 
-/** En scen som låstes utanför studion har inget utkast. Den är hel, och är därför aldrig ofullständig. */
-export function scenkort({ id, namn, utkast, revision, lage, last }: Scenpost, utbud: Utbud): Scenkort {
+/** Null utan lager, och för en sökväg som lagret inte kan ha gett. */
+const bildadress = (sokvag: string | null, lagret: string | null): string | null =>
+  lagret !== null && sokvag !== null && lasFilsokvag(sokvag) ? `${lagret}/${sokvag}` : null;
+
+/**
+ * En scen som låstes utanför studion har inget utkast. Den är hel, och är därför aldrig ofullständig. `lagret` är `film` ur
+ * `lasFiler`: början på adressen till det publika lagrets filer, utan snedstreck sist.
+ */
+export function scenkort({ id, namn, utkast, revision, lage, last }: Scenpost, utbud: Utbud, lagret: string | null): Scenkort {
   const visas = utkast ?? urLasta(last, utbud);
   const brister = utkast === null ? [] : bristerna(utkast, utbud);
   return {
@@ -55,6 +65,7 @@ export function scenkort({ id, namn, utkast, revision, lage, last }: Scenpost, u
     lage: brister.length > 0 ? 'ofullstandig' : lage,
     brister,
     utkast: visas,
+    bild: lage === 'utlagd' ? bildadress(last?.bild ?? null, lagret) : null,
     lank: STEG_4 + scenlank(visas, { id, revision }),
     utlagd: lage !== 'utkast',
   };

@@ -279,7 +279,7 @@ test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra
 });
 
 // Sist, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout.
-test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning', async (t) => {
+test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, två tryck ger en utläggning, och scenens bild syns i lobbyn', async (t) => {
   const loggaIn = async () => {
     const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
     t.after(stangFonster);

@@ -3,13 +3,15 @@
 import { type Bolag, minaBolag } from '@scout/grund-bolag';
 import { lasBolagetsSpel } from '@scout/grund-publicering';
 import type { Dealerval } from '@scout/innehall-scener/format';
+import { lasScenval } from '@scout/innehall-scener/lagring';
 import type { Gransniva } from '@scout/spel-blackjack/kontrakt/granser';
+import { lageradress } from '../../../../../delar/lager.ts';
 import type { Bolagslage } from '../../../../../delar/med-bolag.ts';
 import { type Lagesord, spellage } from '../../../../../delar/spellage.ts';
 import { EGET } from '../../../bolagsval.ts';
 import type { Publicerat } from '../../../publicera.ts';
 import type { Spelval } from '../../../spelval.ts';
-import { type Dealerrad, type Kvarval, lasValen, scenprovet, type Valen } from '../../nytt/nytt.ts';
+import { type Dealerrad, type Kvarval, lasValen, scenbilden, scenprovet, type Valen } from '../../nytt/nytt.ts';
 
 /** nu är valen som spelet har. revision skickas med ändringen, så att en gammal sida aldrig skriver över en nyare. */
 export type Speletssida = {
@@ -66,10 +68,11 @@ type Dealrarna = { valen: Valen; dealern: Dealerrad };
 /**
  * En rad för en scen som inte har någon bland valen. Dealern kan stå där med en annan av bolagets scener, och då byter raden scen.
  * Annars läggs en rad först. Sidan vet inte vilken bakgrund och vilket bord som är scenens egna. gar: scenen klarar prövningen.
+ * bild är scenens egen, för den andra scenens bild visar ett annat rum.
  */
 export function medSpeletsRad(
   { valen, klara }: { valen: Valen; klara: readonly Pick<Dealerval, 'scener'>[] },
-  { gar, slag, namn, ...scenen }: Pick<Dealerrad, 'scen' | 'version' | 'slag' | 'namn'> & { gar: boolean },
+  { gar, slag, namn, ...scenen }: Pick<Dealerrad, 'scen' | 'version' | 'slag' | 'namn'> & { gar: boolean; bild?: string | null },
 ): Dealrarna {
   const egna = { ...scenen, bakgrund: EGET, bord: EGET };
   const plats = klara.findIndex(({ scener }) => scener.includes(scenen.scen));
@@ -78,7 +81,7 @@ export function medSpeletsRad(
     const dealern = { ...rad, ...egna };
     return { valen: { ...valen, dealers: valen.dealers.with(plats, dealern) }, dealern };
   }
-  const dealern: Dealerrad = { ...egna, slag, namn, spelnamn: '', bild: null, kvar: gar ? 'gar' : 'maste_bytas' };
+  const dealern: Dealerrad = { bild: null, ...egna, slag, namn, spelnamn: '', kvar: gar ? 'gar' : 'maste_bytas' };
   return { valen: { ...valen, dealers: [dealern, ...valen.dealers] }, dealern };
 }
 
@@ -91,7 +94,9 @@ async function lasDealrarna(p: Bolagslage, { sceneId: scen, sceneVersion: versio
   if (dealern) return { valen: val.valen, dealern };
   const { godkand, rattighet, dealer: slag } = await scenprovet(p.tx, scen, version, null);
   const namn = val.tilldelade.find(({ sceneId }) => sceneId === scen)?.namn ?? '';
-  return medSpeletsRad(val, { scen, version, slag, namn, gar: godkand && rattighet !== 'blocked' });
+  const gar = godkand && rattighet !== 'blocked';
+  const bild = gar ? scenbilden(await lasScenval(p.tx, [scen], lageradress), { scen, version }) : null;
+  return medSpeletsRad(val, { scen, version, slag, namn, gar, bild });
 }
 
 /** Spelets eget val när det inte står bland bolagets, och dealerns egen när raden inte säger vilken det är. */

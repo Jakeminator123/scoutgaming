@@ -2,9 +2,9 @@
 import { type Bolag, minaBolag } from '@scout/grund-bolag';
 import type { Tx } from '@scout/grund-databas';
 import { lasBolagetsSpel, lasTilldelade, type Tilldelning } from '@scout/grund-publicering';
-import type { Bakgrundsval, Bordsval, Dealerscen, Dealerslag, Dealerval } from '@scout/innehall-scener/format';
+import type { Bakgrundsval, Bordsval, Dealerscen, Dealerslag, Dealerval, Scenval } from '@scout/innehall-scener/format';
 import { provaScen } from '@scout/innehall-scener/kontroll';
-import { lasBolagsval, lasScenunderlag } from '@scout/innehall-scener/lagring';
+import { lasBolagsval, lasScenunderlag, lasScenval } from '@scout/innehall-scener/lagring';
 import type { Gransniva, Sprak } from '@scout/spel-blackjack/kontrakt/granser';
 import { HANDLINGAR } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { speltider } from '@scout/spel-blackjack/kontrakt/tider';
@@ -13,7 +13,7 @@ import type { Bolagslage } from '../../../../delar/med-bolag.ts';
 
 /**
  * En dealer med scenen som följer med. bakgrund och bord är scenens egna, och spelnamn är scenens namn. En stillbild har ingen
- * dealer. kvar står bara på raden som ett spel har sedan förut och som inte går att välja på nytt. Med maste_bytas går spelet
+ * dealer. bild är adressen till bilden av just den scenen och versionen. kvar står bara på raden som ett spel har sedan förut och som inte går att välja på nytt. Med maste_bytas går spelet
  * bara att spara med en annan dealer, eller med bara ett nytt namn.
  */
 export type Dealerrad = {
@@ -51,7 +51,7 @@ export const scenprovet = async (tx: Tx, scen: string, version: number, bord: st
 
 /**
  * Raderna att välja bland. En dealer med flera scener får den första som godkand säger ja till, och är inte klar bara när ingen
- * går. klara är dealrarna i samma ordning som raderna, med scenen som raden har. spelnamn är scenernas namn.
+ * går. Raderna har ingen bild än: lasValen hämtar den när scenen är vald. klara är dealrarna i samma ordning som raderna, med scenen som raden har. spelnamn är scenernas namn.
  */
 export async function provaDealrarna(
   alla: readonly Dealerval[], spelnamn: ReadonlyMap<string, string>, godkand: (scen: Dealerscen) => Promise<boolean>,
@@ -68,9 +68,14 @@ export async function provaDealrarna(
     if (vald) klara.push({ ...dealer, ...vald });
     else ejKlara.push(dealer.namn);
   }
-  const rader = klara.map(({ sceneId: scen, version, slag, namn, bild, forval }) => (
-    { scen, version, slag, namn, spelnamn: spelnamn.get(scen) ?? namn, bild: bildadress(bild), ...forval }));
+  const rader = klara.map(({ sceneId: scen, version, slag, namn, forval }) => (
+    { scen, version, slag, namn, spelnamn: spelnamn.get(scen) ?? namn, bild: null, ...forval }));
   return { rader, klara, ejKlara };
+}
+
+/** Bilden av varje scen, när den är tagen av just den versionen. En annan scen med samma dealer har ett annat rum, så dess bild duger inte. */
+export function scenbilden(scener: readonly Pick<Scenval, 'sceneId' | 'version' | 'stillbild'>[], { scen, version }: Pick<Dealerrad, 'scen' | 'version'>): string | null {
+  return bildadress(scener.find((en) => en.sceneId === scen && en.version === version)?.stillbild ?? null);
 }
 
 /** Det bolaget får välja nu. klara är som i provaDealrarna. tilldelade har också de återkallade. */
@@ -83,12 +88,14 @@ export async function lasValen(
 
   const { rader, klara, ejKlara } = await provaDealrarna(
     alla, spelnamn, async ({ sceneId, version }) => (await scenprovet(tx, sceneId, version, null)).godkand);
+  const scener = await lasScenval(tx, rader.map(({ scen }) => scen), lageradress);
   return {
     valen: {
-      dealers: rader,
+      dealers: rader.map((rad) => ({ ...rad, bild: scenbilden(scener, rad) })),
       ejKlara,
       bakgrunder: bakgrunder.map((en) => ({ ...en, bild: bildadress(en.bild) })),
-      bord: bord.map((ett) => ({ ...ett, bild: bildadress(ett.bild) })),
+      // Bordets bild är en hel scen med dealer och rum. Filten säger bättre vilket bord det är.
+      bord: bord.map((ett) => ({ ...ett, bild: null })),
     },
     klara,
     tilldelade,

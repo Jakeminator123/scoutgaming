@@ -5,10 +5,11 @@ import type { Tx } from '@scout/grund-databas';
 import { PubliceringsFel, skapaSpel } from '@scout/grund-publicering';
 import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
 import { lasNyttSpel, lasSpelandring } from '../../api/bolagskroppar.ts';
+import { nytt as ord } from '../../../texter/spelbolag/nytt.ts';
 import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
 import { EGET } from '../bolagsval.ts';
 import {
-  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
+  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
 } from '../spelval.ts';
 
 const id = (nr: number) => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
@@ -55,6 +56,18 @@ test('orörda förval är inte ändrade, inte heller efter att dealern bytts fra
   for (const andring of [
     { scen: tva.scen }, { bakgrund: tva.bakgrund }, { bord: tva.bord }, { namn: 'Fredagsbordet' }, { namn: '' }, { sprak: 'en' }, { grans: 'high' },
   ] as const) assert.equal(andrat({ ...forst, ...andring }, forst), true, JSON.stringify(andring));
+});
+
+test('kortet visar scenens bild som lobbyn gör, och raden säger när bolaget har valt en annan bakgrund eller ett annat bord', () => {
+  const medBild: Valen = { ...valen, dealers: [{ ...ett, bild: '/bild-ett.jpg' }, { ...tva, bild: '/bild-tva.jpg' }, tre] };
+  const { rad, medBild: riktig, egnaVal } = ord.lobbyn;
+  for (const byt of [{}, { namn: 'Fredagsbordet', sprak: 'en', grans: 'high' }, { bakgrund: EGET, bord: EGET }] as const) {
+    assert.deepEqual(kortbild({ ...forst, ...byt }, medBild), { bild: '/bild-ett.jpg', rad: riktig }, JSON.stringify(byt));
+  }
+  for (const byt of [{ bakgrund: tva.bakgrund }, { bord: tva.bord }]) assert.deepEqual(kortbild({ ...forst, ...byt }, medBild), { bild: '/bild-ett.jpg', rad: egnaVal }, JSON.stringify(byt));
+  assert.equal(kortbild(bytDealer(forst, tva, medBild), medBild).bild, '/bild-tva.jpg');
+  // En dealer vars scen saknar bild: kortet och raden är som förut, vad bolaget än väljer.
+  for (const byt of [{}, { bord: tva.bord }]) assert.deepEqual(kortbild({ ...bytDealer(forst, tre, medBild), ...byt }, medBild), { bild: null, rad });
 });
 
 // room-limit-profiles.

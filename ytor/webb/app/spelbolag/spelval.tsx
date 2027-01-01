@@ -10,7 +10,7 @@ import { andra as andraord } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
 import type { Forval, Kvarval, Valen } from './[bolag]/nytt/nytt.ts';
 import {
-  andrat, andringsfel, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kvarvalen, lobbykort, NIVAER, nyttfel, REDO, skapaAndringsforsok, skapaSpelforsok,
+  andrat, andringsfel, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kvarvalen, lobbykort, NIVAER, nyttfel, REDO, skapaAndringsforsok, skapaSpelforsok,
   type Spelforsok, type Spelval,
 } from './spelval.ts';
 import { Valbild } from './valbild.tsx';
@@ -105,6 +105,7 @@ function Formular({ bolag, valuta, valen, forst, adress, orden, skapa }: Gemensa
   // I Ändra spel skickar ett andra försök aldrig samma sak. Sidan läses om i stället, och visar det som är sparat.
   const lasIn = last && adress !== undefined;
   const kvar = kvarvalen(val, valen);
+  const kortet = kortbild(val, valen);
   const visningen = (id: string) => valen.bakgrunder.find((en) => en.id === id)?.visning;
   const bordet = (id: string) => valen.bord.find((ett) => ett.bord.id === id)?.bord;
 
@@ -172,9 +173,11 @@ function Formular({ bolag, valuta, valen, forst, adress, orden, skapa }: Gemensa
         <aside className="grid min-w-0 content-start gap-4 lg:sticky lg:top-6 lg:self-start">
           <div>
             <h2 className="text-xl">{ord.lobbyn.rubrik}</h2>
-            <p className="mt-1 text-base text-svag">{ord.lobbyn.rad}</p>
+            <p className="mt-1 text-base text-svag">{kortet.rad}</p>
           </div>
-          <Spelkort spel={lobbykort(val, valuta, adress ?? ljusUr)} sprak="sv" />
+          <div className="w-full max-w-md">
+            <Spelkort spel={lobbykort(val, valuta, adress ?? ljusUr)} sprak="sv" bild={kortet.bild} />
+          </div>
           {fel ? (
             <div role="alert" className="flex items-start gap-2.5 rounded-md border border-fel/40 bg-fel/10 p-3 text-base text-fel">
               <Varningsikon aria-hidden className="mt-0.5 size-4 shrink-0" />

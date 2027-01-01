@@ -75,6 +75,8 @@ export type Uppspelare = {
    * pose med en blick visas. `sida` är hennes egen, och null för blicken.
    */
   punkt(del: Posedel, sida: 'R' | 'L' | null): Skarmpunkt | null;
+  /** Scenen som den är nu, som JPEG i just det måttet. Null före `klar`, efter stang(), när bilden blev tom och när den inte gick att ta. */
+  stillbild(matt: { readonly bredd: number; readonly hojd: number }): Promise<Blob | null>;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */

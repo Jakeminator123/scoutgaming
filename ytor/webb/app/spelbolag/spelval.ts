@@ -102,6 +102,15 @@ export function lobbykort({ namn, sprak, grans }: Spelval, valuta: string, ljusU
   return { namn: namn.trim() || ord.lobbyn.utanNamn, adress: arSpeladress(adress) ? adress : 'spel', sprak, valuta, minMinor, maxMinor };
 }
 
+/** Bilden på kortet, och raden om den. Lobbyn visar alltid scenens egen bild, också när bolaget har valt annat, och då säger raden det. */
+export function kortbild(val: Spelval, valen: Valen): { bild: string | null; rad: string } {
+  const dealer = dealern(valen, val.scen);
+  const { rad, medBild, egnaVal } = ord.lobbyn;
+  if (dealer.bild === null) return { bild: null, rad };
+  const egna = (['bakgrund', 'bord'] as const).every((falt) => [EGET, dealer[falt]].includes(val[falt]));
+  return { bild: dealer.bild, rad: egna ? medBild : egnaVal };
+}
+
 /** Skapas en gång per sida. visa ritar läget, och ga öppnar Era spel med beskedet om spelet. */
 export function skapaSpelforsok({ visa, ga, hamta }: { visa(lage: Forsokslage): void; ga(vag: string): void; hamta?: typeof fetch }): Spelforsok {
   let inne = false;
