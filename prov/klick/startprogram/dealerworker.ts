@@ -16,9 +16,12 @@ const TJANSTEN = join(import.meta.dirname, '../../../tjanster/dealerworker');
 /** Så länge väntar titten på att det påhittade jobbet blir klart. */
 const LANGSTA_VANTAN = 60_000;
 
-/** Hela dealerworkerns miljö. mapp är dess egen tillfälliga mapp, där jobbens filer får en del. filmapp är fillagrets. */
+/**
+ * Hela dealerworkerns miljö. mapp är dess egen tillfälliga mapp, där jobbens filer får en del. filmapp är fillagrets. paket är den
+ * fulla sökvägen till rörelsepaketet. Utan det finns variabeln inte, och då läser jobbet rörelserna ur fillagret.
+ */
 export function dealerworkermiljo(
-  val: { databas: string; mapp: string; filmapp: string; cafil: string },
+  val: { databas: string; mapp: string; filmapp: string; cafil: string; paket?: string | undefined },
   fran: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
   return {
@@ -27,6 +30,7 @@ export function dealerworkermiljo(
     DEALERWORKER_DATABAS_URL: val.databas,
     DEALERWORKER_MAPP: join(val.mapp, 'arbete'),
     DEALERWORKER_FILMAPP: val.filmapp,
+    ...(val.paket !== undefined && { DEALERWORKER_RORELSEPAKET: val.paket }),
   };
 }
 
@@ -36,7 +40,7 @@ export function dealerworkermiljo(
  * för titten.
  */
 export async function startaDealerworker(
-  val: { databas: string; ca: string; filmapp: string | undefined; pahittad?: boolean },
+  val: { databas: string; ca: string; filmapp: string | undefined; pahittad?: boolean; paket?: string | undefined },
 ): Promise<Dealerworker> {
   const databas = kravEgenDator(val.databas);
   // Den verkliga sökvägen: Windows kan ge den tillfälliga mappen ett kort namn.
@@ -48,7 +52,7 @@ export async function startaDealerworker(
     const filmapp = val.filmapp === undefined ? join(mapp, 'filer') : await realpath(val.filmapp);
     const { slut, stang } = await startaProcess(join(TJANSTEN, val.pahittad ? 'prov/pahittad.ts' : 'start.ts'), {
       namn: 'Dealerworkern',
-      miljo: dealerworkermiljo({ databas, mapp, filmapp, cafil }),
+      miljo: dealerworkermiljo({ databas, mapp, filmapp, cafil, paket: val.paket }),
       visa: val.pahittad === true,
     });
     return { mapp, slut, stang: () => stang().finally(stada) };

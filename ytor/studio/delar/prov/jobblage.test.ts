@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { FELKODER, JOBBLAGEN } from '@scout/grund-jobb/typer';
 import type { Jobbsvar } from '../../jobbrutter.ts';
+// Läses för sin krok: utan den kan Node inte läsa jobbrad.tsx.
+import '../../prov/rita.ts';
 import { jobb as ord } from '../../texter/jobb.ts';
-import { foljJobb, type Jobbnytt, type Jobbuppgift, jobbvisning, medFramsteg } from '../jobblage.ts';
+import { fjardedel, foljJobb, type Jobbnytt, type Jobbuppgift, jobbvisning, medFramsteg } from '../jobblage.ts';
 
 const KOAT: Jobbuppgift = { id: 'jobb-1', typ: 'ta-emot-docka', lage: 'queued', framsteg: null, fel: null, avbryts: false, skapad: '2027-01-01T00:00:00.000Z', slut: null };
 const PAGAR: Jobbuppgift = { ...KOAT, lage: 'running', framsteg: { steg: 'laser', tal: { filer: 2 } } };
@@ -99,4 +103,39 @@ test('frågorna slutar när jobbet är slut, när servern säger nej och när si
 
   const stangd = await folj([svara(PAGAR), svara(PAGAR), svara(PAGAR)], 2);
   assert.deepEqual([stangd.anrop.length, stangd.visat.length], [1, 1]);
+});
+
+test('en mening per passerad fjärdedel, aldrig att allt är klart, och sidans egna felord går före de vanliga', () => {
+  const sagt = (alla: number) => Array.from({ length: alla + 1 }, (_, klara) => fjardedel({ klara, alla }));
+  const [en, tva, tre] = ord.fjardedelar;
+  assert.deepEqual(sagt(8), [null, null, en, en, tva, tva, tre, tre, tre]);
+  assert.deepEqual([...new Set(sagt(74))], [null, en, tva, tre], 'tre besked på 74 steg');
+  assert.deepEqual([sagt(1), sagt(3)], [[null, tre], [null, en, tva, tre]]);
+  assert.deepEqual(sagt(0), [null]);
+
+  const raden = (fel: Jobbuppgift['fel'], lage: Jobbuppgift['lage'] = 'failed') => jobbvisning({ ...KOAT, lage, fel }, null, { underlag: 'Sidans ord.', okant: 'Sidans okända.' }).rad;
+  assert.deepEqual([raden('underlag'), raden(null), raden('lagring')], ['Sidans ord.', 'Sidans okända.', ord.fel.lagring]);
+  assert.equal(raden('underlag', 'queued'), ord.forsokTill, 'ett försök som görs om är inget fel än');
+});
+
+test('mätaren och talet ligger utanför det som läses upp, och utan mätaren ritas raderna där som förut', async () => {
+  const { Jobbrad } = await import('../jobbrad.tsx');
+  const rita = (jobb: Jobbuppgift, mataren?: Parameters<typeof Jobbrad>[0]['mataren']): { html: string; upplast: string } => {
+    const html = renderToStaticMarkup(createElement(Jobbrad, { jobb, rubrik: 'Provet', rader: ({ tal }) => [`${tal.filer} filer kvar.`], ...(mataren && { mataren }) }));
+    return { html, upplast: /<div aria-live="polite"[^>]*>(.*?)<\/div>/s.exec(html)![1]! };
+  };
+  const halvvags = () => ({ klara: 5, alla: 10, rad: '5 av 10' });
+  const med = rita(PAGAR, halvvags);
+  const progress = /<progress [^>]*>/.exec(med.html)?.[0] ?? '';
+  for (const del of [`aria-label="${ord.matare}"`, 'aria-valuetext="5 av 10"', 'value="5"', 'max="10"']) assert.ok(progress.includes(` ${del}`), del);
+  assert.match(med.html, /<span aria-hidden="true"[^>]*>5 av 10<\/span>/);
+  assert.equal(med.upplast.replaceAll(/<[^>]+>/g, ''), ord.fjardedelar[1], 'bara meningen, varken talet eller raderna');
+
+  // Ett framsteg som mätaren inte känner, och en sida utan mätare: raderna som förut.
+  for (const utan of [rita(PAGAR, () => null), rita(PAGAR)]) {
+    assert.doesNotMatch(utan.html, /<progress/);
+    assert.match(utan.upplast, /<li>2 filer kvar\.<\/li>/);
+  }
+  // Innan jobbet har börjat och när det är slut finns inget att mäta.
+  for (const jobb of [KOAT, KLART, { ...PAGAR, lage: 'cancelled' } satisfies Jobbuppgift]) assert.doesNotMatch(rita(jobb, halvvags).html, /<progress/, jobb.lage);
 });
