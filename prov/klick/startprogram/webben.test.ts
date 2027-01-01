@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BORDSFIL, RUMSBILDER } from './filerna.ts';
+import { BORDSFIL, DOCKFILER, RUMSBILDER } from './filerna.ts';
 import { LAGERVAG } from './fillagret.ts';
 import { studiomiljo } from './studion.ts';
 import { webbmiljo } from './webben.ts';
@@ -9,7 +9,7 @@ import { webbmiljo } from './webben.ts';
 const ARVT = Object.fromEntries([
   'WEBB_DATABAS_URL', 'STUDIO_DATABAS_URL', 'STUDIO_ADRESS', 'SCOUT_MIGRATOR_ADRESS', 'PUBLIK_ADRESS', 'VERCEL',
   'VERCEL_PROJECT_PRODUCTION_URL', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'INGRESS_LAGE', 'NODE_OPTIONS', 'NODE_ENV',
-  'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT', 'BORDSFIL', 'RUMSBILDER', 'FILLAGER', 'FILLAGER_NYCKEL', 'PERSONFILER_OPPNA',
+  'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT', 'BORDSFIL', 'RUMSBILDER', 'DOCKFILER', 'FILLAGER', 'FILLAGER_NYCKEL', 'PERSONFILER_OPPNA',
 ].map((namn) => [namn, '1']));
 const DATORNS = { Path: 'program', SystemRoot: 'windows', TEMP: 'datorns' };
 const VAL = { adress: 'http://localhost:4440', databas: 'databasens adress', cafil: 'ca.crt' };
@@ -39,9 +39,9 @@ test('studion får sin egen databasadress, den publika adressen, var filerna lig
   const egen = { TEMP: 'egen mapp', TMP: 'egen mapp', TMPDIR: 'egen mapp' };
   assert.deepEqual(studiomiljo(STUDIONS, { ...ARVT, ...DATORNS }), {
     ...DATORNS, ...EGET, ...egen, PUBLIK_ADRESS: VAL.adress, STUDIO_DATABAS_URL: VAL.databas, NODE_EXTRA_CA_CERTS: STUDIONS.cafil,
-    BORDSFIL, RUMSBILDER, FILLAGER: `${VAL.adress}${LAGERVAG}`, FILLAGER_NYCKEL: STUDIONS.nyckel, PERSONFILER_OPPNA: '',
+    BORDSFIL, RUMSBILDER, DOCKFILER, FILLAGER: `${VAL.adress}${LAGERVAG}`, FILLAGER_NYCKEL: STUDIONS.nyckel, PERSONFILER_OPPNA: '',
   });
-  assert.deepEqual([BORDSFIL, RUMSBILDER, LAGERVAG], ['/lokala-filer/bord.glb', '/lokala-filer/rum/', '/lokala-filer/lager']);
+  assert.deepEqual([BORDSFIL, RUMSBILDER, DOCKFILER, LAGERVAG], ['/lokala-filer/bord.glb', '/lokala-filer/rum/', '/lokala-filer/docka/', '/lokala-filer/lager']);
   assert.deepEqual(studiomiljo(undefined, { ...ARVT, PERSONFILER_OPPNA: 'ja' }), EGET);
 });
 

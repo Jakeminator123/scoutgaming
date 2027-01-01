@@ -1,4 +1,4 @@
-// Raderingen av en person på studions steg 1, till start.test.ts: rutan, namnet, förloppet och kortet efteråt. Inga egna prov.
+// Raderingen av en person på studions steg 1, till studion.test.ts: rutan, namnet, förloppet och kortet efteråt. Inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { brister } from './lobbyn.ts';

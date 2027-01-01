@@ -1,0 +1,44 @@
+// Det som saknas, mot kartans eget underlag. Inget prov nämner ett antal ur listan.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { graStudio as ord, saknadtext } from '../../../../texter/gra-studio.ts';
+import { laget, type Ruta } from '../../3-rorelser/karta.ts';
+import { kartunderlag } from '../../3-rorelser/underlag.ts';
+import { detSomSaknas, type Saknadgrupp } from '../saknas.ts';
+
+const { rutor } = kartunderlag();
+const utanRorelse = (ids: readonly string[]): readonly Ruta[] => rutor.map((ruta) => (ids.includes(ruta.id) ? { ...ruta, vagar: [] } : ruta));
+const hal = (bland: readonly Ruta[]) => bland.filter((ruta) => laget(ruta, { bara: 'allt', hogstaNiva: null }) !== 'finns').map(({ id }) => id).toSorted();
+
+/** Gruppen som rutornas id:n igen: varje plats gånger varje kort. */
+const utrullad = ({ handling, hand, riktning, platser, kort }: Saknadgrupp): string[] =>
+  (platser.length > 0 ? platser : [null]).flatMap((plats) => (kort.length > 0 ? kort : [null]).map((nr) =>
+    [handling, plats && `p${plats}`, hand && `h${hand}`, nr && `k${nr}`, riktning].filter(Boolean).join('.')));
+
+test('grupperna ger tillbaka precis de rutor som är hål', () => {
+  // Det andra underlaget har en lucka mitt i en hand, en hel hand och dealerns kort: då måste en grupp delas.
+  const luckor = utanRorelse(['ge-kort.p2.h1.k5', 'ge-kort.p3.h1.k5', 'ge-kort.p3.h1.k6', 'ge-kort.p1.h2.k2', 'ge-kort.k4', 'samla-in', 'samla-in.p7']);
+  for (const underlag of [rutor, luckor]) {
+    const halen = hal(underlag);
+    assert.ok(halen.length > 0);
+    assert.deepEqual(detSomSaknas(underlag).flatMap(utrullad).toSorted(), halen);
+  }
+});
+
+test('en rörelse som krävs och saknas står först, med sitt namn', () => {
+  assert.ok(detSomSaknas(rutor).every(({ kravs }) => !kravs), 'något som krävs saknas redan i listan');
+  const saknas = detSomSaknas(utanRorelse(['ge-kort.p2.h1.k5', 'samla-in.p3', 'samla-in.p4']));
+  assert.deepEqual(saknas.filter(({ kravs }) => kravs).map(saknadtext), ['Kort 5 till plats 2', 'Samla in från plats 3–4']);
+  assert.deepEqual(saknas.slice(0, 2).map(({ kravs }) => kravs), [true, true]);
+  assert.ok(saknas.length > 2);
+  assert.match(ord.underDealer(saknas.filter(({ kravs }) => kravs).map(saknadtext), true), /saknas: Kort 5 till plats 2 och Samla in från plats 3–4\.$/);
+  // Hand 3 står med, fast den inte går att trycka på.
+  const tredje = saknas.find(({ handling, hand }) => handling === 'ge-kort' && hand === 3);
+  assert.ok(tredje);
+  assert.match(saknadtext(tredje), /^Kort \S+ till plats \S+, hand 3$/);
+});
+
+test('saknas inget är listan tom, och meningen under Dealer säger det', () => {
+  assert.deepEqual(detSomSaknas(rutor.filter((ruta) => !hal(rutor).includes(ruta.id))), []);
+  for (const harDocka of [true, false]) assert.match(ord.underDealer([], harDocka), /Inget som en runda kräver saknas\.$/);
+});

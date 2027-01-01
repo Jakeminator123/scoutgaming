@@ -28,7 +28,7 @@ Källor: `package.json` och `package-lock.json` i respektive repo samt `npm view
 
 ### Node kör TypeScript direkt
 
-**Slutsats: det är redan bevisat i Jakobs egna repon, också i drift.**
+**Slutsats: det är redan bevisat i ägarens egna repon, också i drift.**
 
 - Casino kör sin server med `node studion/docker/server.ts` i containern på Render (`studion/docker/webb.Dockerfile`, sista raden) och sina prov med `node --test` på `.ts`-filer (`package.json`). 767 av casinos kodfiler är `.ts`.
 - Games gör likadant (`"test": "node --test --test-concurrency=4 tester/*.test.ts ..."`).
@@ -176,9 +176,9 @@ Inga hemligheter i CI. Repot är publikt, och dagens jobb `migration-readiness` 
 Kravet på namnen ställs i GitHub, i regelsamlingen "main: pull requests only" (24642403). Den kräver dessutom att checkarna kommer från GitHub Actions (`integration_id` 15368). Jag läste den via GitHubs API 29 december.
 
 - **Casinos arbetsflöde går inte att kopiera rakt av:** dess jobb heter `Casino`, inte `CI`.
-- **Stommens PR prövas av den gamla grenvakten från `main`** och av den nya `CI`. Den måste alltså komma från en gren `jakob/*` och öppnas av Jakobs konto.
+- **Stommens PR prövas av den gamla grenvakten från `main`** och av den nya `CI`. Den måste alltså komma från en gren `jakob/*` och öppnas av ägarens konto.
 - **Dagens `tools/merge-pr.mjs` kan inte merga stommen.** Verktyget kräver att `CI` kommer från ett flöde med namnet "Croupier GitHub checks" (rad 98 till 103). Merga med `gh pr merge <nr> --merge --match-head-commit <sha>`.
-- **Reglerna binder inte Jakobs konto.** Regelsamlingen låter administratörsrollen gå förbi den. En agent som kör med hans inloggning kan alltså också göra det. Regeln "aldrig `--admin`" behöver stå i nya AGENTS.md.
+- **Reglerna binder inte ägarens konto.** Regelsamlingen låter administratörsrollen gå förbi den. En agent som kör med hans inloggning kan alltså också göra det. Regeln "aldrig `--admin`" behöver stå i nya AGENTS.md.
 
 ### Flöden som tas bort
 
@@ -194,7 +194,7 @@ Schemalagda, som annars blir röda på en tom stomme:
 
 ### Lokalt före commit
 
-En hook, `.githooks/pre-commit`: typkontroll, Oxlint och importprovet. Skattning under tio sekunder. Inga prov, inget bygge och inget krav på arbetskopia. CI provar resten, enligt Jakobs tidigare önskemål om snabba agenter. Ett kommando kör allt för den som vill: `npm run kontroll`. Hooksökvägen är redan `.githooks` i den här klonen; en ny klon sätter den med ett kommando i README.
+En hook, `.githooks/pre-commit`: typkontroll, Oxlint och importprovet. Skattning under tio sekunder. Inga prov, inget bygge och inget krav på arbetskopia. CI provar resten, enligt ägarens tidigare önskemål om snabba agenter. Ett kommando kör allt för den som vill: `npm run kontroll`. Hooksökvägen är redan `.githooks` i den här klonen; en ny klon sätter den med ett kommando i README.
 
 ## 5. Dagens leveransverktyg
 
@@ -209,7 +209,7 @@ En hook, `.githooks/pre-commit`: typkontroll, Oxlint och importprovet. Skattning
 | Dokumentlänkar | `check-documentation.mjs` | Ett kort prov: relativa länkar i Markdown ska leda till en fil |
 | Låst deploy av motorn | `render-deploy.mjs` och `render-services.json` | Skrivs om i etapp 7. Exakt commit, som måste finnas på `main` |
 
-Varför grenvakten är kvar fast Jakob är ensam leverantör: Kevin har skrivrätt i repot (`inbox/people.json`), och regelsamlingen kräver noll godkännanden. Utan vakten kan han merga sin egen PR. Den dag bara Jakob har skrivrätt kan vakten tas bort, tillsammans med kravet i GitHub.
+Varför grenvakten är kvar fast ägaren är ensam leverantör: en medarbetare har skrivrätt i repot (`inbox/people.json`), och regelsamlingen kräver noll godkännanden. Utan vakten kan han merga sin egen PR. Den dag bara ägaren har skrivrätt kan vakten tas bort, tillsammans med kravet i GitHub.
 
 Försvinner: merge-tåget, push-omslaget, `pre-commit-full`, liggaren över provade commits, självstädningen, vakten över huvudcheckouten, hookarna `pre-push` och `post-checkout`, urvalet `ci-changes.mjs`, kretsloppet, Atlas, terminologi- och designkontrollerna, registret över miljövariabler, vakterna över föräldralösa och hoppade prov, lagposten i `inbox/`, PR-mallen och `CODEOWNERS`. GitHub kräver inte kodägarens granskning i dag, så den sista filen har ingen verkan. Miljövariabler läses i stället av en typad konfigurationsfil per tjänst, som vägrar starta när ett värde saknas.
 
@@ -243,7 +243,7 @@ Till det kommer `nystart/` tills etapp 8, och `.gitguardian.yaml`, som är dagen
 
 Först in i etapp 4, i samma PR som spelkärnan: jobbet `spelserver`, databastjänsten i CI, grundschemat och en neutral exempeluppsättning av bolag, spel och scen.
 
-Så här vet vi att stommen är klar: båda checkarna är gröna på PR:en, `npm run kontroll` är grön på Jakobs dator, och ett avsiktligt typfel, en förbjuden import och en tom provmapp gör var sitt `CI` rött på en provgren.
+Så här vet vi att stommen är klar: båda checkarna är gröna på PR:en, `npm run kontroll` är grön på ägarens dator, och ett avsiktligt typfel, en förbjuden import och en tom provmapp gör var sitt `CI` rött på en provgren.
 
 ## Invändningar
 

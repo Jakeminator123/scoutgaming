@@ -31,6 +31,7 @@
     "@scout/innehall-rorelser": "0.0.0",
     "@scout/innehall-rorelsescheman": "0.0.0",
     "@scout/innehall-dockor": "0.0.0",
-    "@scout/spel-blackjack": "0.0.0"
+    "@scout/spel-blackjack": "0.0.0",
+    "@scout/innehall-rigg": "0.0.0"
   }
 }

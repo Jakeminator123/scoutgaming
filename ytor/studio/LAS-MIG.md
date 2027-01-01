@@ -12,6 +12,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
+| `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
@@ -103,7 +104,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 
 ## Steg 3, Rörelser
 
-Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Bara läsning, utan rutt. Kartan visar rörelserna som alla dealrar delar, aldrig en dealers egna klipp.
+Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. Bara läsning, utan rutt. Kartan visar rörelserna som alla dealrar delar, aldrig en dealers egna klipp.
 
 | Fil i `app/(studion)/3-rorelser/` | Innehåll |
 |---|---|
@@ -114,6 +115,9 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `rundan.tsx`, `filtren.tsx` | Summan och en knapp per stadium. *Det som krävs* eller *Allt*, nivån, och *Bara det som saknas* |
 | `rutnat.tsx`, `rutrad.tsx`, `ruta.tsx` | Tabellen plats gånger kort eller hand, rutorna utanför den, och själva rutan |
 | `utan-ruta.tsx` | Filmerna som ingen har tolkat, hopfällda |
+| `grannar.ts` | Rundans ordning, och klippet före och efter en väg. Ren kod |
+| `leden.ts` | Filens namn, korten som ligger och läggs, och var en följd delas. Ren kod |
+| `spelruta.tsx`, `dockscen.ts` | *Spela* och *Spela med grannarna*. `dockscen.ts` hämtar 3D-koden, bordet, dockan och rörelserna, utan React |
 | `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen` och `tagningen` har var sin fil |
 
 - **Det som krävs kommer ur kontraktet,** `HANDLINGAR` i `spel/blackjack`, aldrig ur listan. Annars syns inget hål.
@@ -122,11 +126,38 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Rutnätet är ett enda stopp för Tab:** rutan man stod på senast, annars den valda, annars den första. Pilarna, Home och End flyttar, och Enter väljer.
 - **Under 1 024 px** ligger klippkortet under kartan. Fokus går dit vid ett val, och *Till kartan* går tillbaka till rutan. Tabellen rullar i sin egen ram.
 - **Klickprovet läser** `data-ruta`, `data-lage`, `data-stadium`, `data-finns`, `data-av`, `data-summan` och `data-vald`.
+- **Rundans ordning är inte rutnätets.** Dealern ger kort 1 till varje plats och sig själv, sedan kort 2. `ORDNINGEN` i `grannar.ts` har en rad per handling, och en ny handling utan rad fälls av typkontrollen.
+- **Grannen** är närmaste klipp som finns i urvalet, så hål hoppas över. Den spelas på vägen som möter det valda, annars på sin första. *Dra kort* och vägen hem är bara grannar till ett klipp som börjar eller slutar mitt i samma kort.
+- **Filens namn** räknas ur rutan och vägen: `ge-kort.p2.h1.k3.A2.3-A2.3`. Avtryck och nycklar når aldrig sidan.
+- **Möts två klipp inte** delas följden i `delaDarDeInteMots`, med samma regel som dockspelaren, som annars kastar.
+- **Korten är sidans.** Valörerna är påhittade och lika varje gång, ur `spelplan.ts`, och dealerns andra kort är dolt tills det vänds.
+- **Inget 3D hämtas före första trycket,** och ett fel stannar i rutan. Kartan läser aldrig om det gick att spela. En rörelse får ta 15 sekunder och 3D-koden 30, sedan säger rutan vad som inte gick.
+- **Bilden och raden hör till klippet man tryckte på.** Väljer man något annat döljs de, men ytan är kvar i sidan, så att scenen inte byggs om.
 - **En ny del i klippkortet** är en egen fil och en rad i `hogerruta.tsx`. Orden står i `texter/kartan.ts`.
+
+## Tagningsplanen
+
+`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står på studions första sida.
+
+**Inget går att köpa här.** Sidan har ingen knapp, inget fält och ingen rutt, och når varken köpen eller en leverantör. `prov/tagningsplansidan.test.ts` fäller den annars.
+
+| Fil | Innehåll |
+|---|---|
+| `tagningsplanen.ts` | `lasUnderlaget` läser dealrarna, klippen och direktiven. `planenFor` räknar hela svaret, utan databas |
+| `filmpris.ts` | Priset per sekund film, och dagen då det lästes |
+| `app/(studion)/3-rorelser/tagningsplan/page.tsx` | Ritar svaret på servern. Räknar inget |
+| `texter/tagningsplan.ts` | Orden. Vad dealern gör heter detsamma som i steg 4 |
+
+- **Dealern väljs med en länk,** `?dealer=<id>`. Utan den visas *En ny dealer*, där inget är filmat.
+- **Alla direktiv syns.** En rörelse som ligger inne i en annan filmas inte för sig. Har den ett direktiv står den under *Ingår i andra rörelser*.
+- **Två lägen utan tagningar:** *Alla tagningar är filmade* när korten som räknas fram är kvar, och *Allt är klart* först när de också finns.
+- **Ett okänt pris heter *Okänt*,** aldrig 0. Går en uppgift inte att planera är hela summan okänd.
+- **Räkningen** står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md): vad som behövs, hur det läggs i tagningar och priset.
+- **Bilder och omtagningar är inte med i priset,** och sidan säger det.
 
 ## Steg 4, Grå studio
 
-Bordet i 3D med vald bakgrund, bord, sko och slask, och egna filmklipp som dealer. Inget sparas: valen står i adressen, så en skickad länk ger samma scen.
+Bordet i 3D med vald bakgrund, bord, sko och slask. Dealern är dockan, som delar det kort man trycker på, eller egna filmklipp. Inget sparas: valen står i adressen, så en skickad länk ger samma scen.
 
 `?dealer=docka&bakgrund=venedig&bord=vinrod&sko=klar&slask=klar`
 
@@ -146,9 +177,25 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `valj.tsx`, `lagg-till.tsx` | Dealer, bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
 | `kopiera.tsx`, `kopiera.ts` | *Kopiera länken*. Saknas urklippet eller säger det nej visas länken i ett fält. Det prövas i `kopiera.ts`, utan webbläsare |
 | `prova-film.tsx` | Rutan för egna filmklipp, under valet *Film*. Stängs den släpps filmerna och bordet töms |
-| `spela.tsx`, `korten.tsx`, `rundan.tsx`, `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
+| `korten.tsx`, `vagval.tsx` | *Korten*, under *Visa mer*: hand 1 eller 2, rutnätet, rutans vägar som knappar, och raden om vad som hände |
+| `tackning.tsx` | *Det som saknas*, under *Visa mer* |
+| `kortval.ts`, `saknas.ts` | Ren kod: rutorna som går att trycka på med vägarnas namn, och det som saknas i grupper |
+| `dockan.ts`, `dockhallaren.ts` | Dockan vid bordet som redan visas. En docka för hela sidan, med läget och varvet |
+| `spela.tsx`, `rundan.tsx`, `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
 
-Under *Dealer* väljer man *Docka* eller *Film*. Dockan syns inte än. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Dealerns egna klipp visas inte än. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första trycket på ett kort, och raden där säger om något som en runda kräver saknas. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Dealerns egna klipp visas inte än. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+
+### Klicka ett kort
+
+Rutnätet är kartans från steg 3, med samma tangenter. Bara läsning: ingen rutt, och inget sparas.
+
+- **Ett tryck blir en rörelse så här:** `forvaldVag` väljer den hela given, från skon till skon, annars rutans första väg. `leden.ts` i steg 3 gör vägen till ett filnamn och kort, och `dockscen.ts` hämtar och spelar den. `dockan.ts` ger den scenen som redan är öppen, så det finns bara en spelare.
+- **Vägarna** står som knappar under rutnätet: *Hel giv*, *Överlapp* (från handbyte till handbyte), och för de andra var handen börjar och slutar. Ankarnas ord står i `texter/gra-studio.ts`, och ett nytt ankare behöver en rad där.
+- **Inget hämtas före trycket.** Kommer en rörelse inte läggs kortet ändå, och raden säger vilken, med vägens namn när rutan har flera. Dockan tas bort vid *Film*, en ny nivå och en lämnad sida.
+- **Hand 3 och 4** går inte att trycka på. De står bara under *Det som saknas*.
+- **Det som saknas** räknas ur kartans underlag: målen i kontraktet som listan inte har ett förval för. Där står därför också en ruta vars alla klipp är bortvalda. En grupp är alltid hel, varje plats gånger varje kort, och det som en runda kräver står först. Listan säger namn, aldrig en andel. Den gäller dockan: under *Film* står i stället att det som saknas bland filmklippen inte visas än.
+- **Underlaget läses bara av `page.tsx`,** på servern. Till webbläsaren går rutorna ur `kortrutor`, utan tagningar, och grupperna.
+- **Klickprovet läser** `data-spelning` (läget: `tom`, `hamtar`, `spelar`, `klar` eller `fel`), `data-spelade` (filnamnen i följden) och `data-varv`, som räknas upp när följden är klar. De skrivs i samma rendering.
 
 ### Egna filmklipp
 
@@ -242,13 +289,14 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 | `PUBLIK_ADRESS` | Webbens adress, exakt som i webben | Varje sida säger *Något gick fel* |
 | `STUDIO_DATABAS_URL` | Databasen, med rollen `studio`. En annan roll nekas | Den som är utloggad går till inloggningen. En inloggad får *Något gick fel* |
 
-Tre till är valfria och gäller bara steg 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
+Fyra till är valfria och gäller bara steg 3 och 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 4 släpper fram den | Bara filer på den egna adressen går att hämta |
-| `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | *Bordet går inte att visa här än* |
+| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 3 och 4 släpper fram den | Bara filer på den egna adressen går att hämta |
+| `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | Steg 4: *Bordet går inte att visa här än*. Steg 3: *Dockan går inte att visa här än* |
 | `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
+| `DOCKFILER` | Bara steg 3 och 4: början på adressen till `docka.glb` och de bakade rörelserna, bara på den egna adressen, till exempel `/lokala-filer/docka/`. Filens namn läggs till | *Dockan går inte att visa här än*. Kartan fungerar ändå |
 
 Tre gäller filerna. De har inget förval, och ett trasigt värde räknas som tomt:
 

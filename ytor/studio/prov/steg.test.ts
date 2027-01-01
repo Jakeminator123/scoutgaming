@@ -18,7 +18,10 @@ test('de fem stegen ligger i ordning i sina två avdelningar', () => {
 test('adressen i webben och sidan i studion är samma sak', () => {
   assert.deepEqual(
     SIDOR.map(({ vag }) => studioadress(vag)),
-    ['/studio', '/studio/1-input', '/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/5-lagg-ut'],
+    [
+      '/studio', '/studio/1-input', '/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/5-lagg-ut',
+      '/studio/3-rorelser/tagningsplan',
+    ],
   );
 });
 

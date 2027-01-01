@@ -7,18 +7,23 @@ import { lasFiler } from '../../../filer.ts';
 import { skyddadSida } from '../../../sida.ts';
 import { studio } from '../../../texter/studio.ts';
 import { byggUtbud } from '../../../utbud.ts';
+import { kartunderlag } from '../3-rorelser/underlag.ts';
 import { GraStudio } from './gra-studio.tsx';
+import { kortrutor } from './kortval.ts';
+import { detSomSaknas } from './saknas.ts';
 
 const text = studio.steg['4-gra-studio'];
 
 export const metadata: Metadata = { title: text.namn };
 
 export default skyddadSida('/4-gra-studio', ({ aktor, data: filmdealrar }) => {
-  const { bord, rum } = lasFiler();
+  const { bord, rum, docka } = lasFiler();
+  // Bara rutorna som visas, och namnen på det som saknas. Resten av listan stannar på servern.
+  const { rutor } = kartunderlag();
   return (
     <Skal aktor={aktor} aktuellt={4}>
       <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
-        <GraStudio utbud={byggUtbud(rum, filmdealrar)} bordsfil={bord} />
+        <GraStudio utbud={byggUtbud(rum, filmdealrar)} bordsfil={bord} dockfiler={docka} rutor={kortrutor(rutor)} saknas={detSomSaknas(rutor)} />
         <p className="text-base text-svag">{text.byggs}</p>
         <Stegnav id="4-gra-studio" />
       </Sida>

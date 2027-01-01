@@ -3,24 +3,29 @@
 import { Knapp, Kort } from '@scout/visning-utseende';
 import { type ReactNode, type Ref, useState } from 'react';
 import { kartan as ord } from '../../../texter/kartan.ts';
+import type { Spelunderlag } from './dockscen.ts';
+import { forstaVagen } from './grannar.ts';
 import { Halet } from './halet.tsx';
-import { halskal, type Ruta, type Urval, type Vag } from './karta.ts';
+import { halskal, type Ruta, type Urval } from './karta.ts';
 import { Klippen } from './klippen.tsx';
 import { Namnet } from './namnet.tsx';
+import { Spelruta } from './spelruta.tsx';
 import { Tagningen } from './tagningen.tsx';
 import { Vagarna } from './vagarna.tsx';
 
-type Val = { ruta: Ruta | null; urval: Urval; onTillKartan: () => void; ref?: Ref<HTMLDivElement> };
+type Val = {
+  ruta: Ruta | null; rutor: readonly Ruta[]; urval: Urval; spelas: Spelunderlag | null; onTillKartan: () => void; ref?: Ref<HTMLDivElement>;
+};
 
 /**
- * Klippkortet för rutan som är vald. Filen äger bara ordningen, och varje del har en egen fil. ref är hela kortet: på en smal
- * skärm ligger det under kartan, och då flyttar kartan fokus hit.
+ * Klippkortet för rutan som är vald. Filen äger bara ordningen och den valda vägen, och varje del har en egen fil. ref är hela
+ * kortet: på en smal skärm ligger det under kartan, och då flyttar kartan fokus hit.
  */
-export function Hogerruta({ ruta, urval, onTillKartan, ref }: Val): ReactNode {
+export function Hogerruta({ ruta, onTillKartan, ref, ...resten }: Val): ReactNode {
   return (
     <section ref={ref} aria-label={ord.klippkortet} tabIndex={-1} data-vald={ruta?.id ?? ''} className="min-w-0 self-start rounded-lg">
       <Kort>
-        {ruta ? <Delarna key={ruta.id} ruta={ruta} urval={urval} /> : <p className="text-md text-pretty text-svag">{ord.valjRuta}</p>}
+        {ruta ? <Delarna ruta={ruta} {...resten} /> : <p className="text-md text-pretty text-svag">{ord.valjRuta}</p>}
         {ruta ? (
           <Knapp className="mt-5 lg:hidden" onClick={onTillKartan}>
             {ord.tillKartan}
@@ -31,22 +36,21 @@ export function Hogerruta({ ruta, urval, onTillKartan, ref }: Val): ReactNode {
   );
 }
 
-/** Har en egen nyckel per ruta, så en ny ruta börjar alltid på sin första väg. */
-function Delarna({ ruta, urval }: { ruta: Ruta; urval: Urval }) {
-  const [valdVag, setValdVag] = useState<string | null>(null);
-  const vag = ruta.vagar.find(({ id }) => id === valdVag) ?? forstaVagen(ruta, urval);
+function Delarna({ ruta, rutor, urval, spelas }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
+  const [val, setVal] = useState<{ ruta: string; vag: string | null }>({ ruta: ruta.id, vag: null });
+  // En ny ruta börjar alltid på sin första väg, också när man kommer tillbaka till den.
+  if (val.ruta !== ruta.id) setVal({ ruta: ruta.id, vag: null });
+  const vag = ruta.vagar.find(({ id }) => id === val.vag) ?? forstaVagen(ruta, urval);
   const skal = halskal(ruta, urval);
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <Namnet ruta={ruta} vag={vag} />
       {skal ? <Halet skal={skal} /> : null}
-      {vag && ruta.vagar.length > 1 ? <Vagarna vagar={ruta.vagar} vald={vag.id} onByt={setValdVag} /> : null}
+      {vag && ruta.vagar.length > 1 ? <Vagarna key={ruta.id} vagar={ruta.vagar} vald={vag.id} onByt={(id) => setVal({ ruta: ruta.id, vag: id })} /> : null}
+      {/* Utan nyckel, så att scenen är kvar när man byter ruta. */}
+      <Spelruta vald={vag && { ruta, vag }} rutor={rutor} urval={urval} spelas={spelas} />
       {vag ? <Klippen ruta={ruta} vag={vag} /> : null}
       {vag ? <Tagningen vag={vag} /> : null}
     </div>
   );
 }
-
-/** Den första vägen som gör att rutan finns. Är rutan ett hål visas den första som har klipp, och utan klipp ingen. */
-const forstaVagen = (ruta: Ruta, urval: Urval): Vag | null =>
-  ruta.vagar.find((vag) => halskal({ ...ruta, vagar: [vag] }, urval) === null) ?? ruta.vagar[0] ?? null;

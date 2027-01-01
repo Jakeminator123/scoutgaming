@@ -23,7 +23,8 @@ const DATABASDELAR = 4;
 export const JOBB: Readonly<Record<string, string>> = {
   bygg: 'npm run bygg',
   ...Object.fromEntries(Array.from({ length: DATABASDELAR }, (_, i) => [`databas-${i + 1}`, `node ${DATABASKORAREN} --del ${i + 1}/${DATABASDELAR}`])),
-  'klick-bordet': 'node verktyg/prov.ts prov/klick/startat/bordet',
+  'klick-bordet-1': 'node verktyg/prov.ts prov/klick/startat/bordet --del 1/2',
+  'klick-bordet-2': 'node verktyg/prov.ts prov/klick/startat/bordet --del 2/2',
   'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/4',
   'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/4',
   'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/4',

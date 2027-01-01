@@ -11,6 +11,7 @@ import { HANDLINGAR, type Handling } from '@scout/spel-blackjack/kontrakt/handli
 import type { Klipprad } from '@scout/visning-klippvaljare';
 import { provrorelser } from './provbakning.ts';
 import { provdocka } from './provdocka/index.ts';
+import { rorelsenamn } from './rorelsenamn.ts';
 
 /** En rad i listan på sidan. Leden spelas i följd, och `lagger` är kortet som ledet lägger på bordet. */
 export type Dockrad = {
@@ -29,6 +30,11 @@ export type Dockmapp = {
   readonly klipp: readonly Klippfil[];
   /** Numren på rörelserna som slutar i vilan. Alla slutar i samma ställning, så sidan tar den första som går att läsa. */
   readonly vilor: readonly number[];
+  /**
+   * Löpnumret för varje läst rörelse efter sitt namn, också dem som varken listan eller klippen visar. Den första på en väg
+   * gäller. Namnen kommer ur filerna: slå bara upp i tabellen, och skicka den aldrig vidare.
+   */
+  readonly nummer: ReadonlyMap<string, number>;
   /** Så många bakade filer gick inte att läsa. */
   readonly trasiga: number;
   docka(): Promise<Uint8Array>;
@@ -154,6 +160,7 @@ async function dockmappUr(docka: Uint8Array, bakade: readonly (Uint8Array | null
     prov,
     rader: gorLista(filer),
     klipp: gorKlipp(filer),
+    nummer: new Map(filer.toReversed().map(({ nr, huvud }) => [rorelsenamn(huvud), nr])),
     vilor: filer.filter(({ huvud }) => huvud.till.namn === VILANS_ANKARE).map(({ nr }) => nr),
     trasiga: bakade.length - filer.length,
     docka: async () => docka,

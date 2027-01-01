@@ -4,6 +4,7 @@ import type { Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { Segment, Sektion, Tomt } from '@scout/visning-utseende';
 import { useRef, useState } from 'react';
 import { kartan as ord } from '../../../texter/kartan.ts';
+import type { Spelunderlag } from './dockscen.ts';
 import { Filtren } from './filtren.tsx';
 import { Hogerruta } from './hogerruta.tsx';
 import { handerMedHal, iUrvalet, laget, nivaer, type Ruta, rutnatet, rutorna, type Urval } from './karta.ts';
@@ -18,7 +19,7 @@ import { UtanRuta } from './utan-ruta.tsx';
 const liggerBredvid = () => matchMedia('(min-width: 64rem)').matches;
 
 /** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara läsning. */
-export function Kartan({ rutor, utanRuta }: Kartunderlag) {
+export function Kartan({ rutor, utanRuta, spelas }: Kartunderlag & { spelas: Spelunderlag | null }) {
   const [stadium, setStadium] = useState<Stadium>('giv');
   const [urval, setUrval] = useState<Urval>({ bara: 'kravs', hogstaNiva: null });
   const [baraSaknas, setBaraSaknas] = useState(false);
@@ -85,7 +86,7 @@ export function Kartan({ rutor, utanRuta }: Kartunderlag) {
             </div>
           </Sektion>
         </div>
-        <Hogerruta ref={klippkortet} ruta={vald} urval={urval} onTillKartan={tillKartan} />
+        <Hogerruta ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} onTillKartan={tillKartan} />
       </div>
       <UtanRuta filmer={utanRuta} />
     </>
