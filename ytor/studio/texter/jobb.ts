@@ -40,6 +40,9 @@ export const jobb = {
   iKo: 'Det har inte börjat än. Det väntar på sin tur, och du kan stänga sidan så länge.',
   fel,
   kontakt,
+  /** Mätarens namn, och det som läses upp när den har passerat en, två och tre fjärdedelar. */
+  matare: 'Så mycket är klart',
+  fjardedelar: ['En fjärdedel är klar.', 'Hälften är klart.', 'Tre fjärdedelar är klara.'],
   avbryt: 'Avbryt',
   igen: 'Försök igen',
 } as const;

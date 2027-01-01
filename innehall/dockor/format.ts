@@ -58,6 +58,29 @@ export type Mottagen = {
   readonly fil: string | null;
 };
 
+// Dealrarna i biblioteket -------------------------------------------------------------------------------------------------
+
+/** En scen som har dealern. `versioner` är de låsta med just den dealern, och tom när bara utkastet har den. */
+export type Dealerscen = { readonly id: string; readonly namn: string; readonly undanlagd: boolean; readonly versioner: readonly number[] };
+
+export type Dealerpost = {
+  readonly id: string;
+  readonly namn: string;
+  readonly slag: Dealerslag;
+  readonly lage: 'utkast' | 'klar' | 'ur-listan';
+  readonly medPerson: boolean;
+  readonly skapad: Date;
+  /** Scenens senaste stillbild, annars tagningens. Aldrig en fil som är begärd bort. */
+  readonly bild: { readonly id: string; readonly store: 'blob' | 'public'; readonly path: string } | null;
+  readonly scener: readonly Dealerscen[];
+};
+
+/** `filer` är antalet som begärdes bort nu. `anvands` bär scenerna som har dealern i en låst version, också en undanlagd. */
+export type Dealerradering =
+  | { readonly utfall: 'raderad'; readonly filer: number }
+  | { readonly utfall: 'redan' }
+  | { readonly utfall: 'anvands'; readonly scener: readonly Dealerscen[] };
+
 // Granska och godkänn ----------------------------------------------------------------------------------------------------
 
 /** Det som en människa tittar på i rörelseprovet. En bock per del. */
