@@ -28,9 +28,10 @@ test('varje sida är skyddad och säger sin egen adress', () => {
   }
 });
 
-test('bara steg 4 har frågor i adressen och regeln för 3D', () => {
+test('steg 3 och 4 har regeln för 3D, och bara steg 4 har frågor i adressen', () => {
   const egna = SIDOR.filter(({ sok, tredimension }) => sok.length > 0 || tredimension);
   assert.deepEqual(egna.map(({ vag, sok, tredimension }) => ({ vag, sok, tredimension })), [
+    { vag: '/3-rorelser', sok: [], tredimension: true },
     { vag: '/4-gra-studio', sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
   ]);
 });

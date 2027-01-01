@@ -1,4 +1,5 @@
-// De tre valfria inställningarna: var bordets 3D-fil och rummens bilder ligger. Utan dem säger sidan att de inte går att visa.
+// De fyra valfria inställningarna: lagrets värd, och var bordets 3D-fil, rummens bilder och dockan ligger. Utan dem säger sidan
+// att de inte går att visa.
 // Ren kod: proxy.ts läser den före varje sida.
 import type { Miljo } from './miljo.ts';
 
@@ -19,9 +20,11 @@ function filadress(varde: string | undefined, lagret: string | null): string | n
 
 /**
  * `bord` är hela adressen till bordets fil. `rum` är början på adressen till rummens bilder, och rummets id läggs till. Den går
- * bara på den egna adressen: i lagret har varje bild en egen adress, och den kommer med listan ur databasen.
+ * bara på den egna adressen: i lagret har varje bild en egen adress, och den kommer med listan ur databasen. `docka` är början på
+ * adressen till dockan och rörelserna, också den bara på den egna adressen. Filens namn läggs till.
  */
-export const lasFiler = (miljo: Miljo = process.env): { bord: string | null; rum: string | null } => ({
+export const lasFiler = (miljo: Miljo = process.env): { bord: string | null; rum: string | null; docka: string | null } => ({
   bord: filadress(miljo.BORDSFIL, lasLagret(miljo)),
   rum: vag(miljo.RUMSBILDER),
+  docka: vag(miljo.DOCKFILER),
 });

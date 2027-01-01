@@ -1,4 +1,4 @@
-// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--port <nr>]
+// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>]
 // Bygger webben och studion, startar en egen databas med två provkonton, spelservern och realtidskanalen, och öppnar allt
 // bakom en adress. Rör aldrig molnet.
 import { randomBytes } from 'node:crypto';
@@ -151,13 +151,13 @@ export type Flaggor = { bygg: boolean; medSpel: boolean } & Startval;
 export function lasFlaggor(alla: readonly string[]): Flaggor {
   const { ovriga: flaggor, val } = taVarden(alla);
   const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel');
-  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --port, --med-spel och --utan-bygge.`);
+  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --med-spel och --utan-bygge.`);
   return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
 }
 
 /** Det som skrivs ut när allt är igång: vart man går, och kontona. */
 export function besked(
-  { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Omit<LokalaFiler, 'svar'> },
+  { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Pick<LokalaFiler, 'provbord' | 'provrum' | 'provdocka'> },
   medSpel: boolean,
 ): string {
   return [
@@ -166,8 +166,10 @@ export function besked(
     `${PROVBOLAG.namn}s egen lobby: ${adress}/${PROVBOLAG.slug}`,
     ...(medSpel ? [] : ['Båda är tomma. Starta med --med-spel för att se dem med spelbord.']),
     `Studions scen: ${adress}/studio/4-gra-studio`,
+    `Studions karta: ${adress}/studio/3-rorelser`,
     ...(filer.provbord ? ['Bordet är ett enkelt provbord. Starta med --filer <mapp med bord.glb> för att se det riktiga.'] : []),
     ...(filer.provrum ? ['Rummen är ritade provrum. Starta med --bilder <mapp med rummens bilder> för att se de riktiga.'] : []),
+    ...(filer.provdocka ? ['Dockan på kartan är en enkel provdocka. Starta med --docka <mapp med den lätta dockan och de bakade filerna> för att se den riktiga.'] : []),
     '',
     ...konton.map(({ namn, losenord, vad }) => `${vad}\n  Användarnamn: ${namn}\n  Lösenord: ${losenord}`),
     '\nStäng med Ctrl+C. Då försvinner allt som sparats.',
