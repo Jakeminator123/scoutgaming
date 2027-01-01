@@ -26,7 +26,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 | `lasAllaScener` | Alla aktiva scener, utom dem med en filmdealer så länge `provaScen` nekar varje film. Ta bort undantaget när en film går att lägga ut. **Bara för chefens sidor**: listan säger inget om vilket bolag som har vad |
 | `lasBolagsval` | Dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig |
 | `lasStudioval` | Alla bakgrunder, bord, skor och slaskar, också de som ingen scen har än. **Bara rollen `studio`**: `webb` nekas av databasen (`42501`) |
-| `lasScenposter` | Studions scener med namn, utkast, läge och den låsta versionen, den nyaste först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. **Bara rollen `studio`** |
+| `lasScenposter` | Studions scener med namn, utkast, läge och den låsta versionen, den senast sparade först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. **Bara rollen `studio`** |
 
 - **`null` från `lasPublikScen`** betyder att versionen inte finns eller inte går att visa: något som krävs saknas eller har fel form. Visa bordets reservbild, aldrig ett fel med tekniska ord. Saknas bara stillbilden, telefonbilden eller stolen är det fältet tomt och scenen kvar.
 - **`lasPublikScen` prövar inte behörighet**, tilldelning, granskning eller status. Ett spel som redan använder scenen fortsätter, också när scenen är återkallad. Den som anropar har redan prövat spelaren.
@@ -43,6 +43,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - En filmdealer vars film är borta, eller vars alla klipp är underkända, är kvar som val. Detsamma gäller en docka vars bakade rörelser är borta. `provaScen` nekar en sådan docka, och tills vidare alla filmer.
 - **I `lasStudioval`** är bakgrundens bild telefonens om den finns, annars den stora. En bakgrund vars stora bild är borta eller saknar adress är inte med, och ett bord utan 3D-fil har `fil: null`. Ordningen är namnet och sedan id:t. Källa, licens och person följer aldrig med.
 - **Läget i `lasScenposter`** räknas ur raderna: `utlagd` när scenen har en låst version och minst ett bolag har den, och `andrad` när den dessutom har ett utkast som inte är lika med `utlagt`, eller ett namn som väntar. Om valen går att välja längre avgör studion, som har utbudet.
+- **Ordningen i `lasScenposter`** är `sparad`, den senaste först, och sedan id:t. Tiden är kolumnen `saved_at` ur databasfil `072`.
 - Id:n ska ha databasens form. Något annat är ett fel och ger inget tomt svar, utom i `lasPublikScen`, som svarar null.
 - SQL står bara i `lagring.ts`. `ur-rad.ts` gör raderna till svar och är ingen dörr.
 - Scenversionens kolumn `placement` bär `mattversion`, `platsversion` och för en docka `riggversion`. Inget annat därur följer med ut. Stolen behöver en rad i `studio.table_props` med samma fil som scenens.
@@ -135,6 +136,7 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 - **`skapaScen` jämför med `label`.** Startinnehållet går därför att köra igen efter ett nytt namn i studion, men inte efter att scenen har lagts ut med det.
 - **Raderas en person töms scenen** när den senaste låsta versionen visar personen, eller när den saknar låst version och utkastet nämner dealern. Visar den låsta versionen någon annan töms bara utkastet, och bolagen kan fortfarande välja scenen. Ett `namn` som väntar tas bort. Regeln står i databasfil `071`.
 - **Samma innehåll är aldrig en krock.** Det ger `oforandrat` utan skrivning, också med en gammal revision. Annat innehåll med fel revision ger `krock`, och `scen` i svaret är det sparade.
+- **`skapaUtkast` och `sparaUtkast` skriver `saved_at`** med databasens `now()`, i samma sats som innehållet. `oforandrat`, `krock`, `sattScenlage` och låsningen av en version rör den inte.
 - Namnet sparas rensat, med `renatNamn`. Heter en person i listan så blir svaret `personens_namn` (409): raderingen når bara scener som har visat personen eller vars utkast nämner dealern.
 - En filmdealer står i utkastet som sitt id, så att raderingen hittar det. En som är okänd, pensionerad eller vars person raderas ger `ogiltigt` (422). Fick dealern en person under väntan blir svaret `inaktuell` (409): gör om.
 - Låsen tas i ordningen personen och dealern delat, sedan scenens rad. Den som anropar tar kontots sist.
