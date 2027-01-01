@@ -9,7 +9,7 @@ import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
 import type { Personlage } from '@scout/innehall-personer/format';
 import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
-import { lasKnytning, lasNyDealer } from '../app/api/dealrar/indata.ts';
+import { lasDealerlage, lasKnytning, lasNyDealer, lasTomKropp } from '../app/api/dealrar/indata.ts';
 import { lasDockfraga } from '../app/api/dockor/indata.ts';
 import { lasKlarfraga } from '../app/api/filer/[tillstand]/klar/indata.ts';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
@@ -160,16 +160,20 @@ test('kropparna för en scen har exakt sina fält, och namnet kommer ut rensat',
 
 test('kropparna för förkontrollen och Lägg ut har exakt sina fält, och varje bolag står en gång', () => {
   const ANNAT = PERSON.replace(/1$/, '2');
-  const trycket = { nyckel: PERSON, revision: 3, bolag: [PERSON, ANNAT] };
+  const trycket = { nyckel: PERSON, revision: 3, bolag: [PERSON, ANNAT], aterkallade: {} };
   assert.deepEqual(lasForkontroll({ revision: 3 }), { revision: 3 });
   // En tom lista lägger ut till spelen som redan visar scenen.
-  for (const ratt of [trycket, { ...trycket, bolag: [] }]) assert.deepEqual(lasLaggut(ratt), ratt);
+  for (const ratt of [trycket, { ...trycket, bolag: [] }, { ...trycket, aterkallade: { [ANNAT]: 'tiden' } }]) assert.deepEqual(lasLaggut(ratt), ratt);
   for (const ra of [null, [], {}, 'x', { ...trycket, scout: true }]) assert.deepEqual([lasForkontroll(ra), lasLaggut(ra)], [null, null], JSON.stringify(ra));
   for (const revision of [0, -1, 1.5, '3', null, 2 ** 53]) assert.deepEqual([lasForkontroll({ revision }), lasLaggut({ ...trycket, revision })], [null, null], String(revision));
   for (const id of ['x', PERSON.replace('8000', 'A000'), `${PERSON} `, [PERSON], null]) {
     assert.deepEqual([lasLaggut({ ...trycket, nyckel: id }), lasLaggut({ ...trycket, bolag: [id] })], [null, null], JSON.stringify(id));
   }
   for (const bolag of [PERSON, null, { 0: PERSON }, [PERSON, PERSON]]) assert.equal(lasLaggut({ ...trycket, bolag }), null, JSON.stringify(bolag));
+  // Bara valda bolag har en tid, och en sida från före fältet får samma nej.
+  for (const aterkallade of [undefined, null, [PERSON], { [PERSON.replace(/1$/, '3')]: 'tiden' }, { [ANNAT]: null }]) {
+    assert.equal(lasLaggut(JSON.parse(JSON.stringify({ ...trycket, aterkallade }))), null, JSON.stringify(aterkallade));
+  }
 });
 
 test('tabellen har bara typer som lagret tar emot', () => {
@@ -220,4 +224,13 @@ test('kroppen till provrundan har exakt en hand som finns och ett steg som hande
     { ...ratt, hand: [ratt.hand] }, { ...ratt, hand: 'constructor' }, { ...ratt, hand: PROVHANDER[0]!.namn }, { ...ratt, hand: `${ratt.hand} ` },
   ];
   for (const ra of trasiga) assert.equal(provrundan(ra), null, JSON.stringify(ra));
+});
+
+test('kroppen till en dealers läge har bara urListan, och den till raderingen är tom', () => {
+  for (const urListan of [true, false]) assert.deepEqual(lasDealerlage({ urListan }), { urListan });
+  for (const ra of [null, [], {}, true, { urListan: 'true' }, { urListan: null }, { urListan: [true] }, { urListan: true, id: PERSON }, { undanlagd: true }]) {
+    assert.equal(lasDealerlage(ra), null, JSON.stringify(ra));
+  }
+  assert.equal(lasTomKropp({}), true);
+  for (const ra of [null, [], 'x', { id: PERSON }, { filer: 0 }]) assert.equal(lasTomKropp(ra), null, JSON.stringify(ra));
 });

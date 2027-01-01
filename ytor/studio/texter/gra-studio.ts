@@ -1,5 +1,5 @@
 // Orden på sidan för steg 4. Stegets namn och ingress står i studio.ts. Raden om det som spelas, och rutornas namn, står i kartan.ts.
-import type { Dockdel, Egenbesked } from '@scout/innehall-dockor/format';
+import type { Egenbesked, Egenbrist } from '@scout/innehall-dockor/format';
 import type { Vald } from '../app/(studion)/3-rorelser/grannar.ts';
 import type { Handled, Handrad } from '../app/(studion)/4-gra-studio/handtyper.ts';
 import type { Egetsvar } from '../app/(studion)/4-gra-studio/egen-docka.ts';
@@ -227,7 +227,7 @@ const SKAL: Readonly<Record<NonNullable<Egetsvar['skal']>, string>> = {
   'gar-inte-att-visa': 'Dockan går inte att visa vid bordet. Spara den på nytt och välj den igen.',
 };
 
-const DELAR: Readonly<Record<Dockdel, string>> = {
+const DELAR: Readonly<Record<Egenbrist, string>> = {
   skelett: 'Dockan saknar ett helt skelett att röra sig med.',
   overkropp: 'Det saknas leder i höften, ryggen, halsen eller huvudet.',
   armar: 'Det saknas leder i armarna.',

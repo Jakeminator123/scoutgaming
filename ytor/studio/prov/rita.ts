@@ -15,12 +15,16 @@ const SIDA = new URL('../sida.ts', import.meta.url).href;
 /** Skyddet prövas i sida.test.ts. Här är sidan de två funktioner som den lämnar dit. */
 const OPPEN = 'export const skyddadSida = (_vag, rita, las) => ({ rita, las });';
 
+/** Node ger Nexts bild som ett helt paket, och Next själv bara komponenten. */
+const BILD = "import paketet from 'next/dist/shared/lib/image-external.js'; export default paketet.default;";
+
 await loadBindings();
 registerHooks({
   // Nexts paket saknar exports, så Node vill ha filslutet.
   resolve: (namn, sammanhang, nasta) => nasta(/^next\/[a-z]+$/.test(namn) ? `${namn}.js` : namn, sammanhang),
   load: (adress, sammanhang, nasta) => {
     if (adress === SIDA) return { format: 'module', source: OPPEN, shortCircuit: true };
+    if (adress.endsWith('/next/image.js')) return { format: 'module', source: BILD, shortCircuit: true };
     if (!adress.endsWith('.tsx')) return nasta(adress, sammanhang);
     const { code } = transformSync(readFileSync(fileURLToPath(adress), 'utf8'), JSX) as { code: string };
     return { format: 'module', source: code, shortCircuit: true };
@@ -34,11 +38,11 @@ export const rita = (del: ReactNode): string => renderToStaticMarkup(createEleme
 type Oppensida<T> = { las(tx: Tx, aktor: AktorFor<'scout'>, sok: URLSearchParams): Promise<T>; rita(val: { aktor: AktorFor<'scout'>; data: T }): ReactNode };
 const UTVECKLARE = { slag: 'scout', namn: 'Prov', roll: 'developer', vy: 'utvecklare' } as unknown as AktorFor<'scout'>;
 
-/** Sidans fil, som en funktion: det som den läser för en adress, och hur det ritas. */
-export async function oppnaSida<T>(fil: URL, db: Tx): Promise<(sok: string) => Promise<{ data: T; html: string }>> {
+/** Sidans fil, som en funktion: det som den läser för en adress, och hur det ritas. aktor är den som är inloggad, annars en utvecklare. */
+export async function oppnaSida<T>(fil: URL, db: Tx, aktor: AktorFor<'scout'> = UTVECKLARE): Promise<(sok: string) => Promise<{ data: T; html: string }>> {
   const { default: sida } = (await import(fil.href)) as { default: Oppensida<T> };
   return async (sok) => {
-    const data = await sida.las(db, UTVECKLARE, new URLSearchParams(sok));
-    return { data, html: rita(await sida.rita({ aktor: UTVECKLARE, data })) };
+    const data = await sida.las(db, aktor, new URLSearchParams(sok));
+    return { data, html: rita(await sida.rita({ aktor, data })) };
   };
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
-import { lasMiljo, modellatkomst, personfilerOppna, Startfel } from '../miljo.ts';
+import { lasMiljo, modellatkomst, personfilerOppna, rorelsemapp, Startfel } from '../miljo.ts';
 import { ANNAT_PROJEKT, FORVAXLAD, MOLNMILJO } from './pahittat-moln.ts';
 
 const REPOT = resolve(import.meta.dirname, '../../..');
@@ -109,6 +109,18 @@ test('modelltjänstens adress och nyckel ges bara tillsammans, hindrar aldrig st
   const startad = lasMiljo(HEL);
   for (const byten of [MODELL, { DEALERWORKER_MODELLTJANST_ADRESS: 'inte en adress' }]) assert.deepEqual(lasMiljo({ ...HEL, ...byten }), startad);
   nekas({ ...MODELL, DEALERWORKER_MAPP: undefined }, 'DEALERWORKER_MAPP', /saknas\.$/);
+});
+
+test('rörelsepaketets mapp är valfri på den egna datorn, ska vara en full sökväg utanför repot och nekas i produktionen', () => {
+  const med = (DEALERWORKER_RORELSEPAKET?: string): NodeJS.ProcessEnv => ({ DEALERWORKER_RORELSEPAKET });
+  for (const varde of [undefined, '', '  ']) assert.equal(rorelsemapp(med(varde)), null, `"${varde}"`);
+  const mapp = join(UTE, 'paketet');
+  assert.equal(rorelsemapp(med(mapp)), mapp);
+  assert.deepEqual(lasMiljo({ ...HEL, ...med(mapp) }), lasMiljo(HEL));
+  // Jobbet svarar bara med en kod, så en mapp med fel form syns redan i starten.
+  nekas(med('../hemlig'), 'DEALERWORKER_RORELSEPAKET', /är inte en full sökväg/);
+  nekas(med(join(REPOT, 'tmp')), 'DEALERWORKER_RORELSEPAKET', /ligger i repot/);
+  for (const varde of [mapp, '']) nekas(med(varde), 'DEALERWORKER_RORELSEPAKET', /bara på den egna datorn/, MOLN);
 });
 
 test('i produktionen ger de fyra variablerna molnets lager', () => {

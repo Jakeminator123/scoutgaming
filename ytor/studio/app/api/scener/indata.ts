@@ -39,11 +39,14 @@ export const lasLage = (ra: unknown): Lagesfraga | null =>
 export const lasForkontroll = (ra: unknown): Forkontrollsfraga | null =>
   harFalten(ra, 'revision') && arRevision(ra.revision) ? { revision: ra.revision } : null;
 
+const arTider = (v: unknown, bolag: readonly string[]): v is Laggutfraga['aterkallade'] =>
+  arPost(v) && Object.entries(v).every(([id, tid]) => bolag.includes(id) && typeof tid === 'string');
+
 /** Listan får vara tom: då följer bara spelen som redan visar scenen. Om ett bolag går att välja avgörs under dess lås. */
 export function lasLaggut(ra: unknown): Laggutfraga | null {
-  if (!harFalten(ra, 'bolag,nyckel,revision') || !arId(ra.nyckel) || !arRevision(ra.revision) || !Array.isArray(ra.bolag)) return null;
-  const { nyckel, revision, bolag } = ra;
-  return bolag.every(arId) && new Set(bolag).size === bolag.length ? { nyckel, revision, bolag } : null;
+  if (!harFalten(ra, 'aterkallade,bolag,nyckel,revision') || !arId(ra.nyckel) || !arRevision(ra.revision) || !Array.isArray(ra.bolag)) return null;
+  const { nyckel, revision, bolag, aterkallade } = ra;
+  return bolag.every(arId) && new Set(bolag).size === bolag.length && arTider(aterkallade, bolag) ? { nyckel, revision, bolag, aterkallade } : null;
 }
 
 /** Kroppens tak i byte: den största bilden som base64, och plats för fälten. */

@@ -10,7 +10,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `sidor.ts` | Enda listan över sidorna. Alla kräver Scout och vyn `utvecklare`. Raden säger också vilka frågor sidan läser ur adressen, om den ritar i 3D och om den visar scenernas bilder ur det publika lagret |
 | `sida.ts` | `skyddadSida`. Varje sida går genom den. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
 | `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
-| `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
+| `varden.ts` | Webbens adress. `publikaHuvuden` sätter den som värd för sidorna i `sida.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver. En sida med `bilder` får bara hämta bilder från `FILVARD`. En rutt får en regel som inte tillåter något. Med molnets lager får sidorna i `SIDOR` också skicka filer till leverantörens adress |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
 | `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
@@ -19,8 +19,9 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `lagg-ut/` | Det som Lägg ut gör på servern, och scenens bild. Se *Steg 5, Lägg ut* |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
-| `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer: kontraktet med webbläsaren och rutten. Se *Steg 1, Input* |
+| `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer, dess läge och raderingen: kontraktet med webbläsaren och de tre rutterna. Se *Steg 1, Input* och *Dina dealrar* |
 | `dockrutter.ts`, `app/api/dockor/`, `app/api/dealrar/[id]/person/` | En färdig docka, och en dealer som får sin person: kontraktet med webbläsaren och de två rutterna. Se *Ta emot en docka* |
+| `gor-klara.ts`, `app/api/dealrar/[id]/gor-klara/` | Köar jobbet som gör dockans rörelser klara, i anroparens transaktion, och rutten som gör det. Bara för servern. Kontraktet står i `dockrutter.ts`. Se *Rörelserna* under *Steg 2, Docka* |
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `lagerval.ts` | Läser miljön och väljer fillager: det lokala, molnets eller inget. Ren kod, så att `proxy.ts` och `lager.ts` gör samma val. Se *Lagret* |
@@ -57,8 +58,8 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - **Senaste arbetet** är de tre översta ur `lasScenposter` som inte är undanlagda. Dörren har den senast sparade först, och sidan sorterar inte om. Kortet säger *Sparad i dag*, *i går* eller datumet, efter dagen i Sverige: `studio.senaste.sparad`. Kortet och länken räknas av samma `scenkort` som i *Dina scener*, och *Fortsätt* är samma länk som *Öppna*. Utan scener står en mening där.
 - **Scenerna läses i sidans tredje argument,** alltså i samma läsning som prövar rätten.
 - **Tagningsplanen** nås med en knapp i kortet *Studion*. Den ligger ovanpå kortets länk.
-- **Menyn** står i sidhuvudet på varje sida: *Skapa dealer*, *Studion* och *Dina scener*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
-- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, eller `'scener'` för *Dina scener*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
+- **Menyn** står i sidhuvudet på varje sida, med fyra rader: *Skapa dealer*, *Studion*, *Dina scener* och *Dina dealrar*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
+- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, `'scener'` för *Dina scener* eller `'dealrar'` för *Dina dealrar*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
 - **Länkarna i menyn bär inga val.** Steg 4 minns valen och scenen i fliken.
 
 ## Steg 1, Input
@@ -78,7 +79,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 | Fil i `app/(skapa-dealer)/1-input/` | Innehåll |
 |---|---|
 | `personer.tsx`, `personkort.tsx` | Listan med *Ny person*, och kortet med *Läs texten* och *Samtycket är lämnat* |
-| `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, knapparna och varför *Ta emot* är låst |
+| `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, knapparna och varför *Ta emot* är låst. Också personens beteckning, och de som går att välja till en docka |
 | `bevis.tsx` | *Lämna beviset*, i läget *Bevis saknas*: filen som visar att personen har sagt ja |
 | `knyt.tsx` | *Knyt en dealer*, i läget *Klar*: en dealer som finns men saknar person |
 | `personforsok.ts` | Försöket att spara, utan React: ett id per namn, samma id när svaret tappas, en fråga i taget |
@@ -122,9 +123,10 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 ### Radera en person
 
 - **Båda knapparna öppnar samma ruta,** för att ta tillbaka samtycket är en radering. Den säger det överst. *Ta tillbaka samtycket* finns när ett ja är lämnat. Ett ja till ett utkast syns inte i läget, så då finns knappen också på *Samtycke saknas*.
+- **Två personer får heta lika.** Därför står *Beteckning*, slutet av personens id, under namnet på kortet och alltid i rutan. I valet av person till en docka står den efter namnet när någon annan i listan heter likadant.
 - **Rutan öppnas när följden är läst,** och säger varje tal, också noll. Alla spel byter namn, så det finns inget att kryssa i. Saknas något i svaret visas bara ett fel, och inget går att radera.
 - **Kvittot skickas tillbaka oläst.** Svarar servern `andrad_plan` läses rutan om, namnet töms och rutan säger varför.
-- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. `raderad` är klart, inte ett fel.
+- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. Detsamma gäller när omförsöket får ett nej som inte avgör saken, till exempel att kontot är utloggat. Kortet säger då *Oklart* tills listan är omläst. `raderad` är klart, inte ett fel.
 - **Förloppet hör till personen.** `page.tsx` läser det senaste jobbet för den som raderas, så det finns kvar efter en omladdning. *Försök igen* öppnar rutan, för namnet krävs igen.
 - **Ett nytt slag att vänta in** är ett tal i jobbets framsteg, en rad i `KVAR` i `raderingen.ts` och en mening i `radera.kvar` i `texter/personer.ts`.
 
@@ -144,10 +146,17 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 - **Sidan läser jobbet först,** med `jobbuppgift()` i `delar/jobblage.ts`. Sedan frågar raden själv var tredje sekund, glesare när svaret uteblir, och slutar när jobbet är slut, när servern säger nej eller när sidan stängs.
 - **`avbryt` och `igen` ritas bara när de skickas med,** och när de gör något. `avbryt` är ett löfte som är klart när rutten har svarat.
 - **`onKlar` ropas en gång,** när jobbet blir klart medan raden syns.
+- **Tre fält till är valfria:**
+
+| Fält | Gör |
+|---|---|
+| `mataren` | Gör framsteget till `{ klara, alla, rad }`, och då ritas en mätare med talet bredvid i stället för raderna. Båda ligger utanför det som läses upp. Skärmläsaren får en mening när en, två och tre fjärdedelar är passerade. `null`: framsteget säger det inte |
+| `onSlut` | Ropas en gång när jobbet slutar medan raden syns, också när det misslyckades eller avbröts |
+| `felord` | Sidans egna ord för en felkod, när de i `texter/jobb.ts` är för allmänna |
 
 ## Steg 2, Docka
 
-Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syns hur kontrollen gick, och handstorleken när händerna inte kändes igen. Att granska och godkänna dockan kommer senare i etapp 6.
+Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syns hur kontrollen gick, och handstorleken när händerna inte kändes igen. Sist står kortet *Rörelserna*. Att granska och godkänna dockan kommer senare i etapp 6.
 
 `?dealer=<id>&fil=<id>`
 
@@ -157,6 +166,7 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 | `dockan.tsx` | Scenen, kontrollen, bilden som är kvar och valet av handstorlek |
 | `docksvaret.ts` | Jobbets sista framsteg som meningar, och hur det gick med bilderna. Ren kod |
 | `stilla.ts` | Ställningen utan rörelse: dockans egen hållning, på dealerns plats. Ren kod |
+| `rorelserna.tsx`, `rorelselaget.ts` | Kortet *Rörelserna*. `rorelselaget.ts` säger vad som står och ställer frågan till rutten, utan React. Se *Rörelserna* nedan |
 
 - **Dockan syns direkt,** ur filen som laddades upp, medan jobbet prövar den. När den har en version visas den lätta filen. En nekad fil visas aldrig.
 - **Handstorleken** skickas som samma fråga en gång till, med `handprofil`. Servern gör då ett nytt jobb, och adressen är densamma.
@@ -165,7 +175,33 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 - **En bild som görs om** skickas som samma fråga en gång till, och den kräver dockans fil. Utan `fil` i adressen läser sidan den ur databasen: helst den senaste vars kontroll har svarat, så att servern bara gör om bilden. Finns ingen inlämnad fil kvar saknas knappen.
 - **Kontrollen läses bara när adressen har `fil`.** Länken i listan har den så länge dockan saknar version, så att den som väntar på en handstorlek går att hitta tillbaka till.
 - **Klickprovet läser** `data-docka` (`laddar`, `klar` eller `fel`) och `data-kontroll` (`pagar` eller `slut`). Det sista finns bara när adressen har `fil`.
-- **Vad sidan ritar** prövas utan webbläsare i `2-docka/prov/sidan.test.ts`. `oppnaSida` i `prov/rita.ts` kör en `page.tsx` i Node med en påhittad databas och ger texten som servern skickar. Den går att använda för andra sidor.
+- **Vad sidan ritar** prövas utan webbläsare i `2-docka/prov/sidan.test.ts`. `oppnaSida` i `prov/rita.ts` kör en `page.tsx` i Node med en påhittad databas och ger texten som servern skickar. Den går att använda för andra sidor, och tar ett annat konto som tredje argument: se `bibliotek/dealrar/prov/sidan.test.ts`.
+
+### Rörelserna
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/dealrar/[id]/gor-klara`, med `{}` | `innehall.skriva` | Köar alla rörelser för dockans senaste version. Två tryck ger samma jobb. En docka med en person kräver grinden och personens ja |
+
+| Läge | Kortet säger | Knapp |
+|---|---|---|
+| Inget jobb än | Hur många som är klara | *Gör klara rörelserna*, eller *Gör om* när inget saknas |
+| Väntar eller pågår | *Rörelserna görs klara*, mätaren och *12 av 74* | *Avbryt* |
+| Det sista gick bra | *Alla 74 rörelser är klara.*, eller hur många som saknas, och hur många som inte gick att göra om | *Gör om* |
+| Avbrutet eller misslyckat, och några saknas | Hur många som är klara, och varför det inte gick | *Försök igen* |
+| *Gör om* avbrutet, och inget saknas | *Alla 74 rörelser är klara.*, som före trycket | *Gör om* |
+| *Gör om* misslyckat, och inget saknas | *Alla 74 rörelser är klara. Det gick inte att göra om alla.*, och varför | *Försök igen* |
+| Underkänd, eller utan den tunga filen | Hur många som är klara, och att de inte går att göra om | Ingen |
+| Listan är inte inlagd | Att rörelserna inte går att göra klara här än | Ingen |
+
+- **Utan version finns inget kort.**
+- **Alla tal kommer från servern.** *Alla är klara* läses ur de sparade raderna och sägs bara när inget saknas, aldrig för att jobbet heter klart. När jobbet slutar, och när servern har svarat på ett tryck, läses sidan om.
+- **En rörelse som inte gick att göra om** har sin gamla rad kvar och räknas som klar. Bara jobbets `gickInte` säger det. Den gröna bocken står när inget saknas och inget gick fel.
+- **Rutan som läses upp** finns hela tiden, tom medan jobbet går. Dölj den aldrig med `hidden`, för då läses inte slutet upp.
+- **Efter ett tappat svar läses sidan inte om,** för utan nät hade den försvunnit innan felet gick att läsa. Trycker någon igen blir det samma jobb.
+- **Alla tre knapparna ställer samma fråga.** Jobbet räknar bara ut det som saknas eller har ändrats, och *Gör om* säger det.
+- **Försvinner knappen som har fokus** tar kortet fokus, så att den som använder tangentbord är kvar.
+- **Orden** står i `texter/rorelserna.ts`, och `2-docka/prov/rorelserna.test.ts` ritar varje läge. Klickprovet söker på samma ord.
 
 ## Steg 3, Rörelser
 
@@ -331,7 +367,7 @@ Utvecklaren väljer en 3D-fil på sin dator och ser dockan vid bordet med ett av
 | *Kan bara stå här* | Något saknas, och filen har inga rörelser | Står stilla |
 | *Filen går inte att öppna* | Trasig, över 96 MB, för långsam eller med en annan adress i sig | Den förra dealern står kvar |
 
-- **Beskedet** kommer ur `provaEgenDocka` i [dockor](../../innehall/dockor/LAS-MIG.md), som bygger på serverns egen kontroll. Samma fil får därför samma ja här som i steg 2. Orden står i `egenDocka` i `texter/gra-studio.ts`.
+- **Beskedet** kommer ur `provaEgenDocka` i [dockor](../../innehall/dockor/LAS-MIG.md), som bygger på serverns egen kontroll. Samma fil får därför samma svar här som av kontrollen i steg 2. Två nej kommer först när dealerworkern gör dockan färdig. Orden står i `egenDocka` i `texter/gra-studio.ts`.
 - **Kan den egna dockan inte dela** är *Spela en hel hand* och *Korten* avstängda, med en mening om varför.
 - **Inget sparas.** Filen står inte i adressen, i flikens minne eller i en sparad scen. *Film*, *Ta bort* och en lämnad sida släpper den. En ny nivå ställer fram samma docka igen, utan att börja handen.
 - **Filnamnet** kan bära ett personnamn. Det visas bara i rutan, aldrig i ett fel, en adress eller konsolen.
@@ -424,7 +460,37 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **En scen som låstes utanför studion** har inget utkast. Bilden och länken räknas ur den låsta versionen, på namnet, och det som inte hittas blir förvalet. Den är aldrig *Ofullständig*.
 - **Bilden på kortet** är den som togs när scenen lades ut, så länge inget är ändrat sedan dess. Annars visas ritningen. Den ligger också under, så en bild som inte laddar lämnar inget hål. Första sidan gör likadant.
 - **En utlagd scen frågar före *Lägg undan*.** Bolagen kan inte välja den i nya spel, och spel som visar den fortsätter.
-- **Nästa slag i biblioteket** får en egen mapp bredvid `scener` och en rad i `sidor.ts`.
+- **Nästa slag i biblioteket** får en egen mapp bredvid `scener` och `dealrar`, och en rad i `sidor.ts`.
+
+### Dina dealrar
+
+`/bibliotek/dealrar` har ett kort per dealer, den nyaste först: bild, namn, slag, läge, var dealern finns, *Ta ur listan* och *Radera dealern*. Här tas också en neutral docka, en påhittad filmdealer och ett misslyckat bygge bort. Länken står i menyn på varje sida.
+
+| Fil i `app/(studion)/bibliotek/dealrar/` | Innehåll |
+|---|---|
+| `page.tsx` | Ritar korten på servern, i tre avsnitt: dealrarna, *Ur listan* och *Raderas* |
+| `dealerunderlag.ts` | Det som sidan läser: dealrarna med sina scener, spelen som har dem och det som raderas |
+| `dealerkort.ts` | Raden på kortet, bildens adress, hindret och raderna i rutan. Ren kod |
+| `knapparna.tsx`, `dealertryck.ts` | Det som lever i webbläsaren: knapparna, rutorna, bilden och raden som säger vad som hände. `dealertryck.ts` är de två frågorna, utan React |
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/dealrar/[id]/lage`, med `{ urListan }` | `innehall.skriva` | *Ta ur listan* och *Ta tillbaka*. Scener och spel som har dealern ändras inte. Samma fråga igen ger samma läge |
+| `POST /api/dealrar/[id]/radera`, med `{}` | `person.radera` | Raderar dealern och begär bort filerna. Svaret bär antalet, och noll när dealern redan är raderad |
+
+| Hinder | Svar från rutten | Rutan |
+|---|---|---|
+| En låst scen har dealern, också en undanlagd | 409 `anvands` | Visar spelen, bolagen och scenerna. Knappen är låst |
+| Dealern hör till en person | 409 `har_person` | Säger att den raderas med *Radera allt om personen*. Knappen är låst |
+| Ett arbete med dealern väntar eller går | 409 `jobb_pagar` | Går att trycka i, och säger det efteråt |
+
+- **Servern avgör.** Kortet visar det som lästes med sidan, och rutten prövar allt igen vid trycket. Efter `anvands` och `har_person` läses sidan om, så att rutan visar det som gäller nu.
+- **Bara serverns eget ja är ett ja.** Ett tappat svar frågas om en gång efter en sekund. Kommer inget då heller säger rutan att det är oklart, och *Avbryt* läser om sidan.
+- **Spelens namn är andra bolags.** De läses bara när kontot har `person.radera`. Utan rätten finns varken knappen eller antalet spel på sidan. Rutten svarar aldrig med ett namn.
+- ***Ta ur listan* frågar först när en låst scen har dealern, och alltid för Standarddealern när den är klar.** Steg 5 lägger bara ut den (`STANDARDDEALERN` i [scener](../../innehall/scener/LAS-MIG.md), ur `./rader`), så rutan säger att ingen ny scen går att lägga ut förrän den är tillbaka. Andra klara dockor ändrar inte det.
+- **Ett utkast hindrar inte.** Rutan säger vilka scener som behöver en ny dealer.
+- **Förloppet är avsnittet *Raderas*,** utan dealerns namn, för det är redan borta. Städningen i dealerworkern tar filerna, tidigast ett dygn efter trycket. Sidan frågar inte själv, så den läses om. När filerna är borta försvinner raden.
+- **Bilden** är scenens senaste stillbild, annars tagningens. En privat fil hämtas genom `GET /api/fil/[id]`, och en publik från `FILMFILER` eller `FILVARD`. Utan bild, och när den inte går att hämta, ritas en docka eller en scen.
 
 ## Steg 5, Lägg ut
 
@@ -434,7 +500,7 @@ Den sparade scenen, bolagen som ska få den, vad som händer, och kvittot. Scene
 |---|---|---|
 | `POST /api/scener/[scen]/forkontroll`, med `{ revision }` | `scen.tilldela` | Det som syns före trycket: scenen, bristerna, anmärkningarna, bolagen och spelen som byter. Skriver inget |
 | `POST /api/scener/[scen]/stillbild`, med `{ revision, bild }` | `scen.tilldela` | Sparar scenens bild före *Lägg ut*. Har sparningen redan en bild är svaret ja, och den första gäller |
-| `POST /api/scener/[scen]/lagg-ut`, med `{ nyckel, revision, bolag }` | `scen.tilldela` | Lägger ut. Allt eller inget, och samma `nyckel` igen ger samma kvitto |
+| `POST /api/scener/[scen]/lagg-ut`, med `{ nyckel, revision, bolag, aterkallade }` | `scen.tilldela` | Lägger ut. Allt eller inget, och samma `nyckel` igen ger samma kvitto |
 
 | Fil | Innehåll |
 |---|---|
@@ -450,6 +516,7 @@ Den sparade scenen, bolagen som ska få den, vad som händer, och kvittot. Scene
 
 - **Bara det som är sparat läggs ut.** Är `revision` inte den senaste sparningen blir svaret 409 `krock` med det sparade, som i steg 4. Inget är då utlagt.
 - **Ett tryck har en nyckel,** som webbläsaren gör. Den är kvar tills svaret går att läsa. Ett tappat svar heter aldrig klart: sidan säger att den inte vet, och samma tryck igen lägger aldrig ut två gånger. Ändras valen är det ett nytt tryck.
+- **Samma tryck ger inte tillbaka en scen** som har tagits bort från bolaget emellan. Bytte trycket ett spel eller öppnade Scouts står nyckeln på spelens versioner, och svaret är samma kvitto. Annars avgör `aterkallade`: tiden då scenen senast togs bort från varje valt bolag, så som sidan visade den. Är den en annan nu blir svaret 422 `ogiltigt`, och man får ladda om sidan och välja igen.
 - **409 `inaktuell`** betyder att ett bolag ändrades i samma stund. Inget är skrivet, och frågan ställs en gång till av sig själv.
 - **Bristerna** låser knappen. Kommer de först efter trycket är svaret 422 `ofullstandig`, och listan tar fokus. Anmärkningarna stoppar inte.
 - **Scout är förvalt** tills Scout har ett spel med scenen. Spelet får scenens namn och öppnas direkt. Ett annat bolag får scenen bland sina val i *Nytt spel*, och ett avstängt bolag går inte att välja.
@@ -548,7 +615,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 *Något gick fel* har också *Logga ut*. Den som bara har vyn *Utvecklare* skickas hit av både inloggningen och rollvalet, och hittar annars ingen utloggning när studion är trasig.
 
-**Värden.** Webben skickar `/studio` vidare hit, så värden i begäran är studions egen, och `grund/konton` svarar bara på `PUBLIK_ADRESS`. Därför skriver `publikaHuvuden` om värd och protokoll före prövningen. Värdprövningen skyddar alltså inte här. Kvar är sessionen, kakan som bara följer med till webbens adress, och `origin` och `sec-fetch-*`, som aldrig får skrivas om. En sida får värden i `sida.ts`. En rutt får den i proxyn, bara för `/api/`, eftersom `skyddad()` prövar begäran direkt. I molnet är rutternas värd inte provad än: gör det innan de används där.
+**Värden.** Webben skickar `/studio` vidare hit, så värden i begäran är studions egen, och `grund/konton` svarar bara på `PUBLIK_ADRESS`. Därför prövas värden inte här. En sida skriver om värd och protokoll med `publikaHuvuden` i `sida.ts`. Appen i `miljo.ts` har valet `annanVard`, så en rutt hoppar över begärans egen adress, `host` och `x-forwarded-*`: plattformen sätter dem, och i molnet räcker det inte att proxyn skriver om huvudena. Kvar är sessionen, kakan som bara följer med till webbens adress, och `origin` och `sec-fetch-*`, som aldrig får skrivas om. Bygg aldrig en adress ur begäran i en rutt, för den är studions. Webbens adress ger `publikAdress()`.
 
 ## Inställningar
 
@@ -561,7 +628,7 @@ Sex till är valfria och gäller steg 2 till 5. De läses i `filer.ts`, och ett 
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln släpper fram den i steg 2 till 5, och bara för bilder på första sidan och *Dina scener*. Scenernas bilder sparas och visas där | Bara filer på den egna adressen går att hämta |
+| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln släpper fram den i steg 2 till 5, och bara för bilder på första sidan, *Dina scener* och *Dina dealrar*. Scenernas bilder sparas och visas där | Bara filer på den egna adressen går att hämta |
 | `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | Steg 2 och 4: *Bordet går inte att visa här än*. Steg 3: *Dockan går inte att visa här än* |
 | `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
 | `DOCKFILER` | Början på adressen till `docka.glb` och de bakade rörelserna, bara på den egna adressen, till exempel `/lokala-filer/docka/`. Filens namn läggs till | *Dockan går inte att visa här än*. Kartan fungerar ändå |

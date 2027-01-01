@@ -68,11 +68,11 @@ Utan mapparna visas provdockan och provbordet.
 // innehall/dockor/format.ts
 export type Egenbesked = 'delar' | 'handprofil' | 'ror-sig' | 'star' | 'oppnas-inte';
 export type Oppningsskal = 'trasig' | 'packad' | 'annan-adress';
-export type Dockdel = 'skelett' | 'overkropp' | 'armar' | 'hander' | 'ben' | 'hud' | 'hojd' | 'ogon-mun' | 'handstorlek';
+export type Egenbrist = 'skelett' | 'overkropp' | 'armar' | 'hander' | 'ben' | 'hud' | 'hojd' | 'ogon-mun' | 'handstorlek';
 export type Filmatt = { readonly byte: number; readonly trianglar: number; readonly leder: number; readonly rorelser: number };
 export type Egenprov =
   | { readonly besked: 'oppnas-inte'; readonly skal: Oppningsskal }
-  | { readonly besked: Exclude<Egenbesked, 'oppnas-inte'>; readonly saknas: readonly Dockdel[]; readonly matt: Filmatt };
+  | { readonly besked: Exclude<Egenbesked, 'oppnas-inte'>; readonly saknas: readonly Egenbrist[]; readonly matt: Filmatt };
 
 // innehall/dockor/kontroll.ts. Ren kod, kastar aldrig
 export function provaEgenDocka(fil: Uint8Array): Egenprov;
@@ -85,7 +85,7 @@ export type Modell = { /** Som i filen, i meter. */ readonly hojd: number; reado
 
 // 4-gra-studio/egen-docka.ts, det som sidan läser
 export type Egetsvar = {
-  readonly filnamn: string; readonly besked: Egenbesked; readonly saknas: readonly Dockdel[]; readonly matt: Filmatt | null; readonly hojd: number | null;
+  readonly filnamn: string; readonly besked: Egenbesked; readonly saknas: readonly Egenbrist[]; readonly matt: Filmatt | null; readonly hojd: number | null;
   readonly skal: Oppningsskal | 'for-stor' | 'for-lange' | 'ingen-kontroll' | 'gar-inte-att-visa' | null;
   /** Besked delar, men dockan står stilla. */ readonly still: 'passar-inte' | 'finns-inte' | null;
 };

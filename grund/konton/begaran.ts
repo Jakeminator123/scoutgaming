@@ -39,7 +39,8 @@ export function provaBegaran(begaran: Request, krav: Begaranskrav): { vag: strin
   const { headers: huvuden } = begaran;
   // Med varjeVard prövas varken värd eller ursprung. Resten gäller som vanligt: metod, väg, sökfrågor och en annan sajt.
   const egen = krav.varjeVard !== true || krav.slag !== 'las';
-  if (egen) {
+  // Med annanVard prövas inte begärans egen värd. Allt under raderna gäller som vanligt, också ursprunget.
+  if (egen && krav.annanVard !== true) {
     if (url.origin !== krav.ursprung) throw new KontoFel('nekad');
     provaVard(huvuden, krav.ursprung);
   } else if (huvuden.has('next-action')) {

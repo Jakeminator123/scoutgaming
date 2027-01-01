@@ -1,13 +1,13 @@
 # Dealerworkern
 
-Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har fyra dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` och `./film/tagningen` av dess prov, `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger, och `./filma` av kommandot som filmar dockan och av startprogrammet, se [Filma dockan](#filma-dockan).
+Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har fyra dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` och `./film/tagningen` av dess prov, `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger och lägger in rörelseprovets rader, och `./filma` av kommandot som filmar dockan och av startprogrammet, se [Filma dockan](#filma-dockan).
 
-Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka), och `kopa-vyer` och `kopa-yta`, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta). **Köpen är avstängda.** I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
+Det finns åtta jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka), `baka-rorelser`, se [Rörelserna görs klara](#rörelserna-görs-klara), och `kopa-vyer` och `kopa-yta`, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta). **Köpen är avstängda.** I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
 | `start.ts`, `program.ts` | Startordningen, signalerna och slutkoden |
-| `miljo.ts` | Läser variablerna ur processens miljö och väljer läge, grinden för filer med en verklig person, och modelltjänstens adress och nyckel |
+| `miljo.ts` | Läser variablerna ur processens miljö och väljer läge, grinden för filer med en verklig person, modelltjänstens adress och nyckel, och rörelsepaketets mapp |
 | `lagren.ts` | Öppnar fillagren: en mapp på den egna datorn, eller [molnets två lager](#molnets-lager) |
 | `slinga.ts` | Hämtar jobb, städar när kön är tom, vilar och stannar |
 | `stadning.ts` | Tar bort filer en gång per dygn, se [Städningen](#städningen) |
@@ -18,10 +18,13 @@ Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/radera-person.ts` | Raderar en person: tar filerna, väntar in resten och tömmer namnen |
 | `jobb/las-tagning.ts` | Gör en uppladdad film till en tagning med stillbilder och det första snittet |
-| `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna och sparar en version |
-| `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version |
+| `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna, bakar rörelseprovet och sparar en version |
+| `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version med sitt eget rörelseprov |
 | `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
-| `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de tre har gemensamt: dealerns person, versionen, filerna och vilket stopp ett nej blir |
+| `jobb/baka-rorelser.ts` | Räknar ut en dockas rörelser, en i taget. Nya sparas var och en, och de som görs om byts i ett steg |
+| `jobb/sparkalla.ts` | Var jobben som bakar rörelser hämtar spåren: mappen på den egna datorn, annars det privata lagret |
+| `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de fyra har gemensamt: dealerns person, rörelseprovet, versionen, filerna och vilket stopp ett nej blir |
+| `jobb/provets-rorelser.ts` | Rörelseprovets rader i schemat, och rörelsernas id i databasen |
 | `jobb/modellkop.ts` | Ett köps väg hos modelltjänsten: pröva, köp en gång, vänta, hämta hem, pröva filerna, spara och avsluta. `hamtaKopet` är slutet av vägen och köper aldrig |
 | `jobb/vyer.ts`, `jobb/yta.ts` | Jobben `kopa-vyer` och `kopa-yta`: vilka filer som går, vad som kommer tillbaka och vad som duger |
 | `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `filer`, `skicka`, `leta`, `hamta` och `radera` |
@@ -40,6 +43,7 @@ Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `filma/` | Filmar dockan i en enda tagning och kapar den till klipp. `plan.ts` räknar ut rutorna och snitten, `index.ts` filmar och `mapp.ts` skriver och prövar filmmappen |
 | `far-rullas-ut.ts` | Kommandot före bytet till en ny version, se [Utrullningen](#utrullningen) |
 | `Dockerfile`, `Dockerfile.dockerignore` | Avbilden, och det som aldrig följer med i bygget, se [Containern](#containern) |
+| `som-node.sh` | Avbildens början: ger arbetsmappen på disken till `node` och kör sedan kommandot som `node`, se [Containern](#containern) |
 | `prov/avbild.ts` | CI-jobbet `dealerworker`: bygger avbilden, läser den, startar den och mäter minnet |
 | `prov/tung-docka.ts`, `prov/minne.ts` | Minnesprovet: en påhittad tung docka, och mätningen av dess lätta varianter |
 | `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
@@ -57,6 +61,7 @@ För sig startas den med `node tjanster/dealerworker/start.ts`. `NODE_ENV=produc
 | `DEALERWORKER_DATABAS_URL` | Alltid | Adressen för rollen `dealerworker` |
 | `DEALERWORKER_MAPP` | Alltid | Mappen för jobbens filer. Full sökväg, utanför repot |
 | `DEALERWORKER_FILMAPP` | Bara lokalt | Mappen för den lokala filklienten, samma som studion laddar upp till. Ingen av de två mapparna får ligga i den andra |
+| `DEALERWORKER_RORELSEPAKET` | Bara lokalt, valfri | Mappen med det uppackade rörelsepaketet. Full sökväg, utanför repot. Utan den läses spåren ur det privata lagret |
 | `DEALERWORKER_PRIVAT_NYCKEL` | Bara i produktionen | Nyckeln till det privata lagret |
 | `DEALERWORKER_PRIVAT_VARD` | Bara i produktionen | Värden till studions privata lager, utan `https://`. Skrivs av hos studions lager, aldrig ur nyckeln |
 | `DEALERWORKER_PUBLIK_NYCKEL` | Bara i produktionen | Nyckeln till det publika lagret |
@@ -74,7 +79,7 @@ För sig startas den med `node tjanster/dealerworker/start.ts`. `NODE_ENV=produc
 I produktionen öppnar `lagren.ts` det privata och det publika lagret hos leverantören, med en nyckel per lager. Det privata bär personers filer.
 
 - **Bara nyckeln avgör vilket lager en fil tas ur.** Med fel nyckel svarar leverantören att filen är borta fast den ligger kvar, och raden hade sagt det för alltid. Därför prövas båda lagren vid varje start, före det första jobbet: en påhittad fil sparas, läses och tas bort. I det publika lagret läses den på sin publika adress, högst fem gånger med en sekund emellan.
-- **Starten nekas med `miljo`** när en av de fyra variablerna saknas eller har fel form, när nycklarna hör till samma lager, när en värd inte är den som nyckelns lager har, när `DEALERWORKER_FILMAPP` är satt och när ett namn som leverantörens paket läser på egen hand är satt: allt som börjar på `BLOB_`, `VERCEL_BLOB_` eller `NEXT_PUBLIC_VERCEL_BLOB_`, samt `DEBUG` och `NEXT_PUBLIC_DEBUG`.
+- **Starten nekas med `miljo`** när en av de fyra variablerna saknas eller har fel form, när nycklarna hör till samma lager, när en värd inte är den som nyckelns lager har, när `DEALERWORKER_FILMAPP` eller `DEALERWORKER_RORELSEPAKET` är satt och när ett namn som leverantörens paket läser på egen hand är satt: allt som börjar på `BLOB_`, `VERCEL_BLOB_` eller `NEXT_PUBLIC_VERCEL_BLOB_`, samt `DEBUG` och `NEXT_PUBLIC_DEBUG`.
 - **Starten nekas med `lagring`** när prövningen av ett lager faller eller tar mer än 60 s. Ett avbrott mitt i kan lämna en påhittad fil på några byte i lagret, utan rad.
 - **`adressenNekar` frågar den publika adressen på nätet,** utan nyckel, utan att följa en omdirigering och högst 15 s. 404 och 410 är ja, 200 är nej. Allt annat blir `lagring`: ett lager som inte svarar bevisar inte att filen är borta. Lokalt svarar den att filen är borta ur mappen.
 - **Inget fel och ingen rad i loggen** bär en nyckel, en adress eller leverantörens text.
@@ -186,7 +191,39 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.
 - **En bild** tas emot som JPEG, PNG eller WebP och behåller sitt slag. Kopian är rätt vänd och högst 4 096 punkter, utan plats, kamera och tid. En SVG nekas, för den kan bära text och hämta annat.
 - **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
-- Rörelserna bakas inte för en mottagen docka än. Numret på nästa bakning väljs av den leverans som bygger bakningen som jobb.
+
+### Rörelseprovet
+
+`ta-emot-docka` och `latta-varianter` bakar de fem rörelser som den som granskar dockan ser (`RORELSEPROVET` i innehall/dockor): vila, tillbaka, till skon, ett kort till plats 4 och hem. Resten av rörelserna görs av `baka-rorelser`, se nedan.
+
+- **Spåren** hämtas som för `baka-rorelser`, med `oppnaSparkalla`: ur mappen i `DEALERWORKER_RORELSEPAKET`, annars ur jobbets privata lager. `skapaTaEmotDocka` och `skapaLattaVarianter` tar en annan källa som argument.
+- **Före det första jobbet** ska spåren ligga i lagret (`innehall/rorelser/lagg-i-lagret.ts`) och rörelsernas rader i databasen (startinnehållet med `--docka`). På den egna datorn gör startprogrammet båda.
+- **Saknas spår eller rader sparas inget,** varken version eller fil. Jobbet får felet `lagring` och görs om. Allt läses och bakas före den första filen. Ett nej om filen, och `handstorlek`, svaras innan spåren läses.
+- **Att raderna finns** syns på listans fil (`LISTANS_FIL`), för `laggInRader` sparar den i samma transaktion som raderna. Saknas bara någon av dem faller jobbet först när provet ska sparas. Också då är felet `lagring`, och ingen version sparas.
+- **Provet sparas i samma transaktion som versionen,** med ett enda anrop till `laggTillBakad`. Har versionen redan fler rörelser följer de med. En version som redan är underkänd, och en dealer ur bruk, får inget prov, men versionen är svaret ändå. Filerna är privata och bär personens märke.
+- **Rör sig inte ögonen eller munnen bakas inget.** Dockan får sin version men går inte att godkänna, och `baka-rorelser` nekar den innan något är sparat.
+- **Klarar dockan inte en av rörelserna** är svaret `ror-sig-inte`, och inget sparas. Dit räknas bara en hand som går under filten och inte går att lyfta. Varje annat fel i bakningen, till exempel i ett spår, fäller jobbet med `okant`. Då går samma fil att skicka igen när felet är rättat.
+
+## Rörelserna görs klara
+
+Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften och målet står i [`bakjobb.ts`](../../innehall/dockor/bakjobb.ts) i innehall/dockor: `dealer`, `version` och `rorelser`, som är tom för hela listan. Målet är `dealer/<id>/version/<nr>`, så en version har ett enda jobb åt gången.
+
+1. Listan är den senaste låsta versionen av `standard-1` i databasen. *Lägg ut* lägger dealerns egna val över samma lista. En rörelse som bara dealern har står inte i den och görs inte här. Dockans tunga fil läses ur lagret, med versionens handprofil.
+2. Det som ska göras är rörelserna som saknas i den högsta bakningen, eller vars rad har andra mått eller en äldre kod.
+3. En rörelse i taget: räkna ut, pröva avbrottet, spara filen. Rörelsen görs av `provenUr` i `gor-docka.ts`, som startinnehållet också använder.
+4. En rörelse som saknades får sin rad direkt. De som görs om får sina rader i ett enda steg sist.
+
+- **Raderna sparas i egna korta transaktioner,** och inte i `spara`. Ett avbrott lämnar det som är klart läsbart och resten saknat. Skriv inget annat där än raderna från `laggTillBakad`.
+- **En rörelse som går att spela försvinner aldrig.** När något görs om står den gamla raden kvar tills alla nya är räknade, och den som inte gick att göra om behåller sin. Vid ett avbrott eller ett fel byts de som hann bli klara. Bara när processen dör mitt i är inget bytt, och då räknar nästa försök om dem.
+- **Omförsöket har inget eget minne.** Punkt 2 läses om varje gång. Samma rörelse ger samma fil och samma rad, så inget blir dubbelt.
+- **Dealerns person och personens ja prövas när jobbet börjar och före varje fil,** under dealerns lås (`kravDealerperson`). En dealer som har fått sin person sedan jobbet köades får ingen fil till. `sattDealerperson` nekar knytningen så länge jobbet står i kön eller går.
+- **Personens ja prövas också i radernas transaktion,** där med `kravPerson`. Använd inte `dealerbevis` där: det tar dealerns lås delat, och `laggTillBakad` tar det ensamt. Två jobb som byter upp sig låser fast varandra.
+- **Avbrottet prövas direkt efter räkningen,** som kan ta flera sekunder och inte går att bryta. Koden har 20 s på sig att sluta.
+- **Spåren** läses ur mappen i `DEALERWORKER_RORELSEPAKET`, hela paketet en gång, eller ur det privata lagret, en rörelses klipp i taget. Saknas mappen eller har paketet fel form blir det `underlag`.
+- **En rörelse som inte går att göra stoppar inte de andra,** till exempel när handen går under filten eller ett av dess klipp saknas i lagret. Den räknas i `gickInte`. Går ingen av dem blir det `underlag`. Svarar inte lagret görs jobbet om.
+- **Framsteget är** `{ steg, tal }`: `bakar` med `klara` och `alla`, och sist `klar` som också har `gickInte`. Det som var klart från början räknas i `klara`.
+- **Koderna:** `underlag` är också en docka utan tung fil, en docka vars ögon eller mun inte rör sig, en underkänd version och en dealer som är tagen ur bruk. `samtycke` är ett ja som saknas eller en stängd grind. `okant` är en uppgift med fel form eller en rörelse utanför listan.
+- Filerna är privata, av slaget `rorelser`, och bär personens märke.
 
 ## Containern
 
@@ -203,17 +240,20 @@ Kontexten är repots rot. Avbilden har Node, FFmpeg, Blender, två Pythonmiljöe
 - **Ignorefilen ligger bredvid,** och Docker läser den i stället för rotens. Rotens utelämnar `innehall`, som behövs här. En ny rad i rotens ska också in här. Hemligheter, Git, prov och `node_modules` följer aldrig med.
 - **Inget `ARG`.** En värd kan ge sina miljövariabler som byggargument, och då hade en hemlighet kunnat fastna i avbilden.
 - **Ingen öppen port.** Programmet frågar databasen, och ingen ringer till det.
-- **Koden ägs av root, och processen kör som `node`.** Den kan läsa koden men inte ändra den.
-- **`/data` är platsen för disken** och ägs av `node`. `DEALERWORKER_MAPP` väljs där, till exempel `/data/arbete`. Den har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
+- **Koden ägs av root, och programmet kör som `node`.** Det kan läsa koden men inte ändra den.
+- **Avbilden börjar som root, i `som-node.sh`.** Värden monterar disken ägd av root, och där får `node` inte skapa sin mapp. Filen skapar därför mappen i `DEALERWORKER_MAPP`, ger den till `node` och kör sedan kommandot som `node`. Går det inte att byta till `node` körs inget. Startas containern redan som någon annan än root körs bara kommandot.
+- **Bara en mapp under `/data` får ny ägare,** aldrig `/data` självt, det som ligger i mappen eller något som nås genom en länk. Saknas disken, eller går den inte att skriva i, körs kommandot ändå, och tjänsten säger själv nej till starten.
+- **`/data` är platsen för disken.** `DEALERWORKER_MAPP` är en egen mapp där, till exempel `/data/arbete`. Den har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
 - **Tjänsten är inte startad i molnet än.** Koden är klar, men lagren, nycklarna och tjänsten ska finnas först, se [Utrullningen](#utrullningen). Avbilden säger `NODE_ENV=production`, och där krävs nycklarna. CI har inga, så jobbet kör både kommandot före bytet och tjänsten med `NODE_ENV=development` och filerna på disken.
 
 **Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
 
 1. Bygger avbilden.
 2. Läser den: inte root, koden går inte att ändra, rätt Node, ingen port, inga okända variabler och precis Gits filer utan prov.
-3. Skriver och läser en film med FFmpeg, utan nät, och jämför versionen med den låsta.
-4. Startar en provdatabas, kör kommandot före bytet, startar tjänsten och stoppar den. Båda ska sluta med 0.
-5. Gör den tunga dockan och mäter två lätta varianter av den, med 2 GB minne och en kärna. Raden `Minnesprov:` i loggen har talen. Jobbet blir rött bara om mätningen dör eller tar över 240 s.
+3. Startar den med en disk som root äger, utan `/data`, med en disk som inte går att skriva i och med en länk på disken. Varken Node eller Blender är root i något av fallen.
+4. Skriver och läser en film med FFmpeg, utan nät, och jämför versionen med den låsta.
+5. Startar en provdatabas, kör kommandot före bytet utan disken, startar tjänsten med en disk som root äger och stoppar den. Båda ska sluta med 0.
+6. Gör den tunga dockan och mäter två lätta varianter av den, med 2 GB minne och en kärna. Raden `Minnesprov:` i loggen har talen. Jobbet blir rött bara om mätningen dör eller tar över 240 s.
 
 Proven ligger aldrig i avbilden. De monteras in när de ska köras där.
 
@@ -302,8 +342,9 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 |---|---|
 | Typ | Bakgrundstjänst, en instans, med `tjanster/dealerworker/Dockerfile` och repots rot som kontext |
 | Utrullning | För hand, aldrig av sig själv vid en merge |
-| Kommando före bytet | `node far-rullas-ut.ts` |
-| Disk | På `/data`, med `DEALERWORKER_MAPP` i den |
+| Kommando före bytet | `sh som-node.sh node far-rullas-ut.ts` |
+| Startkommando | Tomt, så att avbildens eget gäller |
+| Disk | På `/data`, med `DEALERWORKER_MAPP` som en mapp i den, aldrig `/data` självt |
 | Tid från stopp till avslut | Minst 120 s. Ett stopp får ta 105 s, se [Reglerna](#reglerna) |
 
 **Före den första starten i molnet:**
@@ -312,17 +353,17 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 2. Databasens filer till och med `071` är körda.
 3. Tjänsten har `DEALERWORKER_DATABAS_URL`, `DEALERWORKER_MAPP`, `DEALERWORKER_PRIVAT_NYCKEL`, `DEALERWORKER_PRIVAT_VARD`, `DEALERWORKER_PUBLIK_NYCKEL` och `DEALERWORKER_PUBLIK_VARD`. `NODE_ENV` står i avbilden och sätts inte.
 4. `DEALERWORKER_PRIVAT_VARD` är jämförd med det privata lager som studion laddar upp till.
-5. Tjänsten har varken `DEALERWORKER_FILMAPP` eller något av paketets egna namn, se [Molnets lager](#molnets-lager). Koppla därför inte lagren till den med leverantörens färdiga variabler.
+5. Tjänsten har varken `DEALERWORKER_FILMAPP`, `DEALERWORKER_RORELSEPAKET` eller något av paketets egna namn, se [Molnets lager](#molnets-lager). Koppla därför inte lagren till den med leverantörens färdiga variabler.
 
 I loggen står då `lagren_provade` och sedan `startad`, utan `stadning_avstangd`. Står `lagret_obekraftat` emellan gick lagret inte att bekräfta mot registret: stoppa tjänsten och jämför värden igen. Annars står `start_nekad` med en kod, och en mening om varför. **Från den starten tas filer bort på riktigt,** en gång per dygn och vid varje radering av en person.
 
-Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs troligen utan disken, och det gör inget.
+Läs när tjänsten skapas att den startar på den nya disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs utan disken, och det gör inget. `sh som-node.sh` står i kommandot för att vi inte vet om värden kör det genom avbildens början: gör den det ändrar orden inget, och annars hade kommandot kört som root.
 
 ## Lägga till en jobbkod
 
 1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
 2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. För `radera-person` är det en `Jobbkod<Raderingslager>`. Bara typer i listan hämtas.
-3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person`, filernas rader i `las-tagning`, `kopa-vyer` och `kopa-yta`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person`, `baka-rorelser` som sparar rörelserna medan det går, filernas rader i `las-tagning`, `kopa-vyer` och `kopa-yta`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.

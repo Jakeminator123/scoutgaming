@@ -1,12 +1,16 @@
 // Prövar en dealer och en färdig docka som kommer utifrån. Ren kod, så att fliken och servern svarar likadant.
 import { type Falt, provaPost, text } from '@scout/innehall-bord/kontroll';
+import { RADERAD_DEALER, renatNamn } from '@scout/innehall-personer/kontroll';
 import type { Stallning } from '@scout/innehall-rigg/bakfil';
 import { HANDPROFILER as HANDMATT, LEDLISTA, MIMIK } from '@scout/innehall-rigg/format';
 import { kontrolleraHud, kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
-import { type Dealer, type Dockdel, type Dockprov, type Egenprov, type Filmatt, type Handprofil, HANDPROFILER, type Oppningsskal } from './format.ts';
+import { type Dealer, type Dockprov, type Egenbrist, type Egenprov, type Filmatt, type Handprofil, HANDPROFILER, type Oppningsskal } from './format.ts';
+
+/** Namnet är märket på en raderad dealer. En levande med samma namn hade räknats som raderad så fort den togs ur listan. */
+const arRaderadesNamn = (v: unknown): boolean => renatNamn(v)?.toLowerCase() === RADERAD_DEALER.toLowerCase();
 
 const DEALER: Falt = {
-  namn: ['namnet', text(120)],
+  namn: ['namnet', (v) => text(120)(v) ?? (arRaderadesNamn(v) ? 'är det som en raderad dealer får' : null)],
   slag: ['slaget', (v) => (v === 'docka' || v === 'film' ? null : 'ska vara docka eller film')],
   person: ['personen', (v) => (v === null ? null : 'går inte att välja än')],
   agare: ['ägaren', (v) => (v === 'scout' ? null : 'ska vara Scout')],
@@ -349,15 +353,15 @@ const raknaRorelser = ({ accessors = [], animations = [] }: Fritt): number =>
   animations.filter(({ channels, samplers }) =>
     channels.some(({ sampler, target }) => target.node !== undefined && accessors[samplers[sampler]!.input]!.count > 1)).length;
 
-const DELENS_LEDER: readonly (readonly [Dockdel, RegExp])[] = [
+const DELENS_LEDER: readonly (readonly [Egenbrist, RegExp])[] = [
   ['overkropp', /^(?:Hips|Spine|Head)$/], ['armar', /Arm$/], ['hander', /Hand/], ['ben', /(?:Leg|Foot)$/],
 ];
 
-/** Det som saknas i en fil vars skelett eller hud inte duger, i den ordning som `Dockdel` står. Aldrig tom. */
-function delarSomSaknas(dok: Fritt, fil: Uint8Array): Dockdel[] {
+/** Det som saknas i en fil vars skelett eller hud inte duger, i den ordning som `Egenbrist` står. Aldrig tom. */
+function delarSomSaknas(dok: Fritt, fil: Uint8Array): Egenbrist[] {
   const { meshes = [], skins = [] } = dok;
   const nodes = (dok.nodes ?? []).map((nod) => ({ ...nod, name: utanPrefix(nod.name) }));
-  const ogonMun: Dockdel[] = harOgonOchMun({ ...dok, nodes, meshes, skins } as Dokument) ? [] : ['ogon-mun'];
+  const ogonMun: Egenbrist[] = harOgonOchMun({ ...dok, nodes, meshes, skins } as Dokument) ? [] : ['ogon-mun'];
   const ytor = nodes.filter(({ mesh }) => mesh !== undefined);
   const anvanda = new Set(ytor.flatMap(({ skin }) => (skin === undefined ? [] : [skin])));
   const skelett = skins.filter((_, nr) => anvanda.size === 0 || anvanda.has(nr)).map(({ joints }) => new Set(joints.map((nr) => nodes[nr]?.name)));
@@ -373,7 +377,7 @@ function delarSomSaknas(dok: Fritt, fil: Uint8Array): Dockdel[] {
 }
 
 /** Alla leder och all hud finns, och ändå nekar riggen filen. */
-function felet(fil: Uint8Array): Dockdel {
+function felet(fil: Uint8Array): Egenbrist {
   let dok: Dokument;
   try {
     dok = kontrolleraLeder(fil).doc as unknown as Dokument;
@@ -407,7 +411,7 @@ export function provaEgenDocka(fil: Uint8Array): Egenprov {
 
     const rorelser = raknaRorelser(dok);
     const matt: Filmatt = { byte: fil.byteLength, trianglar, leder: new Set(skins.flatMap(({ joints }) => joints)).size, rorelser };
-    const saknas: readonly Dockdel[] = svar.lage === 'mottagen' ? svar.brister : delarSomSaknas(dok, fil);
+    const saknas: readonly Egenbrist[] = svar.lage === 'mottagen' ? svar.brister : delarSomSaknas(dok, fil);
     if (saknas.length === 0) return { besked: 'delar', saknas, matt };
     if (saknas.includes('handstorlek')) return { besked: 'handprofil', saknas, matt };
     return { besked: rorelser > 0 ? 'ror-sig' : 'star', saknas, matt };

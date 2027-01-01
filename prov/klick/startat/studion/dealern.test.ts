@@ -12,12 +12,12 @@ import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { GRA_STUDION, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
-import { provaEgenDocka } from './egen-docka.ts';
 import { provaFilmhanden } from './film-hand.ts';
 import { provaJustera } from './justera.ts';
 import { provaKartan, provaKartansGrans } from './kartan.ts';
 import { INPUTSTEGET } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
+import { provaRorelserna } from './rorelserna.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 import { provaStrecken, utanNekadRadering } from './strecken.ts';
 import { DOCKSTEGET, gronDocka, provaHandstorlek, provaTaEmot } from './ta-emot.ts';
@@ -119,6 +119,15 @@ test('steg 1 och 2: känns händerna inte igen är den närmaste handstorleken v
   assert.deepEqual(riktiga(fel), []);
 });
 
+test('steg 2: rörelserna görs klara med förlopp, Avbryt säger hur många som blev klara, och två tryck på Försök igen ger ett jobb', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaRorelserna(sida, adress, pool, scout.namn);
+  assert.deepEqual(riktiga(fel), []);
+});
+
 test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
@@ -179,14 +188,6 @@ test('steg 3: ett streck flyttas, skarven spelas och flytten ligger kvar, och ta
   await framme(sida, '/logga-in/roll');
   await provaStrecken(sida, adress, pool, scout.namn, () => riktiga(fel));
   assert.deepEqual(utanNekadRadering(riktiga(fel)), []);
-});
-
-test('steg 4: en egen docka provas med bara tangentbordet i 390 punkter: den delar en hel hand, en trasig fil får ett skäl, och inget laddas upp', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await provaEgenDocka(sida, adress, () => riktiga(fel));
 });
 
 test('steg 4: en hel hand med en filmdealer går klart fast filmen inte går att spela, och bordet blir tomt när man byter dealer mitt i den', async (t) => {

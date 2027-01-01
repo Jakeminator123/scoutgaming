@@ -140,13 +140,17 @@ test('tabellerna och vyerna är precis de som granser.json ger en ägare', async
   assert.deepEqual(scheman.sort(), [...GRANSER.scheman].sort());
 });
 
-test('konton, pengar och spel har inga läsare utom ägaren, och publiceringen får läsa scenerna', () => {
+test('konton, pengar och spel har inga läsare utom ägaren, och bara publiceringen och dockorna får läsa scenerna', () => {
   // Andra mappar går genom ägarens dörr, där rätten prövas. En läsare i listan hade fått läsa tabellen förbi den.
   for (const tabell of ['identity.accounts', 'play.players', 'play.wallet_reservations', 'publish.games', 'publish.game_versions']) {
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, [], tabell);
   }
-  for (const tabell of ['studio.scenes', 'studio.scene_versions', 'identity.operators']) {
-    assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, ['grund/publicering'], tabell);
+  assert.deepEqual(GRANSER.tabeller['identity.operators']?.lasare, ['grund/publicering']);
+  // Dockorna läser scenerna av två skäl: vilka som har en dealer, för biblioteket och för att neka raderingen, och om en låst version
+  // pekar på en bakning, så att den aldrig ändras. Scenernas dörr går inte att använda: den mappen läser dockorna. Utkastet och namnet
+  // står i scenes, och de låsta versionerna i scene_versions.
+  for (const tabell of ['studio.scenes', 'studio.scene_versions']) {
+    assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, ['grund/publicering', 'innehall/dockor'], tabell);
   }
   // Scenernas egen lagring läser också filerna, som bara går att läsa genom vyn. Filmklippen läser en låst scens filmer och
   // kortspår där, åt spelarens bord: vyn döljer det som är spärrat, och klippens egna tabeller äger filmklippen själva.

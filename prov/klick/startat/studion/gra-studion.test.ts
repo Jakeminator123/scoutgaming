@@ -1,6 +1,6 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, ett nekat konto, ett kort som klickas, en hel
-// hand med dockan, och att spara en scen och lägga ut den: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
-// Här finns ingen person och ingen filmdealer: egna filmklipp, handen med film och en egen docka står i dealern.test.ts. Resten av
+// hand med dockan, Prova egen docka, att spara en scen och lägga ut den, och Dina dealrar: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// Här finns ingen person, och en filmdealer bara i det sista fallet: egna filmklipp, handen med film och en docka som tas emot står i dealern.test.ts. Resten av
 // studion står i studion.test.ts. Var och en startar sitt eget. Var ett nytt fall läggs står i prov/klick/LAS-MIG.md. Lösenorden
 // finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -14,6 +14,9 @@ import type { OppenSida } from '../../webblasare.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
+import { provaDealrarna } from './biblioteket.ts';
+import { provaEgenDocka } from './egen-docka.ts';
+import { laggInDealern } from './film-hand.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
@@ -186,6 +189,14 @@ test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämt
   await provaHelHand(sida, () => riktiga(fel));
 });
 
+test('steg 4: en egen docka provas med bara tangentbordet i 390 punkter: den delar en hel hand, en trasig fil får ett skäl, och inget laddas upp', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaEgenDocka(sida, adress, () => riktiga(fel));
+});
+
 test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
@@ -195,7 +206,7 @@ test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra
   assert.deepEqual(riktiga(fel), []);
 });
 
-// Sist, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout.
+// Efter de andra, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout. Dina dealrar nedanför kräver båda.
 test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, två tryck ger en utläggning, och scenens bild syns i lobbyn', async (t) => {
   const loggaIn = async () => {
     const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
@@ -207,5 +218,16 @@ test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag t
   // Provdockan görs i kod och kan ta längre tid än alla stegen, så den läggs in under inloggningen.
   const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool)]);
   await provaLaggUt(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+// Sist, för spelet hos Scout ur fallet ovan har Standarddealern, som därför inte går att radera. Filmdealern är fallets egen, och raderas.
+test('dina dealrar: med bara tangentbordet är den i ett spel låst, en annan tas ur listan, tillbaka och raderas, och två flikar ger samma läge', async (t) => {
+  await laggInDealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaDealrarna(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });

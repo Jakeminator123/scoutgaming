@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { type Databaspool, type Las, skapaPool, transaktion } from '@scout/grund-databas';
 import { begarRadering, filsokvag, registreraFil, type Slag } from '@scout/grund-filer';
 import { koa } from '@scout/grund-jobb';
-import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
+import { type App, provaSida, type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
 import { sparaSnitt, sparaStillbilder, sparaTagning } from '@scout/innehall-filmklipp/lagring';
 import { ledkanter } from '@scout/innehall-filmklipp/strecken';
@@ -29,6 +29,8 @@ import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
+import { type Dealerstudion, provaDealerkontona, provaDealerlaget, provaDealerraderingen } from './dealrarutterna.ts';
+import { provaDetSomInteGar, provaGorklarsKonton, provaGorklarsPerson, provaGorklarsTryck, type Rorelsestudion } from './gor-klara.ts';
 import {
   provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaSammaFil, provaStangdGrind, provaTrycken, type Studion,
 } from './mottagningen.ts';
@@ -100,6 +102,8 @@ const { POST: PROVRUNDA } = await studionsFil<{ POST: Rutt }>('app/api/provrunda
 const { POST: TAGNINGAR } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/route.ts');
 const { PUT: SNITTET } = await studionsFil<{ PUT: Rutt }>('app/api/tagningar/[id]/snitt/route.ts');
 const { POST: TAGNINGEN_BORT } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/[id]/radera/route.ts');
+const { POST: GORKLAR } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/gor-klara/route.ts');
+const { koaRorelserna } = await studionsFil<{ koaRorelserna: Rorelsestudion['koa'] }>('gor-klara.ts');
 
 /** Grinden, i den här processen. Varje prov börjar med den stängd. */
 const grinden = (varde?: string): void => {
@@ -305,6 +309,43 @@ test('en docka utan person går hela vägen med stängd grind, och slaget person
   assert.deepEqual(await begar('scout', { ...fragan('dockor', null), typ: 'image/svg+xml' }), [415, 'fel_typ']);
   assert.deepEqual(await begar('scout', { ...fragan('dockor', null), bytes: 251 * 1024 * 1024 }), [413, 'for_stor']);
   assert.deepEqual(await sparat(), fore);
+});
+
+// Molnet ---------------------------------------------------------------------------------------------------------
+
+test('när begäran bär studions egen värd, som bakom webben i molnet, svarar rutten ändå rätt konto och nekar resten', async () => {
+  const STUDIONS = 'https://studion-hos-varden.example';
+  const vard = (adress: string) => ({ host: new URL(adress).host, 'x-forwarded-host': new URL(adress).host, 'x-forwarded-proto': new URL(adress).protocol.slice(0, -1) });
+  const fore = await sparat();
+  const nekade: [string, Vem | null, Utfall, { huvuden?: Record<string, string | null>; sok?: string }][] = [
+    ['utloggad', null, [401, 'ej_inloggad'], {}],
+    ['bolagets kaka', 'a1', [401, 'ej_inloggad'], {}],
+    ['utan vyn', 'chef', NEKAD, {}],
+    ['en annan sajts origin', 'scout', NEKAD, { huvuden: { origin: 'https://annan.example' } }],
+    ['studions egen värd som origin', 'scout', NEKAD, { huvuden: { origin: STUDIONS } }],
+    ['utan origin', 'scout', NEKAD, { huvuden: { origin: null } }],
+    ['cross-site', 'scout', NEKAD, { huvuden: { 'sec-fetch-site': 'cross-site' } }],
+    ['same-site', 'scout', NEKAD, { huvuden: { 'sec-fetch-site': 'same-site' } }],
+    ['next-action', 'scout', NEKAD, { huvuden: { 'next-action': 'prov' } }],
+    ['en okänd fråga', 'scout', [400, 'felformad'], { sok: '?annat=1' }],
+  ];
+  // Adressen och huvudena var för sig: det går inte att veta vilket av dem som värden bygger ur sin egen.
+  for (const [adress, huvudenas] of [[STUDIONS, STUDIONS], [STUDIONS, URSPRUNG], [URSPRUNG, STUDIONS]] as const) {
+    const begarFran = async (vem: Vem | null, { huvuden = {}, sok = '' }: (typeof nekade)[number][3] = {}): Promise<Utfall> => {
+      const alla = { origin: URSPRUNG, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie: vem ? await kakaFor(vem) : '', ...vard(huvudenas), ...huvuden };
+      return svarade(await TILLSTAND(new Request(`${adress}/studio/api/filer/tillstand${sok}`, {
+        method: 'POST', body: JSON.stringify(fragan('dockor', null)),
+        headers: Object.entries(alla).filter((rad): rad is [string, string] => rad[1] !== null),
+      }), { params: Promise.resolve({}) }));
+    };
+    const innan = await sparat();
+    for (const [vad, vem, nej, val] of nekade) assert.deepEqual(await begarFran(vem, val), nej, `${vad}: ${adress} ${huvudenas}`);
+    assert.deepEqual(await sparat(), innan);
+    const [status, svaret] = await begarFran('utvecklare');
+    assert.equal(status, 200, `${adress} ${huvudenas}: ${JSON.stringify(svaret)}`);
+    assert.ok((svaret as Tillstand).adress.startsWith(`${URSPRUNG}/`) && !JSON.stringify(svaret).includes('studion-hos-varden'));
+  }
+  assert.notDeepEqual(await sparat(), fore);
 });
 
 // Slutanropet ----------------------------------------------------------------------------------------------------
@@ -1348,3 +1389,34 @@ test('klipp som visar tagningen nekar raderingen och står i svaret, och när kl
     [dealer, klipp, avtryck(nyttInnehall()), KONTON.scout]);
   assert.deepEqual(await svarade(await taBort('scout', id, { dealer })), JA);
 });
+
+// Rörelserna görs klara ------------------------------------------------------------------------------------------
+
+const rorelserna: Rorelsestudion = { ...studion, rutter: { GORKLAR, AVBRYT }, koa: koaRorelserna };
+
+// Först av de fyra: innan provlistan är inlagd är listan tom.
+test('en docka som inte går att göra rörelser för får nej innan något köas, och en som inte finns i listan ger samma svar som ett okänt id', () => provaDetSomInteGar(rorelserna));
+test('bara Scouts utvecklare gör en dockas rörelser klara, och ett nej säger aldrig vad som finns', () => provaGorklarsKonton(rorelserna));
+test('dubbla tryck på Gör om ger ett jobb, ett nytt först när det förra har slutat, och alltid för den senaste versionen', () => provaGorklarsTryck(rorelserna));
+test('en docka som visar en person kräver grinden och personens ja, och jobbet bär personen', () => provaGorklarsPerson(rorelserna));
+
+// Dealrarna i biblioteket ----------------------------------------------------------------------------------------
+
+/** Rutterna och sidans läsning. Filerna laddas av det första fallet. */
+async function biblioteket(): Promise<Dealerstudion> {
+  const { app: studionsApp } = await studionsFil<{ app(): App }>('miljo.ts');
+  const { lasDealrarna } = await studionsFil<Pick<Dealerstudion, 'lasDealrarna'>>('app/(studion)/bibliotek/dealrar/dealerunderlag.ts');
+  const { POST: LAGE } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/lage/route.ts');
+  const { POST: DEALERN_BORT } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/radera/route.ts');
+  return {
+    rutter: { LAGE, RADERA: DEALERN_BORT }, admin, studions, kontoId: KONTON.scout, anropa, svarade, heltSvar, sparat, nyPerson, registrera, journalen, lasDealrarna,
+    sidan: async (vem) => provaSida(
+      studionsApp(), { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' },
+      { huvuden: new Headers({ cookie: vem ? await kakaFor(vem) : '', host: new URL(URSPRUNG).host }), vag: '/studio/bibliotek/dealrar' }, lasDealrarna),
+  };
+}
+
+test('bara Scouts utvecklare ändrar en dealers läge och raderar den, och ett nej säger aldrig om dealern finns', async () => provaDealerkontona(await biblioteket()));
+test('två tryck och två flikar ger en dealer ett läge och en rad i journalen, och spelen som har den är orörda', async () => provaDealerlaget(await biblioteket()));
+test('en dealer i ett spel raderas aldrig, en ledig raderas en gång, och namnet står varken i svaren, loggen eller journalen', async () =>
+  provaDealerraderingen(await biblioteket()));

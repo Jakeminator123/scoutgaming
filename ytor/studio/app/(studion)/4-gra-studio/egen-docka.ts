@@ -2,7 +2,7 @@
 //
 // Ett filnamn kan bära ett personnamn. Det står bara i `Egetsvar.filnamn`, aldrig i en adress, i konsolen eller i ett fel. Därför är
 // ett nej alltid en av koderna i `skal`.
-import type { Dockdel, Egenbesked, Egenprov, Filmatt, Oppningsskal } from '@scout/innehall-dockor/format';
+import type { Egenbesked, Egenbrist, Egenprov, Filmatt, Oppningsskal } from '@scout/innehall-dockor/format';
 import type { Bakning } from '@scout/innehall-rigg/bakfil';
 import type { Docka, Uppspelare } from '@scout/visning-scen3d';
 import { VILANS_FIL } from '../3-rorelser/leden.ts';
@@ -21,7 +21,7 @@ const HUVUDET_OVER = 0.35;
 export type Egetsvar = {
   readonly filnamn: string;
   readonly besked: Egenbesked;
-  readonly saknas: readonly Dockdel[];
+  readonly saknas: readonly Egenbrist[];
   readonly matt: Filmatt | null;
   /** Som i filen, i meter. */
   readonly hojd: number | null;

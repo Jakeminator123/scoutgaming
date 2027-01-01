@@ -2,17 +2,22 @@
 // dealerworkern dockans versioner och byggets filer.
 //
 // Den som anropar äger transaktionen och rullar tillbaka allt vid ett fel. En sparad version och en sparad bakning ändras aldrig.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
+import { begarRadering } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { text } from '@scout/innehall-bord/kontroll';
-import { renatNamn } from '@scout/innehall-personer/kontroll';
-import { dealerbevis, type SkrivDealerperson, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
+import { RADERAD_DEALER, renatNamn } from '@scout/innehall-personer/kontroll';
+import { dealerbevis, kravPerson, type SkrivDealerperson, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 // Bara typen: baka.ts drar in three.
 import type { Bakrad } from '@scout/innehall-rigg/baka';
 import { RIGGNAMN } from '@scout/innehall-rigg/format';
+import { bakmal } from './bakjobb.ts';
 import { BYGGFILER, type Bygge, type Byggfil, type Byggfilslag, type Byggkalla, provaByggfil } from './byggformat.ts';
-import type { Dealer, Dealerslag, Filmdealer, Mottagen } from './format.ts';
+import {
+  type Dealer, type Dealerpost, type Dealerradering, type Dealerrest, type Dealerscen, type Dealerslag, DOCKDELAR, type Dockdel, type Filmdealer, type Granskning, type Mottagen,
+  RORELSEPROVET,
+} from './format.ts';
 import { provaDealer } from './kontroll.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -130,9 +135,22 @@ export async function lasBildjobb(db: Las, dealerId: string): Promise<readonly {
   );
 }
 
-/** Skrivningen till `knytPerson`, som har låsen och personens ja. Fyller bara en tom person: en annan person byts aldrig. */
+/**
+ * Skrivningen till `knytPerson`, som har låsen och personens ja. Fyller bara en tom person: en annan person byts aldrig.
+ *
+ * Har dealern ett jobb i kön eller ett som går blir det inaktuell. Jobbet köades utan person, så filerna det sparar hade saknat
+ * personens märke, och raderingen hade aldrig hittat dem. Den som köar har dealerns lås delat (`dealerbevis`) och syns därför här.
+ */
 export const sattDealerperson: SkrivDealerperson = async (tx, { dealerId, personId }) => {
   krav([dealerId, personId].every(arId));
+  const upptagen = await fraga(
+    tx,
+    `SELECT FROM studio.dealers d WHERE d.id = $1 AND d.person_id IS NULL AND EXISTS (
+      SELECT FROM studio.jobs j WHERE j.status IN ('queued', 'running') AND starts_with(j.target_key, 'dealer/' || d.id || '/')
+    )`,
+    [dealerId],
+  );
+  if (upptagen.length > 0) throw new SakertFel('inaktuell', 409);
   await fraga(tx, 'UPDATE studio.dealers SET person_id = $2 WHERE id = $1 AND person_id IS NULL', [dealerId, personId]);
 };
 
@@ -221,6 +239,18 @@ export async function sparaDockversion(tx: Tx, docka: {
   if (bada?.krock) throw new SakertFel('ogiltigt', 422);
   return 'ny';
 }
+
+/**
+ * Rör sig inte ögonen eller munnen hos versionen? Ett SQL-villkor, där `v` är raden i dealer_versions. Ingen kolumn säger det, men
+ * mottagningens svar står i jobbets sista framsteg. Bristen sitter i den tunga filen, så den följer med till varje version ur samma
+ * källa. Det senaste svaret gäller. En version som ingen mottagning har svarat om har ingen känd brist.
+ */
+const STEL = `coalesce((
+  SELECT b.progress #>> '{tal,ogonMun}' = '1' FROM studio.dealer_versions w
+  JOIN studio.jobs b ON b.kind = 'ta-emot-docka' AND b.status = 'succeeded' AND starts_with(b.target_key, 'dealer/' || w.dealer_id || '/fil/')
+    AND b.progress ->> 'steg' = 'klar' AND b.progress #>> '{tal,version}' = w.version::text
+  WHERE w.dealer_id = v.dealer_id AND w.source_asset_id = v.source_asset_id ORDER BY b.created_at DESC, b.id DESC LIMIT 1
+), false)`;
 
 /** En docka som är prövad och gjord lätt. Alla tre filerna ligger i registret. */
 export type Mottagning = {
@@ -328,6 +358,8 @@ export async function sparaBakning(tx: Tx, bakning: {
  * Godkänner en version som väntar, och gör dealern klar. Den som lägger ut en scen har dealerns lås delat, så de två väntar på
  * varandra. En gång till ändrar varken vem eller när. En underkänd version och en dealer som har tagits ur bruk ger inaktuell,
  * och en okänd version saknas. `av` är kontot som godkände, ur sessionen.
+ *
+ * Kräver varken bockar, grinden eller personens ja. Bara startinnehållet får anropa den direkt: en rutt använder `godkannGranskad`.
  */
 export async function godkannDockversion(tx: Tx, val: { dealerId: string; version: number; av: string }): Promise<void> {
   const { dealerId, version, av } = val;
@@ -565,4 +597,486 @@ export async function lasBygge(db: Las, id: string): Promise<Bygge | null> {
 /** Det nyaste först, också de stängda. Filer som är begärda bort är inte med, varken här eller i lasBygge. */
 export async function lasByggen(db: Las, dealerId: string): Promise<readonly Bygge[]> {
   return hamtaByggen(db, 'dealer_id', dealerId);
+}
+
+// En rörelse i taget -----------------------------------------------------------------------------------------------------
+//
+// Jobbet baka-rorelser sparar en ny rörelse när den är klar, och alla som görs om i ett steg, som rollen dealerworker. Den högsta
+// bakningen är den som gäller. Pekar en scen på den skrivs inget mer i den: då öppnas nästa nummer med kopior av raderna, så att
+// inget som var klart blir saknat.
+
+/** En rörelse i den lista som dealern ska ha. */
+export type Listrorelse = { readonly id: string; readonly version: number };
+/** En rörelse som är gjord för dockans version, med sin fil och måtten ur bakningen. */
+export type Bakad = Listrorelse & { readonly filId: string; readonly rad: Bakrad };
+type Dockversion = { readonly dealerId: string; readonly version: number };
+
+const sammaRorelse = (a: Listrorelse) => (b: Listrorelse): boolean => a.id === b.id && a.version === b.version;
+
+/** Den högsta bakningen med alla sina rader, i id-ordning. `borta` är sant när filen är begärd bort. */
+async function lasHogsta(db: Las, { dealerId, version }: Dockversion): Promise<{ bakning: number | null; rader: readonly (Bakad & { borta: boolean })[] }> {
+  krav(arId(dealerId) && heltal(version, 1));
+  const rader = await fraga<Bakrad & { bakning: number; id: string; version: number; filId: string; borta: boolean }>(
+    db,
+    `SELECT k.bake_version AS bakning, k.motion_id AS id, k.motion_version AS version, k.asset_id AS "filId", a.delete_requested_at IS NOT NULL AS borta,
+      ${FALTEN.map((falt) => `k.${falt}`).join(', ')}
+    FROM studio.motion_bakes k JOIN studio.assets a ON a.id = k.asset_id
+    WHERE k.dealer_id = $1 AND k.dealer_version = $2
+      AND k.bake_version = (SELECT max(h.bake_version) FROM studio.motion_bakes h WHERE h.dealer_id = $1 AND h.dealer_version = $2)
+    ORDER BY k.motion_id, k.motion_version`,
+    [dealerId, version],
+  );
+  return { bakning: rader[0]?.bakning ?? null, rader: rader.map(({ bakning: _bakning, borta, id, version: rorelsens, filId, ...rad }) => ({ id, version: rorelsens, filId, rad, borta })) };
+}
+
+/**
+ * Den högsta bakningen och dess rader. En rad vars fil är begärd bort är inte med, men numret är det också när ingen rad är kvar.
+ * Null när versionen inte har någon bakning.
+ */
+export async function lasBakade(db: Las, val: Dockversion): Promise<{ bakning: number | null; rader: readonly Bakad[] }> {
+  const { bakning, rader } = await lasHogsta(db, val);
+  return { bakning, rader: rader.filter(({ borta }) => !borta).map(({ borta: _borta, ...bakad }) => bakad) };
+}
+
+/**
+ * Dealerns lås ensamt, och numret att skriva i: den högsta bakningen, eller nästa när en scen pekar på den. Den som låser en scen
+ * har samma lås, så svaret gäller till transaktionens slut.
+ */
+async function taBakningen(tx: Tx, { dealerId, version }: Dockversion): Promise<{ hogst: number | null; oppen: number }> {
+  krav(arId(dealerId) && heltal(version, 1));
+  const { status } = await taDockansLas(tx, dealerId);
+  const [rad] = await fraga<{ underkand: boolean; hogst: number | null; last: boolean }>(
+    tx,
+    `SELECT v.review = 'rejected' AS underkand, h.hogst, EXISTS (
+      SELECT FROM studio.scene_versions s WHERE s.dealer_id = v.dealer_id AND s.dealer_version = v.version AND s.bake_version = h.hogst
+    ) AS last
+    FROM studio.dealer_versions v CROSS JOIN LATERAL (
+      SELECT max(k.bake_version) AS hogst FROM studio.motion_bakes k WHERE k.dealer_id = v.dealer_id AND k.dealer_version = v.version
+    ) h WHERE v.dealer_id = $1 AND v.version = $2`,
+    [dealerId, version],
+  );
+  if (!rad) throw new SakertFel('saknas', 404);
+  if (rad.underkand || status === 'retired') throw new SakertFel('inaktuell', 409);
+  return { hogst: rad.hogst, oppen: rad.hogst === null ? 1 : rad.hogst + Number(rad.last) };
+}
+
+/**
+ * Numret som en ny rad hamnar i: den högsta bakningen som ingen scen pekar på, annars nästa, och 1 när det inte finns någon.
+ * Felen är som i `laggTillBakad`.
+ */
+export const oppenBakning = async (tx: Tx, val: Dockversion): Promise<number> => (await taBakningen(tx, val)).oppen;
+
+/**
+ * Lägger till rörelser i den högsta bakningen, alla eller ingen. Det som redan finns med samma fil och mått skrivs inte, och är det
+ * så för alla blir svaret `fanns`, också i en bakning som en scen pekar på. Pekar en scen på den, eller har den en annan rad för en
+ * av rörelserna, blir det ett enda nytt nummer: de nya och kopior av alla andra rader. Så försvinner aldrig en rörelse som inte har
+ * fått en ersättare. Bara en rad vars fil är begärd bort följer inte med.
+ *
+ * Fel form, samma rörelse två gånger, en person som raderas och en filmdealer ger ogiltigt. En okänd version eller rörelse, och en
+ * fil som är borta, ger saknas. En underkänd version och en dealer som är tagen ur bruk ger inaktuell.
+ */
+export async function laggTillBakad(tx: Tx, val: Dockversion & { rorelser: readonly Bakad[] }): Promise<{ bakning: number; utfall: 'ny' | 'fanns' }> {
+  const { dealerId, version, rorelser } = val;
+  krav(rorelser.length > 0 && rorelser.every((ny, nr) => arId(ny.id) && arId(ny.filId) && heltal(ny.version, 1) && radenDuger(ny.rad)
+    && rorelser.findIndex(sammaRorelse(ny)) === nr));
+  const { hogst, oppen } = await taBakningen(tx, { dealerId, version });
+  const { rader } = await lasHogsta(tx, { dealerId, version });
+  const arLika = (ny: Bakad): boolean =>
+    rader.some((rad) => sammaRorelse(ny)(rad) && !rad.borta && rad.filId === ny.filId && FALTEN.every((falt) => rad.rad[falt] === ny.rad[falt]));
+  const nya = rorelser.filter((ny) => !arLika(ny));
+  if (nya.length === 0) return { bakning: hogst!, utfall: 'fanns' };
+  // En sparad rad ändras aldrig, så en rad som finns upptar sin plats också när filen är begärd bort.
+  if (oppen !== hogst || nya.some((ny) => rader.some(sammaRorelse(ny)))) {
+    const bakning = (hogst ?? 0) + 1;
+    // I ett steg med de nya raderna, så att filernas lås tas i samma ordning som för en hel bakning.
+    await sparaBakning(tx, { dealerId, version, bakning, rorelser: [...rader.filter((rad) => !rad.borta && !nya.some(sammaRorelse(rad))), ...nya] });
+    return { bakning, utfall: 'ny' };
+  }
+  await lasFilerForPekare(tx, nya.map(({ filId }) => ({ id: filId, slag: 'rorelser' as const })));
+  for (const { id, version: rorelsens, filId, rad } of nya) {
+    const skrivna = await fraga(
+      tx,
+      `INSERT INTO studio.motion_bakes (dealer_id, dealer_version, bake_version, motion_id, motion_version, asset_id, ${FALTEN.join(', ')})
+      SELECT $1, $2, $3, m.motion_id, m.version, $6, ${FALTEN.map((_, nr) => `$${nr + 7}`).join(', ')}
+      FROM studio.motion_versions m WHERE m.motion_id = $4 AND m.version = $5 RETURNING motion_id`,
+      [dealerId, version, oppen, id, rorelsens, filId, ...FALTEN.map((falt) => rad[falt])],
+    );
+    if (skrivna.length === 0) throw new SakertFel('saknas', 404);
+  }
+  return { bakning: oppen, utfall: 'ny' };
+}
+
+/**
+ * Läget för listans rörelser hos en version av dockan, i listans ordning. Null när versionen inte finns. `kanGoras` är falskt utan
+ * den tunga filen, för en docka vars ögon eller mun inte rör sig, en underkänd version, en dealer ur bruk och en person som raderas.
+ * `jobb` är det senaste för versionen.
+ */
+export async function lasRorelselage(db: Las, val: Dockversion & { lista: readonly Listrorelse[] }): Promise<{
+  bakning: number | null; klara: readonly string[]; saknas: readonly string[]; kanGoras: boolean; jobb: { id: string; gar: boolean } | null;
+} | null> {
+  const { dealerId, version, lista } = val;
+  krav(arId(dealerId) && heltal(version, 1));
+  const [rad] = await fraga<{ kanGoras: boolean; jobb: string | null; gar: boolean | null }>(
+    db,
+    `SELECT v.source_asset_id IS NOT NULL AND a.delete_requested_at IS NULL AND v.review <> 'rejected' AND d.status <> 'retired'
+      AND (d.person_id IS NULL OR p.status = 'active') AND NOT ${STEL} AS "kanGoras", j.id AS jobb, j.status IN ('queued', 'running') AS gar
+    FROM studio.dealer_versions v JOIN studio.dealers d ON d.id = v.dealer_id
+    LEFT JOIN studio.persons p ON p.id = d.person_id LEFT JOIN studio.assets a ON a.id = v.source_asset_id
+    LEFT JOIN LATERAL (
+      SELECT id, status FROM studio.jobs WHERE kind = 'baka-rorelser' AND target_key = $3 ORDER BY created_at DESC, id DESC LIMIT 1
+    ) j ON true
+    WHERE v.dealer_id = $1 AND v.version = $2`,
+    [dealerId, version, bakmal({ dealer: dealerId, version })],
+  );
+  if (!rad) return null;
+  // Efter jobbet: är det klart är allt det sparade också med.
+  const { bakning, rader } = await lasBakade(db, { dealerId, version });
+  const arKlar = (rorelse: Listrorelse): boolean => rader.some(sammaRorelse(rorelse));
+  const { true: klara = [], false: saknas = [] } = Object.groupBy(lista, (rorelse) => `${arKlar(rorelse)}` as const);
+  return {
+    bakning, klara: klara.map(({ id }) => id), saknas: saknas.map(({ id }) => id), kanGoras: rad.kanGoras,
+    jobb: rad.jobb === null ? null : { id: rad.jobb, gar: rad.gar! },
+  };
+}
+
+// Dealrarna i biblioteket ----------------------------------------------------------------------------------------------
+//
+// Ta ur listan, ta tillbaka och radera, som rollen studio. Inget av dem prövar kontot: det gör rutten. En raderad dealer är den som är
+// `retired` och heter RADERAD_DEALER, samma märke som studio.erase_person sätter. Raden ligger kvar, för de fasta raderna pekar på den.
+
+/** Är dealern d raderad? `namnet` är platsen för RADERAD_DEALER i frågan. */
+const raderad = (namnet: string): string => `(d.status = 'retired' AND d.label = ${namnet})`;
+
+/**
+ * Scenerna per dealer, den senast sparade först. Namnet är det som studion visar, också när det väntar i utkastet. Utkastet har dealerns
+ * id i fältet `dealer`, eller orden docka och film, som inte är någon dealer.
+ */
+const DEALERNS_SCENER = `
+  SELECT h.dealer_id, jsonb_agg(jsonb_build_object(
+      'id', n.id, 'namn', coalesce(n.draft ->> 'namn', n.label), 'undanlagd', n.status = 'retired', 'versioner', h.versioner
+    ) ORDER BY n.saved_at DESC, n.id) AS scener
+  FROM (
+    SELECT u.dealer_id, u.scene_id, coalesce(jsonb_agg(u.version ORDER BY u.version) FILTER (WHERE u.version IS NOT NULL), '[]') AS versioner
+    FROM (
+      SELECT coalesce(v.dealer_id, v.film_dealer_id) AS dealer_id, v.scene_id, v.version FROM studio.scene_versions v
+      UNION ALL
+      SELECT e.id, c.id, NULL FROM studio.scenes c JOIN studio.dealers e ON e.id::text = lower(c.draft ->> 'dealer')
+    ) u GROUP BY u.dealer_id, u.scene_id
+  ) h JOIN studio.scenes n ON n.id = h.scene_id GROUP BY h.dealer_id`;
+
+/**
+ * Alla dealrar, den nyaste först, också de som är tagna ur listan. En raderad dealer, och en vars person raderas eller är raderad, är
+ * aldrig med. Namnen är bara för Scouts egna sidor.
+ */
+export async function lasDealerposter(db: Las): Promise<readonly Dealerpost[]> {
+  return fraga<Dealerpost>(
+    db,
+    `SELECT d.id, d.label AS namn, d.kind AS slag, CASE d.status WHEN 'draft' THEN 'utkast' WHEN 'ready' THEN 'klar' ELSE 'ur-listan' END AS lage,
+      d.person_id IS NOT NULL AS "medPerson", d.created_at AS skapad, b.bild, coalesce(s.scener, '[]') AS scener
+    FROM studio.dealers d LEFT JOIN studio.persons p ON p.id = d.person_id
+    LEFT JOIN (
+      SELECT DISTINCT ON (f.dealer_id) f.dealer_id, jsonb_build_object('id', a.id, 'store', a.store, 'path', a.path) AS bild
+      FROM studio.dealer_files f JOIN studio.assets a ON a.id = f.asset_id
+      WHERE f.part IN ('still', 'take_still') AND a.delete_requested_at IS NULL
+      ORDER BY f.dealer_id, f.part = 'take_still', a.created_at DESC, a.id
+    ) b ON b.dealer_id = d.id
+    LEFT JOIN (${DEALERNS_SCENER}) s ON s.dealer_id = d.id
+    WHERE NOT ${raderad('$1')} AND (d.person_id IS NULL OR p.status = 'active')
+    ORDER BY d.created_at DESC, d.id`,
+    [RADERAD_DEALER],
+  );
+}
+
+type Biblioteksrad = { person: string | null; aktiv: boolean; raderad: boolean; status: Dealerrad['status']; godkand: boolean };
+
+/** `godkand`: dockan har en godkänd version, eller filmdealern står i en låst scen. En okänd dealer ger saknas. */
+async function lasBiblioteksraden(db: Las, dealerId: string): Promise<Biblioteksrad> {
+  const [rad] = await fraga<Biblioteksrad>(
+    db,
+    `SELECT d.person_id AS person, d.person_id IS NULL OR p.status = 'active' AS aktiv, ${raderad('$2')} AS raderad, d.status,
+      CASE d.kind WHEN 'film' THEN EXISTS (SELECT FROM studio.scene_versions s WHERE s.film_dealer_id = d.id)
+        ELSE EXISTS (SELECT FROM studio.dealer_versions v WHERE v.dealer_id = d.id AND v.review = 'approved') END AS godkand
+    FROM studio.dealers d LEFT JOIN studio.persons p ON p.id = d.person_id WHERE d.id = $1`,
+    [dealerId, RADERAD_DEALER],
+  );
+  if (!rad) throw new SakertFel('saknas', 404);
+  return rad;
+}
+
+/**
+ * Tar dealern ur listan eller tar tillbaka den. Bara läget ändras: scener och spel som har dealern fortsätter. Den som väljer dealern i
+ * ett utkast eller låser en scen med den har dealerns lås, så de två väntar på varandra. Det läge som redan gäller ger `oforandrat`.
+ *
+ * Tillbaka blir dealern klar när den har något godkänt, annars ett utkast. En okänd och en raderad dealer ger saknas, och en vars person
+ * raderas ogiltigt. Fick dealern sin person under väntan blir det inaktuell: gör om hela transaktionen.
+ */
+export async function sattDealerlage(tx: Tx, val: { dealerId: string; urListan: boolean }): Promise<'sparat' | 'oforandrat'> {
+  const { dealerId, urListan } = val;
+  krav(arId(dealerId) && typeof urListan === 'boolean');
+  const { person } = await lasBiblioteksraden(tx, dealerId);
+  if (person !== null) await taPersonlas(tx, person, 'delat');
+  await taDealerlas(tx, dealerId, 'ensamt');
+  const dealer = await lasBiblioteksraden(tx, dealerId);
+  if (dealer.raderad) throw new SakertFel('saknas', 404);
+  if (dealer.person !== person) throw new SakertFel('inaktuell', 409);
+  krav(dealer.aktiv);
+  if (urListan === (dealer.status === 'retired')) return 'oforandrat';
+  await fraga(tx, 'UPDATE studio.dealers SET status = $2 WHERE id = $1', [dealerId, urListan ? 'retired' : dealer.godkand ? 'ready' : 'draft']);
+  return 'sparat';
+}
+
+/** Väntar eller går ett jobb för dealern? Det hittas på målet eller beställningen, som i `lasJobb` i grund/jobb för en person. */
+async function harJobb(db: Las, dealerId: string): Promise<boolean> {
+  const jobb = await fraga(
+    db,
+    `SELECT FROM studio.jobs j LEFT JOIN studio.orders o ON o.id = j.order_id
+    WHERE j.status IN ('queued', 'running')
+      AND (o.dealer_id = $1::uuid OR $1::uuid::text = ANY (regexp_split_to_array(lower(j.target_key), '[/:]'))) LIMIT 1`,
+    [dealerId],
+  );
+  return jobb.length > 0;
+}
+
+/**
+ * Dealerns filer som inte är begärda bort, låsta till transaktionens slut: allt i vyn dealer_files och det som lämnades in men aldrig
+ * blev en version. En fil som en annan dealer också har, eller som är inlämnad till den, är inte med så länge den dealern inte är raderad.
+ */
+async function taDealernsFiler(tx: Tx, dealerId: string): Promise<readonly string[]> {
+  const egna = (await fraga<{ id: string }>(tx, 'SELECT DISTINCT asset_id AS id FROM studio.dealer_files WHERE dealer_id = $1', [dealerId])).map(({ id }) => id);
+  const inlamnade = (await lasInlamnade(tx, dealerId)).map(({ fil }) => fil);
+  // Dealerns lås stoppar inte en annan dealer som har samma fil. Filernas rader gör det, i samma ordning som i begarRadering.
+  const lasta = (await fraga<{ id: string }>(
+    tx, 'SELECT id FROM studio.assets WHERE id = ANY ($1::uuid[]) AND delete_requested_at IS NULL ORDER BY id FOR UPDATE', [[...egna, ...inlamnade]],
+  )).map(({ id }) => id);
+  // I en egen fråga efter låset, så att det som sparades under väntan syns.
+  const delade = new Set((await fraga<{ id: string }>(
+    tx,
+    `SELECT f.asset_id AS id FROM studio.dealer_files f JOIN studio.dealers d ON d.id = f.dealer_id
+    WHERE f.asset_id = ANY ($3::uuid[]) AND d.id <> $1 AND NOT ${raderad('$2')}
+    UNION
+    SELECT a.id FROM studio.assets a
+    JOIN studio.jobs j ON j.kind IN ('ta-emot-docka', 'las-tagning') AND split_part(j.target_key, '/', 4) = a.id::text
+    JOIN studio.dealers d ON starts_with(j.target_key, 'dealer/' || d.id || '/fil/')
+    WHERE a.id = ANY ($3::uuid[]) AND d.id <> $1 AND NOT ${raderad('$2')}`,
+    [dealerId, RADERAD_DEALER, lasta],
+  )).map(({ id }) => id));
+  return lasta.filter((id) => !delade.has(id));
+}
+
+/**
+ * Raderar en dealer som ingen person är knuten till: filerna begärs bort, och städningen i dealerworkern tar dem. Går inte att ångra.
+ * Raderna ligger kvar utan dealerns namn. En gång till ger `redan` och ändrar inget.
+ *
+ * Har en låst scenversion dealern blir svaret `anvands` med scenerna, också när scenen är gammal eller undanlagd: en låst version är
+ * fast, och utan dealern går den inte att visa. Ett utkast nekar inte. Den som låser en scen har dealerns lås, så den som kommer sist
+ * väntar. `sparaScenversion`, `frysDocka` och `frysFilm` nekar sedan en raderad dealer.
+ *
+ * Felen: `har_person` (raderas bara med allt annat om personen, av `borjaRadera`), `jobb_pagar` när ett jobb väntar eller går, för det
+ * kan spara en ny fil, och saknas för en okänd dealer. Ger `begarRadering` anvands pekar en låst scen på en av filerna på ett annat sätt.
+ * Den som anropar rullar tillbaka allt vid ett fel.
+ */
+export async function raderaDealer(tx: Tx, val: { dealerId: string }): Promise<Dealerradering> {
+  const { dealerId } = val;
+  krav(arId(dealerId));
+  await taDealerlas(tx, dealerId, 'ensamt');
+  const dealer = await lasBiblioteksraden(tx, dealerId);
+  if (dealer.raderad) return { utfall: 'redan' };
+  if (dealer.person !== null) throw new SakertFel('har_person', 409);
+  const [hos] = await fraga<{ scener: readonly Dealerscen[] }>(tx, `SELECT s.scener FROM (${DEALERNS_SCENER}) s WHERE s.dealer_id = $1`, [dealerId]);
+  const scener = (hos?.scener ?? []).filter(({ versioner }) => versioner.length > 0);
+  if (scener.length > 0) return { utfall: 'anvands', scener };
+  if (await harJobb(tx, dealerId)) throw new SakertFel('jobb_pagar', 409);
+  const filer = await taDealernsFiler(tx, dealerId);
+  await begarRadering(tx, { ids: filer });
+  await fraga(tx, "UPDATE studio.dealers SET label = $2, status = 'retired' WHERE id = $1", [dealerId, RADERAD_DEALER]);
+  return { utfall: 'raderad', filer: filer.length };
+}
+
+/**
+ * De raderade dealrarna vars filer inte är borta än, den senast begärda först, som rollen studio. En som raderades med sin person är aldrig
+ * med: den följs på personens kort. Filerna är de som `raderaDealer` letar bland, men bara de som är begärda bort, så en fil som en annan
+ * dealer har kvar räknas inte.
+ */
+export async function lasDealerrester(db: Las): Promise<readonly Dealerrest[]> {
+  return fraga<Dealerrest>(
+    db,
+    `WITH borta AS (SELECT d.id, d.kind FROM studio.dealers d WHERE d.person_id IS NULL AND ${raderad('$1')}), hos AS (
+      SELECT f.dealer_id, f.asset_id FROM studio.dealer_files f JOIN borta b ON b.id = f.dealer_id
+      UNION
+      SELECT b.id, i.id FROM studio.jobs j JOIN borta b ON starts_with(j.target_key, 'dealer/' || b.id || '/fil/')
+      JOIN studio.assets i ON i.id::text = split_part(j.target_key, '/', 4) WHERE j.kind IN ('ta-emot-docka', 'las-tagning')
+    )
+    SELECT b.id, b.kind AS slag, count(*)::int AS totalt, (count(*) FILTER (WHERE a.deleted_at IS NULL))::int AS kvar
+    FROM borta b JOIN hos h ON h.dealer_id = b.id JOIN studio.assets a ON a.id = h.asset_id
+    WHERE a.delete_requested_at IS NOT NULL
+    GROUP BY b.id, b.kind HAVING bool_or(a.deleted_at IS NULL) ORDER BY max(a.delete_requested_at) DESC, b.id`,
+    [RADERAD_DEALER],
+  );
+}
+
+// Granska och godkänn --------------------------------------------------------------------------------------------------
+//
+// Bockarna, Godkänn dealern och Godkänn inte, som rollen studio. Låsen tas som i mottagningen: personens delat, dealerns ensamt
+// och sist raderna. Dealerns tas alltså aldrig delat först, som i `dealerbevis`: två som godkänner samtidigt hade väntat på varandra.
+
+/** Versionen som granskas, och kontot ur sessionen. */
+type Granskat = { dealerId: string; version: number; av: string };
+/** `personfilerOppna` är grinden PERSONFILER_OPPNA där anroparen kör. Den gäller bara en dealer med en person. */
+type Medgrind = Granskat & { personfilerOppna: boolean; nu: Date };
+
+const LAGEN = { pending: 'vantar', approved: 'godkand', rejected: 'underkand' } as const;
+type Provet = NonNullable<Granskning['rorelser']>;
+/** `stel`: ögonen eller munnen rör sig inte, så dockan går bara att titta på. */
+type Versionsrad = { version: number; review: keyof typeof LAGEN; av: string | null; nar: Date | null; stel: boolean };
+
+async function lasSenaste(db: Las, dealerId: string): Promise<Versionsrad | null> {
+  const [rad] = await fraga<Versionsrad>(
+    db,
+    `SELECT v.version, v.review, v.reviewed_by AS av, v.reviewed_at AS nar, ${STEL} AS stel FROM studio.dealer_versions v
+    WHERE v.dealer_id = $1 ORDER BY v.version DESC LIMIT 1`,
+    [dealerId],
+  );
+  return rad ?? null;
+}
+
+/**
+ * Provets rörelser ur versionens högsta bakning, i spelordning. null när någon saknas eller är begärd bort. Har en väg flera
+ * rörelser tas paketets före dealerns egna, så att svaret alltid är detsamma.
+ */
+async function lasProvet(db: Las, dealerId: string, version: number): Promise<Provet | null> {
+  const rader = await fraga<{ nr: number; fil: string }>(
+    db,
+    `SELECT DISTINCT ON (p.nr) p.nr, k.asset_id AS fil
+    FROM jsonb_to_recordset($3::jsonb) AS p (nr integer, handling text, plats integer, hand integer, kort integer, fran text, till text)
+    JOIN studio.motion_bakes k ON k.dealer_id = $1 AND k.dealer_version = $2 AND k.bake_version = (
+      SELECT max(h.bake_version) FROM studio.motion_bakes h WHERE h.dealer_id = $1 AND h.dealer_version = $2
+    )
+    JOIN studio.motions m ON m.id = k.motion_id AND m.action = p.handling AND m.direction IS NULL
+      AND m.seat IS NOT DISTINCT FROM p.plats AND m.hand IS NOT DISTINCT FROM p.hand AND m.card IS NOT DISTINCT FROM p.kort
+    JOIN studio.motion_versions v ON v.motion_id = k.motion_id AND v.version = k.motion_version AND v.start_anchor = p.fran AND v.end_anchor = p.till
+    JOIN studio.assets a ON a.id = k.asset_id AND a.delete_requested_at IS NULL
+    ORDER BY p.nr, m.dealer_id IS NOT NULL, k.motion_version, k.motion_id`,
+    [dealerId, version, JSON.stringify(RORELSEPROVET.map((rorelse, nr) => ({ nr, ...rorelse })))],
+  );
+  return rader.length === RORELSEPROVET.length ? rader.map(({ nr, fil }) => ({ ...RORELSEPROVET[nr]!, fil })) : null;
+}
+
+/**
+ * Bockens namn i databasen: delen, och ett avtryck av filerna som provet spelar. Görs en av dem om gäller de gamla bockarna inte mer.
+ * En bock går aldrig att ta bort, men de nya har andra namn. En ny bakning med samma fem filer rör dem inte.
+ */
+const bocknamn = (del: Dockdel, provet: Provet): string =>
+  `${del}-${createHash('sha256').update(provet.map(({ fil }) => fil).join()).digest('hex').slice(0, 16)}`;
+
+/** Bockarna för just den versionen och de filer som provet spelar nu, i delarnas ordning. Utan ett helt prov gäller ingen. */
+async function lasBockar(db: Las, dealerId: string, version: number, provet: Provet | null): Promise<Granskning['bockar']> {
+  if (provet === null) return [];
+  return fraga<{ del: Dockdel; av: string; nar: Date }>(
+    db,
+    `SELECT d.del, c.checked_by AS av, c.checked_at AS nar FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS d (del, part, nr)
+    JOIN studio.dealer_version_checks c ON c.dealer_id = $1 AND c.version = $2 AND c.part = d.part ORDER BY d.nr`,
+    [dealerId, version, DOCKDELAR, DOCKDELAR.map((del) => bocknamn(del, provet))],
+  );
+}
+
+/**
+ * Den senaste versionen av dockan, med provets rörelser och bockarna för just den. null när det inte finns någon version, och för
+ * en dealer som inte är med i `lasDockor`. Rör sig inte ögonen eller munnen är `rorelser` null, också när rörelserna är bakade.
+ */
+export async function lasGranskning(db: Las, dealerId: string): Promise<Granskning | null> {
+  krav(arId(dealerId));
+  const docka = await fraga(
+    db,
+    `SELECT FROM studio.dealers d LEFT JOIN studio.persons p ON p.id = d.person_id
+    WHERE d.id = $1 AND d.kind = 'docka' AND d.status <> 'retired' AND (d.person_id IS NULL OR p.status = 'active')`,
+    [dealerId],
+  );
+  const senaste = docka.length > 0 ? await lasSenaste(db, dealerId) : null;
+  if (!senaste) return null;
+  const { version, review, av, nar, stel } = senaste;
+  const rorelser = stel ? null : await lasProvet(db, dealerId, version);
+  return {
+    version,
+    lage: LAGEN[review],
+    granskad: av === null || nar === null ? null : { av, nar },
+    rorelser,
+    bockar: await lasBockar(db, dealerId, version, rorelser),
+  };
+}
+
+/** Kräver dealerns lås, så att ingen hinner spara en ny version efteråt. En äldre version, och en dealer ur bruk, ger inaktuell. */
+async function kravSenaste(tx: Tx, { dealerId, version }: Granskat, status: Dealerrad['status']): Promise<Versionsrad> {
+  const senaste = await lasSenaste(tx, dealerId);
+  if (!senaste || version > senaste.version) throw new SakertFel('saknas', 404);
+  if (version < senaste.version || status === 'retired') throw new SakertFel('inaktuell', 409);
+  return senaste;
+}
+
+/**
+ * Det som en bock och ett godkännande har gemensamt: låsen, grinden, personens ja, den senaste versionen, ögon och mun som rör sig
+ * och ett prov som går att spela.
+ */
+async function kravGranskbar(tx: Tx, val: Medgrind): Promise<{ review: 'pending' | 'approved'; provet: Provet }> {
+  const { dealerId, version, av, personfilerOppna, nu } = val;
+  krav([dealerId, av].every(arId) && heltal(version, 1));
+  const { person, status } = await taDockansLas(tx, dealerId);
+  if (person !== null) {
+    if (personfilerOppna !== true) throw new SakertFel('nekad', 403);
+    await kravPerson(tx, { personId: person, andamal: 'bygga', nu });
+  }
+  const { review, stel } = await kravSenaste(tx, val, status);
+  const provet = await lasProvet(tx, dealerId, version);
+  if (review === 'rejected' || stel || provet === null) throw new SakertFel('inaktuell', 409);
+  return { review, provet };
+}
+
+/**
+ * Sätter en bock för en del av dealerns senaste version, som den ser ut med provets filer just nu. Den går aldrig att ta bort. Samma
+ * bock en gång till ger `fanns`, och den förstas konto och tid står kvar. En underkänd eller äldre version, en utan hela provet
+ * bakat och en vars ögon eller mun inte rör sig ger inaktuell. Hos en dealer med en person ger en stängd grind nekad, och utan
+ * personens ja blir det samtycke_saknas.
+ */
+export async function sattBock(tx: Tx, val: Medgrind & { del: Dockdel }): Promise<'ny' | 'fanns'> {
+  const { dealerId, version, av, del } = val;
+  krav(DOCKDELAR.includes(del));
+  const { provet } = await kravGranskbar(tx, val);
+  const nya = await fraga(
+    tx,
+    'INSERT INTO studio.dealer_version_checks (dealer_id, version, part, checked_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING part',
+    [dealerId, version, bocknamn(del, provet), av],
+  );
+  return nya.length > 0 ? 'ny' : 'fanns';
+}
+
+/**
+ * Godkänner dealerns senaste version och gör dealern klar, när alla delar har en bock för just den och för provets filer. En gång
+ * till ger `fanns` och ändrar varken vem eller när. En saknad bock ger inaktuell, och de andra felen är som i `sattBock`. Ingen
+ * scen ändras. Godkännandet gäller versionen och står kvar när rörelserna görs om efteråt.
+ */
+export async function godkannGranskad(tx: Tx, val: Medgrind): Promise<'ny' | 'fanns'> {
+  const { dealerId, version, av } = val;
+  const { review, provet } = await kravGranskbar(tx, val);
+  if ((await lasBockar(tx, dealerId, version, provet)).length < DOCKDELAR.length) throw new SakertFel('inaktuell', 409);
+  await godkannDockversion(tx, { dealerId, version, av });
+  return review === 'approved' ? 'fanns' : 'ny';
+}
+
+/**
+ * Underkänner dealerns senaste version. Det går inte att ångra, och dealerns läge är orört: en äldre godkänd version gäller. Kräver
+ * varken bockar, prov, grinden eller personens ja, för det öppnar inget. En gång till ger `fanns`. En godkänd eller äldre version
+ * ger inaktuell.
+ */
+export async function underkannDockversion(tx: Tx, val: Granskat): Promise<'ny' | 'fanns'> {
+  const { dealerId, version, av } = val;
+  krav([dealerId, av].every(arId) && heltal(version, 1));
+  const { status } = await taDockansLas(tx, dealerId);
+  const { review } = await kravSenaste(tx, val, status);
+  if (review === 'approved') throw new SakertFel('inaktuell', 409);
+  if (review === 'rejected') return 'fanns';
+  await fraga(
+    tx,
+    `UPDATE studio.dealer_versions SET review = 'rejected', reviewed_by = $3, reviewed_at = now() WHERE dealer_id = $1 AND version = $2`,
+    [dealerId, version, av],
+  );
+  return 'ny';
 }

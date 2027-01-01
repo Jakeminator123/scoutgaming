@@ -128,6 +128,7 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 - **Alla tre tar först personernas lås delat och sedan dealrarnas ensamt,** i id-ordning: den nya dealern och alla som scenens versioner har. Så väntar de också in ett bolag som lägger ut en äldre version med en annan dealer. En scen som bara har haft stillbilder har inget lås att ta. Tar den som anropar bolagens lås ska det ske före.
 - Har scenen fått en dealer till, eller en av dem en person, under väntan blir svaret `inaktuell`. Gör om hela transaktionen.
 - Riggens version i `placement` läser `frysDocka` ur `studio.rigs`. En okänd dealer eller version ger `saknas`, och en bakning utan rader ger `ogiltigt`.
+- **En raderad dealer låses aldrig.** Är filerna borta blir svaret `ogiltigt`, som för andra brister. Ligger de kvar, för att en annan dealer har samma filer, läser `frysDocka` och `frysFilm` märket (läget `retired` och namnet `RADERAD_DEALER`) under dealerns lås och ger `saknas`. En dealer som bara är tagen ur listan går att låsa, så startinnehållet går att köra om.
 - **`frysFilm` kräver** att filmdealerns version är godkänd, är gjord för samma schema och har minst ett klipp som inte är bortvalt, och att varje film och kortspår ligger i det publika lagret. Annars blir svaret `ogiltigt`. En okänd dealer eller version ger `saknas`.
 - En scen och en begäran att radera en av dess filer går aldrig igenom båda. Den som kommer sist väntar och nekas: begäran med `anvands`, scenen med `saknas`. Fastnar de i varandra avbryter databasen en av dem (`40P01`), och anropet går att göra om. Låset är `lasScenensFiler` i `grund/filer`, och varje ny väg som låser en scen tar det.
 - `mattversion` och `platsversion` tas ur `innehall/bord`. Höjs någon av dem är startscenen inte längre samma innehåll: höj då versionen i `startscen.ts`.
@@ -161,7 +162,7 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 
 - **Den som anropar har redan tagit bolagens lås.** Sedan kommer personernas delat, dealrarnas ensamt och scenens rad. Allt läses efter väntan.
 - **Jämförelsen gäller innehållet, inte utkastet.** En ny godkänd docka, en ny bakning, en ny lista, ändrade klippval eller en ny bordsfil ger alltså en ny version av samma utkast. En äldre version ändras aldrig.
-- Dockan är Standarddealerns senast godkända version, med dess högsta bakning. En film nekas med `FILMBRIST`.
+- Dockan är Standarddealerns senast godkända version, med dess högsta bakning. `STANDARDDEALERN` i `./rader` är dess id, och *Dina dealrar* i studion varnar för just den. Ska fler dockor gå att lägga ut ändras båda. En film nekas med `FILMBRIST`.
 - **Dealerns egna klippval följer med.** `frysDealernsSchema` i `innehall/rorelsescheman` lägger dem över den senaste standardlistan. Utan egna val, eller när de ger samma innehåll, är schemat listan.
 - **Valen hör till dealern, inte scenen.** Ett ändrat val når en scen först när just den läggs ut igen, och en scen utan utkast får det aldrig.
 - Har en uppgift inget valt klipp är det en brist när handlingen krävs. Är den frivillig är samma mening en anmärkning.

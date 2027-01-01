@@ -43,12 +43,12 @@ let poolen: Databaspool | undefined;
 
 /** En per process. Kastar bara om PUBLIK_ADRESS saknas. Databasen läses först när en sida behöver den. */
 export function app(): App {
-  return (appen ??= byggApp(publikAdress()));
+  return (appen ??= byggApp(publikAdress(), { annanVard: true }));
 }
 
 /**
  * Till rutterna, som skapas när filen läses. Bygget läser dem utan en enda inställning, så den här kastar aldrig. Utan
- * PUBLIK_ADRESS nekar den allt: ingen begäran har den adressen, och pool() kastar.
+ * PUBLIK_ADRESS nekar den allt: den prövar begärans egen värd, ingen begäran har den adressen, och pool() kastar.
  */
 export function ruttapp(): App {
   return ursprung(process.env.PUBLIK_ADRESS) === null ? byggApp('https://studion.invalid') : app();
@@ -62,8 +62,10 @@ export function pool(): Databaspool {
   return (poolen = skapaPool({ adress: process.env.STUDIO_DATABAS_URL!, namn: 'studio' }));
 }
 
-function byggApp(adress: string): App {
+/** Med annanVard prövar rutterna inte begärans egen värd. Webben skickar hit, så i molnet är den studions. */
+function byggApp(adress: string, val: { annanVard?: true } = {}): App {
   return skapaApp({
+    ...val,
     ursprung: adress,
     pool: async () => pool(),
     // Studion loggar inte in någon och skickar inga mejl. Det gör webben.

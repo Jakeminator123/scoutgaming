@@ -8,6 +8,9 @@ const LANGSTA_NAMN = 120;
 const TEXTVERSION = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const SATT = /^[a-z][a-z0-9-]{0,39}$/;
 
+/** Namnet som en raderad dealer får, samma som studio.erase_person sätter. Med läget retired är det märket på att den är raderad. */
+export const RADERAD_DEALER = 'Raderad dealer';
+
 /**
  * Namnet som det sparas och jämförs: utan blanksteg i ändarna och med ett blanksteg mellan orden. null när det inte duger.
  * Osynliga tecken nekas, för den som raderar ska kunna skriva namnet en gång till.

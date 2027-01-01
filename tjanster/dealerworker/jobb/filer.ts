@@ -1,11 +1,11 @@
-// Filerna som jobben om dockor och bilder läser och skriver i det privata lagret, och vilka fel som betyder att jobbet inte går
-// vidare. Inget härifrån bär ett namn, ett filnamn eller en sökväg.
+// Filerna som jobben om dockor, rörelser och bilder läser och skriver i det privata lagret, och vilka fel som betyder att jobbet
+// inte går vidare. Inget härifrån bär ett namn, ett filnamn eller en sökväg.
 import { createHash } from 'node:crypto';
 import { type Databaspool, STUDIOGRANSER, transaktion, type Tx } from '@scout/grund-databas';
 import { type Fil, FilFel, type FilFelKod, filsokvag, lasFil, registreraFil, type Slag } from '@scout/grund-filer';
 import type { Hamtat } from '@scout/grund-jobb';
 import { PersonFel, type Personfelkod } from '@scout/innehall-personer/fel';
-import { kravPerson } from '@scout/innehall-personer/lagring';
+import { dealerbevis, kravPerson } from '@scout/innehall-personer/lagring';
 import { personfilerOppna } from '../miljo.ts';
 import { type Jobbkod, Jobbstopp } from '../typer.ts';
 
@@ -17,13 +17,16 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const FILENS: ReadonlySet<FilFelKod> = new Set<FilFelKod>(['felformad', 'saknas', 'inaktuell', 'for_stor', 'fel_typ', 'ogiltigt']);
 const UTAN_JA: ReadonlySet<Personfelkod> = new Set<Personfelkod>(['samtycke_saknas', 'person_raderas', 'raderad']);
 
+/** Filen är borta eller trasig. Falskt när lagret inte svarar. */
+export const arFilensFel = (fel: unknown): boolean => fel instanceof FilFel && FILENS.has(fel.kod);
+
 /** Gör ett nej från personen eller registret till ett Jobbstopp. Andra fel går ut som de är. */
 export async function medStopp<T>(arbete: () => Promise<T>): Promise<T> {
   try {
     return await arbete();
   } catch (fel) {
     if (fel instanceof PersonFel) throw new Jobbstopp(UTAN_JA.has(fel.kod) ? 'samtycke' : 'underlag');
-    if (fel instanceof FilFel && FILENS.has(fel.kod)) throw new Jobbstopp('underlag');
+    if (arFilensFel(fel)) throw new Jobbstopp('underlag');
     throw fel;
   }
 }
@@ -41,6 +44,15 @@ export function idUr({ payload, mal }: Pick<Hamtat, 'payload' | 'mal'>, ord: 'de
 /** Studion prövar grinden när jobbet köas. Stängs den medan jobbet väntar läses ingen fil av en person, och ingen ny sparas. */
 function kravGrinden(personId: string | null): void {
   if (personId !== null && !personfilerOppna()) throw new Jobbstopp('samtycke');
+}
+
+/**
+ * Dealerns person ska vara jobbets, och ha sagt ja. Utan person på jobbet får dealern inte ha någon. Låsen hålls delade till
+ * transaktionens slut, så dealern får ingen person emellan.
+ */
+export async function kravDealerperson(tx: Tx, { dealerId, personId }: { dealerId: string; personId: string | null }): Promise<void> {
+  const bevis = await dealerbevis(tx, { dealerId, andamal: 'bygga', nu: new Date() });
+  if ((bevis === null) !== (personId === null)) throw new Jobbstopp('underlag');
 }
 
 /** Jobbets fil ur registret. Den ska ligga i det privata lagret, ha sitt slag och bära precis jobbets person. */
@@ -63,11 +75,12 @@ function idAv(delar: readonly (string | null)[]): string {
 
 /**
  * Lägger en ny fil i det privata lagret, med personens märke, och ger dess id. Raden skrivs före filen, i en egen transaktion som
- * prövar personens ja: bryts jobbet mitt i hittar raderingen av personen filen ändå. `av` är dealern eller personen den hör till.
+ * prövar personens ja: bryts jobbet mitt i hittar raderingen av personen filen ändå. `av` är personen för slaget personer och annars
+ * dealern. Har dealern fått sin person sedan jobbet köades sparas inget: filen hade saknat märket.
  */
 export async function sparaFil(
   { hamtat: { personId }, db, privat, avbryt }: Val,
-  ny: { innehall: Uint8Array; slag: 'dockor' | 'personer'; contentType: string; av: string },
+  ny: { innehall: Uint8Array; slag: 'dockor' | 'personer' | 'rorelser'; contentType: string; av: string },
 ): Promise<string> {
   const { innehall, slag, contentType, av } = ny;
   kravGrinden(personId);
@@ -75,7 +88,8 @@ export async function sparaFil(
   const id = idAv([slag, av, personId, sha256]);
   const fil: Privat = { id, slag, store: 'blob', path: filsokvag(slag, id, sha256, contentType), sha256, bytes: innehall.byteLength, contentType, personId };
   await skriv(db, async (tx) => {
-    if (personId !== null) await kravPerson(tx, { personId, andamal: 'bygga', nu: new Date() });
+    if (slag !== 'personer') await kravDealerperson(tx, { dealerId: av, personId });
+    else if (personId !== null) await kravPerson(tx, { personId, andamal: 'bygga', nu: new Date() });
     await registreraFil(tx, fil);
   });
   // Ett tidigare försök kan ha hunnit spara den. En sökväg skrivs aldrig över.

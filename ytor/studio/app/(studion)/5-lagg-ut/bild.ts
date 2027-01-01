@@ -13,7 +13,7 @@ import { ettITaget } from '../../(skapa-dealer)/1-input/personforsok.ts';
 import { VILANS_FIL } from '../3-rorelser/leden.ts';
 import { delarna, forstaScenen } from '../4-gra-studio/delarna.ts';
 import { lasRorelse } from '../4-gra-studio/dockan.ts';
-import { type Laggutfall, skapaLaggforsok } from './laggforsok.ts';
+import { type Laggutfall, type Sett, skapaLaggforsok } from './laggforsok.ts';
 
 /** Adressen till bordets fil, och början på adressen till dockan. Null när de inte går att nå härifrån. */
 export type Scenfiler = { readonly bord: string | null; readonly docka: string | null };
@@ -128,8 +128,8 @@ export async function skickaBilden({ id, revision }: Scenpekare, ta: TaBild, { h
 /** Hela trycket: bilden först, för den hör till versionen som Lägg ut skriver. Utan `ta` skickas ingen. Ett tryck till under tiden gör inget. */
 export function skapaTrycket(val: { hamta?: typeof fetch; tid?: number } = {}) {
   const laggUt = skapaLaggforsok(val);
-  return ettITaget(async (scen: Scenpekare, valda: readonly string[], ta: TaBild | null): Promise<Laggutfall> => {
-    if (ta) await skickaBilden(scen, ta, val);
-    return laggUt(scen, valda);
+  return ettITaget(async (sett: Sett, valda: readonly string[], ta: TaBild | null): Promise<Laggutfall> => {
+    if (ta) await skickaBilden(sett.scen, ta, val);
+    return laggUt(sett, valda);
   });
 }

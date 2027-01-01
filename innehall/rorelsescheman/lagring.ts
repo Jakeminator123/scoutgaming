@@ -521,3 +521,34 @@ export async function frysDealernsSchema(tx: Tx, val: Dealerlista): Promise<Sche
   if (sparad!.samma === null && !(await utanVarden(laggInSchemat(tx, { ...schema, namn: DEALERNS_NAMN, bordsform }, rader)))) throw inaktuell();
   return { utfall: 'klar', schema, tomma };
 }
+
+// Listans rörelser -----------------------------------------------------------------------------------------------------------
+
+/**
+ * Rörelserna i den senaste låsta versionen av schemat, i listans ordning och var och en en gång. `rad` är dagens rad i paketet,
+ * och null när paketet inte har rörelsen: då har ankarna eller filmen bytts, eller så är rörelsen en dealers egen. Tom lista när
+ * schemat inte finns.
+ */
+export async function lasListansRorelser(db: Las, schemaId: string): Promise<readonly { id: string; version: number; rad: Schemarad | null }[]> {
+  if (!UUID.test(schemaId)) throw new SakertFel('ogiltigt', 422);
+  type Listans = Kortfalt & { id: string; version: number; start_anchor_version: string; end_anchor_version: string; frames: number; paketets: boolean };
+  const rader = await fraga<Listans>(
+    db,
+    `SELECT v.motion_id AS id, v.version, m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor,
+      v.end_anchor_version, v.frames, m.dealer_id IS NULL AS paketets
+    FROM (
+      SELECT motion_id, motion_version, min(position) AS plats FROM studio.motion_schedule_items
+      WHERE schedule_id = $1 AND schedule_version = (SELECT max(version) FROM studio.motion_schedules WHERE id = $1)
+      GROUP BY motion_id, motion_version
+    ) i JOIN studio.motion_versions v ON v.motion_id = i.motion_id AND v.version = i.motion_version JOIN studio.motions m ON m.id = v.motion_id
+    ORDER BY i.plats`,
+    [schemaId],
+  );
+  return rader.map(({ id, version, paketets, ...rad }) => ({
+    id, version,
+    rad: paketets ? listansRad({
+      handling: rad.action, mal: malet(rad), fran: { namn: rad.start_anchor, version: rad.start_anchor_version },
+      till: { namn: rad.end_anchor, version: rad.end_anchor_version }, rutor: rad.frames,
+    }) : null,
+  }));
+}

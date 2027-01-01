@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Stallning } from '@scout/innehall-rigg/bakfil';
 import { HANDPROFILER as HANDMATT } from '@scout/innehall-rigg/format';
-import type { Dockdel, Egenbesked } from '../format.ts';
+import type { Egenbesked, Egenbrist } from '../format.ts';
 import { provaEgenDocka, rorelsernaPassar, STORSTA_DOCKFIL } from '../kontroll.ts';
 import { taEmotDocka } from '../ta-emot.ts';
 import { docka, type Dokument, PREFIX } from './hjalp.ts';
@@ -28,7 +28,7 @@ const svaret = (fil: Uint8Array): unknown => {
 };
 
 test('varje besked följer det svar som steg 2 ger på samma fil', async () => {
-  const fall: Record<string, readonly [Uint8Array, Egenbesked, readonly Dockdel[]]> = {
+  const fall: Record<string, readonly [Uint8Array, Egenbesked, readonly Egenbrist[]]> = {
     hel: [docka(), 'delar', []],
     'med prefix': [med((dok) => { for (const nod of dok.nodes) nod.name = PREFIX[0] + nod.name; noden(dok, `${PREFIX[0]}eye.L`).name = 'eye.L'; noden(dok, `${PREFIX[0]}eye.R`).name = 'eye.R'; }), 'delar', []],
     'okänd hand': [docka({ handrygg: 92, langd: 157.5 }), 'handprofil', ['handstorlek']],
@@ -52,7 +52,7 @@ test('varje besked följer det svar som steg 2 ger på samma fil', async () => {
 });
 
 test('det som saknas räknas upp för sig', () => {
-  const fall: Record<string, readonly [Uint8Array, readonly Dockdel[]]> = {
+  const fall: Record<string, readonly [Uint8Array, readonly Egenbrist[]]> = {
     hals: [med((dok) => { noden(dok, 'neck').name = 'strupe'; }), ['overkropp']],
     underarm: [med((dok) => { noden(dok, 'LeftForeArm').name = 'Underarm'; }), ['armar']],
     fingerled: [med((dok) => { noden(dok, 'RightHandRing2').name = 'ring'; }), ['hander']],
