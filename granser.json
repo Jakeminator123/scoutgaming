@@ -155,7 +155,7 @@
     "publish.game_versions": { "agare": "grund/publicering", "lasare": [] },
 
     "studio.assets": { "agare": "grund/filer", "lasare": ["innehall/*"] },
-    "studio.scene_files": { "agare": "grund/filer", "lasare": ["grund/publicering", "innehall/scener"] },
+    "studio.scene_files": { "agare": "grund/filer", "lasare": ["grund/publicering", "innehall/scener", "innehall/filmklipp"] },
     "studio.locked_scene_assets": { "agare": "grund/filer", "lasare": [] },
     "studio.dealer_files": { "agare": "grund/filer", "lasare": ["innehall/dockor"] },
     "studio.person_files": { "agare": "grund/filer", "lasare": ["innehall/personer"] },

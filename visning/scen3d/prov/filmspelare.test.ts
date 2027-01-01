@@ -13,6 +13,8 @@ const klipp = (adress: string, bilderPerSekund: number): Filmklipp => ({
   genomskinlighet: 'gron',
 });
 const led = (adress: string, forsta: number, sista: number, takt = PER_SEKUND): Filmled => ({ klipp: klipp(adress, takt), forsta, sista });
+/** Ett led på elva rutor, en halv sekund, som börjar på sin tid. */
+const paTid = (adress: string, tidigast: number): Filmled => ({ ...led(adress, 0, 10), tidigast });
 
 /** Vad en film gör. Utan rad går den som den ska. */
 type Beteende = {
@@ -76,6 +78,8 @@ function uppstallning(leden: readonly Filmled[], beteenden: Readonly<Record<stri
       spelare.tick(nu);
     }
   };
+  /** En dold flik: klockan går och inga bilder kommer. */
+  const hoppa = (sekunder: number): void => void (nu += sekunder * 1000);
   /** Förbereder, glömmer det som visades då, och startar. */
   const starta = async (): Promise<void> => {
     await spelare.forbered();
@@ -83,7 +87,7 @@ function uppstallning(leden: readonly Filmled[], beteenden: Readonly<Record<stri
     spelare.spela();
   };
   const rutor = (nr: number): number[] => visade.filter((en) => en.led === nr).map(({ ruta }) => ruta);
-  return { spelare, visade, laddade, framme, slappta, spelar, ga, starta, rutor, klara: () => klara };
+  return { spelare, visade, laddade, framme, slappta, spelar, ga, hoppa, starta, rutor, klara: () => klara };
 }
 
 const fran = (forsta: number, sista: number): number[] => Array.from({ length: sista - forsta + 1 }, (_, i) => forsta + i);
@@ -331,4 +335,68 @@ test('med ett enda led räcker det att ett av huvudena får fram filmen före st
     assert.ok(visade.every(({ led: nr, ruta }) => nr === 0 && ruta === 4));
     assert.equal(visade.findLast(({ huvud }) => huvud !== null)?.huvud, trasigt === 1 ? 1 : 0);
   }
+});
+
+test('en väntan i skarven: den förra bilden står kvar till ledets tid, hur lång den än är, och filmen kommer i tid', async () => {
+  // Väntan är längre än vaktens 3 s, och en del av den är fliken dold.
+  for (const dold of [0, 2]) {
+    const { visade, laddade, ga, hoppa, starta, rutor, klara } = uppstallning([paTid('a', 200), paTid('b', 6000)]);
+    await starta();
+    ga(1.5);
+    hoppa(dold);
+    ga(5.5 - dold);
+    assert.deepEqual([rutor(0), rutor(1), klara()], [fran(0, 10), fran(1, 10), 1]);
+    assert.ok(visade.every(({ huvud }) => huvud !== null), 'vakten löste ut');
+    const borjan = (nr: number): number => visade.find((en) => en.led === nr)!.nu;
+    // Ledet börjar på ruta 1, en ruta efter skarvrutans tid.
+    assert.ok(Math.abs(borjan(0) - 200) < 35 && Math.abs(borjan(1) - 6050) < 25, `${borjan(0)} och ${borjan(1)}`);
+    assert.ok(Math.abs(borjan(1) - laddade[1]!.nu - 750) < 35, `${borjan(1) - laddade[1]!.nu} ms före`);
+  }
+  // Vakten räknar från ledets tid, så en film som är lite sen visas ändå.
+  let blirKlar = (): void => {};
+  const sen = uppstallning([paTid('a', 200), paTid('b', 6000)], { b: { ladda: () => new Promise((klart) => (blirKlar = klart)) } });
+  const redo = sen.spelare.forbered();
+  blirKlar();
+  await redo;
+  sen.visade.length = 0;
+  sen.spelare.spela();
+  sen.ga(6.2);
+  assert.equal(sen.rutor(1).length, 0);
+  blirKlar();
+  await new Promise(setImmediate);
+  sen.ga(2);
+  assert.deepEqual(sen.rutor(1), fran(1, 10));
+  assert.ok(sen.visade.every(({ huvud }) => huvud !== null));
+});
+
+test('en tid exakt på skarvrutan: den visas en gång, och bilderna går i jämn takt över skarven', async () => {
+  const { visade, ga, starta, rutor } = uppstallning([paTid('a', 0), paTid('b', 500), paTid('c', 1000)]);
+  await starta();
+  ga(3);
+  assert.deepEqual([rutor(0), rutor(1), rutor(2)], [fran(0, 10), fran(1, 10), fran(1, 10)]);
+  for (const [i, { nu }] of visade.entries()) if (i > 0) assert.ok(Math.abs(nu - visade[i - 1]!.nu - 50) < 17.5, `bild ${i}`);
+});
+
+test('ett led vars tid är förbi hoppas över, och ett led vars tid är inne tar över fast det förra inte är klart', async () => {
+  const dold = uppstallning([paTid('a', 0), paTid('b', 1000), paTid('c', 3000), paTid('d', 4000)]);
+  await dold.starta();
+  dold.ga(0.7);
+  dold.hoppa(2.2);
+  dold.ga(3);
+  assert.deepEqual([0, 1, 2, 3].map(dold.rutor), [fran(0, 10), [], fran(1, 10), fran(1, 10)]);
+  assert.ok(Math.abs(dold.visade.find((en) => en.led === 2)!.nu - 3050) < 35);
+
+  const lang = uppstallning([{ ...led('a', 0, 60), tidigast: 0 }, paTid('b', 1000)]);
+  await lang.starta();
+  lang.ga(3);
+  assert.deepEqual([lang.rutor(1), lang.klara()], [fran(1, 10), 1]);
+  assert.ok(Math.abs(lang.visade.find((en) => en.led === 1)!.nu - 1100) < 70);
+
+  // Är allt förbi när fliken syns igen är filmen slut, och inget av det visas.
+  const sen = uppstallning([paTid('a', 0), paTid('b', 1000)]);
+  await sen.starta();
+  sen.ga(0.7);
+  sen.hoppa(5);
+  sen.ga(0.1);
+  assert.deepEqual([sen.rutor(1), sen.klara()], [[], 1]);
 });
