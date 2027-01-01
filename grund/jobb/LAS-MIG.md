@@ -62,7 +62,7 @@ Ett köp kostar riktiga pengar, så reglerna är till för att det aldrig görs 
 
 ## Öppna spärren
 
-Tre lås här håller den stängd, och `prov/kop-avstangd.test.ts` faller om något av dem öppnas. Ett fjärde finns i dealerworkern: ingen kod har en koppling till en riktig tjänst eller ett svar på vad som är beviset för en persons ja, och `tjanster/dealerworker/prov/leverantor.test.ts` faller om någon får det.
+Tre lås här håller den stängd, och `prov/kop-avstangd.test.ts` faller om något av dem öppnas. Ett fjärde finns i dealerworkern: ingen kod ger köpen en koppling till en riktig tjänst eller `arBevis`, svaret på vad som är beviset för en persons ja. `tjanster/dealerworker/prov/leverantor.test.ts` faller om någon gör det.
 
 | Lås | Provet som faller |
 |---|---|
@@ -77,7 +77,7 @@ Innan någon öppnar ett lås ska allt det här vara klart:
 3. Sidan finns där ett oklart köp reds ut, också med ett nummer som bara leverantören har, och samtycket till att skicka till en leverantör (6.4-5).
 4. Det är prövat vad leverantören har kvar när den säger nej. Kan den neka och ändå behålla en fil ska klienten kasta, eller så behövs ett eget läge som raderingen räknar.
 5. Kopplingen till tjänsten och dess prislista är byggda, och kommandot som skriver raden i taket (6.7-6). Klienterna och de två betalda typerna finns (6.8-F2 och 6.7-F7).
-6. `innehall/personer` har en dörr som känner igen beviset för en persons ja, `arSamtyckesbevis(tx, filId)`, och den ges som `arBevis` bredvid kopplingen. Utan den skickar dealerworkern ingen bild av en person.
+6. Beviset för en persons ja känns igen. Dörren finns: `arSamtyckesbevis(tx, filId)` i `@scout/innehall-personer/lagring`. Kvar är att ge den som `arBevis` bredvid kopplingen. Det är det fjärde låset, så det görs sist, efter resten av listan och ägarens ja. Till dess skickar dealerworkern ingen bild av en person.
 7. Det är prövat att den riktiga tjänsten går att fråga på vår referens, alltså köpets id. Annars går ett tappat svar inte att reda ut.
 8. Koden som ber leverantören radera och sparar svaret på köpet finns (6.8-2). Raderingen av en person väntar på det för varje köp som har ett nummer, också ett misslyckat.
 9. Det är bestämt vad som händer när leverantören drar mer än det högsta priset. I dag sparas det verkliga beloppet och jobbet säger det, men nästa köp stoppas bara av dygnets tak.

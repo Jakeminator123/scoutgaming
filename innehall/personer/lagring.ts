@@ -1,8 +1,8 @@
 // Personen i databasen: låsen, listan, samtycket, beviset, raderingen och knytningen. Bara för servern.
 //
-// Rollen studio kör allt utom korRadering och sparaUnderlag, som är dealerworkerns. kravPerson och dealerbevis kör båda. Ingen
-// funktion prövar kontot: det gör rutten, och den skriver också journalen. Varje fråga går genom fraga, så att ett fel aldrig bär
-// ett namn.
+// Rollen studio kör allt utom korRadering och sparaUnderlag, som är dealerworkerns. kravPerson, dealerbevis och arSamtyckesbevis
+// kör båda. Ingen funktion prövar kontot: det gör rutten, och den skriver också journalen. Varje fråga går genom fraga, så att
+// ett fel aldrig bär ett namn.
 //
 // Det är samma lås som spärrarna i grund/databas/schema/062-person.sql tar, så kod och spärrar väntar på varandra. Den som
 // sparar något om personen eller dealern tar låset delat. Den som ändrar det som de andra räknar med tar det ensamt.
@@ -122,6 +122,27 @@ export async function lasFilensPersonlage(db: Las, filId: string): Promise<Perso
   const id = kravId(filId, 'filId');
   const [rad] = await fraga<{ lage: Personlage }>(db, 'SELECT person_status AS lage FROM studio.person_files WHERE asset_id = $1', [id]);
   return rad?.lage ?? null;
+}
+
+/**
+ * Sant när filen är beviset för någons ja, vems det än är: också ett ja som är återkallat eller gäller ett utkast, och en fil som
+ * är begärd bort men inte borta. Falskt för allt annat, också en raderad fil och en som inte finns. Kastar när det inte går att
+ * svara, så att den som frågar nekar. Falskt betyder aldrig att filen får skickas. Håll personens lås först.
+ */
+export async function arSamtyckesbevis(tx: Tx, filId: string): Promise<boolean> {
+  const id = kravId(filId, 'filId');
+  // En ögonblicksbild kan missa ett ja som just sparades, och då hade svaret blivit falskt.
+  if (tx.lage !== 'skriv') throw new Lagringsfel('ogiltig_transaktion');
+  const [rad] = await fraga<{ bevis: boolean }>(
+    tx,
+    `SELECT EXISTS (
+       SELECT FROM studio.person_consents c JOIN studio.assets a ON a.id = c.document_asset_id
+       WHERE c.document_asset_id = $1 AND a.deleted_at IS NULL
+     ) AS bevis`,
+    [id],
+  );
+  if (!rad) throw new Lagringsfel('otillganglig');
+  return rad.bevis;
 }
 
 // Personen och samtycket ------------------------------------------------------------------------------------------------

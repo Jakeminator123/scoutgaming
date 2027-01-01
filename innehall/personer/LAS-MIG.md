@@ -14,6 +14,7 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 |---|---|---|
 | `lasPersoner(db, nu)` | Ett kort per person: `id`, `namn` och `lage`. Den nyaste först, också de raderade | `studio` |
 | `lasFilensPersonlage(db, filId)` | Läget för den person som filen hör till, också när filen saknar eget märke. `null` när den inte är någons eller inte finns | `studio` |
+| `arSamtyckesbevis(tx, filId)` | Sant när filen är beviset för någons ja, annars falskt, se *Samtycket*. Ger aldrig mer än det svaret, och kastar när det inte går att svara | `studio`, `dealerworker` |
 | `skapaPerson` | Ny person. Slug görs av id:t, aldrig av namnet | `studio` |
 | `lamnaSamtycke` | Sparar ett ja. `ny` är sant bara när raden skrevs nu, och bara då skriver rutten i journalen | `studio` |
 | `draTillbaka` | Tar tillbaka `leverantor` | `studio` |
@@ -47,7 +48,12 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 
 - `bygga-och-visa` är det första och krävs för allt. `leverantor` gäller material som skickas till en yttre leverantör, och bara så länge det första gäller.
 - Ett ja gäller när det är lämnat, inte är återkallat och har en bevisfil som inte är på väg bort. Utan bevisfil sparas det men ger inget bevis.
-- Bevisfilen är av slaget `personer` och har personens märke. Registreras den i samma transaktion som ja:et: ta `taPersonlas(tx, personId, 'ensamt')` allra först.
+- Bevisfilen är av slaget `personer` och har personens märke. **Registrera den i samma transaktion som ja:et**, med `taPersonlas(tx, personId, 'ensamt')` allra först. Ligger den i registret utan ett ja är den en vanlig fil av slaget, och `arSamtyckesbevis` svarar falskt.
+- **`arSamtyckesbevis` skiljer beviset från personens bilder**, som har samma slag och märke. Den svarar sant för varje fil som ett ja pekar på, också när ja:et är återkallat, ersatt av ett nytt eller gäller ett utkast, och när filen är begärd bort. Falskt är allt annat, också beviset när filen är borta ur lagret fast raden om ja:et står kvar.
+- **Ett fel blir aldrig falskt.** Ett id med fel form, en läsande transaktion och databasens nej kastar. Den som frågar ska då neka: fånga aldrig felet för att gå vidare.
+- **Falskt betyder aldrig att filen får skickas**, bara att den inte är ett bevis. Resten prövar den som frågar. Den håller också personens lås först, för dörren tar inget, och annars kan ett ja sparas efter svaret.
+- **En kopia av beviset känns inte igen.** Samma papper en gång till har ett eget id och är en vanlig bild för dörren. Då skyddar bara att en människa väljer vyerna.
+- **Ingen kod använder dörren än.** Den som ger den till köpen öppnar det fjärde låset, se *Öppna spärren* i [kön](../../grund/jobb/LAS-MIG.md).
 - **Ett ja till ett utkast räknas aldrig.** Börjar `textversion` med `utkast-` sparas raden, men den ger inget bevis och kortet säger `samtycke-saknas`. Regeln står i `LAMNADE` i `lagring.ts`.
 - **Texten är ett utkast tills ägaren har godkänt den.** Vid godkännandet får `SAMTYCKESTEXT` en version utan `utkast-`. Efter det ändras texten aldrig under samma version, för raden i databasen bär bara versionen. En ny text får en ny version, och den gamla texten ligger kvar i filen så länge någon har sagt ja till den.
 - **Texten lovar aldrig mer än raderingen gör.** Den lovar att varje spel där personen syns eller har synts får ett nytt namn och en ny adress, också hos andra bolag. `prov/spel.test.ts` prövar löftet mot en riktig radering. Ändras raderingen: ändra texten också, med en ny version.
