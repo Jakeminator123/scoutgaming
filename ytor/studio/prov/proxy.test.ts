@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { csp } from '@scout/visning-utseende/csp';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
 import { NextRequest } from 'next/server.js';
 import konfiguration from '../next.config.ts';
@@ -16,6 +17,8 @@ tomMiljo();
 const STUDION = 'https://studion.example.test';
 /** Sidorna som ritar i 3D. */
 const I_3D = ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/5-lagg-ut'];
+/** Listsidorna med scenernas stillbilder. De ritar inget i 3D. */
+const MED_BILDER = ['/studio', '/studio/bibliotek/scener'];
 const nextConfig = { basePath: konfiguration.basePath! };
 
 const kor = (vag: string, headers: Record<string, string> = {}): Headers =>
@@ -50,23 +53,36 @@ test('bara steg 2 till 5 får det som 3D behöver, och frågan i adressen ändra
   assert.equal(utanNonce('/studio/5-lagg-ut'), utanNonce('/studio/4-gra-studio'));
 });
 
-test('lagrets värd släpps fram bara på steg 2 till 5, och en trasig värd stoppar ingen sida', (t) => {
-  const fore = process.env.FILVARD;
-  t.after(() => {
-    if (fore === undefined) delete process.env.FILVARD;
-    else process.env.FILVARD = fore;
-  });
-  const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
-  process.env.FILVARD = 'lagret.example.test';
-  for (const vag of I_3D) {
-    for (const del of ['img-src', 'media-src', 'connect-src']) {
-      assert.match(regel(vag), new RegExp(`(?:^|; )${del} [^;]*https://lagret\\.example\\.test(?: |;|$)`), `${vag} ${del}`);
-    }
+test('lagrets värd: allt i steg 2 till 5, bara bilder på listsidorna och ingenting på de andra. Utan värd är regeln den vanliga', (t) => {
+  t.after(tomMiljo);
+  /** Sidans regel, och samma regel räknad ur valen med svarets egen nonce. De ska vara lika tecken för tecken. */
+  const lika = (vag: string, val: Omit<Parameters<typeof csp>[0], 'nonce'>): string => {
+    const regel = kor(vag).get('content-security-policy')!;
+    assert.equal(regel, csp({ nonce: /'nonce-([^']+)'/.exec(regel)![1]!, ...val }), vag);
+    return regel;
+  };
+  const alla = SIDOR.map(({ vag }) => studioadress(vag));
+  const andra = [...alla.filter((vag) => !I_3D.includes(vag) && !MED_BILDER.includes(vag)), '/studio/finns-inte', '/studio/bibliotek', '/studio/bibliotek/scener/x'];
+  assert.equal(andra.length, 6);
+  const lager = 'lagret.example.test';
+  const medLagret = (regel: string): string[] => regel.split('; ').filter((del) => del.includes(lager));
+
+  process.env.FILVARD = lager;
+  for (const vag of MED_BILDER) {
+    const regel = lika(vag, { lager });
+    assert.deepEqual(medLagret(regel), [`img-src 'self' data: https://${lager}`], vag);
+    assert.doesNotMatch(regel, /wasm-unsafe-eval|blob:/, vag);
   }
-  for (const { vag } of SIDOR.filter(({ tredimension }) => !tredimension)) assert.doesNotMatch(regel(studioadress(vag)), /lagret/, vag);
-  for (const varde of ['', 'https://lagret.example.test', "lagret.example.test; script-src *", 'lagret.example.test/a']) {
-    process.env.FILVARD = varde;
-    assert.doesNotMatch(regel('/studio/4-gra-studio'), /https:|\*/, varde);
+  for (const vag of I_3D) {
+    assert.deepEqual(medLagret(lika(vag, { tredimension: true, lager })).map((del) => del.split(' ')[0]), ['img-src', 'media-src', 'connect-src'], vag);
+  }
+  for (const vag of andra) assert.deepEqual(medLagret(lika(vag, {})), [], vag);
+
+  for (const varde of [undefined, '', 'https://lagret.example.test', 'lagret.example.test; script-src *', 'lagret.example.test/a']) {
+    if (varde === undefined) delete process.env.FILVARD;
+    else process.env.FILVARD = varde;
+    for (const vag of I_3D) lika(vag, { tredimension: true });
+    for (const vag of [...MED_BILDER, ...andra]) lika(vag, {});
   }
 });
 

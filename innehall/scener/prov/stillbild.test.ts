@@ -2,20 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
-import { type Fil, filsokvag, registreraFil } from '@scout/grund-filer';
 import { ID, NU } from '@scout/prov-fixtur';
-import { harStillbild, kravStillbildsplats, lasPublikScen, lasScenposter, sparaScenversion, stillbildsId } from '../lagring.ts';
-import { DEALERN, medUtkast, nyDocka, SCEN, sparaUtkastet, VALEN } from './hjalp-utlagt.ts';
+import { harStillbild, kravStillbildsplats, lasPublikScen, lasScenposter, sparaScenversion } from '../lagring.ts';
+import { DEALERN, medUtkast, nyBild, nyDocka, SCEN, sparaUtkastet, VALEN } from './hjalp-utlagt.ts';
 import { baraPublikt, FILMDEALER, laggIn, laggInFilm, nyttId, taBortFil } from './hjalp.ts';
 
-/** Bilden som rutten hade sparat den för sparningen. */
-async function nyBild(studio: Databaspool, revision: number, tecken: string, andrat: Partial<Fil> = {}): Promise<Fil> {
-  const [id, sha256] = [stillbildsId(SCEN, revision), tecken.repeat(64)];
-  const fil: Fil = {
-    id, slag: 'scener', store: 'public', path: filsokvag(andrat.slag ?? 'scener', id, sha256, 'image/jpeg'), sha256, bytes: 1, contentType: 'image/jpeg', personId: null, ...andrat,
-  };
-  return transaktion(studio, (tx) => registreraFil(tx, fil));
-}
 /** Utfallet, versionen och bristerna. */
 async function lagg(studio: Databaspool, revision: number): Promise<unknown[]> {
   const svar = await transaktion(studio, (tx) => sparaScenversion(tx, { sceneId: SCEN, expectedRevision: revision, skapadAv: ID.konton.scout, nu: NU }));

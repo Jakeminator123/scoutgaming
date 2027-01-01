@@ -4,11 +4,12 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 
 | Dörr | Ger |
 |---|---|
-| `./format` | `Ankarnamn`, `Klippmal` och `Moment` (en sak dealern ska göra, med mål, ankare och tider). `Schemarad`: ett klipp på en väg. `Kedjebit`, `Uppgift` och `Klipptider`. För klippvalen: `Klippkort`, `Klippref`, `Klippuppgift`, `Kortkrav`, `Besked`, `Valrad`, `Kortrad` och svaren |
-| `./blackjack/standard-1` | `STANDARD_1`, `FORSTA_RADERNA`, `standardUr(lista)`, `listansRad(rorelse)`, `KRAVDA`, `HANDLINGARNAS_MAL` och `BORDETS_TIDER`. Läser hela paketlistan, så webbläsaren ska inte hämta den |
-| `./kontroll` | `provaSchema`, `uppgifter`, `saknas`, `ospelbara`, `forLanga`, `vagen` och `hogstMs`. För klippvalen: `passar`, `nyttVal` och `arUppgift`, samma regler på skärmen och servern |
+| `./format` | `Ankarnamn`, `Klippmal` och `Moment` (en sak dealern ska göra, med mål, ankare och tider). `Schemarad`: ett klipp på en väg. `Kedjebit`, `Uppgift` och `Klipptider`. För klippvalen: `Klippkort`, `Klippref`, `Klippuppgift`, `Kortkrav`, `Besked`, `Valrad`, `Kortrad` och svaren. För det som låses: `Granskning`, `Kartklipp`, `Kortbrist` och `Schemasvar` |
+| `./blackjack/standard-1` | `STANDARD_1`, `FORSTA_RADERNA`, `standardUr(lista)`, `listansRad(rorelse)`, `KRAVDA`, `HANDLINGARNAS_MAL`, `STAMNINGAR` och `BORDETS_TIDER`. Läser hela paketlistan, så webbläsaren ska inte hämta den |
+| `./kontroll` | `provaSchema`, `uppgifter`, `saknas`, `ospelbara`, `forLanga`, `vagen`, `uppgiftnyckel` och `hogstMs`. För klippvalen: `passar`, `nyttVal` och `arUppgift`, samma regler på skärmen och servern. `arStamning`: är ordet en av spelets stämningar? |
+| `./urval` | `urvalet`: dealerns val och direktiv lagda över en lista. `provaUrvalet`: bristerna som valen ger. Ren kod, också för webbläsaren |
 | `./lasbar-rad` | `lasbarRad` och `tolkaRad` |
-| `./lagring` | `lasKlippval`, `sparaKlippval`, `sparaDirektiv`, `frysSchema` och `schematFinns`, som rollen `studio`. Når aldrig webbläsaren |
+| `./lagring` | `lasKlippval`, `sparaKlippval`, `sparaDirektiv`, `frysSchema`, `frysDealernsSchema`, `lasDealernsRorelser` och `schematFinns`, som rollen `studio`. Når aldrig webbläsaren |
 
 - Mappen läser aldrig `spel`. Speltypen fyller i sina handlingar: `Moment<Handling>`. Vilka mål en handling har står i speltypens `kontrakt/handlingar.ts`.
 - Ett moment bär bara kortets dragnummer, aldrig valören.
@@ -56,11 +57,35 @@ Valet hör till klippet och direktivet till kortet, i var sin tabell. Kortet är
 - **Ett förval per kort.** Ett nytt gör det gamla till variant, också ett som vilar eller är tillbakadraget. Ett sådant spelas inte och ställer inga krav på det nya.
 - **Förval och variant kräver `passar`,** `bortvald` går alltid. Dockans ankarversioner kommer ur `STANDARD_1`. Finns kortet inte där, och för filmen, kommer de och kameran ur kortets förval.
 - **Avtrycket** är filens. Paketets rörelser delar listans fil, så där är det filmens, eller SHA-256 av kedjans bitar. Finns rörelsen inte i dagens lista, eller har klippet ett annat avtryck än raden, blir svaret `inaktuell`.
+- **Ett underkänt filmklipp** går bara att välja bort. Förval, variant och ändrade texter på ett val som spelas ger `inaktuell`. `lasFilm` svarar med `underkant`.
 - **`val: null`** skriver listans val på listans kort, och `bortvald` för ett klipp som listan saknar. Listans förval blir variant när kortet har ett annat förval som gäller.
 - **Samma begäran igen** ger `oforandrat` med raden som den är, också med en gammal revision. Annars ger en gammal revision `inaktuell`.
 - **Ångra:** svaret bär varje ändrad rad före och efter, klippet först. Skicka tillbaka raderna i den ordningen, med valet, alla fält och, efter en flytt, kortet.
 - En variant på ett kort utan förval sparas. `provaSchema` nekar den när schemat fryses.
 - Ett fel ur databasen byts mot ett utan värden, för det kan bära texten ur raden.
+
+## Dealerns val i en låst version
+
+*Lägg ut* låser valen med `frysDealernsSchema(tx, { dealerId, lista })`, och kartan läser dem med `lasDealernsRorelser(db, { dealerId, lista })`. Båda räknar med `urvalet`, så `foljerMed` är just de rader som låses. En okänd lista ger `saknas`. Dockans dealer och lista ger `lasDockansLista` i `innehall/scener`. Filmdealern använder samma räkning i `innehall/filmklipp`.
+
+- **Utan egna val och direktiv**, eller när de inte ändrar något, gäller listan och inget skrivs.
+- **Annars har schemat dealerns id** och ett neutralt namn. Raderingen av en person tömmer texterna i det genom id:t. Samma rader som i någon tidigare version ger den versionen, annars skrivs nästa nummer. En låst version ändras aldrig.
+- **Anroparen har låsen:** personens, om dealern har en, och sedan dealerns ensamt.
+- **Aldrig med:** ett klipp som är bortvalt, underkänt, vilande, tillbakadraget eller raderat. I `Kartklipp` står det som `bortvald`, och `rad` säger vad som är sparat.
+- **Listans förval** utan egen rad är variant så länge dealern har ett eget förval på kortet.
+- **Ett annat avtryck** betyder att källan är utbytt. Raden räknas inte, men ett klipp som var borta kommer inte tillbaka.
+- **Texterna** är klippets egna, annars kortets, annars listans. Lugn är kortets.
+- **En flyttad rörelse** låses med kortets handling. I `frysSchema` ska handlingen vara rörelsens egen.
+- **Granskningen av en dockas rörelse** står inte i databasen. En egen rörelse är `ny` utan rad, `underkand` när den är bortvald och annars `godkand`. Paketets är alltid `godkand`.
+
+| Brist | När |
+|---|---|
+| `utan-klipp` | En uppgift som krävs har inget klipp kvar på någon väg, eller så är en väg tom som vägen hem behöver, till exempel `fran-skon` |
+| `utan-forval` | Vägen har varianter men inget förval med samma ankare |
+| `gar-inte-hem` | Det som `ospelbara` hittar när inget som krävs är tomt eller utan förval |
+| `for-langt` | Klippet är längre än bordet väntar |
+
+En uppgift är tom först när ingen av dess vägar har ett klipp, precis som hålen på kartan. Vilan har fyra vägar, och tre av dem går att välja bort utan en brist. Har uppgiften en annan väg kvar säger `vag` vilken bristen gäller. En tom uppgift som inte krävs, också för hand 2 till 4, står i `tomma` och stoppar inte.
 
 ## Schemat i databasen
 

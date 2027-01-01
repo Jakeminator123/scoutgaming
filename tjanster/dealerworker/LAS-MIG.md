@@ -79,7 +79,24 @@ I produktionen öppnar `lagren.ts` det privata och det publika lagret hos levera
 - **`adressenNekar` frågar den publika adressen på nätet,** utan nyckel, utan att följa en omdirigering och högst 15 s. 404 och 410 är ja, 200 är nej. Allt annat blir `lagring`: ett lager som inte svarar bevisar inte att filen är borta. Lokalt svarar den att filen är borta ur mappen.
 - **Inget fel och ingen rad i loggen** bär en nyckel, en adress eller leverantörens text.
 - **Värden säger vilket lager som menas.** En nyckel till ett annat projekts lager är av rätt sort och klarar prövningen, men där är varje fil borta. Därför jämförs den med värden vid varje start, också när bara nyckeln har bytts.
-- **Hör både nyckeln och värden till fel projekt märks det inte.** Jämför `DEALERWORKER_PRIVAT_VARD` med studions privata lager före den första starten och före varje byte av värden. Städningen går från den första starten, så efteråt är det för sent.
+- **Hör både nyckeln och värden till fel projekt frågar starten registret,** se [Lagret mot registret](#lagret-mot-registret). Den ser det inte alltid. Jämför därför `DEALERWORKER_PRIVAT_VARD` med studions privata lager före den första starten och före varje byte av värden. Städningen går från den första starten, så efteråt är det för sent.
+
+### Lagret mot registret
+
+När båda lagren är prövade läser `provaMotRegistret` de senaste filerna i registret, högst 20 och högst en per transaktion, och frågar det privata lagret om de finns. Ingen fil laddas ned, och prövningen slutar vid den första som finns. Den får ta 60 s och görs aldrig mot filer på den egna datorn.
+
+| Lagret svarar | Starten |
+|---|---|
+| En fil finns | Går vidare |
+| En fil finns med annan storlek eller typ | Går vidare. Sökvägen bär filens id och avtryck, så lagret är rätt och filen trasig |
+| Registret är tomt | Går vidare |
+| Minst tre filer, och alla saknas | Nekas med `lagring` |
+| En eller två filer, och alla saknas | Går vidare, med `lagret_obekraftat` i loggen |
+| Inget, eller ett fel, innan en fil är funnen | Nekas med `lagring`. Ett fel är inte ett nej |
+
+- **Tre, för att raden sparas före filen.** En eller två avbrutna uppladdningar får inte stoppa tjänsten. En rad med ogiltig post hoppas över och räknas inte. Finns bara sådana står också `lagret_obekraftat` i loggen.
+- **Nekas starten fast lagret är rätt** har de senaste uppladdningarna avbrutits. Ladda upp en fil i studion och starta igen.
+- **Det här ser den inte:** fel lager medan registret är tomt eller har en eller två filer, ett lager som är en kopia av det rätta, och fel publikt lager. Då går städningen ändå. Den säger inte heller om alla filer finns, eller om innehållet är rätt.
 
 ## Reglerna
 
@@ -274,7 +291,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 | 2 | Nej. Ett betalt jobb pågår eller väntar, och raden säger vilket. Försök igen senare, eller avbryt det som väntar |
 | 1 | Det gick inte att fråga: en variabel saknas, rollen, schemat eller klockan är fel, eller databasen svarar inte |
 
-- **Allt utom 0 stoppar bytet.** Miljön, rollen, schemat och klockan prövas först, med samma kod som i starten. En version som inte kan starta får därför aldrig ett ja, utom i ett fall: lagren öppnas inte här. En nyckel som inte gäller, eller som hör till fel sorts lager, märks först när tjänsten startar.
+- **Allt utom 0 stoppar bytet.** Miljön, rollen, schemat och klockan prövas först, med samma kod som i starten. En version som inte kan starta får därför aldrig ett ja, utom i ett fall: lagren öppnas inte här. En nyckel som inte gäller, eller som hör till fel lager, märks först när tjänsten startar.
 - **Ett kostnadsfritt jobb hindrar inte.** Den gamla arbetaren lämnar tillbaka det när den stoppas, och den nya kör om det.
 - **Ett betalt jobb vars livstecken har tystnat** ger nej tills en arbetare går nästa varv. Då stängs det som misslyckat, när leasen har gått ut, och svaret blir ja. Går ingen arbetare alls står det kvar: starta den gamla versionen igen.
 - **Svaret gäller bara när det ges.** Den gamla arbetaren hämtar jobb tills den stoppas och kan ta ett betalt efter svaret. Köpen är avstängda, så det kan inte hända än. Innan de öppnas behövs ett sätt att sluta hämta jobb först.
@@ -297,7 +314,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 4. `DEALERWORKER_PRIVAT_VARD` är jämförd med det privata lager som studion laddar upp till.
 5. Tjänsten har varken `DEALERWORKER_FILMAPP` eller något av paketets egna namn, se [Molnets lager](#molnets-lager). Koppla därför inte lagren till den med leverantörens färdiga variabler.
 
-I loggen står då `lagren_provade` och sedan `startad`, utan `stadning_avstangd`. Annars står `start_nekad` med en kod, och en mening om varför. **Från den starten tas filer bort på riktigt,** en gång per dygn och vid varje radering av en person.
+I loggen står då `lagren_provade` och sedan `startad`, utan `stadning_avstangd`. Står `lagret_obekraftat` emellan gick lagret inte att bekräfta mot registret: stoppa tjänsten och jämför värden igen. Annars står `start_nekad` med en kod, och en mening om varför. **Från den starten tas filer bort på riktigt,** en gång per dygn och vid varje radering av en person.
 
 Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs troligen utan disken, och det gör inget.
 

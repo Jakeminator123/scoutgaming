@@ -3,7 +3,7 @@
 import { text, type Prov } from '@scout/innehall-bord/kontroll';
 import type { Ankare } from '@scout/innehall-rorelser/format';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
-import { HANDLINGARNAS_MAL, KRAVDA } from './blackjack/krav.ts';
+import { HANDLINGARNAS_MAL, KRAVDA, STAMNINGAR } from './blackjack/krav.ts';
 import type { Besked, Klippkort, Klippmal, Klipptider, Klippuppgift, Klippval, Kortkrav, Schemarad, Uppgift } from './format.ts';
 import { SLUTORD } from './lasbar-rad.ts';
 
@@ -15,7 +15,7 @@ const FORE_KORTEN: ReadonlySet<string> = new Set(['till-skon', 'vand-kort', 'del
 const FORBINDELSER: ReadonlySet<string> = new Set(['till-skon', 'fran-skon', 'dra-kort']);
 
 const malnyckel = ({ plats, hand, kort, riktning }: Klippmal): readonly unknown[] => [plats ?? null, hand ?? null, kort ?? null, riktning ?? null];
-const uppgiftnyckel = ({ handling, mal }: Uppgift): string => JSON.stringify([handling, malnyckel(mal)]);
+export const uppgiftnyckel = ({ handling, mal }: Uppgift): string => JSON.stringify([handling, malnyckel(mal)]);
 /**
  * Vägens nyckel: handling, mål, från och till. En väg har högst ett förval, och varianterna byts inom den. Ankarna står med
  * bara namnet: två förval som skiljer sig i ankarets version är fortfarande ett för mycket. Versionen prövas mot förvalet.
@@ -47,6 +47,9 @@ export function arUppgift({ handling, mal }: Uppgift): boolean {
   return ska.every((falt) => har.includes(falt)) && har.every((falt) => ska.includes(falt) || kan.includes(falt)) &&
     malbrister(mal).length === 0 && (mal.kort ?? 1) <= FLEST_KORT;
 }
+
+/** En stämning som en regissör kan önska. Ett annat ord är fri text: det styr inget och når aldrig spelaren. */
+export const arStamning = (ord: unknown): boolean => STAMNINGAR.has(ord as string);
 
 /** Två filmer i följd ska mötas i samma ställning, annars hoppar dealern. */
 function kedjebrister({ kedja, fran, till, rutor }: Schemarad): string[] {

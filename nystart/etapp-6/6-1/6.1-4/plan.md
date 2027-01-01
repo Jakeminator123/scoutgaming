@@ -56,7 +56,7 @@ bild: string | null;
 // ytor/studio/scenrutter.ts: POST /api/scener/[scen]/stillbild
 export type Stillbildsfraga = { revision: number; bild: string };   // base64
 export type Stillbildssvar = { sparad: true };
-export const STILLBILD = { bredd: 1280, hojd: 720, storst: 1_000_000 } as const;   // storst i byte
+export const STILLBILD = { bredd: 1280, hojd: 720, storst: 999_980 } as const;   // storst i byte: 1 MB med de 20 som servern lägger till
 
 // ytor/studio/lagg-ut/bildlager.ts. null: bilder går inte att spara här
 export type Bildlager = { spara(fil: Fil, innehall: Uint8Array): Promise<void>; taBort(fil: Fil): Promise<void> };
@@ -70,7 +70,7 @@ stillbild(matt: { bredd: number; hojd: number }): Promise<Blob | null>;   // ny 
 export function bildadress(vag: string | null, lager?: Lager | null): string | null;
 ```
 
-Rutten är `skyddad()` med `redan` (bilden för sparningen finns: svara ja), `forarbete` (formen, `kravStillbildsplats` på ytans pool, sedan lagret) och `gor` (`kravStillbildsplats`, `registreraFil`, `lasOmAktor`). Utan lager: 503 `lagring`. `stada` tar bara bort en fil som ingen rad i registret har, för två lika bilder har samma sökväg.
+Rutten är `skyddad()` med `redan` (bilden för sparningen finns: svara ja), `forarbete` (formen, `kravStillbildsplats` på ytans pool, sedan lagret) och `gor` (`kravStillbildsplats`, `registreraFil`, `lasOmAktor`). Utan lager: 503 `lagring`. Varje anrop har en egen sökväg: servern lägger 16 slumpade byte i en kommentar i bilden, och avtrycket står i sökvägen. `stada` tar därför bara anropets egen fil, utan att läsa registret. Två bilder samtidigt, också två lika, ger en: den andra får 409 `inaktuell`.
 
 ## 4. Prov
 
@@ -103,7 +103,7 @@ Inga nya. Studion når redan `grund/filer`, `innehall/scener` och `visning/scen3
    - a. Att steg 5 når dockan och hennes vila. `DOCKFILER` tar bara en väg på den egna adressen, och ingen leverans i planerna ger dem ur lagret än. Ändringen i `ytor/studio/filer.ts` hör till ledet som äger filen.
    - b. Bordets fil (`BORDSFIL`, som får ligga på lagrets värd), och för en scen med ett rum även rummets bild. `RUMSBILDER` tar bara den egna adressen. Dörren `lasStudioval` finns, men studion läser den inte än.
    - c. `FILVARD` och en ny hemlighet hos studion, `STUDIO_PUBLIK_NYCKEL`. Nyckeln kräver ägarens ja. Inget sätts här.
-2. **Studions säkerhetsregel på `/` och `/bibliotek/scener`** saknar lagrets värd för bilder. I molnet visas då ritningen. Det som behövs i `ytor/studio/proxy.ts` är `lager` utan `tredimension` på de två sidorna. Ändringen hör till ledet som äger filen.
+2. **Studions säkerhetsregel på `/` och `/bibliotek/scener`** saknade lagrets värd för bilder. Det är rättat: sidorna har fältet `bilder` i `ytor/studio/sidor.ts`, och `proxy.ts` lägger då lagrets värd i `img-src` och ingen annanstans.
 3. **En dealer med person får ingen bild,** vad grinden än säger. En publik fil kan inte bära en person, en uppladdad bild som aldrig blev använd hittas inte av raderingen, och kopior kan ligga kvar en stund. Regeln behöver ett beslut när en filmdealer går att lägga ut.
 4. **Lobbyn visar scenens bild också när bolaget har valt en annan bakgrund eller ett annat bord.** Frågan i `grund/publicering/lagring/lobby.ts` bör då svara null. Mappen är inte vår. Tills dess visar *Nytt spel* samma bild som lobbyn, och raden säger att det bolaget har valt syns först vid spelbordet. Ändras frågan ska `kortbild` i `ytor/webb/app/spelbolag/spelval.ts` ge null igen i samma PR.
 5. **En bild vars utläggning sedan föll** ligger kvar med sin rad. Högst en per sparning, omkring 0,3 MB (skattat). Nästa försök använder den.

@@ -56,7 +56,7 @@ function skapa({ vard, nyckel, klient: hamta }: Plats, vantan: number): Bildlage
       try {
         ({ url } = await lager.spara(fil, innehall, { dealerUtanPerson: true }));
       } catch (fel) {
-        // Lagret skriver aldrig över. Sökvägen bär innehållets avtryck, så en lika stor fil där är samma bild: ett tappat svar eller två flikar.
+        // Lagret skriver aldrig över, och varje anrop har en egen sökväg. Ligger bilden där är den anropets egen, och svaret tappades.
         const finns = await klient().then((en) => en.head(fil.path, { nyckel, abortSignal: AbortSignal.timeout(vantan) })).catch(() => null);
         if (finns?.size === fil.bytes && arRatt(finns.url)) return;
         throw fel;
