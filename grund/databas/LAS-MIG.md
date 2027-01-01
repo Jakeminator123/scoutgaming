@@ -147,6 +147,7 @@ Säger vad som finns i databasen, så att den går att jämföra med en annan el
 - Bilden har de körda databasfilerna med summor, vilka av de sex rollerna som finns och får logga in, antalet rader och ett avtryck per tabell, och nummerserierna. Den har aldrig en rad ur en tabell.
 - Avtrycket är sha256 över tabellens innehåll. Det visar att något är ändrat när antalet är detsamma, men aldrig vad.
 - Allt läses i en skrivskyddad transaktion. En skrivning nekas av databasen (`25006`). Bara nummerserierna kan hinna vidare medan bilden tas.
+- Pågår en installation, eller skrivs en tabell om medan bilden tas, blir svaret ett nej. PostgreSQL hade annars visat tabellen som tom. Ta bilden igen. En installation som startar under tiden väntar i högst 60 sekunder.
 - Alla tabeller i de fem schemana är med, också en ny. Kör som `migrator`: en roll som inte får läsa allt får ett nej.
 - Slutkod 0 är klart eller lika, 1 är att bilderna skiljer sig och 2 är ett nej.
 - Spara filen utanför repot. Den säger hur många konton och spelare som finns.

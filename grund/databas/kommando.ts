@@ -4,6 +4,9 @@ import { provaAdress } from './pool.ts';
 import { Installationsfel } from './schemafiler.ts';
 import type { Adressdelar } from './typer.ts';
 
+/** Installationens eget lås: SCUT och INST i ASCII. Ögonblicksbilden tar det delat. */
+export const INSTALLATIONSLAS = [0x53435554, 0x494e5354];
+
 /** Adressen skrivs aldrig ut. Delarna har inget lösenord och går att visa. */
 export function lasMigratoradress(): { adress: string; delar: Adressdelar } {
   const adress = process.env['SCOUT_MIGRATOR_ADRESS'];

@@ -8,7 +8,7 @@
 // Adressen står i miljövariabeln SCOUT_MIGRATOR_ADRESS, som för installera.ts.
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { felrad, lasMigratoradress } from './kommando.ts';
+import { felrad, INSTALLATIONSLAS, lasMigratoradress } from './kommando.ts';
 import { skapaPool } from './pool.ts';
 import { ROLLER, SCHEMAN } from './roller/matris.ts';
 import { Installationsfel, versionsnamn } from './schemafiler.ts';
@@ -43,21 +43,37 @@ const TABELLER = `SELECT n.nspname || '.' || c.relname AS namn, format(
   FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = ANY($1::text[]) AND c.relkind = 'r' ORDER BY n.nspname || '.' || c.relname COLLATE "C"`;
 
+const upptagen = (): Installationsfel =>
+  new Installationsfel('upptagen', 'Databasen byggs om just nu, så bilden hade blivit fel. Vänta och ta den igen.');
+
+/**
+ * Efter en omskrivning (ALTER TABLE, TRUNCATE) ser en äldre ögonblicksbild tabellen som tom, utan fel. Det syns på att
+ * tabellen har bytt fil: pg_class läses i ögonblicksbilden, men pg_relation_filenode svarar med det som gäller nu. Frågan
+ * ställs när varje tabell är läst. Läsningen håller tabellen låst till transaktionens slut, så ingen skrivs om efteråt.
+ */
+const OMSKRIVNA = `SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = ANY($1::text[]) AND c.relkind = 'r' AND c.relfilenode IS DISTINCT FROM pg_relation_filenode(c.oid)`;
+
 async function las(tx: Tx): Promise<Bild> {
   // Anslutningens egna inställningar styr hur en tid och ett flyttal blir text, och hade annars ändrat avtrycken.
   await tx.query(`SET LOCAL TimeZone = 'UTC'; SET LOCAL extra_float_digits = 1; SET LOCAL search_path = pg_catalog`);
   const [om] = (
-    await tx.query<{ tid: Date; databas: string; roll: string }>(
-      'SELECT now() AS tid, current_database()::text AS databas, current_user::text AS roll',
+    await tx.query<{ tid: Date; databas: string; roll: string; ledig: boolean }>(
+      // Delat med andra bilder, men aldrig med en installation. Låset släpps med transaktionen.
+      `SELECT now() AS tid, current_database()::text AS databas, current_user::text AS roll,
+         pg_try_advisory_xact_lock_shared($1::integer, $2::integer) AS ledig`,
+      INSTALLATIONSLAS,
     )
   ).rows;
   if (!om) throw new Installationsfel('fel_mal', 'Databasen svarade inte på vilken den är.');
+  if (!om.ledig) throw upptagen();
 
   const tabeller: Record<string, { rader: number; avtryck: string }> = {};
   for (const { namn, fraga } of (await tx.query<{ namn: string; fraga: string }>(TABELLER, [SCHEMAN])).rows) {
     const [svar] = (await tx.query<{ rader: number; avtryck: string }>(fraga)).rows;
     if (svar) tabeller[namn] = { rader: svar.rader, avtryck: svar.avtryck };
   }
+  if ((await tx.query(OMSKRIVNA, [SCHEMAN])).rows.length > 0) throw upptagen();
   const filer = tabeller['ops.schema_migrations']
     ? (
         await tx.query<{ version: number; namn: string; kontrollsumma: string }>(
@@ -91,8 +107,15 @@ async function las(tx: Tx): Promise<Bild> {
   };
 }
 
-/** Allt läses i en enda skrivskyddad transaktion, så tabellerna är från samma ögonblick. Bara serierna kan hinna vidare. */
-export const taBild = (pool: Databaspool): Promise<Bild> => transaktion(pool, las, { lage: 'las', granser: GRANSER });
+/**
+ * Allt läses i en enda skrivskyddad transaktion, så tabellerna är från samma ögonblick. Byggs databasen om blir det ett nej.
+ * Bara serierna kan hinna vidare.
+ */
+export const taBild = (pool: Databaspool): Promise<Bild> =>
+  transaktion(pool, las, { lage: 'las', granser: GRANSER }).catch((fel: unknown) => {
+    // Väntan på en tabell som någon annan håller tog slut.
+    throw (fel as { code?: unknown } | null)?.code === '55P03' ? upptagen() : fel;
+  });
 
 const summor = (bild: Bild) => Object.fromEntries(bild.filer.map((fil) => [versionsnamn(fil), fil.kontrollsumma]));
 const inloggningar = (bild: Bild) => Object.fromEntries(bild.roller.map(({ namn, inloggning }) => [namn, inloggning]));

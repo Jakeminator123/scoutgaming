@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { skapaForstaScoutkonto } from './forsta-konto.ts';
-import { felrad, lasMigratoradress } from './kommando.ts';
+import { felrad, INSTALLATIONSLAS as LAS, lasMigratoradress } from './kommando.ts';
 import { skapaPool } from './pool.ts';
 import { jamforRattigheter, lasRollfil } from './roller/index.ts';
 import { SCHEMAN } from './roller/matris.ts';
@@ -21,8 +21,6 @@ export { Installationsfel, lasSchemafiler, skapaForstaScoutkonto };
 export type { Installationskod } from './schemafiler.ts';
 
 const AGARE = 'migrator';
-/** Installationens eget lås: SCUT och INST i ASCII. */
-const LAS = [0x53435554, 0x494e5354];
 const LASVANTAN = '60s';
 
 /** Kör arbetet i en transaktion på en given klient. Ett commit som databasen gör om till rollback är ett fel. */

@@ -5,10 +5,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { lasSchemafiler } from '../installera.ts';
+import { INSTALLATIONSLAS } from '../kommando.ts';
 import { jamforBilder, taBild, type Bild } from '../ogonblicksbild.ts';
 import { ROLLER } from '../roller/index.ts';
 import type { Databaspool, Klient } from '../typer.ts';
@@ -138,6 +140,63 @@ test('bilden läses i en enda skrivskyddad transaktion, och en skrivning i samma
   assert.match(satser[0]!, /^BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;/);
   assert.equal(satser.filter((sats) => /^(BEGIN|COMMIT|ROLLBACK)/.test(sats)).length, 2, 'en enda transaktion');
   assert.deepEqual(jamforBilder(bild, await taBild(som('migrator'))), []);
+});
+
+// PostgreSQL visar en tabell som har skrivits om som tom för den som läser i en äldre ögonblicksbild.
+test('en tabell som skrivs om medan bilden tas ger hela bilden eller ett nej, aldrig noll rader', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const tabell = 'studio.backgrounds';
+  const rader = (await taBild(db.som('migrator'))).tabeller[tabell]?.rader;
+  assert.ok(rader);
+  const raknar = (sql: string) => sql.startsWith('SELECT count(*)');
+  const arTabellen = (sql: string) => raknar(sql) && sql.includes(tabell);
+  for (const [nar, typ, skrivs, svar, platsen] of [
+    ['före bilden', 'double precision', true, rader, (sql) => sql.startsWith('BEGIN')],
+    ['när listan över tabeller är läst', 'numeric', true, 'upptagen', raknar],
+    ['precis före tabellen', 'double precision', true, 'upptagen', arTabellen],
+    ['efter tabellen', 'numeric', false, rader, (sql, forra) => arTabellen(forra)],
+  ] as [string, string, boolean, number | string, (sql: string, forra: string) => boolean][]) {
+    let forra = '';
+    let skrevs: boolean | undefined;
+    const pool = medIngrepp(db.som('migrator'), async (_, sql) => {
+      const nu = skrevs === undefined && platsen(sql, forra);
+      forra = sql;
+      if (!nu) return;
+      skrevs = await db.admin.query(`SET lock_timeout = '300ms'; ALTER TABLE ${tabell} ALTER COLUMN horizon TYPE ${typ}`).then(
+        () => true,
+        (fel: { code?: unknown }) => {
+          assert.equal(fel.code, '55P03');
+          return false;
+        },
+      );
+    });
+    const fick = await taBild(pool).then((bild) => bild.tabeller[tabell]?.rader, (fel: { kod?: unknown }) => fel.kod ?? fel);
+    assert.deepEqual([skrevs, fick], [skrivs, svar], nar);
+  }
+});
+
+test('bilden väntar på en omskrivning som pågår och säger sedan nej, och den tas aldrig under en installation', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const nej = { name: 'Installationsfel', kod: 'upptagen' };
+  const annan = await db.admin.connect();
+  try {
+    await annan.query('BEGIN; ALTER TABLE studio.backgrounds ALTER COLUMN horizon TYPE double precision');
+    const bild = assert.rejects(taBild(db.som('migrator')), nej);
+    const vantar = async () =>
+      (await annan.query(`SELECT FROM pg_locks WHERE NOT granted AND relation = 'studio.backgrounds'::regclass`)).rows.length > 0;
+    for (const slut = Date.now() + 8_000; !(await vantar()); await setTimeout(20)) assert.ok(Date.now() < slut, 'bilden väntar inte');
+    await annan.query('COMMIT');
+    await bild;
+
+    await annan.query('SELECT pg_advisory_lock($1::integer, $2::integer)', INSTALLATIONSLAS);
+    await assert.rejects(taBild(db.som('migrator')), nej);
+    await annan.query('SELECT pg_advisory_unlock($1::integer, $2::integer)', INSTALLATIONSLAS);
+    await taBild(db.som('migrator'));
+  } finally {
+    annan.release(true);
+  }
 });
 
 test('kommandot visar och sparar bilden utan en enda rad, och jämför två sparade', async (t) => {
