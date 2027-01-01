@@ -123,21 +123,24 @@ export const fixturdocka = async (pool: Databaspool, nr: 1 | 2): Promise<string>
 /**
  * En ny, godkänd version av fixturens docka med egna filer i det publika lagret: `prov/<nr>-dator.glb`, `-telefon`, `-vila` och
  * `-kort-1`. Fixturens egna ligger i det privata. Bakningen har nummer 1 och de rörelser som står i `bakade`. `privat` är den
- * fil som i stället ligger i det privata lagret.
+ * fil som i stället ligger i det privata lagret. `fran` är fixturens docka när dockan är en annan dealers.
  */
 export async function publikDocka(
-  pool: Databaspool, nr: number, dealer: string, version: number, val: { bakade?: readonly string[]; privat?: string } = {},
+  pool: Databaspool, nr: number, dealer: string, version: number, val: { bakade?: readonly string[]; privat?: string; fran?: string } = {},
 ): Promise<void> {
+  const { fran = dealer } = val;
   const fil = async (steg: number, kind: string, del: string): Promise<string> => {
     await nyFil(pool, nyttId(nr + steg), kind, `prov/${nr}-${del}.glb`, del === val.privat ? 'blob' : 'public');
     return nyttId(nr + steg);
   };
   const [play_desktop_asset_id, play_mobile_asset_id] = [await fil(0, 'dockor', 'dator'), await fil(1, 'dockor', 'telefon')];
-  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${dealer}' AND r.version = 1`, { version, play_desktop_asset_id, play_mobile_asset_id });
+  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${fran}' AND r.version = 1`, {
+    version, play_desktop_asset_id, play_mobile_asset_id, ...(fran !== dealer && { dealer_id: dealer, source_asset_id: null }),
+  });
   for (const [steg, slug] of (val.bakade ?? ['vila', 'kort-1']).entries()) {
     const { id } = await raden(pool, 'studio.motions', `slug = '${slug}'`);
-    await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${dealer}' AND r.dealer_version = 1 AND r.motion_id = '${String(id)}'`,
-      { dealer_version: version, asset_id: await fil(2 + steg, 'rorelser', slug) });
+    await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${fran}' AND r.dealer_version = 1 AND r.motion_id = '${String(id)}'`,
+      { dealer_id: dealer, dealer_version: version, asset_id: await fil(2 + steg, 'rorelser', slug) });
   }
 }
 

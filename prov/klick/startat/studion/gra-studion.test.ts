@@ -1,5 +1,5 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas, en hel hand med dockan och med film, och att spara en scen. Att ta emot en egen docka, på steg 1 och 2, prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand med dockan och med film, och att spara en scen och lägga ut den. Att ladda upp och ta emot en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns ingen
 // person, och en filmdealer först efter handen med film. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -18,13 +18,14 @@ import { brister } from '../sidan/lobbyn.ts';
 import { provaFilmhanden } from './film-hand.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
+import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
 import { INPUTSTEGET } from './personerna.ts';
-import { DOCKSTEGET, gronDocka, provaHandstorlek, provaTaEmot } from './ta-emot.ts';
 import { provaScenerna } from './scenerna.ts';
+import { DOCKSTEGET, gronDocka, provaTaEmot } from './ta-emot.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4565, 4570, 4575, 4580, 4585];
-const { igang, adress, scout, skicka, kakaFor, oppna, fonster, framme } = await startaProvet({ port: PORTAR });
+const { igang, adress, scout, skicka, kakaFor, oppna, fonster, framme, pool } = await startaProvet({ port: PORTAR });
 
 /** Fönstret med valen som det första fallet gjorde. Fallet efter fortsätter i det, för fliken minns valen, och stänger det. */
 let gjort: { fonstret: OppenSida; bakgrund: string; valda: Record<string, string>; bild: readonly number[] } | undefined;
@@ -292,11 +293,17 @@ test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara 
   assert.deepEqual(riktiga(fel), []);
 });
 
-test('steg 1 och 2: känns händerna inte igen är den närmaste handstorleken vald, och valet når servern', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await provaHandstorlek(sida, adress, igang.databas);
+// Sist, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout.
+test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning', async (t) => {
+  const loggaIn = async () => {
+    const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+    t.after(stangFonster);
+    await fyllOchSkicka(sida, scout.namn, scout.losenord);
+    await framme(sida, '/logga-in/roll');
+    return { sida, fel };
+  };
+  // Provdockan görs i kod och kan ta längre tid än alla stegen, så den läggs in under inloggningen.
+  const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool)]);
+  await provaLaggUt(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });

@@ -16,3 +16,26 @@ export type Krocksvar = { kod: 'krock'; scen: Sparadscen; begaran: string };
 
 /** Kroppen till POST /studio/api/scener/[scen]/lage, och svaret. */
 export type Lagesfraga = { undanlagd: boolean };
+
+/** Kroppen till POST /studio/api/scener/[scen]/forkontroll. `revision` är sparningen som sidan visar. */
+export type Forkontrollsfraga = { revision: number };
+
+/** Kroppen till POST /studio/api/scener/[scen]/lagg-ut. `nyckel` är ett uuid, och samma vid ett nytt försök. `bolag` är de valdas id:n. */
+export type Laggutfraga = { nyckel: string; revision: number; bolag: string[] };
+
+/** Ett bolag som en ruta i steg 5. `har` är ett bolag som redan har scenen, och `avstangt` ett som inte går att välja. */
+export type Bolagsrad = { id: string; namn: string; scout: boolean; lage: 'valbart' | 'har' | 'avstangt' };
+/** Ett spel som byter till den nya utläggningen vid nästa runda. */
+export type Spelrad = { bolag: string; namn: string; bordetByts: boolean };
+
+/**
+ * 200 från förkontrollen. Inget är skrivet. `brister` stoppar och `anmarkningar` stoppar inte. `andrad` är falskt när valen redan är
+ * utlagda, och `nyttNamn` sant när scenen byter namn. Vid brister säger de två inget.
+ */
+export type Forkontrollsvar = {
+  scen: Sparadscen; brister: string[]; anmarkningar: string[]; andrad: boolean; nyttNamn: boolean; bolag: Bolagsrad[]; spel: Spelrad[];
+};
+/** 200 från Lägg ut, läget efter trycket. Samma tryck igen ger samma kvitto. `scoutspel` är namnet på det nya spelet. */
+export type Kvittosvar = { namn: string; utlaggning: number; ny: boolean; bolag: string[]; spel: Spelrad[]; scoutspel: string | null };
+/** 422 när scenen inte går att lägga ut. Varje brist är en mening. */
+export type Bristsvar = { kod: 'ofullstandig'; brister: string[]; begaran: string };

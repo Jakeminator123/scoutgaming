@@ -1,4 +1,4 @@
-// Stegen när en färdig docka tas emot, till gra-studion.test.ts: från rutan på steg 1 till dockan som står stilla på steg 2, med bara
+// Stegen när en färdig docka tas emot, till gra-studion.test.ts och studion.test.ts: från rutan på steg 1 till dockan som står stilla på steg 2, med bara
 // tangentbordet. Inga egna prov. Stegen väntar på text och på ytans data-docka, aldrig på jobbet: dealerworkern kan vila i 15 sekunder.
 // Dockorna görs här, av provdockan.
 import assert from 'node:assert/strict';
