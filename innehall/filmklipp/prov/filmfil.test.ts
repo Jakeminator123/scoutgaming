@@ -72,6 +72,23 @@ test('takten: decimaler går bra, en avvikande sista ruta räknas som jämn, och
   assert.deepEqual([ojamn.jamnTakt, ojamn.rutor, ojamn.bilderPerSekund], [false, 30, 30]);
 });
 
+test('en fast takt som inte går jämnt upp i filens tidsenhet är jämn, och en som verkligen växlar är det inte', async () => {
+  /** Raderna för 60 rutor, där ruta i börjar vid plats(i), avrundat till en hel tidsenhet. */
+  const rader = (plats: (i: number) => number): number[] =>
+    Array.from({ length: 60 }, (_, i) => [1, Math.round(plats(i + 1)) - Math.round(plats(i))]).flat();
+  const takt = async (stts: readonly number[], perSekund: number) => (await las(ihop(FTYP, moov({ stts, perSekund })))).fakta;
+  for (const [perSekund, bilder] of [[1000, 24], [1000, 30000 / 1001], [1000, 30], [1000, 60], [600, 30000 / 1001]] as const) {
+    const stts = rader((i) => (i * perSekund) / bilder);
+    assert.ok(new Set(stts.filter((_, i) => i % 2 === 1)).size > 1, 'stegen växlar');
+    const { jamnTakt, rutor, bilderPerSekund } = await takt(stts, perSekund);
+    assert.deepEqual([jamnTakt, rutor, Math.round(bilderPerSekund)], [true, 60, Math.round(bilder)], `${bilder} i 1/${perSekund}`);
+  }
+  // Stegen skiljer sig bara med ett, men takten är en i början och en annan i slutet.
+  assert.equal((await takt([30, 33, 30, 34], 1000)).jamnTakt, false);
+  // Ett steg är en stor del av en ruta. Då är det ingen avrundning.
+  assert.equal((await takt(rader((i) => i * 2 + (i % 2)), 60)).jamnTakt, false);
+});
+
 test('en avhuggen film, en utan tabeller och en trasig nekas', async () => {
   const hel = ihop(FTYP, MDAT, moov());
   await nekas(hel.subarray(0, hel.length - 10), /avhuggen/);

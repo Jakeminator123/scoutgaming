@@ -33,17 +33,20 @@ test('källa, licens, filnamn och avtryck når aldrig webbläsaren', () => {
   for (const { fil, sha256, ursprung } of RUMMEN) {
     for (const hemligt of [fil, sha256, ursprung.kalla]) assert.ok(!skickat.includes(hemligt), fil);
   }
-  // En fil i webbläsaren som läser listan tar med allt, oavsett vad den skickar vidare. Bara tre sidor på servern får läsa den.
+  // En fil i webbläsaren som läser listan tar med allt, oavsett vad den skickar vidare. Bara fyra sidor på servern får läsa den.
   const mappar = ['app', 'delar'].flatMap((mapp) => readdirSync(join(STUDION, mapp), { recursive: true, encoding: 'utf8' }).map((fil) => join(mapp, fil)));
   const laser = [...mappar.filter((fil) => /\.tsx?$/.test(fil) && !/[\\/]prov[\\/]/.test(fil)), 'valen.ts']
     .filter((fil) => /^import (?!type )[^;]*(?:\/utbud\.ts|bakgrunder\/rummen)'/m.test(readFileSync(join(STUDION, fil), 'utf8')));
-  assert.deepEqual(laser.map((fil) => fil.split(/[\\/]/).slice(-2).join('/')).sort(), ['3-rorelser/page.tsx', '4-gra-studio/page.tsx', 'scener/page.tsx']);
+  assert.deepEqual(laser.map((fil) => fil.split(/[\\/]/).slice(-2).join('/')).sort(), ['3-rorelser/page.tsx', '4-gra-studio/page.tsx', 'app/page.tsx', 'scener/page.tsx']);
 });
 
-test('bordets fil får ligga på lagrets värd, men ingen annanstans, och rummens och dockans början bara på den egna adressen', () => {
+test('bordets fil får ligga på lagrets värd, men ingen annanstans, och rummens och dockans början bara på den egna adressen. Filmerna har båda', () => {
   const FILVARD = 'lagret.example.test';
   const bord = `https://${FILVARD}/bord/fil.glb`;
-  assert.deepEqual(lasFiler({ FILVARD, BORDSFIL: bord, RUMSBILDER: bord, DOCKFILER: bord }), { bord, rum: null, docka: null });
+  assert.deepEqual(lasFiler({ FILVARD, BORDSFIL: bord, RUMSBILDER: bord, DOCKFILER: bord }), { bord, rum: null, docka: null, film: `https://${FILVARD}` });
+  // Filens väg i lagret läggs till efter ett snedstreck. Den egna vägen går före värden, och en trasig gör det inte.
+  for (const vag of ['/lokala-filer/publikt', '/lokala-filer/publikt/']) assert.equal(lasFiler({ FILVARD, FILMFILER: vag }).film, '/lokala-filer/publikt');
+  for (const varde of [bord, '//ond.exempel.invalid/a', '']) assert.equal(lasFiler({ FILVARD, FILMFILER: varde }).film, `https://${FILVARD}`, varde);
   assert.equal(lasFiler({ BORDSFIL: bord }).bord, null);
   assert.equal(lasFiler({ FILVARD, BORDSFIL: '/lokala-filer/bord.glb' }).bord, '/lokala-filer/bord.glb');
   for (const varde of [`http://${FILVARD}/a`, `https://${FILVARD}.ond.exempel.invalid/a`, `https://${FILVARD}@ond.exempel.invalid/a`, `https://${FILVARD}//a`, `https://${FILVARD}/`, `https://${FILVARD}/a?b`, 'https://null/a']) {
@@ -53,11 +56,12 @@ test('bordets fil får ligga på lagrets värd, men ingen annanstans, och rummen
 });
 
 test('utan lagrets värd hämtas filerna bara från den egna adressen, och en tom eller trasig inställning ger null', () => {
-  assert.deepEqual(lasFiler({ BORDSFIL: '/lokala-filer/bord.glb', RUMSBILDER: '/lokala-filer/rum/', DOCKFILER: '/lokala-filer/docka/' }),
-    { bord: '/lokala-filer/bord.glb', rum: '/lokala-filer/rum/', docka: '/lokala-filer/docka/' });
-  assert.deepEqual(lasFiler({}), { bord: null, rum: null, docka: null });
+  assert.deepEqual(lasFiler({ BORDSFIL: '/lokala-filer/bord.glb', RUMSBILDER: '/lokala-filer/rum/', DOCKFILER: '/lokala-filer/docka/', FILMFILER: '/lokala-filer/film' }),
+    { bord: '/lokala-filer/bord.glb', rum: '/lokala-filer/rum/', docka: '/lokala-filer/docka/', film: '/lokala-filer/film' });
+  const inga = { bord: null, rum: null, docka: null, film: null };
+  assert.deepEqual(lasFiler({}), inga);
   for (const varde of ['', '/', '//ond.exempel.invalid/a', '/\\ond.exempel.invalid', 'https://ond.exempel.invalid/a', 'bord.glb', '/a b', '/a?b', '/a#b', '/a\n']) {
-    assert.deepEqual(lasFiler({ BORDSFIL: varde, RUMSBILDER: varde, DOCKFILER: varde }), { bord: null, rum: null, docka: null }, JSON.stringify(varde));
+    assert.deepEqual(lasFiler({ BORDSFIL: varde, RUMSBILDER: varde, DOCKFILER: varde, FILMFILER: varde }), inga, JSON.stringify(varde));
   }
 });
 

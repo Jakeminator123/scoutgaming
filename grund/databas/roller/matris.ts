@@ -177,7 +177,7 @@ export const MATRIS: Matris = {
   },
   'studio.scenes': {
     webb: { SELECT: ['id', 'label', 'status'] },
-    studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'draft', 'revision', 'status'] },
+    studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'draft', 'revision', 'status', 'saved_at'] },
   },
   'studio.scene_versions': {
     webb: { SELECT: true },

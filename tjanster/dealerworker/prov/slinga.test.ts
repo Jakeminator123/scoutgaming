@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
-import { begarRadering, type PrivatLager, registreraFil } from '@scout/grund-filer';
+import { type PrivatLager, registreraFil } from '@scout/grund-filer';
 import { filsokvag } from '@scout/grund-filer/format';
 import { hamta, oppnaMapp } from '@scout/grund-jobb';
 import { nyPglite } from '@scout/prov-databas';
@@ -18,7 +18,7 @@ import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { skapaSlinga } from '../slinga.ts';
 import type { Jobbkod, Mappar } from '../typer.ts';
-import { INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
+import { begardaIgar, INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
 
 type Rad = { handelse: string; jobb?: string; kod?: string; antal?: number };
 type Val = Partial<Parameters<typeof skapaSlinga>[0]>;
@@ -63,7 +63,7 @@ function langKod(): { kod: Jobbkod; borjat: Promise<void> } {
   return { kod, borjat: borjat.promise };
 }
 
-/** Filer i registret som är begärda bort. Sökvägarna, i den ordning de begärdes. */
+/** Filer i registret som städningen ska ta. Sökvägarna, i den ordning de begärdes. */
 async function begardaFiler(studio: Databaspool, antal: number): Promise<string[]> {
   const sokvagar: string[] = [];
   for (let nr = 0; nr < antal; nr += 1) {
@@ -71,7 +71,7 @@ async function begardaFiler(studio: Databaspool, antal: number): Promise<string[
     const path = filsokvag('bakgrunder', id, 'a'.repeat(64), 'image/webp');
     await transaktion(studio, (tx) =>
       registreraFil(tx, { id, slag: 'bakgrunder', store: 'blob', path, sha256: 'a'.repeat(64), bytes: 4, contentType: 'image/webp', personId: null }));
-    await transaktion(studio, (tx) => begarRadering(tx, { ids: [id] }));
+    await begardaIgar(studio, [id]);
     sokvagar.push(path);
   }
   return sokvagar;
@@ -305,8 +305,9 @@ test('vilan och väntan efter fel dubblas till sitt tak, och slingan hämtar job
   trasig = false;
   const fel = v.rader.filter(({ handelse }) => handelse === 'ko_fel');
   assert.deepEqual(fel.map(({ kod, antal }) => [kod, antal]), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((antal) => ['otillganglig', antal]));
-  // Den undre gränsen mäts med en millisekunds marginal för klockan. En lastad dator väntar längre.
-  const avstand = (fran: number): number => (tider[fran + 1] ?? 0) - (tider[fran] ?? 0) + 1;
+  // Den undre gränsen mäts med fem millisekunders marginal: en väntan på 100 mättes till 98,7 i CI, för klockan som väcker
+  // och klockan som mäter går inte i takt. Dubblingen syns ändå: stegen är 50, 100 och 200. En lastad dator väntar längre.
+  const avstand = (fran: number): number => (tider[fran + 1] ?? 0) - (tider[fran] ?? 0) + 5;
   assert.ok(avstand(0) >= 50 && avstand(1) >= 100 && avstand(2) >= 200 && avstand(3) >= 200, tider.join(' '));
   assert.ok(avstand(8) < 12_000, 'utan tak hade den nionde väntan varit 12,8 sekunder');
 

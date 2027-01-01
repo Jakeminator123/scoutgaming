@@ -1,7 +1,7 @@
 // Studion på den egna datorn: miljön som den får. Bygget och processen står i ytan.ts.
 import { dirname } from 'node:path';
 import process from 'node:process';
-import { BORDSFIL, DOCKFILER, RUMSBILDER } from './filerna.ts';
+import { BORDSFIL, DOCKFILER, PUBLIKT, RUMSBILDER } from './filerna.ts';
 import { LAGERVAG } from './fillagret.ts';
 import type { Webb } from './typer.ts';
 import { byggYtan, grundmiljo, startaYtan } from './ytan.ts';
@@ -11,8 +11,9 @@ export const personerTasEmot = (fran: NodeJS.ProcessEnv = process.env): boolean 
 
 /**
  * Hela studions miljö. Utan val är det byggets. Webbens databasadress och ingressens hemlighet hör aldrig hit. nyckel är
- * fillagrets, och spar är namnen på rörelserna som går att justera. En stängd grind är tom text, inte borta: Next fyller i det som saknas ur en lokal miljöfil. cafil ligger i
- * processens egen mapp, och där hamnar också kopian av varje fil som studion visar. Annars hade den legat kvar efter stoppet.
+ * fillagrets, och spar är namnen på rörelserna som går att justera. En stängd grind är tom text, inte borta: Next fyller i det
+ * som saknas ur en lokal miljöfil. cafil ligger i processens egen mapp, och där hamnar också kopian av varje fil som studion
+ * visar. Annars hade den legat kvar efter stoppet.
  */
 export function studiomiljo(
   val?: { adress: string; databas: string; cafil: string; nyckel: string; spar: readonly string[] },
@@ -24,7 +25,8 @@ export function studiomiljo(
     ...(val && {
       TEMP: mapp, TMP: mapp, TMPDIR: mapp,
       PUBLIK_ADRESS: val.adress, STUDIO_DATABAS_URL: val.databas, NODE_EXTRA_CA_CERTS: val.cafil, BORDSFIL, RUMSBILDER, DOCKFILER,
-      DOCKSPAR: val.spar.join(' '), FILLAGER: `${val.adress}${LAGERVAG}`, FILLAGER_NYCKEL: val.nyckel, PERSONFILER_OPPNA: personerTasEmot(fran) ? 'ja' : '',
+      FILLAGER: `${val.adress}${LAGERVAG}`, FILLAGER_NYCKEL: val.nyckel, PERSONFILER_OPPNA: personerTasEmot(fran) ? 'ja' : '',
+      FILMFILER: PUBLIKT, DOCKSPAR: val.spar.join(' '),
     }),
   };
 }

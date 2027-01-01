@@ -143,7 +143,7 @@ test('ingen riktig leverantör finns: mappen har fyra filer, ingen når nätet, 
     assert.doesNotMatch(await readFile(join(rot, 'leverantor', fil), 'utf8'), /\bfetch\b|\bWebSocket\b|node:(?:https?|http2|net|tls)\b|\b[a-z]+:\/\//i, fil);
   }
   // De kostnadsfria typerna. En betald typ får inte stå här.
-  const FRIA = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop'];
+  const FRIA = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning'];
   assert.deepEqual(Object.keys(JOBBKODER).filter((typ) => !FRIA.includes(typ)), []);
   const filer = (await readdir(rot, { recursive: true })).filter((fil) => fil.endsWith('.ts') && !fil.startsWith('prov')).map((fil) => fil.replaceAll('\\', '/'));
   const [koper, filmen]: [string[], string[]] = [[], []];

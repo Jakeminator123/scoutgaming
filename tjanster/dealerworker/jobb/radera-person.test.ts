@@ -116,6 +116,8 @@ async function varld(t: TestContext) {
       }
       return { id, path };
     },
+    /** Filen läggs upp igen, som av ett jobb som hade skrivit raden men inte hunnit längre. */
+    laggTillbaka: (fil: Fil): Promise<void> => laggPa(fil.path, `fil ${Number(fil.id.slice(-3))}`, fil.contentType, 'private'),
     pa: ({ path }: { path: string }): boolean => ['private', 'public'].some((access) => existsSync(join(filer, access, path))),
     async borta({ id }: { id: string }): Promise<boolean> {
       const { rows: [rad] } = await admin.query<{ borta: boolean }>('SELECT deleted_at IS NOT NULL AS borta FROM studio.assets WHERE id = $1', [id]);
@@ -184,7 +186,7 @@ test('ett tillstånd väntas in tills ingen uppladdning kan komma efter, och ett
 
 test('ett jobb som pågår och en öppen mapp väntas in, och antalen står i framsteget', async (t) => {
   const v = await varld(t);
-  await v.nyDealer(A);
+  const { original, visning } = await v.nyDealer(A);
   await koaJobb(v.studio, A.original);
   const bygget = await hamta(v.db, { typer: [PROVTYP], arbetare: 'dator-annan', nu: new Date() });
   assert.ok(bygget);
@@ -195,12 +197,17 @@ test('ett jobb som pågår och en öppen mapp väntas in, och antalen står i fr
     assert.deepEqual([lage, forsok, framsteg], ['queued', 0, kvar(tal)]);
     assert.deepEqual(await v.personen(A), { namn: A.namn, lage: 'erasing' });
   };
-  await vantar({ jobb: 1, mappar: 1 });
+  // Filerna är borta ur lagren, men räknas tills jobbet är slut: det kan lägga upp en fil vars rad redan är skriven.
+  await vantar({ filer: 2, jobb: 1, mappar: 1 });
+  assert.deepEqual([v.pa(original), v.pa(visning), await v.borta(original)], [false, false, false]);
+  await v.laggTillbaka(original);
   assert.equal(await livstecken(v.db, bygget, { framsteg: null, nu: new Date() }), 'avbryt');
   await transaktion(v.db, (tx) => klart(tx, bygget, { lage: 'avbrutet' }, new Date()));
-  await vantar({ mappar: 1 });
+  await vantar({ filer: 2, mappar: 1 });
+  assert.equal(v.pa(original), false, 'filen som jobbet lade upp efteråt är tagen igen');
   await svaraTom(v.db, { jobbId: bygget.id, arbetare: bygget.arbetare, nu: new Date() });
   assert.equal((await v.varv(jobbId)).lage, 'succeeded');
+  for (const fil of [original, visning]) assert.deepEqual([v.pa(fil), await v.borta(fil)], [false, true]);
   assert.deepEqual(await v.personen(A), RADERAD);
 });
 

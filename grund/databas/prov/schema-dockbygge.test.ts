@@ -255,8 +255,8 @@ test('filen går in i en databas med rader, ändrar ingen av dem, och vyn svarar
   const { mal } = await planera(migrator);
   const filer = await lasSchemafiler();
   const kor = (dessa: typeof filer) => installera(migrator, { mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // Filerna till och med 069 sparas var för sig. Rättigheterna i dag nämner byggena och läggs när alla är inne.
-  await assert.rejects(kor(filer.filter(({ version }) => version < 70)), /Rättigheterna föll \(42P01\): relation "studio\.doll_build/);
+  // Alla filer utom 070 sparas var för sig. Rättigheterna i dag nämner byggena och läggs när 070 är inne.
+  await assert.rejects(kor(filer.filter(({ version }) => version !== 70)), /Rättigheterna föll \(42P01\): relation "studio\.doll_build/);
   await laggInFixtur(pool);
   await laggInPersoner(pool, { byggen: false });
   const vyn = (): Promise<Rad[]> => las(pool, 'SELECT * FROM studio.dealer_files ORDER BY dealer_id, part, asset_id');
@@ -265,7 +265,6 @@ test('filen går in i en databas med rader, ändrar ingen av dem, och vyn svarar
   assert.ok(filerna.length >= 40);
 
   await kor(filer);
-  const nya = filer.filter(({ version }) => version >= 70).map(({ version }) => [`ops.schema_migrations ${version}`, 'ny']);
-  assert.deepEqual(skillnad(fore, await bild(pool)), Object.fromEntries(nya));
+  assert.deepEqual(skillnad(fore, await bild(pool)), { 'ops.schema_migrations 70': 'ny' });
   assert.deepEqual(await vyn(), filerna);
 });

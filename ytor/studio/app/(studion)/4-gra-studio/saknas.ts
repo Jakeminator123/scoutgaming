@@ -12,20 +12,26 @@ export type Saknadgrupp = {
 const stigande = (tal: readonly (number | undefined)[]): readonly number[] =>
   [...new Set(tal.filter((ett) => ett !== undefined))].toSorted((a, b) => a - b);
 
+/** En ruta på kartan, eller en filmdealers rad. */
+type Rad = Pick<Ruta, 'kravs' | 'handling' | 'mal'>;
+
 /** Rutor med olika nyckel hamnar aldrig i samma grupp. Ett mål utan plats är dealerns eller hela bordets, aldrig en plats. */
-const nyckeln = ({ kravs, handling, mal: { plats, hand, kort, riktning } }: Ruta): string =>
+const nyckeln = ({ kravs, handling, mal: { plats, hand, kort, riktning } }: Rad): string =>
   [kravs, handling, hand, riktning, plats === undefined, kort === undefined].join(' ');
 
-/** Korten som saknas på precis samma platser hör ihop. Så blir varje grupp hel, och varje hål står i en enda. */
-function dela(hal: readonly Ruta[]): Saknadgrupp[] {
+/** Korten på precis samma platser hör ihop. Så blir varje grupp hel, och varje ruta står i en enda. */
+function dela(hal: readonly Rad[]): Saknadgrupp[] {
   const { kravs, handling, mal: { hand = null, riktning = null } } = hal[0]!;
   const perKort = [...Map.groupBy(hal, ({ mal }) => mal.kort)].map(([kort, rutor]) => ({ kort, platser: stigande(rutor.map(({ mal }) => mal.plats)) }));
   return [...Map.groupBy(perKort, ({ platser }) => platser.join(' ')).values()].map((lika) =>
     ({ kravs, handling, hand, riktning, platser: lika[0]!.platser, kort: stigande(lika.map(({ kort }) => kort)) }));
 }
 
+/** Rutorna i grupper, i samma ordning. */
+export const gruppera = (rutor: readonly Rad[]): readonly Saknadgrupp[] => [...Map.groupBy(rutor, nyckeln).values()].flatMap(dela);
+
 /** Det som en runda kräver står först, sedan resten. Båda i kartans ordning. */
 export function detSomSaknas(rutor: readonly Ruta[]): readonly Saknadgrupp[] {
   const halen = rutor.filter((ruta) => laget(ruta, URVALET) !== 'finns');
-  return [...Map.groupBy(halen, nyckeln).values()].flatMap(dela).toSorted((a, b) => Number(b.kravs) - Number(a.kravs));
+  return gruppera(halen).toSorted((a, b) => Number(b.kravs) - Number(a.kravs));
 }

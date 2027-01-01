@@ -1,17 +1,17 @@
 // Prövar en skos bevis mot kedjan och binder skons rundor till spelversionerna de spelades med. Ren kod.
-// Kedjan bär alla bords rader till steg 8. Inget ur ett annat bords rader, och inget om en öppen sko utom dess åtagande,
-// kommer ut i svaret.
-import { type Kedjerad, type Skounderlag, verifyChain } from '@scout/grund-spelbord/portar';
+// Underlaget är stycket av kedjan där skon levde, med alla bords rader till steg 8. Inget ur ett annat bords rader, och inget
+// om en öppen sko utom dess åtagande, kommer ut i svaret.
+import type { Kedjerad, Skounderlag } from '@scout/grund-spelbord/portar';
 import { type Skobevis, verifyShoe } from '../karna/skobevis.ts';
 import type { Skoredovisning } from '../kontrakt/skoredovisning.ts';
-import { arId, arNummer, arUtlosare, innehall, shoeClosingEvidence, stangningar } from './skoavslut.ts';
+import { arId, arNummer, arUtlosare, innehall, shoeClosingEvidence, stangningar, stycketHaller, tackerLivet } from './skoavslut.ts';
 
 type Sparning = Skoredovisning['sparning'];
 type Referens = Extract<Sparning, { status: 'verified' }>['references'][number];
 const saknas = (reason: string): Sparning => ({ status: 'unavailable', reason });
 const ogiltig = (reason: string): Sparning => ({ status: 'failed', reason });
 
-/** Vilken spelversion varje runda ur skon spelades med. Kedjan är hel och prövad, och beviset stämmer. */
+/** Vilken spelversion varje runda ur skon spelades med. Stycket är helt och prövat, och beviset stämmer. */
 function sparaRundor(kedja: readonly Kedjerad[], bordId: string, skoId: string): Sparning {
   const alla = new Map(kedja.map((rad) => [rad.seq, rad]));
   const egna = kedja.filter((rad) => rad.room === bordId);
@@ -58,7 +58,7 @@ function sparaRundor(kedja: readonly Kedjerad[], bordId: string, skoId: string):
 }
 
 /**
- * Prövar underlagets valda sko. incomplete: inget motsäger beviset, men en del av kedjan saknas. failed: något stämmer inte.
+ * Prövar underlagets valda sko. incomplete: inget motsäger beviset, men en del av stycket saknas. failed: något stämmer inte.
  * Kastar TypeError när underlaget saknar vald sko eller bär ett annat bords sko: det är ett programfel, inte ett utfall.
  */
 export function provaSkobevis({ skor, vald, kedja, rader }: Skounderlag, bordId: string): Skoredovisning {
@@ -72,8 +72,9 @@ export function provaSkobevis({ skor, vald, kedja, rader }: Skounderlag, bordId:
   const sko = { skoId, commitment, oppnad, stangd };
   if (stangd === null) return { status: 'open', ...sko, sparning: saknas('shoe_open') };
 
-  const hel = rader === kedja.length;
-  const kedjanHaller = verifyChain(kedja).ok;
+  // Äldre och nyare rader än stycket är inget hål. En rad som fattas i det, eller ett stycke som inte bär skons hela liv, är det.
+  const hel = rader === kedja.length && tackerLivet(kedja, bordId, skoId);
+  const kedjanHaller = stycketHaller(kedja);
   // Beviset är oprövat här. verifyShoe gör varje fel i formen till en kontroll som inte gick igenom.
   const bevis = vald.proof as Skobevis | null;
   const stangning = shoeClosingEvidence(kedja, bordId, skoId, { complete: hel });
@@ -86,7 +87,7 @@ export function provaSkobevis({ skor, vald, kedja, rader }: Skounderlag, bordId:
   const kortenStammer = JSON.stringify(dragna) === JSON.stringify(bevis?.commandDraws);
 
   let status: 'verified' | 'incomplete' | 'failed' = 'verified';
-  // Ur en avkortad kedja går korten inte att jämföra, men det är inget tecken på att något har ändrats.
+  // Ur ett avkortat stycke går korten inte att jämföra, men det är inget tecken på att något har ändrats.
   if (!kedjanHaller || provning.status === 'failed' || bevis?.shoeId !== skoId || (hel && !kortenStammer)) status = 'failed';
   else if (!hel || provning.status === 'incomplete') status = 'incomplete';
 

@@ -13,6 +13,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
+| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och rutten. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de fyra rutterna. Se *Spara scenen* |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
@@ -22,7 +23,9 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
-| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. I *Dina scener* och i krocken |
+| `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
+| `senaste.ts` | Vilka scener som står under *Nyaste scenerna*. Ren kod |
+| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener* och i krocken |
 | `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/jobbrad.tsx`, `delar/jobblage.ts`, `texter/jobb.ts` | Raden som visar ett jobb medan det pågår. `jobblage.ts` frågar servern, utan React. Se *Visa ett jobb* |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
@@ -42,6 +45,17 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - Det tredje argumentet läser sidans uppgifter, i samma läsning som prövar behörigheten. Säg deras typ: `skyddadSida<Mina>(…)`.
 - Vanliga länkar inom studion skrivs med `studioadress('/2-docka')`, och länkar till webben som de är: `/chef`. Next lägger själv till `/studio` i `Link` och `redirect()`.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`.
+
+## Första sidan och menyn
+
+`/studio` har ett stort kort per avdelning, som leder till avdelningens första steg, och under dem *Nyaste scenerna*.
+
+- **Nyaste scenerna** är de tre översta ur `lasScenposter` som inte är undanlagda. Ordningen är när scenen skapades, så orden lovar aldrig det senast sparade, och ingen *Fortsätt* är fylld. En äldre scen som nyss ändrades nås med *Visa alla i Dina scener*. *Senaste arbetet* kan den heta när `Scenpost` säger när scenen sparades. Kortet och länken räknas av samma `scenkort` som i *Dina scener*, och *Fortsätt* är samma länk som *Öppna*. Utan scener står en mening där.
+- **Scenerna läses i sidans tredje argument,** alltså i samma läsning som prövar rätten.
+- **Tagningsplanen** nås med en knapp i kortet *Studion*. Den ligger ovanpå kortets länk.
+- **Menyn** står i sidhuvudet på varje sida: *Skapa dealer*, *Studion* och *Dina scener*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
+- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, eller `'scener'` för *Dina scener*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
+- **Länkarna i menyn bär inga val.** Steg 4 minns valen och scenen i fliken.
 
 ## Steg 1, Input
 
@@ -149,7 +163,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 
 ## Tagningsplanen
 
-`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står på studions första sida.
+`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står i kortet *Studion* på första sidan.
 
 **Inget går att köpa här.** Sidan har ingen knapp, inget fält och ingen rutt, och når varken köpen eller en leverantör. `prov/tagningsplansidan.test.ts` fäller den annars.
 
@@ -166,6 +180,27 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Ett okänt pris heter *Okänt*,** aldrig 0. Går en uppgift inte att planera är hela summan okänd.
 - **Räkningen** står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md): vad som behövs, hur det läggs i tagningar och priset.
 - **Bilder och omtagningar är inte med i priset,** och sidan säger det.
+
+## Ladda upp en tagning
+
+`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och bilder ur den med snitten märkta. Länken dit står överst i steg 3. Här går det inte att flytta ett snitt, kapa eller radera.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/tagningar`, med `Tagningsfraga` | `innehall.skriva` | Köar jobbet `las-tagning` för en film som redan är uppe. Svarar med `jobb`, eller `tagning` när filmen redan är läst. Samma fråga igen ger samma svar |
+
+| Fil i `app/(studion)/3-rorelser/tagning/` | Innehåll |
+|---|---|
+| `page.tsx` | Väljer på servern vad som visas: dealern, förloppet, tagningen eller uppladdningen |
+| `ladda-upp.tsx`, `inlasning.ts` | Frågorna och uppladdningen. `inlasning.ts` prövar filmen före uppladdningen och frågar rutten, utan React |
+| `foljden-val.tsx`, `foljden.ts` | Vad dealern gör, i ordning. `foljden.ts` räknar vad som går att välja, utan React |
+| `forloppet.tsx` | Jobbet medan filmen läses, och vad filmen ska uppfylla när den inte duger |
+| `oppnad.tsx` | Tagningen. Remsan rullar i sin egen ram, också med piltangenterna |
+
+- **Adressen bär allt:** `?dealer=<id>`, och `jobb` eller `tagning`. Sidan går att ladda om medan filmen läses. Bara id:n, aldrig ett namn.
+- **En dealer som är en verklig person** får ett besked i stället för uppladdningen när grinden är stängd eller personens ja saknas.
+- **Följden är frivillig.** Utan den, eller när rörelserna inte går ihop, sparas tagningen utan snitt och sidan säger det.
+- **Webbläsarens prov är en hjälp.** Jobbet i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md) prövar filmen igen, och är det som gäller.
 
 ## Steg 4, Grå studio
 
@@ -198,10 +233,11 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `spela.tsx` | *Spela en hel hand* med raden om läget, och *Handen* under *Visa mer*: vilken hand, *Stega*, *Halv fart* och *Ljud* |
 | `rundan.tsx` | *Rundan*, under *Visa mer*: vad dealern gjorde led för led, *Välj bort*, och hur det gick på varje plats. De sex nyaste leden visas, och raden man läser är kvar när nyare kommer |
 | `handen.ts`, `ljud.ts` | Handen utan React: hämtar ett steg i taget, väljer, spelar och vaktar. Och ljudet av ett kort |
+| `filmhanden.ts` | Det som handen behöver av en filmdealer, utan React: raderna att välja ur, filmen och kortets spår, och dealern i scenen |
 | `handrader.ts`, `handtyper.ts` | Raderna som valet av rörelser läser, räknade på servern. Och typerna som delarna har gemensamt |
 | `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
 
-Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första trycket på *Spela en hel hand* eller ett kort, och raden där säger om något som en runda kräver saknas. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Dealerns egna klipp visas inte än. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första trycket på *Spela en hel hand* eller ett kort, och raden där säger om något som en runda kräver saknas. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Har dealern klipp delar hon en hel hand med dem. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
 
 ### Klicka ett kort
 
@@ -217,7 +253,7 @@ Rutnätet är kartans från steg 3, med samma tangenter. Bara läsning: ingen ru
 
 ### Spela en hel hand
 
-Dockan delar en av spelets tolv färdiga provhänder till slutet. Det är samma docka och samma scen som i *Klicka ett kort*, och det senaste trycket gäller.
+Dealern delar en av spelets tolv färdiga provhänder till slutet: dockan, eller en filmdealer med egna klipp. Dockan är densamma som i *Klicka ett kort*, i samma scen, och det senaste trycket gäller.
 
 - **Servern avgör allt.** `POST /studio/api/provrunda` tar `{ hand, steg }` och ger läget och presentationen som en spelare hade sett dem. Sidan hämtar ett steg i taget, så det dolda kortet finns inte i webbläsaren före vändningen. Utfallet under *Rundan* är serverns, per plats och utan belopp.
 - **Inga pengar.** Rutten räknar i minnet med `provhand` ur [blackjack](../../spel/blackjack/LAS-MIG.md) och sparar inget. `granser.json` stänger planboken för studion.
@@ -226,7 +262,12 @@ Dockan delar en av spelets tolv färdiga provhänder till slutet. Det är samma 
 - **Stega** stannar efter varje steg från servern. *Nästa steg* hämtar nästa, hoppar till slutet av det som spelas, och börjar handen när ingen spelas. På en hand som är slut gör den inget, men behåller fokus. *Halv fart* gäller från nästa steg.
 - **Välj bort** gäller nästa gång och bara i fliken, som *Stega*, *Halv fart* och *Ljud*. Inget av det sparas eller följer med i länken.
 - **Ljudet** är av från start och räknas fram i webbläsaren. Det finns ingen ljudfil.
-- **Under *Film*** går handen inte att spela än. *Handen* och *Rundan* visas bara för dockan.
+- **Med en filmdealer** är handen densamma: samma steg från servern, samma val av rörelser och samma kort. Bara `filmhanden.ts` skiljer.
+  - **Klippen** är de i dealerns senaste godkända version. `page.tsx` läser dem med `lasFilmdealrarnasKlipp` ur [filmklipp](../../innehall/filmklipp/LAS-MIG.md). De går till webbläsaren bara när `FILMFILER` eller `FILVARD` finns.
+  - **Filmen och kortets spår** hämtas när handen behöver dem, med samma 4 s som dockans rörelser. Kommer de inte, eller hör spåret till en annan film, läggs kortet ändå och *Rundan* säger vilket. Varje fil hämtas en gång och släpps när dealern byts, nivån ändras eller sidan lämnas.
+  - **Farten** går inte att ändra: *Halv fart* gäller bara dockan.
+  - **Utan klipp, eller utan vald dealer,** går knappen inte att trycka på, och en mening säger varför. Har någon filmdealer i listan klipp säger den att man ska välja en.
+  - **Har bara en del av korten film** säger raden under *Filmdealer* vilka, räknat ur klippen, och en rad under knappen medan handen spelas att de andra läggs ändå.
 - **Klickprovet läser** `data-hand` (läget: `tom`, `hamtar`, `spelar`, `vantar`, `klar` eller `stannade`), `data-steg` (stegen som ligger färdiga) och `data-kort` (korten på bordet). De skrivs i samma rendering.
 
 ### Egna filmklipp
@@ -265,7 +306,7 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 
 ### Dina scener
 
-`/bibliotek/scener` har ett kort per scen, den nyaste först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i steg 4, och från studions första sida kommer den senare i bygget.
+`/bibliotek/scener` har ett kort per scen, den nyaste först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i menyn på varje sida, och i steg 4.
 
 | Fil i `app/(studion)/bibliotek/scener/` | Innehåll |
 |---|---|
@@ -297,6 +338,7 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 | `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en rörelse, ett filmklipp eller en persons fil, också i delar |
 
 - **På en sida:** `<Filmottagning slag rubrik personer onKlar />` i en fil med `'use client'`, se `2-docka/egen-docka.tsx`. `onKlar` ropas en gång, efter serverns ja. Med tom lista i `personer` går bara *Nej* att skicka. På ett steg som inte är byggt läggs den som barn till `Stegsida`, och hamnar före *Förra* och *Nästa*.
+- **Tre fält är frivilliga.** `sort` byter ut orden om filens sort, på en sida som tar emot färre än slaget. `prova(fil)` ger en mening som stoppar filen före uppladdningen, eller `null`. `person` är id:t på den som filen hör till: då ställs frågan aldrig.
 - **Slag och typer** står i `TILLATNA` i `filrutter.ts`: en rad per slag, med tak 250 MB. Ett nytt slag är en ny rad. Ska det gå att hämta läggs det också i `SLAPPS_UT` i `app/api/filregler.ts`.
 - **En fil som inte får lämnas ut** ger alltid samma `saknas`: okänt id, fel form, fel slag, begärd bort, utanför det privata lagret, eller en person som inte är aktiv. Den som saknar rätten får sitt nej innan filen slås upp.
 - **Personens läge läses ur filens id,** med `lasFilensPersonlage` i `innehall/personer/lagring`. Den ser också en fil utan eget märke, som står i personens underlag, är beviset eller hör till dealern. När raderingen har börjat ger en sådan fil samma `saknas`.
@@ -359,7 +401,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 | `PUBLIK_ADRESS` | Webbens adress, exakt som i webben | Varje sida säger *Något gick fel* |
 | `STUDIO_DATABAS_URL` | Databasen, med rollen `studio`. En annan roll nekas | Den som är utloggad går till inloggningen. En inloggad får *Något gick fel* |
 
-Fem till är valfria och gäller bara steg 3 och 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
+Sex till är valfria och gäller bara steg 3 och 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
 
 | Namn | Till | Om det saknas |
 |---|---|---|
@@ -367,6 +409,7 @@ Fem till är valfria och gäller bara steg 3 och 4. De läses i `filer.ts`, och 
 | `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | Steg 4: *Bordet går inte att visa här än*. Steg 3: *Dockan går inte att visa här än* |
 | `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
 | `DOCKFILER` | Bara steg 3 och 4: början på adressen till `docka.glb` och de bakade rörelserna, bara på den egna adressen, till exempel `/lokala-filer/docka/`. Filens namn läggs till | *Dockan går inte att visa här än*. Kartan fungerar ändå |
+| `FILMFILER` | Bara steg 4: början på adressen till filmdealerns filmer och kortens spår, bara på den egna adressen, till exempel `/lokala-filer/publikt`. Filens väg i lagret läggs till | `https://` och `FILVARD` används. Saknas den också har ingen filmdealer några klipp på sidan |
 | `DOCKSPAR` | Bara steg 3: namnen på rörelserna som har ett spår bredvid sin fil, med blanksteg emellan | *Justera* säger *Kommer* på varje klipp |
 
 Tre gäller filerna. De har inget förval, och ett trasigt värde räknas som tomt:

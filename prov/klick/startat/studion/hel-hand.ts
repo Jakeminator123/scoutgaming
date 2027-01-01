@@ -7,7 +7,7 @@ import { bilden, tabbaTill } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 
 /** Den kortaste av serverns händer: given, avräkningen där dealern vänder, och insamlingen. En hand på plats 2. */
-const HANDEN = { namn: 'Dealern har blackjack', steg: 3, kort: 4, utfall: 'Plats 2: förlust' };
+export const HANDEN = { namn: 'Dealern har blackjack', steg: 3, kort: 4, utfall: 'Plats 2: förlust', plats: 2 } as const;
 /** Så mycket ska någon ruta i bilden skilja när korten ligger på bordet. Samma gräns som i gra-studio.ts. */
 const ANNAN = 30;
 /** Rutan, av de 48 gånger 27, där bordet närmast spelarna börjar. Där syns korten på plats 2 men aldrig dockan. */
@@ -47,6 +47,14 @@ async function nastaLaget(sida: Page, fore: Laget, tomt: readonly number[]): Pro
   return (await klart.jsonValue())!;
 }
 
+/** Väljer handen, och Stega. Kräver att Visa mer är öppet. */
+export async function valjHanden(sida: Page): Promise<void> {
+  await sida.getByRole('button', { name: 'Stega', exact: true }).click();
+  await sida.getByRole('combobox', { name: 'Välj hand' }).click();
+  await sida.getByRole('option', { name: HANDEN.namn, exact: true }).click();
+  await sida.getByText(`Vald hand: ${HANDEN.namn}.`).waitFor();
+}
+
 /** Kräver att provaKlickaKort är klar: Visa mer är öppet, Film är valt och bildernas klocka går fyra gånger fortare. */
 export async function provaHelHand(sida: Page, fel: () => readonly string[]): Promise<void> {
   const fore = fel().length;
@@ -56,10 +64,7 @@ export async function provaHelHand(sida: Page, fel: () => readonly string[]): Pr
   await sida.getByText('Välj Docka för att spela en hand.').waitFor();
   await sida.getByRole('radio', { name: 'Docka', exact: true }).check();
 
-  await sida.getByRole('button', { name: 'Stega', exact: true }).click();
-  await sida.getByRole('combobox', { name: 'Välj hand' }).click();
-  await sida.getByRole('option', { name: HANDEN.namn, exact: true }).click();
-  await sida.getByText(`Vald hand: ${HANDEN.namn}.`).waitFor();
+  await valjHanden(sida);
   const tomt = await bilden(sida);
 
   // Den stora knappen börjar. Sedan hoppar Nästa steg till slutet av det som spelas, eller hämtar nästa. Hinner ett steg bli klart
