@@ -12,6 +12,7 @@ import { andra } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
 import type { Dealerrad, Forval, Kvarval, Valen } from './[bolag]/nytt/nytt.ts';
 import { EGET, sparatAdress, utlagtAdress } from './bolagsval.ts';
+import type { Forsoksminne } from './forsoksminne.ts';
 import type { NyttSpel, Spelandring } from './publicera.ts';
 
 /** scen är dealerns scen, och bakgrund och bord är id:n ur valen, eller EGET. */
@@ -111,8 +112,13 @@ export function kortbild(val: Spelval, valen: Valen): { bild: string | null; rad
   return { bild: dealer.bild, rad: egna ? medBild : egnaVal };
 }
 
-/** Skapas en gång per sida. visa ritar läget, och ga öppnar Era spel med beskedet om spelet. */
-export function skapaSpelforsok({ visa, ga, hamta }: { visa(lage: Forsokslage): void; ga(vag: string): void; hamta?: typeof fetch }): Spelforsok {
+/**
+ * Skapas en gång per sida. visa ritar läget, och ga öppnar Era spel med beskedet om spelet. minne har det som skickades tills
+ * utfallet är känt, så att samma val efter en omladdning är samma försök.
+ */
+export function skapaSpelforsok({ visa, ga, minne, hamta }: {
+  visa(lage: Forsokslage): void; ga(vag: string): void; minne: Forsoksminne; hamta?: typeof fetch;
+}): Spelforsok {
   let inne = false;
   /** Det som skickades när svaret var oklart. Nästa försök skickar exakt det igen, så att det aldrig blir två spel. */
   let oklar: NyttSpel | null = null;
@@ -121,19 +127,25 @@ export function skapaSpelforsok({ visa, ga, hamta }: { visa(lage: Forsokslage): 
     if (inne) return;
     if (harNamnbrist(val.namn)) return visa({ ...REDO, brist: true });
 
-    const begaran = oklar ?? kropp(val, valen, crypto.randomUUID());
-    visa({ ...REDO, laddar: true, last: oklar !== null });
+    const nytt = kropp(val, valen, crypto.randomUUID());
+    const forra = oklar ?? minne.hitta(nytt);
+    const begaran = forra ?? nytt;
+    // Före anropet: sidan kan laddas om innan svaret har kommit.
+    minne.minns(begaran);
+    visa({ ...REDO, laddar: true, last: forra !== null });
     const utfall = await skicka(`/api/spelbolag/${bolag}/spel`, begaran, lasAdress, { hamta });
     if (utfall.ok) {
       // Knappen fortsätter ladda tills webbläsaren har bytt sida.
       inne = true;
+      minne.glom(begaran);
       ga(utlagtAdress(bolag, utfall.data));
       return;
     }
     const { kod } = utfall;
     // lagring är också oklart: anslutningen kan ha brutits efter att spelet sparades.
-    if (kod === 'okant' || kod === 'lagring') oklar = begaran;
-    else if (AVGJORT.has(kod)) oklar = null;
+    const oklart = kod === 'okant' || kod === 'lagring' || (forra !== null && !AVGJORT.has(kod));
+    oklar = oklart ? begaran : null;
+    if (!oklart) minne.glom(begaran);
     visa({ ...REDO, last: oklar !== null, fel: utfall });
   });
   return { publicera };
@@ -160,8 +172,11 @@ export function skapaAndringsforsok({ spel, revision, visa, ga, hamta }: {
 
 // Inre -----------------------------------------------------------------------------------------------------------
 
-/** Svaren som servern ger först när den har letat efter nyckeln, eller för en begäran som aldrig godtas. Då finns inget spel. */
-const AVGJORT: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godkand', 'ogiltigt', 'borttaget']);
+/**
+ * Svaren som servern ger först när den har letat efter nyckeln, eller för en begäran som aldrig godtas. Då finns inget spel, eller
+ * så har det fått ett annat namn sedan dess (nyckel_anvand).
+ */
+const AVGJORT: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godkand', 'ogiltigt', 'borttaget', 'nyckel_anvand']);
 
 /** Svaren som gör att Ändra spel inte längre vet vad spelet har. Ändringen kan vara sparad, eller så är sidans revision gammal. */
 const LAS_IN: ReadonlySet<string> = new Set(['okant', 'lagring', 'inaktuell']);
