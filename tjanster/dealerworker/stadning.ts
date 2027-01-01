@@ -72,12 +72,14 @@ export function skapaStadning({ db, mappar, lager, logg, nu }: Val): Stadning {
     return { tid, kvar, borttagna: 0, fel: new Map() };
   }
 
-  /** Sant när den här städningen markerade filen. */
+  /** Sant när den här städningen markerade filen. Lagret och adressen frågas aldrig inne i en transaktion. */
   async function ta(post: Post, tid: Date, stopp: AbortSignal): Promise<boolean> {
     const granser = STUDIOGRANSER;
     // Falskt: uppladdningen fick sin rad efter att listan lästes. Då är filen inte längre föräldralös.
     if (post.foraldralos && !(await transaktion(db, (tx) => skrivGravsten(tx, { tillstandId: post.id, nu: tid }), { granser }))) return false;
     await (post.store === 'public' ? lager.publikt : lager.privat).taBort(post, stopp);
+    // Ger adressen filen än är den inte borta för den som har länken. Raden står kvar, och filen tas igen nästa dygn.
+    if (post.store === 'public' && !(await lager.adressenNekar(post.path, stopp))) return false;
     // Filen är borta, så raden får veta det också när stoppet har kommit.
     return transaktion(db, (tx) => markeraRaderad(tx, post.id, tid), { granser });
   }

@@ -13,10 +13,11 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck`, och `namnlisttext` som läser namnlistans fil |
 | `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
 | `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv från skon till skon |
+| `./paket/lagret` | `lasSparUrLagret` svarar som `lasSpar`, men läser klippens spår ur det privata lagret. Bara servern, som rollen `studio` eller `dealerworker` |
 | `./lagring` | `sparaPaketlistan` och `sparaRorelse` skriver paketets rörelser i databasen, som rollen `studio`. Når aldrig webbläsaren |
 | `./prov/provspar` | Påhittade rörelser till prov i andra mappar. Bara prov får läsa den |
 
-**I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler.
+**I webbläsaren:** `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler. `./paket/lagret` når aldrig webbläsaren.
 
 De här filerna är interna:
 
@@ -27,23 +28,65 @@ De här filerna är interna:
 | `flytt.ts` | Flyttar en hand i en ruta, med eller utan kortet | `harled.ts` och justeringen |
 | `grepp.ts` | Vilken hand som bär kortet, och hur fri varje arm och blicken är i varje ruta | `justera.ts` |
 | `handgrans.ts` | Prövar en flyttad ruta mot källans | `justera.ts` |
+| `paket/kalla.ts` | Räknar klippet och den hela given ur rutorna, varifrån de än kommer | `paket/spar.ts`, `paket/lagret.ts` och kommandot |
+| `paket/klippfil.ts` | Skriver och prövar spårfilen, ett klipp per fil | `paket/lagret.ts` och kommandot |
+| `lagg-i-lagret.ts` | Kommandot som lägger paketet i det privata lagret, se nedan | Den som tar in ett paket |
 
 ## Det här gäller
 
 - **Rörelsens id kommer alltid från den som anropar**, aldrig ur spåret eller ett filnamn. I källan kan de bära ett personnamn. Kontrollen nekar fält som inte står i formatet, men ser inte om ett ord är ett namn.
-- Spår ligger aldrig i Git. Proven använder påhittade spår ur `prov/provspar.ts`.
+- Spår ligger aldrig i Git. Proven använder påhittade spår ur `prov/provspar.ts` och `prov/minipaket.ts`.
 - `Spar` har samma fält som figurmodellen i `innehall/rigg/figur` läser, så ett spår lämnas över som det är. Paketet läser inte riggen: ändras fälten där ändras de här också.
 - Rutorna räknas från 0. `landning` är rutan där kortet eller markern ligger på bordet, och där ligger det helt stilla. Hur det räknas åt andra hållet står i `format.ts`.
 - Var korten ligger och hur många klipp som finns står aldrig här. Målet kommer som argument, ur `@scout/innehall-bord/platser`.
 
 ## Lagringen
 
-- **Paketets rörelse har ingen dealer** och delas av alla dockor. Filen bakom den är listan i repot, en enda rad för alla rörelser. Inget spår ur paketet lämnar datorn.
+- **Paketets rörelse har ingen dealer** och delas av alla dockor. Filen bakom den är listan i repot, en enda rad för alla rörelser. Spåren har egna filer, se [nästa avsnitt](#paketet-i-det-privata-lagret).
 - **Listans sökväg bär dess avtryck.** Ett nytt paket ger en ny lista, och den behöver ett nytt id. Samma id med annat innehåll ger `inaktuell`.
 - **Id och slug kommer från den som anropar**, aldrig ur paketets egna id:n.
 - **En sparad version ändras aldrig.** Samma innehåll en gång till ger `fanns`, annat innehåll `inaktuell`, fel form `ogiltigt` och en fil som är okänd, borttagen eller av ett annat slag `saknas`. En ändring blir en ny version.
 - **Namnet, rättigheten och anmärkningen jämförs inte.** Dem får studion ändra i efterhand, och en ny körning ändrar dem aldrig tillbaka.
 - Spara rörelserna före schemat och bakningen, som pekar på dem. Provet mot databasen är `tjanster/dealerworker/jobb/rorelser.test.ts`.
+
+## Paketet i det privata lagret
+
+Spåren ligger i paketets mapp på den egna datorn och, när kommandot nedan har körts, i det privata lagret. I molnet finns ingen paketmapp, så där läses de ur lagret.
+
+- **Spåren och originalen ligger bara i det privata lagret.** Aldrig i det publika och aldrig i Git. Läsningen går bara på servern, och varken dess svar eller ett fel bär en sökväg, ett id eller en adress.
+- **De ska aldrig nå en webbläsare, men den vägen är inte stängd än.** Studions rutt `api/fil/[id]` lämnar ut varje privat fil av slaget `rorelser`, vilken filtyp den än har, till ett inloggat Scoutkonto med rätten `innehall.lasa`. `lasUtlamnad` i `ytor/studio/app/api/filregler.ts` ska svara `saknas` för spåren och originalen innan paketet läggs upp i molnet.
+- **Id:t räknas ut, så inget pekar på filen.** Spårets id kommer ur paketets och underlagets avtryck (båda i `KVITTO`), filmens avtryck och formatets nummer. Originalets kommer bara ur filmens avtryck. Id:na går att räkna ut ur repot, så de skyddar inget. En rutt som lämnar ut filer efter id ska neka de här.
+- **Ett nytt paket ger nya spårfiler,** också för en film som är oförändrad. Det gamla paketets ligger kvar.
+- **Spårfilen är JSON:** formatets nummer, filmens avtryck, höftens punkt, numret på bilden vid skon och en rad per ruta. Bara formatets fält följer med. Bildnumren är paketets, och står aldrig i det som `lasSparUrLagret` svarar.
+- **Ändras något i hur filen skrivs höjs `SPARFORMAT`** i `paket/klippfil.ts`, också när bara ordningen på fälten är ny. Då får varje klipp ett nytt id, och kommandot körs igen. Utan ett nytt nummer stannar det med att filen redan finns med annat innehåll.
+
+**Läs en rad i schemat i taget**, så att minnet räcker. `klipp` är filmerna i radens kedja, och bara de läses:
+
+```ts
+const spar = await lasSparUrLagret({ db, lager: privat }, LISTA, KVITTO, { klipp: rad.kedja.map(({ avtryck }) => avtryck), avbryt });
+```
+
+Saknas ett klipps rad eller fil blir det `FilFel` med koden `saknas`: då är kommandot inte kört för listan i repot.
+
+### Kommandot
+
+```
+node innehall/rorelser/lagg-i-lagret.ts <mapp med uppackat paket> --filer <mapp utanför Git> [--original]
+node innehall/rorelser/lagg-i-lagret.ts <mapp med uppackat paket> --vard <värd> --databas <namn> [--original]
+```
+
+| | Den egna datorn, `--filer` | Molnet, `--vard` och `--databas` |
+|---|---|---|
+| Databasen | På den egna datorn | Aldrig på den egna datorn. Värden och namnet ska stämma med adressen, och databasen svarar själv vad den heter |
+| `SCOUT_STUDIO_ADRESS` | Rollen `studio` | Rollen `studio`, med `sslmode=verify-full` |
+| `SCOUT_PRIVAT_NYCKEL` | Behövs inte | Det privata lagrets nyckel |
+
+- **Kör det inte med `--vard` än.** Först ska studions rutt neka filerna, se ovan. Annars går hela paketet att hämta i en webbläsare. Sedan krävs ägarens ja.
+- **Paketet prövas först:** det ska vara det som listan är gjord ur. Sedan sparas, läses och tas en påhittad fil på två byte bort. Är lagret publikt eller nyckeln fel stannar kommandot där, utan en rad och utan att något ur paketet är skickat.
+- **Raden skrivs före filen,** så att varje fil i lagret har en rad. Bryts kommandot: kör det igen. Det som är klart läggs inte in en gång till, och en halv fil byts ut.
+- **Originalen kommer bara med `--original`.** Ingen läser dem än. Bara filmerna tas med, för manifestet, bilderna och det packade spåret bär paketets id:n och filnamn. Filmens avtryck räknas innan raden skrivs.
+- **En fil som är begärd bort kommer aldrig tillbaka.** Kommandot stannar vid den.
+- **Utskriften** är antal nya och antal som fanns. Ett oväntat fel ger steget och en fast kod. Slutkoden är 0 när allt ligger i lagret och annars 2.
 
 ## Så räknas ett flyttat kort
 
@@ -123,13 +166,14 @@ Grafen vet vilka filmer som går att spela efter varandra. Vad en runda är säg
 
 ## Så tas ett nytt paket in
 
-Filmerna, bilderna och spåren stannar i paketets mapp utanför Git. Hit kommer bara `paket/lista.json` och `paket/kvitto.ts`. Kommandot skriver dem, och ingen ändrar dem för hand. De byts alltid i sin helhet: det finns en lista åt gången, och klipp ur två paket blandas aldrig.
+Filmerna, bilderna och spåren kommer aldrig in i Git. Hit kommer bara `paket/lista.json` och `paket/kvitto.ts`. `ta-in.ts` skriver dem, och ingen ändrar dem för hand. De byts alltid i sin helhet: det finns en lista åt gången, och klipp ur två paket blandas aldrig.
 
 1. Packa upp paketet i en ny tom mapp utanför Git.
 2. Se vad som skiljer: `node innehall/rorelser/ta-in.ts <mapp med uppackat paket>`. Slutkoden är 0 när inget skiljer, 1 när något gör det och 2 när paketet nekas.
 3. Skriv filerna: samma kommando med `--namnlista <fil utanför Git> --skriv`. `--skriv` kräver `--namnlista`: utan den skrivs inget, och slutkoden är 2. Kör det sedan en gång till utan `--skriv`. Det ska svara "Inget skiljer."
 4. Lägg listan och kvittot i en egen PR, före koden som använder dem.
-5. Peka provsidan mot den nya mappen.
+5. Kör [`lagg-i-lagret.ts`](#kommandot) från PR:ens gren innan den går in i `main`, mot varje lager som läses, och mot molnet först när det är tillåtet. Det är listan och kvittot på grenen som avgör vilka filer det blir. Annars svarar läsningen `saknas` tills det är gjort. Det gamla paketets spår ligger kvar, så det som körs på den gamla listan påverkas inte.
+6. Peka provsidan mot den nya mappen.
 
 - **En film utan handling** är en vars id inte står i `paket/tolka.ts`. Den kommer med i listan och räknas i kvittot. Ett nytt slags id får en rad i tabellen där, och ett nytt `schema` i manifestet får en egen läsare i `paket/las.ts`.
 - **Ett värde i manifestets `antal` som inte är ett heltal från 0** stoppar inte. Kvittot säger nyckeln och värdets slag i `uppgivetOtolkat`, aldrig värdet. Heter nyckeln som en av manifestets listor nekas paketet.

@@ -13,6 +13,7 @@
     "./paket/kvitto": "./paket/kvitto.ts",
     "./paket/graf": "./paket/graf.ts",
     "./paket/spar": "./paket/spar.ts",
+    "./paket/lagret": "./paket/lagret.ts",
     "./justera": "./justera.ts",
     "./prov/provspar": "./prov/provspar.ts"
   },
@@ -20,5 +21,8 @@
     "@scout/grund-databas": "0.0.0",
     "@scout/grund-filer": "0.0.0",
     "@scout/innehall-bord": "0.0.0"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0"
   }
 }

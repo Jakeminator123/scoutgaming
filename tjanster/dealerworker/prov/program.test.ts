@@ -17,6 +17,7 @@ import { nyProvdatabas, provadress, type Provdatabas } from '@scout/prov-databas
 import { TIDER } from '../forsok.ts';
 import { farStada, kravKlocka, LANGSTA_SVAR } from '../program.ts';
 import { begardaIgar, borjaRaderingen, jobbraden, koaJobb, laggInUnderlag, mapprader, nyPerson } from './hjalp.ts';
+import { ANNAT_PROJEKT, FORVAXLAD, MOLNMILJO, type PahittatMoln, pahittatMoln } from './pahittat-moln.ts';
 
 /** Lång, för datorn kör ofta flera sviter samtidigt. */
 const LANGST = 60_000;
@@ -62,7 +63,13 @@ type Korning = {
   slutkod(): Promise<number | null>;
   klar: boolean;
 };
-type Varld = { databas: Provdatabas; admin: Databaspool; studio: Databaspool; mapp: string; filmapp: string; starta(andrat?: Record<string, string | undefined>): Korning };
+type Varld = {
+  databas: Provdatabas; admin: Databaspool; studio: Databaspool; mapp: string; filmapp: string;
+  /** Molnets två lager, som provet delar med processen genom mappen. */
+  molnet: PahittatMoln; molnmapp: string;
+  /** Med PROVETS_MOLN körs programmet mot de påhittade lagren, så att en miljö för molnet aldrig når nätet. */
+  starta(andrat?: Record<string, string | undefined>): Korning;
+};
 
 async function vantaTills(sant: () => boolean | Promise<boolean>, vad: string): Promise<void> {
   for (const slut = Date.now() + LANGST; !(await sant()); await vila(25)) assert.ok(Date.now() < slut, `${vad} kom aldrig`);
@@ -89,7 +96,7 @@ async function varld(t: TestContext): Promise<Varld> {
       DEALERWORKER_DATABAS_URL: adress, DEALERWORKER_MAPP: join(rot, 'arbete'), DEALERWORKER_FILMAPP: join(rot, 'filer'), NODE_EXTRA_CA_CERTS: cafil, ...andrat,
     };
     const { SystemRoot, TEMP, TMPDIR } = process.env;
-    const barn = fork(join(import.meta.dirname, 'pahittad.ts'), [], {
+    const barn = fork(join(import.meta.dirname, egna.PROVETS_MOLN ? 'pahittad-moln.ts' : 'pahittad.ts'), [], {
       env: { SystemRoot, TEMP, TMPDIR, ...egna }, execArgv: ['--import', STYRNING], stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
     let utdata = '';
@@ -129,7 +136,11 @@ async function varld(t: TestContext): Promise<Varld> {
     barnen.push(korning);
     return korning;
   };
-  return { databas, admin: databas.admin, studio: databas.som('studio'), mapp: join(rot, 'arbete', 'jobb'), filmapp: join(rot, 'filer'), starta };
+  const molnmapp = join(rot, 'moln');
+  return {
+    databas, admin: databas.admin, studio: databas.som('studio'), mapp: join(rot, 'arbete', 'jobb'), filmapp: join(rot, 'filer'),
+    molnet: pahittatMoln(molnmapp), molnmapp, starta,
+  };
 }
 
 /** Köar ett jobb och väntar tills det har skrivit sin fil och står mitt i arbetet. */
@@ -140,21 +151,26 @@ async function mittIJobbet({ studio, mapp }: Varld, korning: Korning, nr: number
   return id;
 }
 
-/** En fil på disken och i registret, som städningen ska ta. Svaret är id:t och platsen på disken. */
-async function begardFil({ studio, filmapp }: Varld, nr: number, store: 'blob' | 'public'): Promise<{ id: string; plats: string }> {
+/** En fil i registret som städningen ska ta. Den ligger på disken, eller i molnets lager om det skickas med. */
+async function begardFil({ studio, filmapp }: Varld, nr: number, store: 'blob' | 'public', molnet?: PahittatMoln): Promise<{ id: string; path: string; plats: string }> {
   const id = `00000000-0000-4000-8000-000000000${nr}`;
   const innehall = Buffer.from(`fil ${nr}`);
   const sha256 = createHash('sha256').update(innehall).digest('hex');
   const contentType = 'image/webp';
   const path = filsokvag('bakgrunder', id, sha256, contentType);
   const access = store === 'public' ? 'public' : 'private';
-  await skapaLokalKlient(filmapp).put(path, innehall, { access, contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(LANGST) });
+  if (molnet) await molnet.laggUpp(store === 'public' ? 'publikt' : 'privat', path, innehall);
+  else await skapaLokalKlient(filmapp).put(path, innehall, { access, contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(LANGST) });
   await transaktion(studio, (tx) => registreraFil(tx, { id, slag: 'bakgrunder', store, path, sha256, bytes: innehall.length, contentType, personId: null }));
   await begardaIgar(studio, [id]);
   const plats = join(filmapp, access, path);
-  assert.ok(existsSync(plats));
-  return { id, plats };
+  assert.equal(existsSync(plats), !molnet);
+  return { id, path, plats };
 }
+
+/** Sant när registret säger att filen är borta. */
+const borta = async ({ admin }: Varld, id: string): Promise<boolean> =>
+  (await admin.query('SELECT 1 FROM studio.assets WHERE id = $1 AND deleted_at IS NOT NULL', [id])).rows.length === 1;
 
 /** Miljön för samma databas under ett namn som i molnet, med en egen arbetsmapp. */
 function paNatet({ databas, mapp }: Varld): Record<string, string> {
@@ -162,6 +178,10 @@ function paNatet({ databas, mapp }: Varld): Record<string, string> {
   adress.hostname = 'db.example.test';
   return { DEALERWORKER_DATABAS_URL: adress.href, DEALERWORKER_MAPP: join(mapp, '../../annan'), PROVETS_VARD: adress.hostname };
 }
+
+/** Miljön i produktionen: databasen och lagren ligger i molnet, och ingen mapp för filer finns. */
+const iMolnet = (v: Varld, lagren = MOLNMILJO): Record<string, string | undefined> =>
+  ({ ...paNatet(v), ...lagren, DEALERWORKER_FILMAPP: undefined, PROVETS_MOLN: v.molnmapp });
 
 /** Väntar tills kön har stått tom ett tag: jobbet får hämtas först en stund efter starten. Då har städningen haft sin tur. */
 async function efterTomKo({ studio }: Varld, korning: Korning, nr: number): Promise<void> {
@@ -236,12 +256,10 @@ test('ett fel som ingen fångade räknar försöket, tömmer mappen och slutar m
 
 test('en begärd fil i vart lager försvinner från disken, och en omstart samma dygn städar inte igen', async (t) => {
   const v = await varld(t);
-  const borta = async (id: string): Promise<boolean> =>
-    (await v.admin.query('SELECT 1 FROM studio.assets WHERE id = $1 AND deleted_at IS NOT NULL', [id])).rows.length === 1;
   const filer = [await begardFil(v, 901, 'blob'), await begardFil(v, 902, 'public')];
   const forsta = v.starta();
   await forsta.tills('stadning_klar');
-  for (const { id, plats } of filer) assert.deepEqual([existsSync(plats), await borta(id)], [false, true]);
+  for (const { id, plats } of filer) assert.deepEqual([existsSync(plats), await borta(v, id)], [false, true]);
   assert.deepEqual(forsta.rader.filter(({ handelse }) => handelse.startsWith('stadning')).map(({ handelse, antal }) => [handelse, antal]), [['stadning_klar', 2]]);
   forsta.barn.disconnect();
   assert.equal(await forsta.slutkod(), 0);
@@ -249,7 +267,7 @@ test('en begärd fil i vart lager försvinner från disken, och en omstart samma
   const sen = await begardFil(v, 903, 'blob');
   const kvar = async (korning: Korning, stadningen: string[]): Promise<void> => {
     assert.deepEqual(korning.rader.map(({ handelse }) => handelse).filter((handelse) => handelse.startsWith('stadning')), stadningen);
-    assert.deepEqual([existsSync(sen.plats), await borta(sen.id)], [true, false]);
+    assert.deepEqual([existsSync(sen.plats), await borta(v, sen.id)], [true, false]);
     korning.barn.disconnect();
     assert.equal(await korning.slutkod(), 0);
   };
@@ -284,11 +302,72 @@ test('raderingen av en person hämtas bara mot en databas på den egna datorn', 
   assert.ok(!korning.utdata().includes('Provperson'), 'namnet nådde utdatan');
 });
 
-test('bara en databas på den egna datorn städas', () => {
+test('i produktionen prövas molnets lager före starten, och städningen och raderingen når dem med rätt nyckel', async (t) => {
+  const v = await varld(t);
+  const filer = [
+    { lager: 'privat', nycklar: ['privat'], ...(await begardFil(v, 921, 'blob', v.molnet)) },
+    // Den publika adressen frågas utan nyckel.
+    { lager: 'publikt', nycklar: ['publikt', null], ...(await begardFil(v, 922, 'public', v.molnet)) },
+  ] as const;
+  const personId = '00000000-0000-4000-8000-000000000923';
+  await nyPerson(v.studio, personId, 'Provperson A');
+  const jobb = await borjaRaderingen(v.studio, personId, 'Provperson A');
+
+  const korning = v.starta(iMolnet(v));
+  await korning.tills('jobb_klart', jobb);
+  await korning.tills('stadning_klar');
+  assert.deepEqual(korning.rader.slice(0, 2).map(({ handelse }) => handelse), ['lagren_provade', 'startad']);
+  assert.deepEqual(korning.rader.filter(({ handelse }) => handelse.startsWith('stadning')).map(({ handelse, antal }) => [handelse, antal]), [['stadning_klar', 2]]);
+  assert.ok(korning.klar);
+  const anrop = Map.groupBy(v.molnet.anrop(), ({ path }) => path);
+  for (const { id, path, lager, nycklar } of filer) {
+    assert.deepEqual([v.molnet.finns(lager, path), await borta(v, id)], [false, true], lager);
+    assert.deepEqual(new Set(anrop.get(path)?.map(({ nyckel }) => nyckel)), new Set(nycklar), lager);
+  }
+  // Prövningens två filer också: en fil nås aldrig med två nycklar, och aldrig med en okänd.
+  assert.equal(anrop.size, 4);
+  for (const alla of anrop.values()) {
+    const nycklar = new Set(alla.map(({ nyckel }) => nyckel).filter((nyckel) => nyckel !== null));
+    assert.ok(nycklar.size === 1 && !nycklar.has('okand'), [...nycklar].join(' och '));
+  }
+  korning.barn.disconnect();
+  assert.equal(await korning.slutkod(), 0);
+  assert.ok(!korning.utdata().includes('Provperson'), 'namnet nådde utdatan');
+});
+
+test('en nyckel till fel lager nekar starten innan något tas: filerna, raderna och kön är orörda', async (t) => {
+  const v = await varld(t);
+  const filer = [
+    { lager: 'privat', ...(await begardFil(v, 931, 'blob', v.molnet)) },
+    { lager: 'publikt', ...(await begardFil(v, 932, 'public', v.molnet)) },
+  ] as const;
+  const personId = '00000000-0000-4000-8000-000000000933';
+  await nyPerson(v.studio, personId, 'Provperson A');
+  const jobb = await borjaRaderingen(v.studio, personId, 'Provperson A');
+
+  // Ett annat projekts lager nekas redan i miljön. Förväxlade nycklar märks först när lagren prövas.
+  for (const [lagren, kod] of [[ANNAT_PROJEKT, 'miljo'], [FORVAXLAD, 'lagring']] as const) {
+    const korning = v.starta(iMolnet(v, lagren));
+    assert.equal(await korning.slutkod(), 1);
+    assert.deepEqual(korning.rader.map((rad) => [rad.handelse, rad.kod]), [['start_nekad', kod], ['stoppad', undefined]]);
+    assert.equal(korning.klar, false, 'ingen fick veta att allt var klart');
+    assert.equal(v.molnet.anrop().length > 0, kod === 'lagring', 'bara det som miljön godtar når lagren');
+  }
+  const anrop = v.molnet.anrop();
+  for (const { id, path, lager } of filer) {
+    assert.deepEqual([v.molnet.finns(lager, path), await borta(v, id)], [true, false], lager);
+    assert.ok(anrop.every((ett) => ett.path !== path), lager);
+  }
+  const { lage, forsok } = await jobbraden(v.admin, jobb);
+  assert.deepEqual([lage, forsok], ['queued', 0]);
+});
+
+test('lokala filer städas bara mot en databas på den egna datorn, och molnets lager bara mot en som inte ligger där', () => {
   const adress = (vard: string): string => provadress(`postgresql://${vard}/prov?sslmode=verify-full`, 'dealerworker');
-  for (const vard of ['localhost', 'localhost:5433', '127.0.0.1', '[::1]']) assert.equal(farStada(adress(vard)), true, vard);
+  const svar = (vard: string): boolean[] => [farStada(adress(vard), 'lokalt'), farStada(adress(vard), 'molnet')];
+  for (const vard of ['localhost', 'localhost:5433', '127.0.0.1', '[::1]']) assert.deepEqual(svar(vard), [true, false], vard);
   for (const vard of ['db.example.test', 'localhost.example.test', 'xlocalhost', '127.0.0.1.example.test', '127.0.0.2', '192.0.2.1', '[::2]']) {
-    assert.equal(farStada(adress(vard)), false, vard);
+    assert.deepEqual(svar(vard), [false, true], vard);
   }
 });
 
@@ -301,8 +380,8 @@ test('fel roll, en variabel som saknas, en klocka som går fel och en mapp som i
     [{ PROVETS_KLOCKA: '-120000' }, 'klocka', /klocka skiljer/],
     // Certifikatet är en fil, så ingen mapp kan ligga i det.
     [{ DEALERWORKER_FILMAPP: join(v.mapp, '../../ca.crt/filer') }, 'lagring', /DEALERWORKER_FILMAPP går inte att skriva i/],
-    // I produktionen nekar den lokala filklienten, och felet säger det i stället för att skylla på disken.
-    [{ NODE_ENV: 'production' }, 'lagring', /lokala filklienten körs inte i produktionen/],
+    // I produktionen går filer på den egna datorn inte att välja, och felet säger det i stället för att skylla på disken.
+    [{ NODE_ENV: 'production' }, 'miljo', /DEALERWORKER_FILMAPP gäller bara på den egna datorn och får inte vara satt i produktionen/],
   ];
   for (const [andrat, kod, text] of fall) {
     const korning = v.starta(andrat);

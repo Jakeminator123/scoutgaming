@@ -19,12 +19,14 @@ import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, STANDARD_1 } from '@scout/inneha
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { provaScen } from '@scout/innehall-scener/kontroll';
-import { lasPublikScen, lasScenunderlag } from '@scout/innehall-scener/lagring';
+import { frysDocka, lasPublikScen, lasScenunderlag, lasScenval } from '@scout/innehall-scener/lagring';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import sharp from 'sharp';
+import { skrivBordsfil } from '../prov/bordsfil.ts';
 import { DEALERN } from './startinnehall/dealern.ts';
-import { DOCKSCENER } from './startinnehall/dockscener.ts';
+import { bordMedFil, SKO, SLASK } from './startinnehall/bord.ts';
+import { DOCKAN, DOCKSCENER, SCHEMAT } from './startinnehall/dockscener.ts';
 import { InteILagret, skapaLaslager } from './startinnehall/lagret.ts';
 import { laggInIDatabasen, laggInStartinnehall } from './startinnehall.ts';
 
@@ -107,7 +109,7 @@ async function start(t: TestContext, databas?: Databas) {
   const val = { pool: studio, skapadAv: ID.konton.scout, bilder, docka, godkann: true, rum: RUM.map(({ rum }) => rum) };
   return {
     pool, som, studio, mapp, docka, filer, val,
-    kor: (andrat: Partial<Omit<typeof val, 'docka'> & { docka: string | null }> = {}) => laggInStartinnehall({ ...val, klient: skapaLokalKlient(filer), ...andrat }),
+    kor: (andrat: Partial<Omit<typeof val, 'docka'> & { docka: string | null; bord: string }> = {}) => laggInStartinnehall({ ...val, klient: skapaLokalKlient(filer), ...andrat }),
     allt: async () => ({ rader: await raderna(pool), filer: await filerna(filer) }),
   };
 }
@@ -287,6 +289,144 @@ test('en bakad fil som är gjord om stoppar kommandot, och en borttagen fil får
   assert.deepEqual(medFiler(await kor()), [
     ...rummen('fanns redan'), ...FANNS.slice(0, 2), 'Dockan: väntar, en av filerna är borttagen', ...scenerna('väntar, dockan är inte klar'),
   ]);
+});
+
+// Bordets 3D-fil --------------------------------------------------------------------------------------------------------------
+
+const borden = (svar: string): string[] => BORDEN.map(({ namn }) => `Bordet ${namn} med 3D-fil: ${svar}`);
+/** Scenernas rader när bordets fil är med: först versionen utan fil, sedan den med. */
+const bada = (utan: string, med: string): string[] =>
+  DOCKSCENER.flatMap(({ namn }) => [`Scenen ${namn}: ${utan}`, `Scenen ${namn} med bordets 3D-fil: ${med}`]);
+const publik = ({ store, path }: { store: string; path: string }): string | null => (store === 'public' ? `/${path}` : null);
+/** Den låsta versionens hela rad. */
+const versionen = async (pool: Databaspool, version: number) =>
+  (await pool.query('SELECT to_jsonb(s) AS rad FROM studio.scene_versions s WHERE version = $1 AND scene_id = ANY ($2::uuid[]) ORDER BY scene_id',
+    [version, DOCKSCENER.map(({ sceneId }) => sceneId)])).rows;
+
+test('med --bord får scenerna som redan är låsta en version till med bordets fil, och den första står orörd', async (t) => {
+  const { pool, som, kor, allt, mapp, filer } = await start(t);
+  await kor();
+  const [forsta, borden1] = [await versionen(pool, 1), (await raderna(pool))['table_designs']!];
+  const glb = await skrivBordsfil();
+  const bord = await skrivMapp(join(mapp, 'bord'), { 'bord.glb': glb });
+
+  assert.deepEqual(medFiler(await kor({ bord })), [...rummen('fanns redan'), ...borden('inlagt'), ...FANNS, ...bada('fanns redan', 'inlagd')]);
+  assert.deepEqual(await versionen(pool, 1), forsta, 'den låsta versionen är orörd');
+  const efter = (await raderna(pool))['table_designs']!.map((rad) => JSON.stringify(rad));
+  assert.deepEqual(borden1.filter((rad) => !efter.includes(JSON.stringify(rad))), [], 'borden utan fil är orörda');
+
+  // Ett nytt spel får den senaste versionen, och den visar filen i samma färger som förut.
+  const webb = som('webb');
+  const valen = await lasScenval(webb, DOCKSCENER.map(({ sceneId }) => sceneId), () => null);
+  assert.deepEqual(valen.map(({ version }) => version), [2, 2, 2]);
+  for (const { sceneId, namn } of DOCKSCENER) {
+    const [gammal, ny] = [await lasPublikScen(webb, sceneId, 1, publik), await lasPublikScen(webb, sceneId, 2, publik)];
+    assert.equal(gammal!.filer.bord, null, namn);
+    assert.deepEqual(await readFile(join(filer, 'public', ny!.filer.bord!)), Buffer.from(glb), namn);
+    assert.deepEqual([ny!.bord.filt, ny!.bord.tryck, ny!.bakgrund, ny!.dealer], [gammal!.bord.filt, gammal!.bord.tryck, gammal!.bakgrund, gammal!.dealer], namn);
+    const underlag = await transaktion(webb, (tx) => lasScenunderlag(tx, sceneId, 2, null));
+    assert.deepEqual(provaScen(underlag, { handlingar: [...KRAVDA], tider: { insatsMs: 20_000, beslutMs: 15_000, ...BORDETS_TIDER } }).brister, [], namn);
+  }
+
+  const fore = await allt();
+  // Filen själv går lika bra som mappen.
+  assert.deepEqual(medFiler(await kor({ bord: join(bord, 'bord.glb') })), [...rummen('fanns redan'), ...borden('fanns redan'), ...FANNS, ...bada('fanns redan', 'fanns redan')]);
+  assert.deepEqual(medFiler(await kor()), [...rummen('fanns redan'), ...FANNS, ...scenerna('fanns redan')]);
+  assert.deepEqual(await allt(), fore);
+
+  // En annan fil ger fyra nya bord. Scenerna som redan har en version med den förra ändras inte.
+  const annan = await skrivMapp(join(mapp, 'annat-bord'), { 'bord.glb': await skrivBordsfil({ namn: 'annat' }) });
+  assert.deepEqual(medFiler(await kor({ bord: annan })), [
+    ...rummen('fanns redan'), ...borden('inlagt'), ...FANNS, ...bada('fanns redan', 'inte inlagd, scenen har redan en annan version 2'),
+  ]);
+  assert.deepEqual((await raderna(pool))['scene_versions'], fore.rader['scene_versions']);
+});
+
+test('har studion redan lagt ut en egen version av en scen står den kvar, och de andra får bordets fil', async (t) => {
+  const { pool, studio, kor, mapp } = await start(t);
+  await kor();
+  const [takvaningen, brasrummet] = [DOCKSCENER[0]!, DOCKSCENER[1]!];
+  await transaktion(studio, (tx) => frysDocka(tx, {
+    sceneId: takvaningen.sceneId, version: 2, bord: brasrummet.bord, bakgrund: takvaningen.bakgrund, sko: SKO.id, slask: SLASK.id, stol: null,
+    stillbild: null, skapadAv: ID.konton.scout, dealer: DOCKAN, schema: SCHEMAT,
+  }));
+  const bord = await skrivMapp(join(mapp, 'bord'), { 'bord.glb': await skrivBordsfil() });
+  // Dockan är redan inlagd och godkänd, så hennes mapp behövs inte en gång till.
+  const svar = await kor({ bord, docka: null, godkann: false });
+  assert.deepEqual(svar.filter((rad) => rad.includes('med bordets 3D-fil')).map((rad) => rad.split(': ')[1]),
+    ['inte inlagd, scenen har redan en annan version 2', 'inlagd', 'inlagd']);
+  const { rows } = await pool.query('SELECT version, table_design_id AS bord FROM studio.scene_versions WHERE scene_id = $1 ORDER BY version', [takvaningen.sceneId]);
+  assert.deepEqual(rows.map((rad) => ({ ...rad })), [{ version: 1, bord: takvaningen.bord }, { version: 2, bord: brasrummet.bord }]);
+});
+
+test('en bordsfil som inte duger stoppar allt innan något är skrivet, och meningen bär inget ur filen', async (t) => {
+  const { kor, allt, mapp } = await start(t);
+  const fore = await allt();
+  const hel = await skrivBordsfil();
+  const fall: Readonly<Record<string, readonly [RegExp, Record<string, Uint8Array>]>> = {
+    'ingen bord.glb': [/finns inte eller går inte att läsa/, { 'hemligt.glb': hel }],
+    'en avklippt fil': [/är trasig/, { 'bord.glb': hel.subarray(0, -40) }],
+    'något annat än en 3D-fil': [/är trasig/, { 'bord.glb': Buffer.from('hemligt') }],
+    'filten på fel höjd': [/stämmer inte med bordets mått/, { 'bord.glb': await skrivBordsfil({ hojd: 0.01 }) }],
+    'ett okänt material': [/stämmer inte med bordets mått/, { 'bord.glb': await skrivBordsfil({ material: 'hemligt' }) }],
+    'över 1,5 MB': [/är för stor/, { 'bord.glb': Buffer.concat([hel, Buffer.alloc(1_500_000)]) }],
+  };
+  for (const [nr, [vad, [mening, innehall]]] of Object.entries(fall).entries()) {
+    const bord = await skrivMapp(join(mapp, `bord-${nr}`), innehall);
+    await assert.rejects(kor({ bord }), (fel: Error) => {
+      assert.equal(fel.name, 'Stopp', `${vad}: ${fel.message}`);
+      assert.match(fel.message, mening, vad);
+      assert.ok(!fel.message.includes('hemligt') && !fel.message.includes(basename(mapp)), vad);
+      return true;
+    });
+  }
+  assert.deepEqual(await allt(), fore);
+});
+
+test('med --lager läggs bordets fil in först när den ligger i lagret, och en borttagen fil kommer inte tillbaka', async (t) => {
+  const hemma = await start(t);
+  const bord = await skrivMapp(join(hemma.mapp, 'bord'), { 'bord.glb': await skrivBordsfil() });
+  await hemma.kor({ bord });
+  const uppladdat = new Map(await Promise.all((await filerna(join(hemma.filer, 'public'))).map(
+    async ([sokvag]) => [sokvag!, await readFile(join(hemma.filer, 'public', sokvag!))] as const)));
+  const bordsfil = [...uppladdat.keys()].find((sokvag) => sokvag.startsWith('bord/'))!;
+
+  const { pool, val, filer } = await start(t);
+  const lagret = new Map<string, Uint8Array>(uppladdat);
+  const mal = { vard: 'databas.example', databas: await databasensNamn(pool) };
+  const kor = async () => medFiler(await laggInIDatabasen({ ...val, mal, bord, lager: skapaLaslager(VARD, natet(lagret).hamta) }));
+  for (const innehall of [null, Buffer.from('en annan fil')]) {
+    if (innehall === null) lagret.delete(bordsfil);
+    else lagret.set(bordsfil, innehall);
+    const svar = await kor();
+    assert.ok(svar.includes('Bordets 3D-fil: väntar, den finns inte i lagret än'));
+    assert.ok(!svar.some((rad) => rad.includes('med bordets 3D-fil')), 'ingen scen låses med den');
+    assert.equal((await pool.query('SELECT FROM studio.assets WHERE path = $1', [bordsfil])).rows.length, 0);
+  }
+  lagret.set(bordsfil, uppladdat.get(bordsfil)!);
+  assert.deepEqual(await kor(), [...rummen('fanns redan'), ...borden('inlagt'), ...FANNS, ...bada('fanns redan', 'inlagd')]);
+  assert.deepEqual(lagret, uppladdat, 'lagret är orört');
+  assert.deepEqual(await filerna(filer), [], 'ingen fil är skriven på datorn');
+  // Samma fil ger samma id:n hemma och i den andra databasen, så det som laddades upp är det som raderna pekar på.
+  const fil = bordsfil.split('/')[1]!;
+  const { rows } = await pool.query<{ id: string }>('SELECT id FROM studio.table_designs WHERE asset_id = $1 ORDER BY id', [fil]);
+  assert.deepEqual(rows.map(({ id }) => id), BORDEN.map(({ id }) => bordMedFil(id, fil)).sort());
+
+});
+
+test('en bordsfil som är borttagen kommer inte tillbaka, och resten läggs in', async (t) => {
+  const { pool, studio, kor, mapp } = await start(t);
+  const bord = await skrivMapp(join(mapp, 'bord'), { 'bord.glb': await skrivBordsfil() });
+  // Utan docka låses ingen scen med filen, och då går den att ta bort.
+  const svaret = { bord, docka: null, godkann: false };
+  assert.deepEqual(medFiler(await kor(svaret)).slice(0, -4), [...rummen('inlagd'), ...borden('inlagt')]);
+  const { rows } = await pool.query<{ id: string }>("SELECT DISTINCT asset_id AS id FROM studio.table_designs WHERE label = 'Grafit' AND asset_id IS NOT NULL");
+  await transaktion(studio, (tx) => begarRadering(tx, { ids: rows.map(({ id }) => id) }));
+  const fore = await raderna(pool);
+  assert.deepEqual(medFiler(await kor(svaret)).slice(0, -4), [...rummen('fanns redan'), 'Bordets 3D-fil: väntar, den är borttagen']);
+  assert.deepEqual(await raderna(pool), fore);
+  // Dockan och scenerna läggs in ändå, utan filen.
+  assert.deepEqual(medFiler(await kor({ bord })).slice(-3), scenerna('inlagd'));
 });
 
 // Molnets lager ------------------------------------------------------------------------------------------------------------
