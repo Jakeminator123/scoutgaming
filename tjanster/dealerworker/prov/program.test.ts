@@ -151,17 +151,24 @@ async function mittIJobbet({ studio, mapp }: Varld, korning: Korning, nr: number
   return id;
 }
 
-/** En fil i registret som städningen ska ta. Den ligger på disken, eller i molnets lager om det skickas med. */
-async function begardFil({ studio, filmapp }: Varld, nr: number, store: 'blob' | 'public', molnet?: PahittatMoln): Promise<{ id: string; path: string; plats: string }> {
+/** En fil som bara finns i registret. Varje fil har sin egen transaktion. */
+async function registreradFil({ studio }: Varld, nr: number, store: 'blob' | 'public' = 'blob'): Promise<{ id: string; path: string; innehall: Buffer; contentType: string }> {
   const id = `00000000-0000-4000-8000-000000000${nr}`;
   const innehall = Buffer.from(`fil ${nr}`);
   const sha256 = createHash('sha256').update(innehall).digest('hex');
   const contentType = 'image/webp';
   const path = filsokvag('bakgrunder', id, sha256, contentType);
+  await transaktion(studio, (tx) => registreraFil(tx, { id, slag: 'bakgrunder', store, path, sha256, bytes: innehall.length, contentType, personId: null }));
+  return { id, path, innehall, contentType };
+}
+
+/** En fil i registret som städningen ska ta. Den ligger på disken, eller i molnets lager om det skickas med. */
+async function begardFil(v: Varld, nr: number, store: 'blob' | 'public', molnet?: PahittatMoln): Promise<{ id: string; path: string; plats: string }> {
+  const { studio, filmapp } = v;
+  const { id, path, innehall, contentType } = await registreradFil(v, nr, store);
   const access = store === 'public' ? 'public' : 'private';
   if (molnet) await molnet.laggUpp(store === 'public' ? 'publikt' : 'privat', path, innehall);
   else await skapaLokalKlient(filmapp).put(path, innehall, { access, contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(LANGST) });
-  await transaktion(studio, (tx) => registreraFil(tx, { id, slag: 'bakgrunder', store, path, sha256, bytes: innehall.length, contentType, personId: null }));
   await begardaIgar(studio, [id]);
   const plats = join(filmapp, access, path);
   assert.equal(existsSync(plats), !molnet);
@@ -309,6 +316,9 @@ test('i produktionen prövas molnets lager före starten, och städningen och ra
     // Den publika adressen frågas utan nyckel.
     { lager: 'publikt', nycklar: ['publikt', null], ...(await begardFil(v, 922, 'public', v.molnet)) },
   ] as const;
+  // Den här är inte begärd bort, så prövningen mot registret hittar den.
+  const kvar = await registreradFil(v, 924);
+  await v.molnet.laggUpp('privat', kvar.path, kvar.innehall);
   const personId = '00000000-0000-4000-8000-000000000923';
   await nyPerson(v.studio, personId, 'Provperson A');
   const jobb = await borjaRaderingen(v.studio, personId, 'Provperson A');
@@ -324,8 +334,10 @@ test('i produktionen prövas molnets lager före starten, och städningen och ra
     assert.deepEqual([v.molnet.finns(lager, path), await borta(v, id)], [false, true], lager);
     assert.deepEqual(new Set(anrop.get(path)?.map(({ nyckel }) => nyckel)), new Set(nycklar), lager);
   }
+  assert.deepEqual(anrop.get(kvar.path)?.map(({ metod, nyckel }) => [metod, nyckel]), [['GET', 'privat']]);
+  assert.ok(v.molnet.finns('privat', kvar.path));
   // Prövningens två filer också: en fil nås aldrig med två nycklar, och aldrig med en okänd.
-  assert.equal(anrop.size, 4);
+  assert.equal(anrop.size, 5);
   for (const alla of anrop.values()) {
     const nycklar = new Set(alla.map(({ nyckel }) => nyckel).filter((nyckel) => nyckel !== null));
     assert.ok(nycklar.size === 1 && !nycklar.has('okand'), [...nycklar].join(' och '));
@@ -360,6 +372,44 @@ test('en nyckel till fel lager nekar starten innan något tas: filerna, raderna 
   }
   const { lage, forsok } = await jobbraden(v.admin, jobb);
   assert.deepEqual([lage, forsok], ['queued', 0]);
+});
+
+test('ett lager där registrets filer saknas nekar starten innan något tas, och med färre än tre rader står det i loggen', async (t) => {
+  const v = await varld(t);
+  await registreradFil(v, 941);
+  const sen = await registreradFil(v, 942);
+  const stoppa = async (korning: Korning): Promise<void> => {
+    await korning.tills('startad');
+    korning.barn.disconnect();
+    assert.equal(await korning.slutkod(), 0);
+  };
+  const handelser = ({ rader }: Korning, antal: number): string[] => rader.slice(0, antal).map(({ handelse }) => handelse);
+
+  const obekraftad = v.starta({ ...iMolnet(v), DEALERWORKER_MAPP: join(v.mapp, '../../tredje') });
+  await stoppa(obekraftad);
+  assert.deepEqual(handelser(obekraftad, 3), ['lagren_provade', 'lagret_obekraftat', 'startad']);
+
+  // Den tredje raden avgör. Filen som är begärd bort ligger i lagret, men säger inget om registret.
+  await registreradFil(v, 943);
+  const begard = await begardFil(v, 944, 'blob', v.molnet);
+  const jobb = await koaJobb(v.studio, 161);
+  const nekad = v.starta(iMolnet(v));
+  assert.equal(await nekad.slutkod(), 1);
+  assert.deepEqual(nekad.rader.map((rad) => [rad.handelse, rad.kod]), [['start_nekad', 'lagring'], ['stoppad', undefined]]);
+  assert.match(nekad.utdata(), /Ingen av de senaste filerna i registret finns i det privata lagret/);
+  assert.equal(nekad.klar, false, 'ingen fick veta att allt var klart');
+  assert.deepEqual([v.molnet.finns('privat', begard.path), await borta(v, begard.id), (await jobbraden(v.admin, jobb)).lage], [true, false, 'queued']);
+
+  // På den egna datorn prövas inget mot registret: samma rader, och inga filer i mappen.
+  const lokal = v.starta();
+  await stoppa(lokal);
+  assert.deepEqual(handelser(lokal, 1), ['startad']);
+
+  // En enda av filerna räcker.
+  await v.molnet.laggUpp('privat', sen.path, sen.innehall);
+  const ratt = v.starta(iMolnet(v));
+  await stoppa(ratt);
+  assert.deepEqual(handelser(ratt, 2), ['lagren_provade', 'startad']);
 });
 
 test('lokala filer städas bara mot en databas på den egna datorn, och molnets lager bara mot en som inte ligger där', () => {

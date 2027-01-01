@@ -104,6 +104,8 @@ export type Stadlager = {
 export const HANDELSER = [
   /** Bara i produktionen, före startad: båda lagren i molnet är öppnade och prövade. */
   'lagren_provade',
+  /** Bara i produktionen, efter lagren_provade: registret har för få filer för att visa att det privata lagret är rätt. Starten går vidare. */
+  'lagret_obekraftat',
   'startad',
   /** Starten gick inte. kod säger varför. */
   'start_nekad',

@@ -5,7 +5,7 @@
 //
 // Den första gäller en databas och en filmapp på den egna datorn. Den andra gäller molnet, och läser det privata lagrets nyckel
 // ur SCOUT_PRIVAT_NYCKEL. Databasens adress står i SCOUT_STUDIO_ADRESS. Certifikatet läser Node själv ur NODE_EXTRA_CA_CERTS.
-// Kör den andra först när studions rutt nekar filerna, se LAS-MIG.md.
+// Studions rutt nekar filerna, men den andra kräver ändå ägarens ja, se LAS-MIG.md.
 //
 // Slutkod: 0 allt ligger i lagret, 2 nekat eller avbrutet. Utskriften är antal, och vid ett fel en egen mening eller en fast kod:
 // aldrig en storlek, en sökväg, ett id, ett filnamn, en adress eller nyckeln.

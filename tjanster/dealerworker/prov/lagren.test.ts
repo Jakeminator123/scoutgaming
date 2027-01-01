@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { inspect } from 'node:util';
+import type { Las, Rad } from '@scout/grund-databas';
 import { type Fil, FilFel, filsokvag, publikAdress, type Slag } from '@scout/grund-filer';
-import { type Lagren, oppnaLokalaLagren, oppnaMolnlagren } from '../lagren.ts';
+import { oppnaLokalaLagren, oppnaMolnlagren, provaMotRegistret } from '../lagren.ts';
 import { type Filval, Startfel } from '../miljo.ts';
 import { FORVAXLAD, type Molnanrop, type Molnlager, MOLNMILJO, pahittatMoln, type PahittatMoln } from './pahittat-moln.ts';
 
@@ -59,7 +60,7 @@ async function varld(t: TestContext, val?: Parameters<typeof pahittatMoln>[1]): 
 }
 
 /** Starten nekas, och felet säger vilken variabel det gäller men inget om nyckeln, adressen, filen eller orsaken. */
-async function nekas(oppnar: Promise<Lagren>, namn: 'DEALERWORKER_PRIVAT_NYCKEL' | 'DEALERWORKER_PUBLIK_NYCKEL'): Promise<void> {
+async function nekas(oppnar: Promise<unknown>, namn: 'DEALERWORKER_PRIVAT_NYCKEL' | 'DEALERWORKER_PUBLIK_NYCKEL'): Promise<void> {
   await assert.rejects(oppnar, (fel) => {
     assert.ok(fel instanceof Startfel, inspect(fel));
     assert.equal(fel.kod, 'lagring');
@@ -240,4 +241,123 @@ test('adressen nekar bara vid 404 och 410, och frågas som av vem som helst', as
   for (const { adressenNekar } of [lokala.offentligt, lokala.stada]) assert.equal(await adressenNekar(lokal.path), false);
   await lokala.stada.privat.taBort(lokal);
   for (const { adressenNekar } of [lokala.offentligt, lokala.stada]) assert.equal(await adressenNekar(lokal.path), true);
+});
+
+/** Registret med de här raderna, nyast först. Det ger aldrig fler än det blir ombett om. */
+const registret = (...filer: Fil[]): Las => ({
+  async query<R extends Rad>(_: string, varden: readonly unknown[] = []) {
+    const rows = filer.slice(0, Number(varden[0])).map(({ slag, contentType, personId, ...fil }) => ({ ...fil, kind: slag, content_type: contentType, person_id: personId }));
+    return { rows: rows as Rad[] as R[], rowCount: rows.length, command: 'SELECT' };
+  },
+});
+
+/** Lagren i molnet som de är efter prövningen, med filer i registret: finns, saknas, annan storlek i lagret, och en ogiltig post. */
+async function motRegistret(t: TestContext) {
+  const v = await varld(t);
+  const { privat } = await oppnaMolnlagren(RATT, v.mapp);
+  const fore = v.moln.anrop().length;
+  const rad = (nr: number): ReturnType<typeof filen> => filen(nr, 'personer', 'blob', PERSON);
+  return {
+    ...v,
+    saknas: (nr: number): Fil => rad(nr).fil,
+    async finns(nr: number): Promise<Fil> {
+      const { fil, innehall } = rad(nr);
+      await v.moln.laggUpp('privat', fil.path, innehall);
+      return fil;
+    },
+    async annanStorlek(nr: number): Promise<Fil> {
+      const { fil } = rad(nr);
+      await v.moln.laggUpp('privat', fil.path, Buffer.from('en halv'));
+      return fil;
+    },
+    ogiltig: (nr: number): Fil => ({ ...rad(nr).fil, path: `prov/${nr}.jpg` }),
+    prova: (db: Las, langst?: number) => provaMotRegistret(db, privat, v.mapp, langst),
+    /** Sökvägarna som lagret har fått frågor om sedan prövningen i starten. Alla frågor bär den privata nyckeln och läser bara. */
+    fragade(): string[] {
+      return v.moln.anrop().slice(fore).map(({ metod, vard, nyckel, path }) => {
+        assert.deepEqual([metod, vard, nyckel], ['GET', PAKETET, 'privat']);
+        return path;
+      });
+    },
+  };
+}
+
+test('registret: den första filen som finns visar att lagret är rätt, och ett tomt register prövar inget', async (t) => {
+  const { saknas, finns, prova, fragade } = await motRegistret(t);
+  assert.equal(await prova(registret()), 'tomt');
+  assert.deepEqual(fragade(), []);
+
+  const [borta, forsta, andra] = [saknas(201), await finns(202), await finns(203)];
+  assert.equal(await prova(registret(borta, forsta, andra)), 'ratt');
+  assert.deepEqual(fragade(), [borta.path, forsta.path], 'prövningen slutar vid den första som finns');
+  // Många avbrutna uppladdningar i rad fäller inte ett rätt lager.
+  assert.equal(await prova(registret(...Array.from({ length: 19 }, (_, nr) => saknas(210 + nr)), forsta)), 'ratt');
+});
+
+test('registret: tre filer som alla saknas nekar starten, och en eller två går inte att bekräfta', async (t) => {
+  const { saknas, prova, fragade } = await motRegistret(t);
+  const filer = [saknas(231), saknas(232), saknas(233)];
+  assert.equal(await prova(registret(...filer.slice(0, 1))), 'obekraftat');
+  assert.equal(await prova(registret(...filer.slice(0, 2))), 'obekraftat');
+  const fore = fragade().length;
+  await nekas(prova(registret(...filer)), 'DEALERWORKER_PRIVAT_NYCKEL');
+  assert.deepEqual(fragade().slice(fore), filer.map(({ path }) => path));
+});
+
+test('registret: en ogiltig post hoppas över, och en fil med annan storlek eller typ ligger i rätt lager', async (t) => {
+  const { saknas, finns, annanStorlek, ogiltig, prova, fragade, byt } = await motRegistret(t);
+  const ogiltiga = [ogiltig(241), ogiltig(242), ogiltig(243)];
+  const borta = [saknas(244), saknas(245), saknas(246)];
+  assert.equal(await prova(registret(...ogiltiga)), 'obekraftat');
+  assert.deepEqual(fragade(), [], 'en ogiltig post når aldrig leverantören');
+  assert.equal(await prova(registret(...ogiltiga, ...borta.slice(0, 2))), 'obekraftat', 'en ogiltig post räknas inte som saknad');
+  await nekas(prova(registret(...ogiltiga, ...borta)), 'DEALERWORKER_PRIVAT_NYCKEL');
+  assert.equal(await prova(registret(...ogiltiga, await finns(247))), 'ratt');
+
+  assert.equal(await prova(registret(...borta, await annanStorlek(248))), 'ratt');
+  const { path, bytes } = saknas(249);
+  byt(({ searchParams }) => (searchParams.get('url') === path
+    ? Promise.resolve(Response.json({ url: `https://${PRIVAT}/${path}`, downloadUrl: '', pathname: path, size: bytes, contentType: 'image/png', uploadedAt: new Date(0), etag: 'prov' }))
+    : undefined));
+  assert.equal(await prova(registret(...borta, saknas(249))), 'ratt');
+});
+
+test('registret: ett lager som inte svarar nekar starten, och räknas aldrig som att filen saknas', async (t) => {
+  const { saknas, finns, prova, byt } = await motRegistret(t);
+  // Paketet gör annars om ett 503 i 15 sekunder.
+  const forsok = process.env.VERCEL_BLOB_RETRIES;
+  process.env.VERCEL_BLOB_RETRIES = '0';
+  t.after(() => {
+    if (forsok === undefined) delete process.env.VERCEL_BLOB_RETRIES;
+    else process.env.VERCEL_BLOB_RETRIES = forsok;
+  });
+  const [borta, nere, ratt] = [saknas(251), saknas(252), await finns(253)];
+  let fragor = 0;
+  for (const [status, code] of [[503, 'service_unavailable'], [404, 'store_not_found']] as const) {
+    byt(({ searchParams }) => {
+      fragor += 1;
+      return searchParams.get('url') === nere.path ? Promise.resolve(Response.json({ error: { code, message: 'privat text' } }, { status })) : undefined;
+    });
+    // En enda rad: hade den räknats som saknad hade starten gått vidare.
+    await nekas(prova(registret(nere)), 'DEALERWORKER_PRIVAT_NYCKEL');
+    fragor = 0;
+    await nekas(prova(registret(borta, nere, ratt)), 'DEALERWORKER_PRIVAT_NYCKEL');
+    assert.equal(fragor, 2, code);
+  }
+});
+
+test('registret: prövningen har en övre tid, också när anropet inte lyssnar på avbrottet, och ett fel i databasen behåller sin kod', async (t) => {
+  const { saknas, prova, byt } = await motRegistret(t);
+  let signal: AbortSignal | null | undefined;
+  byt((_, val) => {
+    signal = val.signal;
+    return new Promise<never>(() => {});
+  });
+  const start = performance.now();
+  await nekas(prova(registret(saknas(261)), 200), 'DEALERWORKER_PRIVAT_NYCKEL');
+  assert.ok(performance.now() - start < 10_000, 'prövningen väntade ut anropets egen gräns');
+  assert.equal(signal?.aborted, true, 'anropet ska avbrytas när prövningen ger upp');
+
+  const trasig: Las = { query: () => Promise.reject(Object.assign(new Error('privat text'), { code: '42P01' })) };
+  await assert.rejects(prova(trasig), { name: 'Lagringsfel', kod: 'saknar_tabell' });
 });

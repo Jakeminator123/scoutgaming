@@ -24,7 +24,7 @@ import { arFilensFel, lasInnehall, lasPost, medStopp, skriv, sparaFil, type Val 
 import { provenUr } from './gor-docka.ts';
 import { arPaketfel, oppnaSparkalla, type Sparkalla } from './sparkalla.ts';
 
-/** Listan som varje docka får, samma som Lägg ut tar. */
+/** Listan som varje docka får. Lägg ut lägger dealerns egna val över samma lista. En rörelse som bara dealern har görs inte här. */
 const LISTAN = fastId('schema', 'standard-1');
 
 /** Lagringens nej: dealern är tagen ur bruk, versionen är underkänd, eller så är något borta. Databasens egna fel har andra koder. */

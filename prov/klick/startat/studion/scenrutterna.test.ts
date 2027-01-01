@@ -16,6 +16,8 @@ import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { aterkallaScen, lasSpelMedScen, type Scenprov, type SpelMedScen } from '@scout/grund-publicering';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { sparaBord } from '@scout/innehall-bord/lagring';
+import { lasDealernsRorelser } from '@scout/innehall-rorelsescheman/lagring';
+import { lasDockansLista } from '@scout/innehall-scener/lagring';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { provaktor } from '@scout/prov-fixtur/aktor';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
@@ -69,6 +71,7 @@ const SPARAD = await ladda<{ GET: Rutt; HEAD: Rutt }>(join(import.meta.dirname, 
 const { POST: LAGET } = await ladda<{ POST: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/scener/[scen]/lage/route.ts'));
 const { POST: KOLLA } = await ladda<{ POST: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/scener/[scen]/forkontroll/route.ts'));
 const { POST: LAGG_UT } = await ladda<{ POST: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/scener/[scen]/lagg-ut/route.ts'));
+const { PUT: VALJ } = await ladda<{ PUT: Rutt }>(join(import.meta.dirname, '../../../../ytor/studio/app/api/klippval/route.ts'));
 type Spelrad = { bolag: string; namn: string; bordetByts: boolean };
 /** Steget som rör spelen. Rutten lägger inte ut film än, så där provas det direkt. */
 const SPELSTEGET = await ladda<{
@@ -133,6 +136,7 @@ const UTANFOR: readonly [Vems, unknown[]][] = [
 /** Tabellerna som rutterna skriver i eller kunde ha skrivit i. Bara Lägg ut skriver i någon annan än studio.scenes. */
 const TABELLER = [
   'studio.scenes', 'studio.scene_versions', 'studio.table_designs', 'studio.backgrounds', 'studio.table_props', 'studio.film_dealer_versions',
+  'studio.motion_schedules', 'studio.motion_schedule_items',
   'publish.operator_scenes', 'publish.games', 'publish.game_versions', 'publish.game_addresses', 'identity.journal',
 ];
 const allt = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
@@ -530,6 +534,54 @@ test('förkontrollen skriver inget, och säger det som trycket sedan gör', asyn
   const revision = await bytBord(id, 'förkontroll', KLART.bord, 2);
   const [, medFil] = await kolla('utvecklare', id, { revision }) as [number, { anmarkningar: unknown; andrad: boolean }];
   assert.deepEqual([medFil.anmarkningar, medFil.andrad], [[], true]);
+});
+
+test('dealerns val följer med Lägg ut: ett tömt kort stoppar i båda rutterna, och ett ändrat kort ger en ny version till spelet', async () => {
+  const id = await nyUtlagd('klippvalen');
+  const spel = await steg.spelPa(a, id, 'Valens spel');
+  const [forst] = await steg.rader('SELECT * FROM studio.scene_versions WHERE scene_id = $1', [id]);
+  // Skärmens väg till samma lista som trycket låste.
+  const listan = (await lasDockansLista(studionsPool()))!;
+  const { dealerId } = listan;
+  assert.deepEqual([dealerId, listan.lista], [forst!.dealer_id, { id: forst!.schedule_id, version: forst!.schedule_version }]);
+  const kortet = async () => (await lasDealernsRorelser(studionsPool(), listan))
+    .find(({ kort }) => kort?.handling === 'ge-kort' && kort.mal.plats === 1 && kort.mal.kort === 1)!;
+  const valj = async (kropp: object): Promise<number> => {
+    const [status, svaret] = await anropa(VALJ, 'PUT', '', 'utvecklare', { dealerId, ...kropp });
+    assert.equal(status, 200, JSON.stringify(svaret));
+    return status;
+  };
+  const schemat = async (version: number) => (await steg.rader('SELECT schedule_id AS id FROM studio.scene_versions WHERE scene_id = $1 AND version = $2', [id, version]))[0]?.id;
+
+  const { klipp, kort, rad } = await kortet();
+  assert.equal(rad, null);
+  await valj({ slag: 'val', klipp, val: 'bortvald', revision: null });
+  const tomt = await kortet();
+  assert.deepEqual([tomt.val, tomt.listans, tomt.foljerMed], ['bortvald', 'forval', false]);
+  let fore = await allt();
+  const brister = ['Inget klipp är valt på kortet ge kort 1 till plats 1. Välj ett förval på kartan.'];
+  const [status, sagt] = await kolla('utvecklare', id, { revision: 1 });
+  assert.deepEqual([status, (sagt as { brister: unknown }).brister], [200, brister]);
+  assert.deepEqual(await laggUt('utvecklare', id, tryck([a])), [422, { kod: 'ofullstandig', brister }]);
+  assert.deepEqual(await allt(), fore);
+
+  // Ångrat: då gäller listan, och ett tryck ger ingen ny version.
+  await valj({ slag: 'val', klipp, val: null, revision: tomt.rad!.revision });
+  const { ny: nyUtanVal } = await utlagd(id, tryck([a]));
+  assert.deepEqual([nyUtanVal, await steg.versioner(id)], [false, 1]);
+
+  // Ett ändrat kort når spelet först med trycket. Den förra versionen står kvar som den var.
+  await valj({ slag: 'direktiv', kort, beskrivning: 'Dealern ger lugnt', stamning: 'lugn', lugn: true, revision: null });
+  fore = await allt();
+  assert.partialDeepStrictEqual(await kolla('utvecklare', id, { revision: 1 }), [200, { brister: [], andrad: true }]);
+  assert.deepEqual(await allt(), fore);
+  assert.equal((await steg.spelet(spel)).scenversion, 1);
+  assert.equal((await utlagd(id, tryck([a]))).utlaggning, 2);
+  assert.deepEqual([(await steg.spelet(spel)).scenversion, await schemat(2)], [2, dealerId]);
+  assert.deepEqual(await steg.rader('SELECT * FROM studio.scene_versions WHERE scene_id = $1 AND version = 1', [id]), [forst]);
+  assert.equal((await utlagd(id, tryck([a]))).ny, false);
+  // De andra fallen delar dealern, så kortet får listans ord igen.
+  await valj({ slag: 'direktiv', kort, beskrivning: null, stamning: null, lugn: false, revision: 1 });
 });
 
 test('bara ett nytt namn går att lägga ut: bolagen ser det, versionen och spelen är desamma, och journalen får en rad utan namnet', async () => {
