@@ -7,7 +7,7 @@ import { PubliceringsFel } from '@scout/grund-publicering';
 import { lasEgenlobby, type Lobbykalla } from '../app/lobby/katalog.ts';
 import { efterUtloggning, egenvag, lobbyvag, valj } from '../app/lobby/lobbyval.ts';
 
-const kalla = (bolagslobby: Lobbykalla['bolagslobby']): Lobbykalla => ({ bolagslista: async () => assert.fail('bolagets lobby läser aldrig listan'), bolagslobby, finns: async () => true });
+const kalla = (bolagslobby: Lobbykalla['bolagslobby']): Lobbykalla => ({ bolagslista: async () => assert.fail('bolagets lobby läser aldrig listan'), bolagslobby });
 const egen = (slug: string, fran: Lobbykalla) => lasEgenlobby(slug, new URLSearchParams(), fran);
 const tom = (slug: string) => ({ bolag: { slug, namn: 'Provbolaget' }, spel: [] });
 /** Sidornas kod. De ritas inte i proven, så kopplingen läses här. */

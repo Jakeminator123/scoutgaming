@@ -13,13 +13,13 @@ function prov(...bolagen: Bolag[]) {
   const tabell = new Map(bolagen.map((bolag) => [bolag.slug, bolag]));
   const fragor: string[] = [];
   const tid = { nu: 1_000_000, svarstid: 0, nere: false };
-  const las = skapaBolagslager(async (slug) => {
+  const lager = skapaBolagslager(async (slug) => {
     fragor.push(slug);
     tid.nu += tid.svarstid;
     if (tid.nere) throw new Error('nere');
     return tabell.get(slug) ?? null;
   }, () => tid.nu);
-  return { tabell, fragor, tid, las };
+  return { tabell, fragor, tid, lager, las: lager.hitta };
 }
 
 test('samma adress frågar databasen en gång i tio sekunder, också när inget bolag har den', async () => {
@@ -89,8 +89,40 @@ test('nyckeln är hela adressen: liknande adresser får aldrig varandras bolag, 
   for (const slug of ['', 'Alpha', 'ALPHA', 'alpha ', 'alpha/', '%61lpha', 'alpha?bord=x', 'lobby', 'chef', '__proto__', 'a'.repeat(64)]) assert.equal(await las(slug), null, slug);
   assert.deepEqual(fragor, lika);
   // Ett svar för ett annat bolag är ett fel, och sparas inte.
-  const fel = skapaBolagslager(async () => rad('beta'));
+  const fel = skapaBolagslager(async () => rad('beta')).hitta;
   for (let nr = 0; nr < 2; nr++) await assert.rejects(fel('alpha'), /ett annat bolag/);
+});
+
+test('den som läser mer än bolaget frågar en gång varje gång när det är öppet, och inte igen i tio sekunder när inget öppet bolag har adressen', async () => {
+  const { lager, fragor, tid, tabell } = prov();
+  const lobbyer: string[] = [];
+  const oppna = new Set(['alpha']);
+  const las = (slug: string, trasig = false) => lager.las(slug, async () => {
+    lobbyer.push(slug);
+    if (trasig) throw new Error('nere');
+    return oppna.has(slug) ? { slug } : null;
+  });
+  for (let nr = 0; nr < 2; nr++) assert.deepEqual([await las('alpha'), await las('okant')], [{ slug: 'alpha' }, null]);
+  assert.deepEqual(lobbyer, ['alpha', 'okant', 'alpha']);
+  // Nejet gäller bara sin egen adress, och Skapa konto har nytta av det.
+  assert.equal(await lager.hitta('okant'), null);
+  assert.deepEqual(fragor, []);
+  oppna.add('okant');
+  tid.nu += LAGRINGSTID_MS - 1;
+  assert.equal(await las('okant'), null);
+  tid.nu += 1;
+  assert.deepEqual(await las('okant'), { slug: 'okant' });
+
+  // Ett bolag som lagret tror är öppet läses ändå, och stängs direkt.
+  tabell.set('alpha', rad('alpha'));
+  await lager.hitta('alpha');
+  oppna.delete('alpha');
+  assert.equal(await las('alpha'), null);
+  // Det som går sönder sparas aldrig, och fel form når aldrig databasen.
+  lobbyer.length = 0;
+  for (let nr = 0; nr < 2; nr++) await assert.rejects(las('beta', true), /nere/);
+  assert.equal(await las('Beta'), null);
+  assert.deepEqual(lobbyer, ['beta', 'beta']);
 });
 
 test('lagret växer inte av påhittade adresser: är det fullt går den äldsta', async () => {

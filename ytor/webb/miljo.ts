@@ -28,14 +28,16 @@ export function saknade(miljo: Miljo = process.env): readonly string[] {
   return Object.entries(KRAV).filter(([namn, las]) => las(miljo[namn]) === null).map(([namn]) => namn);
 }
 
-let loggat = '';
+/** Next ger sidorna och rutterna var sin kopia av den här filen. Det som redan är loggat ligger därför hos processen. */
+const LOGGAT = Symbol.for('scout.webb.saknade');
+const processen = globalThis as { [LOGGAT]?: string };
 
 /** Som saknade, med en rad i loggen: bara namnen, och bara när de har ändrats. Hälsan och lobbyn delar den. */
 export function saknadeMedLogg(): readonly string[] {
   const borta = saknade();
   const namnen = borta.join(', ');
-  if (namnen && namnen !== loggat) console.error(`Webben är inte klar. Saknas eller är fel: ${namnen}`);
-  loggat = namnen;
+  if (namnen && namnen !== processen[LOGGAT]) console.error(`Webben är inte klar. Saknas eller är fel: ${namnen}`);
+  processen[LOGGAT] = namnen;
   return borta;
 }
 
