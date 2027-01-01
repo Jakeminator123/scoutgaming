@@ -3,7 +3,7 @@
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
 import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
-import { halskal, iUrvalet, type Ruta, type Urval, type Vag } from './karta.ts';
+import { halskal, harRorelse, iUrvalet, type Ruta, type Urval, type Vag } from './karta.ts';
 
 /** `fil` är filen på klippet som ska spelas. Utan den tar `planera` i leden.ts filen på klippet som vägen visar. */
 export type Vald = { readonly ruta: Ruta; readonly vag: Vag; readonly fil?: string | null };
@@ -65,7 +65,9 @@ const sammaMal = (a: Klippmal, b: Klippmal): boolean => a.plats === b.plats && (
 export function grannarna(rutor: readonly Ruta[], vald: Vald, urval: Urval): { readonly fore: Vald | null; readonly efter: Vald | null } {
   const { ruta: { handling, mal }, vag: { fran, till } } = vald;
   const har = nyckeln(vald);
-  const alla = (bland: readonly Ruta[]): readonly Vald[] => bland.flatMap((ruta) => spelbara(ruta, urval).map((vag) => ({ ruta, vag })));
+  // Ett förval utan rörelse har inget att visa. Utan filtret hade `planera` tagit ett bortvalt klipp på samma väg.
+  const alla = (bland: readonly Ruta[]): readonly Vald[] =>
+    bland.flatMap((ruta) => spelbara(ruta, urval).filter(harRorelse).map((vag) => ({ ruta, vag })));
   const hela = alla(iUrvalet(rutor, urval).filter((ruta) => !KORTETS_DELAR.has(ruta.handling)));
   // Hemvägen krävs aldrig, men hör till kortet. Därför söks delarna bland alla rutor, också när bara det som krävs är valt.
   const delen = (sokt: Handling, moter: (vag: Vag) => boolean): Vald | undefined =>

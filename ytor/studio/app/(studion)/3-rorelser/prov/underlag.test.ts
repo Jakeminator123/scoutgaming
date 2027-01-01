@@ -129,6 +129,23 @@ test('ett flyttat klipp spelas med sin egen fil också som granne till ett annat
   assert.deepEqual([led!.fil, led!.lagger?.id, led!.tar], ['vila.A1-A1', 'DC2', ['DC2']]);
 });
 
+test('grannen är aldrig ett bortvalt klipp i stället för ett förval utan rörelse', () => {
+  const hemat = FORSTA_RADERNA.find(({ handling }) => handling === 'fran-skon')!;
+  /** Klippet före vändningen, när dealern har ett eget förval utan rörelse på vägen från skon. */
+  const grannen = (falt: Partial<Kartklipp>) => {
+    const { rutor } = kartanFor(somKarta(DOCKAN, [
+      ...FORSTA_RADERNA.map((rad) => inlagt(rad, rad === hemat ? falt : {})), eget(hemat, { val: 'forval', granskning: 'godkand', foljerMed: true }),
+    ]));
+    assert.equal(laget(rutan(rutor, 'fran-skon'), ALLT), 'finns');
+    const vandningen = rutan(rutor, 'vand-kort');
+    const { fore } = grannarna(rutor, { ruta: vandningen, vag: forstaVagen(vandningen, ALLT)! }, ALLT);
+    return [fore!.ruta.id, planera([fore!]).led[0]!.fil];
+  };
+  assert.notEqual(grannen({ val: 'bortvald', foljerMed: false })[0], 'fran-skon');
+  // Är listans kvar som variant spelas den så länge, som i steg 4.
+  assert.deepEqual(grannen({ val: 'variant' }), ['fran-skon', 'fran-skon.A2.3-A1']);
+});
+
 test('dealerns eget förval går före listans på ett kort som inte är inlagt', () => {
   const rad = STANDARD_1.find(({ val, mal }) => val === 'forval' && mal.hand === 2)!;
   const { rutor } = kartanFor(somKarta(DOCKAN, [...INLAGDA, eget(rad, { val: 'forval', granskning: 'godkand', foljerMed: true })]));
