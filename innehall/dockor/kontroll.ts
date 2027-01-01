@@ -1,6 +1,8 @@
-// Prövar en dealer som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt.
+// Prövar en dealer och en färdig docka som kommer utifrån. Ren kod, så att fliken och servern svarar likadant.
 import { type Falt, provaPost, text } from '@scout/innehall-bord/kontroll';
-import type { Dealer } from './format.ts';
+import { HANDPROFILER as HANDMATT, MIMIK } from '@scout/innehall-rigg/format';
+import { kontrolleraHud, kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
+import { type Dealer, type Dockprov, type Handprofil, HANDPROFILER } from './format.ts';
 
 const DEALER: Falt = {
   namn: ['namnet', text(120)],
@@ -9,6 +11,241 @@ const DEALER: Falt = {
   agare: ['ägaren', (v) => (v === 'scout' ? null : 'ska vara Scout')],
 };
 
+/** Varje brist är en mening, och en tom lista betyder godkänt. */
 export function provaDealer(dealer: Dealer): readonly string[] {
   return provaPost(dealer, 'Dealern', DEALER);
+}
+
+// Dockan ------------------------------------------------------------------------------------------------------------------
+
+/** 256 MiB. Uppladdningen har en egen, lägre gräns. */
+export const STORSTA_DOCKFIL = 256 * 1024 * 1024;
+export const dockfilForStor = (bytes: number): boolean => bytes > STORSTA_DOCKFIL;
+
+/** Så långt från profilen får handryggen och handens längd vara, i millimeter. */
+const PASSAR_MM = 3;
+/** Högre än så kan figurmodellen inte ställa en docka. Det brukar betyda att filen är i centimeter. */
+const HOGSTA_M = 3;
+/** Packade filer är redan lätta varianter. Ur dem går det inte att läsa huden, och källan ska vara den tunga. */
+const PACKAD = new Set(['EXT_meshopt_compression', 'KHR_draco_mesh_compression']);
+
+type Nod = { name?: string; mesh?: number; skin?: number; children?: number[]; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] };
+type Yta = { attributes: Record<string, number>; targets?: unknown[] };
+type Dokument = {
+  asset: { version: string };
+  buffers: { byteLength: number; uri?: string }[];
+  bufferViews: { buffer: number; byteLength: number; byteOffset?: number; byteStride?: number }[];
+  accessors: { type: string; componentType: number; count: number; normalized?: boolean; bufferView: number; byteOffset?: number; sparse?: unknown }[];
+  images?: { uri?: string }[];
+  extensionsRequired?: string[];
+  nodes: Nod[];
+  skins: { joints: number[]; inverseBindMatrices?: number }[];
+  meshes: { primitives: Yta[]; extras?: { targetNames?: string[] } }[];
+};
+
+/** Filens andra del, med alla tal. Den första delen är dokumentet. */
+const talens = (fil: Uint8Array): DataView => {
+  const start = 28 + new DataView(fil.buffer, fil.byteOffset, fil.byteLength).getUint32(12, true);
+  return new DataView(fil.buffer, fil.byteOffset + start, fil.byteLength - start);
+};
+
+/** Är filen en hel GLB i version 2 med allt i sig? Kastar när dokumentet inte går att läsa. */
+function arHel(fil: Uint8Array): boolean {
+  if (fil.byteLength < 28 || dockfilForStor(fil.byteLength)) return false;
+  const vy = new DataView(fil.buffer, fil.byteOffset, fil.byteLength);
+  const tal = (plats: number): number => vy.getUint32(plats, true);
+  const slut = 20 + tal(12);
+  if (tal(0) !== 0x46546c67 || tal(4) !== 2 || tal(8) !== fil.byteLength || tal(16) !== 0x4e4f534a || slut + 8 > fil.byteLength) return false;
+  if (tal(slut + 4) !== 0x004e4942 || slut + 8 + tal(slut) !== fil.byteLength) return false;
+  const dok = JSON.parse(new TextDecoder().decode(fil.subarray(20, slut))) as Dokument;
+  const [buffert, ...fler] = dok.buffers;
+  const ryms = ({ buffer, byteOffset = 0, byteLength }: Dokument['bufferViews'][number]): boolean =>
+    buffer === 0 && byteOffset >= 0 && byteLength >= 0 && byteOffset + byteLength <= buffert!.byteLength;
+  return dok.asset.version.startsWith('2.') && fler.length === 0 && buffert!.byteLength <= tal(slut) && dok.bufferViews.every(ryms)
+    && [buffert!, ...(dok.images ?? [])].every(({ uri }) => uri === undefined) && !dok.extensionsRequired?.some((namn) => PACKAD.has(namn));
+}
+
+/** Blick, blinkning och mun. Blicken är två ögonleder eller alla åtta former, som i figurmodellen. */
+function harOgonOchMun({ nodes, skins, meshes }: Dokument): boolean {
+  const leder = new Set(skins.flatMap(({ joints }) => joints.map((nr) => nodes[nr]!.name)));
+  const former = new Set(meshes.flatMap(({ primitives, extras }) => {
+    const antal = Math.min(...primitives.map(({ targets }) => targets?.length ?? 0));
+    return extras?.targetNames?.slice(0, antal) ?? [];
+  }));
+  const ogonleder = (leder.has('eye.L') || leder.has('eyeL')) && (leder.has('eye.R') || leder.has('eyeR'));
+  const blick = ogonleder || MIMIK.gemensam.filter((namn) => namn.startsWith('eyeLook')).every((namn) => former.has(namn));
+  return blick && ['eyeBlinkLeft', 'eyeBlinkRight', 'jawOpen'].every((namn) => former.has(namn));
+}
+
+// Måtten ------------------------------------------------------------------------------------------------------------------
+
+type Punkt = readonly [number, number, number];
+/** Fyra kolumner med fyra tal. */
+type Matris = readonly number[];
+
+const minus = (a: Punkt, b: Punkt): Punkt => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const gange = (a: Punkt, b: Punkt): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const langden = (a: Punkt): number => Math.hypot(...a);
+const skala = (a: Punkt, tal: number): Punkt => [a[0] * tal, a[1] * tal, a[2] * tal];
+
+const ihop = (a: Matris, b: Matris): Matris =>
+  Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((summa, k) => summa + a[k * 4 + (i % 4)]! * b[i - (i % 4) + k]!, 0));
+
+function lokalt({ matrix, translation: [x, y, z] = [0, 0, 0], rotation: [a, b, c, d] = [0, 0, 0, 1], scale: [u, v, w] = [1, 1, 1] }: Nod): Matris {
+  if (matrix) return matrix;
+  const [q, r, s, t] = [a!, b!, c!, d!];
+  return [
+    (1 - 2 * (r * r + s * s)) * u!, 2 * (q * r + s * t) * u!, 2 * (q * s - r * t) * u!, 0,
+    2 * (q * r - s * t) * v!, (1 - 2 * (q * q + s * s)) * v!, 2 * (r * s + q * t) * v!, 0,
+    2 * (q * s + r * t) * w!, 2 * (r * s - q * t) * w!, (1 - 2 * (q * q + r * r)) * w!, 0,
+    x!, y!, z!, 1,
+  ];
+}
+
+/** Varje nods läge i världen. En nod som är sin egen förälder fyller stacken, och det är också ett fel. */
+function varldar(noder: readonly Nod[]): Matris[] {
+  const foralder = new Map(noder.flatMap(({ children = [] }, nr) => children.map((barn) => [barn, nr] as const)));
+  const klara: Matris[] = [];
+  const varld = (nr: number): Matris => {
+    const over = foralder.get(nr);
+    return (klara[nr] ??= over === undefined ? lokalt(noder[nr]!) : ihop(varld(over), lokalt(noder[nr]!)));
+  };
+  return noder.map((_, nr) => varld(nr));
+}
+
+const LASARE: Readonly<Record<number, readonly [metod: 'getInt8' | 'getUint8' | 'getInt16' | 'getUint16' | 'getFloat32', bytes: number, storst: number]>> = {
+  5120: ['getInt8', 1, 127], 5121: ['getUint8', 1, 255], 5122: ['getInt16', 2, 32_767], 5123: ['getUint16', 2, 65_535], 5126: ['getFloat32', 4, 1],
+};
+
+type Tal = { readonly antal: number; readonly tal: (nr: number, del: number) => number };
+
+/** Talen i en av filens listor. Läsning utanför filen kastar. */
+function lista({ accessors, bufferViews }: Dokument, bin: DataView, nr: number, delar: number): Tal {
+  const { componentType, count, normalized, bufferView, byteOffset = 0, sparse } = accessors[nr]!;
+  const vy = bufferViews[bufferView]!;
+  const [metod, bytes, storst] = LASARE[componentType]!;
+  if (sparse) throw new Error('Listan är gles.');
+  const start = (vy.byteOffset ?? 0) + byteOffset;
+  const steg = vy.byteStride ?? bytes * delar;
+  const delat = normalized ? storst : 1;
+  return { antal: count, tal: (rad, del) => bin[metod](start + rad * steg + del * bytes, true) / delat };
+}
+
+type Hand = { readonly handrygg: number; readonly langd: number; readonly bredd: number };
+const SIDOR = ['Left', 'Right'] as const;
+
+/**
+ * Dockans höjd i meter, och händerna i millimeter som om hon var så lång som profilerna utgår från. Huden mäts i grundställningen.
+ * Handryggen är från handled till långfingerknoge. Längden är den hud som når längst åt samma håll, och bredden är tvärs över
+ * knogarna, båda utan tummen. Så mäter också games.
+ */
+function mat(dok: Dokument, bin: DataView): { hojd: number; hander: Hand[] } {
+  const { nodes, skins, meshes } = dok;
+  const iVarlden = varldar(nodes);
+  const namn = nodes.map((nod) => nod.name ?? '');
+  const hud: readonly [Punkt[], Punkt[]] = [[], []];
+  let [lagst, hogst] = [Infinity, -Infinity];
+
+  for (const { mesh, skin } of nodes) {
+    if (mesh === undefined || skin === undefined) continue;
+    const { joints, inverseBindMatrices } = skins[skin]!;
+    const grund = inverseBindMatrices === undefined ? null : lista(dok, bin, inverseBindMatrices, 16);
+    const leder = joints.map((nod, led) => (grund ? ihop(iVarlden[nod]!, Array.from({ length: 16 }, (_, k) => grund.tal(led, k))) : iVarlden[nod]!));
+    const handen = joints.map((nod) => SIDOR.findIndex((sida) => namn[nod]!.startsWith(`${sida}Hand`) && !namn[nod]!.includes('Thumb')));
+    for (const { attributes } of meshes[mesh]!.primitives) {
+      const platser = lista(dok, bin, attributes.POSITION!, 3);
+      const nummer = lista(dok, bin, attributes.JOINTS_0!, 4);
+      const vikter = lista(dok, bin, attributes.WEIGHTS_0!, 4);
+      for (let i = 0; i < platser.antal; i++) {
+        const [px, py, pz] = [platser.tal(i, 0), platser.tal(i, 1), platser.tal(i, 2)];
+        let [x, y, z, tyngst, led] = [0, 0, 0, 0, 0];
+        for (let k = 0; k < 4; k++) {
+          const vikt = vikter.tal(i, k);
+          if (vikt === 0) continue;
+          const nr = nummer.tal(i, k);
+          const m = leder[nr]!;
+          if (vikt > tyngst) [tyngst, led] = [vikt, nr];
+          x += vikt * (m[0]! * px + m[4]! * py + m[8]! * pz + m[12]!);
+          y += vikt * (m[1]! * px + m[5]! * py + m[9]! * pz + m[13]!);
+          z += vikt * (m[2]! * px + m[6]! * py + m[10]! * pz + m[14]!);
+        }
+        lagst = Math.min(lagst, y);
+        hogst = Math.max(hogst, y);
+        hud[handen[led]!]?.push([x, y, z]);
+      }
+    }
+  }
+
+  const hojd = hogst - lagst;
+  const mm = HANDMATT.referensMm / hojd;
+  const plats = (led: string): Punkt => {
+    const m = iVarlden[namn.indexOf(led)]!;
+    return [m[12]!, m[13]!, m[14]!];
+  };
+  const hander = SIDOR.map((sida, nr): Hand => {
+    const handled = plats(`${sida}Hand`);
+    const rygg = minus(plats(`${sida}HandMiddle1`), handled);
+    const handrygg = langden(rygg);
+    const fram = skala(rygg, 1 / handrygg);
+    const knogar = minus(plats(`${sida}HandIndex1`), plats(`${sida}HandPinky1`));
+    const snett = minus(knogar, skala(fram, gange(knogar, fram)));
+    const tvars = skala(snett, 1 / langden(snett));
+    let [langd, vanster, hoger] = [0, Infinity, -Infinity];
+    for (const punkt of hud[nr]!) {
+      const fran = minus(punkt, handled);
+      const ut = gange(fran, fram);
+      langd = Math.max(langd, ut);
+      if (Math.abs(ut - handrygg) > 0.14 * handrygg) continue;
+      vanster = Math.min(vanster, gange(fran, tvars));
+      hoger = Math.max(hoger, gange(fran, tvars));
+    }
+    return { handrygg: handrygg * mm, langd: langd * mm, bredd: Math.max(0, hoger - vanster) * mm };
+  });
+  return { hojd, hander };
+}
+
+/** Den av profilerna som ligger närmast båda händerna, i handrygg, längd och bredd tillsammans. */
+function narmaste(profiler: readonly Handprofil[], hander: readonly Hand[]): Handprofil | null {
+  const ifran = (profil: Handprofil): number => {
+    const matt = HANDMATT.profiler[profil]!;
+    return Math.hypot(...hander.flatMap((hand) => (['handrygg', 'langd', 'bredd'] as const).map((falt) => hand[falt] - matt[falt])));
+  };
+  return profiler.toSorted((a, b) => ifran(a) - ifran(b))[0] ?? null;
+}
+
+/**
+ * Prövar hela filen och svarar med en kod, aldrig en text. Kastar aldrig. `olaslig` är en fil som inte går att läsa eller saknar
+ * en del, och `ror-sig-inte` en hel fil vars skelett eller hud inte duger. Uppgifterna som filen bär om sig själv läses inte.
+ */
+export function provaDockfil(fil: Uint8Array): Dockprov {
+  try {
+    if (!arHel(fil)) return { lage: 'nekad', brist: 'olaslig' };
+  } catch {
+    return { lage: 'nekad', brist: 'olaslig' };
+  }
+  try {
+    kontrolleraHud(fil);
+    // Här står lednamnen utan det prefix som vissa program sätter framför dem.
+    const dok = kontrolleraLeder(fil).doc as unknown as Dokument;
+    const leder = [...new Set(dok.skins.flatMap(({ joints }) => joints))].map((nr) => dok.nodes[nr]!.name);
+    const { hojd, hander } = mat(dok, talens(fil));
+    const matt = [hojd, ...hander.flatMap((hand) => Object.values(hand))];
+    if (leder.includes(undefined) || new Set(leder).size < leder.length || !matt.every(Number.isFinite) || hojd <= 0 || hojd > HOGSTA_M) {
+      return { lage: 'nekad', brist: 'ror-sig-inte' };
+    }
+    const passar = HANDPROFILER.filter((namn) => {
+      const { handrygg, langd } = HANDMATT.profiler[namn]!;
+      return hander.every((hand) => Math.abs(hand.handrygg - handrygg) <= PASSAR_MM && Math.abs(hand.langd - langd) <= PASSAR_MM);
+    });
+    const profil = narmaste(passar, hander);
+    return {
+      lage: 'mottagen',
+      brister: [...(harOgonOchMun(dok) ? [] : ['ogon-mun' as const]), ...(profil === null ? ['handstorlek' as const] : [])],
+      profil,
+      narmast: profil ?? narmaste(HANDPROFILER, hander)!,
+      kallhojdMm: Math.max(1, Math.round(hojd * 1000)),
+    };
+  } catch {
+    return { lage: 'nekad', brist: 'ror-sig-inte' };
+  }
 }
