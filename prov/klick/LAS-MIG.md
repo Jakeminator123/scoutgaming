@@ -497,7 +497,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 - **Det långa flödet är delat:** *den grå studion med bara tangentbordet* var ett fall och tog som mest 39,6 sekunder, den 1 januari. Det är nu två, och de tog 19,6 och 17,4 sekunder i den första körningen i CI. Delningen ligger före *Nästa: Lägg ut*. Där det första fönstret stängs hade den första delen blivit omkring 31 sekunder.
 - **De två jobben är mätta en gång,** i den första körningen i CI efter delningen: provsteget tog 86 sekunder i `klick-studion-1` och 71 i `klick-studion-2`, och hela jobben 107 och 88. Raderna är det längsta av den körningen och de äldre. Hämtningen och starten räknas i båda, med samma tal: i körningen tog de 17 och 20 sekunder i det första jobbet och 14 och 27 i det andra.
 - **Mätta en gång i CI efter delningen:** de två första fallen i `klick-studion-2`, 19,6 och 17,4 sekunder. Provsteget tog då 84 sekunder. De andra fem är det längsta i CI till och med den 1 januari, då provsteget tog 110 sekunder.
-- **Inte mätt i CI än:** *en hel hand med en filmdealer*. Talet är den längsta av fyra körningar på en lastad egen dator (13,2 till 14,2). Rätta raden efter första körningen i CI. Inte heller *Justera*: talet är den längsta av fem körningar på samma dator (8,2 till 19,2).
+- **Inte mätt i CI än:** *en hel hand med en filmdealer*. Talet är den längsta av fyra körningar på en lastad egen dator (13,2 till 14,2). Rätta raden efter första körningen i CI. Inte heller *Justera*: talet är den längsta av sju körningar på samma dator (8,2 till 19,2).
 - **De andra filerna** i `klick-studion-2` går samtidigt och tar under 10 sekunder var, utöver sin databas. De räknas inte.
 
 #### `klick-studion-1`
