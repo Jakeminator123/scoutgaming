@@ -91,6 +91,7 @@ Innan någon öppnar ett lås ska allt det här vara klart:
 8. Koden som ber leverantören radera och sparar svaret på köpet finns (6.8-2). Raderingen av en person väntar på det för varje köp som har ett nummer, också ett misslyckat.
 9. Det är bestämt vad som händer när leverantören drar mer än det högsta priset. I dag sparas det verkliga beloppet och jobbet säger det, men nästa köp stoppas bara av dygnets tak.
 10. En film tvättas från sina uppgifter innan den skickas, som bilderna gör i dag. Det gäller filmköpen.
+11. `raderaDealer` i `innehall/dockor` nekar en dealer med ett köp i `submitted` eller `unknown`, också när köpets jobb är slut (6.7-6). I dag ser den bara jobb som väntar eller går. Raderas dealern går ett köp som lyckades aldrig att hämta hem eller avsluta, för jobbet stannar på `samtycke`, och köpet räknas med högsta priset i dygnets tak för alltid. Det som saknas är en läsande dörr här som `raderaDealer` frågar under dealerns lås, och prov på båda lägena och på ett avslutat köp, som inte ska stoppa.
 
 Ändra sedan provet i samma PR som öppnar låset, så att det säger exakt vad som är öppet.
 

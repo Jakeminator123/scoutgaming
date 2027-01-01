@@ -30,3 +30,10 @@ test('varje fält prövas, och varje brist är en mening', () => {
   assert.equal(provaDealer(med({ namn: '', slag: '', person: '', agare: '' })).length, 4, 'alla brister på en gång');
   assert.deepEqual(provaDealer(null as unknown as Dealer), ['Dealern saknas eller har fel form.']);
 });
+
+test('en ny dealer får inte heta som en raderad', () => {
+  for (const namn of ['Raderad dealer', ' raderad   DEALER ', 'Raderad\tdealer']) {
+    assert.deepEqual(provaDealer(med({ namn })), ['Dealern: namnet är det som en raderad dealer får.'], namn);
+  }
+  for (const namn of ['Raderad dealer 2', 'Raderaddealer']) assert.deepEqual(provaDealer(med({ namn })), [], namn);
+});
