@@ -29,6 +29,7 @@ type Summor = readonly { valuta: string; rundor: number; netto: number }[];
 type Bolagets = {
   lasSpelsidan: Arbete<{ bolag: Bolag; harFlera: boolean; farSkapa: boolean; spelen: Spelen }>;
   lasRundor(nu: Date): Arbete<ReadonlyMap<string, number>>;
+  kortet(spel: Spelen[number], bolag: Bolag, rundor: null): { id: string; namn: string; bordBytt: boolean };
 };
 type I = { val: { dagar: 7 | 30; valuta: string | null }; nu: Date };
 type Rapport = {
@@ -60,7 +61,8 @@ type Kvarval = { id: string; slag: string };
 type Dealerrad = { scen: string; version: number; slag: string; namn: string; spelnamn: string; bild: string | null; bakgrund: string; bord: string; kvar?: string };
 type Speletssida = {
   spel: { adress: string; namn: string; revision: number; lage: string };
-  valen: { dealers: readonly Dealerrad[]; ejKlara: readonly string[]; kvar?: { bakgrunder: readonly Kvarval[]; bord: readonly Kvarval[] } };
+  valen: { dealers: readonly Dealerrad[]; ejKlara: readonly string[]; kvar?: { bakgrunder: readonly Kvarval[]; bord: readonly Kvarval[] };
+    sparat?: { bakgrund: string | null; bord: string | null }; bytt?: { scen: string; form: string } };
   nu: { scen: string; bakgrund: string; bord: string; namn: string; sprak: string; grans: string };
 };
 type Spelets = {
@@ -70,7 +72,7 @@ type Spelets = {
 type Spelbordet = { spel: { namn: string; adress: string }; bordId: string | null };
 type Kortleken = { lasSpelbordet(tx: Tx, aktor: BolagsAktor | ScoutAktor, bolagId: string, adress: string): Promise<Spelbordet | null> };
 type Kortlekssidan = { lasKortlekssidan: Arbete<(Spelbordet & { bolag: Bolag; harFlera: boolean }) | null> };
-type Skrivningen = { publiceraNytt(p: Bolagslage, u: object): Promise<{ adress: string }> };
+type Skrivningen = Record<'publiceraNytt' | 'andraSpel', (p: Bolagslage, u: object) => Promise<{ adress: string }>>;
 type Listan = {
   lasBolagslistan(tx: Tx, aktor: ScoutAktor): Promise<readonly { bolag: Bolag; oppna: number }[]>;
   lasResultaten(tx: Tx, aktor: ScoutAktor, nu: Date): Promise<ReadonlyMap<string, Summor>>;
@@ -92,7 +94,7 @@ const webbens = async <T>(fil: string): Promise<T> =>
   (await import(pathToFileURL(join(import.meta.dirname, '../../../../ytor/webb', fil)).href)) as T;
 const { medBolag } = await webbens<Skyddet>('delar/med-bolag.ts');
 const { lasKalla } = await webbens<Lasningen>('delar/las.ts');
-const { lasSpelsidan, lasRundor } = await webbens<Bolagets>('app/spelbolag/[bolag]/spelen.ts');
+const { lasSpelsidan, lasRundor, kortet } = await webbens<Bolagets>('app/spelbolag/[bolag]/spelen.ts');
 const { lasBolaget, lasBolagetsRapport, lasScener } = await webbens<Chefens>('app/chef/bolag/bolaget.ts');
 const { lasEgenRapport } = await webbens<Rapporten>('app/spelbolag/[bolag]/rapport/rapporten.ts');
 const { lasOversikten } = await webbens<Oversikten>('app/chef/oversikten.ts');
@@ -102,7 +104,7 @@ const { lasNyttSpelsidan } = await webbens<Nytts>('app/spelbolag/[bolag]/nytt/ny
 const { lasSpeletssida, medSpeletsRad } = await webbens<Spelets>('app/spelbolag/[bolag]/spel/[spel]/spelet.ts');
 const { lasSpelbordet } = await webbens<Kortleken>('delar/kortleken.ts');
 const { lasKortlekssidan } = await webbens<Kortlekssidan>('app/spelbolag/[bolag]/spel/[spel]/kortleken/kortlekssidan.ts');
-const { publiceraNytt } = await webbens<Skrivningen>('app/spelbolag/publicera.ts');
+const { publiceraNytt, andraSpel } = await webbens<Skrivningen>('app/spelbolag/publicera.ts');
 const { lasBolagslistan, lasResultaten } = await webbens<Listan>('app/chef/bolag/bolagslista.ts');
 const { lasSpelarna, lasSpelaren, lasHandelserna } = await webbens<Kontona>('app/chef/konton/spelare.ts');
 const { lasPersonalen } = await webbens<Personalens>('app/chef/konton/personal/personalen.ts');
@@ -856,4 +858,99 @@ test('ett borttaget bolag har kvar sitt namn i översikten, hos spelaren och i j
   ]);
   // Dess egen journal går inte att läsa, så raderna finns bara i den för alla.
   await assert.rejects(lasa((tx) => lasHandelser(tx, aktor, { bolagId: bolag })), (fel) => fel instanceof SakertFel && fel.kod === 'saknas');
+});
+
+// Bordet som är bytt. Sist, för spelet hade synts i proven av journalen och av det som väntar på chefen ------------
+
+test('ett spel med ett bytt bord: bara det egna bolaget ser det, aldrig vilket bord som är sparat, och bara ett nytt val släpper det', async () => {
+  const [a, lasaren, b, scout] = [await som('aAdmin', 'operator'), await som('aLasare', 'operator'), await som('bAdmin', 'operator'), await som('scout', 'scout')];
+  const skriv = async (gor: Arbete<unknown>): Promise<void> => {
+    const kor = skyddad(app, { slag: 'skriv', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+      await medBolag('spel.publicera', gor)(tx, aktor, { delar });
+      return svar(200, { ok: true });
+    });
+    const begaran = new Request(`${URSPRUNG}/api/prov`, { method: 'POST', headers: new Headers([...a, ['origin', URSPRUNG]]) });
+    assert.equal((await kor(begaran, { params: Promise.resolve({ bolag: 'bolag-a', spel: 'bytt-bord' }) })).status, 200);
+  };
+  const [start, , salong] = EGNA_SCENER.map(({ sceneId }) => sceneId) as [string, string, string];
+  const val = { sprak: 'sv', grans: 'prive', scen: start, version: 1, bakgrund: null, bord: null };
+  await skriv((p) => publiceraNytt(p, { ...val, nyckel: randomUUID(), namn: 'Bytt bord' }));
+
+  /** Spelets versioner som de står i databasen, äldst först. */
+  const versionerna = async (): Promise<Record<string, unknown>[]> => {
+    let rader: Record<string, unknown>[] = [];
+    await somMigrator(async (admin) => {
+      ({ rows: rader } = await admin.query(
+        `SELECT v.* FROM publish.game_versions v JOIN publish.games g ON g.id = v.game_id WHERE g.operator_id = $1 AND g.name = 'Bytt bord' ORDER BY v.version`, [BOLAG.a]));
+    });
+    return rader;
+  };
+  // Så lämnar Lägg ut spelet när dealerns bord har en annan form än bolagets.
+  let sparat = '';
+  await somMigrator(async (admin) => {
+    const { rows: [bord] } = await admin.query<{ id: string }>('SELECT table_design_id AS id FROM studio.scene_versions WHERE scene_id = $1', [salong]);
+    sparat = bord!.id;
+    await admin.query(
+      `INSERT INTO publish.game_versions
+       SELECT (jsonb_populate_record(n, jsonb_build_object('version', 2, 'request_id', gen_random_uuid(), 'own_table_design_id', $2::uuid))).*
+       FROM publish.games g JOIN publish.game_versions n ON n.game_id = g.id WHERE g.operator_id = $1 AND g.name = 'Bytt bord'`, [BOLAG.a, sparat]);
+    await admin.query("UPDATE publish.games SET current_version = 2 WHERE operator_id = $1 AND name = 'Bytt bord'", [BOLAG.a]);
+  });
+
+  const korten: Arbete<ReturnType<typeof kortet>[]> = async (p) => {
+    const { spelen, bolag } = await lasSpelsidan(p);
+    return spelen.map((spel) => kortet(spel, bolag, null));
+  };
+  const bytta = async (huvuden: Headers) => {
+    const alla = data(await bolagets(huvuden, 'bolag-a', 'spel.lasa', korten));
+    assert.ok(!JSON.stringify(alla).includes(sparat), 'bordets id');
+    return alla.filter(({ bordBytt }) => bordBytt).map(({ namn }) => namn);
+  };
+  for (const huvuden of [a, lasaren]) assert.deepEqual(await bytta(huvuden), ['Bytt bord']);
+
+  let korda = 0;
+  const andraSidan = (huvuden: Headers, slug: string) => oppna<'operator', Speletssida | null>(
+    '/spelbolag/[bolag]/spel/[spel]', slug, huvuden, (tx, aktor) => medBolag('spel.publicera', async (p) => {
+      korda += 1;
+      return lasSpeletssida(p);
+    })(tx, aktor, { delar: { bolag: slug, spel: 'bytt-bord' } }), 'bytt-bord');
+  const rakna: Arbete<unknown> = async (p) => {
+    korda += 1;
+    return korten(p);
+  };
+  for (const slug of ['bolag-a', 'finns-inte']) {
+    assert.deepEqual(await bolagets(b, slug, 'spel.lasa', rakna), { nej: 'nekad' }, slug);
+    assert.deepEqual(await rutt(b, slug, 'spel.publicera', rakna), { status: 404, kod: 'saknas', text: '{"kod":"saknas"}' }, slug);
+    assert.deepEqual(await andraSidan(b, slug), { nej: 'nekad' }, slug);
+  }
+  for (const huvuden of [scout, new Headers()]) {
+    assert.deepEqual(await bolagets(huvuden, 'bolag-a', 'spel.lasa', rakna), { nej: 'logga_in' });
+    assert.deepEqual(await andraSidan(huvuden, 'bolag-a'), { nej: 'logga_in' });
+  }
+  assert.deepEqual(await andraSidan(lasaren, 'bolag-a'), { nej: 'nekad' });
+  assert.equal((await rutt(lasaren, 'bolag-a', 'spel.publicera', rakna)).status, 403);
+  assert.equal(korda, 0);
+  // Hos bolag B är adressen ett spel som inte finns.
+  assert.equal(data(await andraSidan(b, 'bolag-b')), null);
+
+  const sidan = data(await andraSidan(a, 'bolag-a')) ?? assert.fail('Ändra spel saknas');
+  const dealern = sidan.valen.dealers.find(({ scen }) => scen === start) ?? assert.fail('Dealern saknas');
+  assert.deepEqual([sidan.nu.scen, sidan.nu.bord, sidan.valen.bytt, sidan.valen.sparat], [
+    start, 'eget', { scen: start, form: 'halvcirkel' }, { bakgrund: null, bord: dealern.bord },
+  ]);
+
+  const fore = await versionerna();
+  assert.deepEqual(fore.map((rad) => rad.own_table_design_id), [null, sparat]);
+  const andra = async (nytt: object) => {
+    const { spel: { revision } } = data(await andraSidan(a, 'bolag-a')) ?? assert.fail('Ändra spel saknas');
+    await skriv((p) => andraSpel(p, { ...val, revision, namn: 'Bytt bord', begaran: randomUUID(), ...nytt }));
+    return (await versionerna()).map((rad) => [rad.table_design_id, rad.own_table_design_id]);
+  };
+  assert.deepEqual(await andra({ grans: 'high' }), [[null, null], [null, sparat], [null, sparat]]);
+  assert.deepEqual(await bytta(a), ['Bytt bord']);
+  // Dealerns bord, valt med sitt namn.
+  assert.deepEqual(await andra({ grans: 'high', bord: dealern.bord }), [[null, null], [null, sparat], [null, sparat], [dealern.bord, null]]);
+  for (const huvuden of [a, lasaren]) assert.deepEqual(await bytta(huvuden), []);
+  assert.equal(data(await andraSidan(a, 'bolag-a'))?.valen.bytt, undefined);
+  assert.deepEqual((await versionerna()).slice(0, 2), fore);
 });

@@ -12,7 +12,6 @@ import { bolaget } from '../../../../texter/chef/bolag.ts';
 import { installningar } from '../../../../texter/chef/kontroll.ts';
 import { lasBolaget, lasBolagetsRapport, lasScener } from '../bolaget.ts';
 import { Knapplas } from './knapplas.tsx';
-import { LaggTill } from './lagg-till.tsx';
 import { Resultat } from './resultat.tsx';
 import { Scener } from './scener.tsx';
 import { Spel } from './spel.tsx';
@@ -50,7 +49,6 @@ export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasB
             <Spel bolag={bolag} spelen={spelen} />
             <Resultat rapport={rapport} slug={bolag.slug} />
             <Scener scenerna={scenerna} bolag={aktivt ? bolag.slug : null} />
-            {aktivt ? <LaggTill aktor={aktor} bolag={bolag} /> : null}
           </Knapplas>
         </Sida>
       </Skal>

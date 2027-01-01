@@ -12,6 +12,7 @@ import type { Scenutkast } from '../format.ts';
 import { kortbrister, provaScen, tommaKort } from '../kontroll.ts';
 import { frysDocka, lasDockansLista, lasPublikScen, skapaScen, skapaUtkast, sparaScenversion, sparaUtkast } from '../lagring.ts';
 import { fastId } from '../rader.ts';
+import { nyBild } from './hjalp-utlagt.ts';
 import { baraPublikt, fixturdocka, kopiera, laggIn, laggInDelar, medScener, nyFil, nyttId, publikDocka } from './hjalp.ts';
 
 const [SCEN, UTAN_UTKAST] = [nyttId(2301), nyttId(2302)];
@@ -149,6 +150,23 @@ test('samma val en gång till ger varken en ny version eller ett nytt schema', a
   const fore = await allt(pool);
   assert.deepEqual(await lagg(studio), { utfall: 'oforandrad', version: 1, anmarkningar: [] });
   assert.deepEqual(await allt(pool), fore);
+});
+
+test('en version har både dealerns val och sparningens bild, och bara valet är en ändring', async (t) => {
+  const { pool, studio } = await medVal(t);
+  const delarna = async () => (await versionerna(pool)).map(({ schedule_id: schema, still_asset_id: bild }) => [schema, bild]);
+  await valj(studio, EGEN, 'forval');
+  assert.deepEqual(await lagg(studio), { utfall: 'ny', version: 1, anmarkningar: [] });
+  const { id: bild } = await nyBild(studio, 1, 'a', {}, SCEN);
+  assert.deepEqual(await lagg(studio), { utfall: 'oforandrad', version: 1, anmarkningar: [] });
+  assert.deepEqual(await delarna(), [[DEALERN, null]]);
+
+  assert.equal(await valj(studio, EGEN, null, 1), 'sparat');
+  assert.deepEqual(await lagg(studio), { utfall: 'ny', version: 2, anmarkningar: [] });
+  assert.equal(await valj(studio, EGEN, 'forval', 2), 'sparat');
+  assert.deepEqual(await lagg(studio), { utfall: 'ny', version: 3, anmarkningar: [] });
+  assert.deepEqual(await lagg(studio), { utfall: 'oforandrad', version: 3, anmarkningar: [] });
+  assert.deepEqual(await delarna(), [[DEALERN, null], [LISTAN.id, bild], [DEALERN, bild]]);
 });
 
 test('det som hindrar valen sägs i ord med resten, och inget är skrivet efteråt', async (t) => {

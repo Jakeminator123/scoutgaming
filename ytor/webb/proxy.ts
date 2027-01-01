@@ -5,10 +5,11 @@ import { signera, signeradVag } from '@scout/grund-ingress';
 import { lasSpeladress } from '@scout/grund-publicering/adress';
 import { csp, type Cspval } from '@scout/visning-utseende/csp';
 import { NextResponse, type NextRequest } from 'next/server.js';
-import { arStudions } from './adress.ts';
+import { arStudions, hittaSida } from './adress.ts';
 import { lasLager } from './delar/lager.ts';
 import { lasKoppling } from './ingress.ts';
 import { egnaKakor } from './kakor.ts';
+import type { Sidvag } from './sidor.ts';
 import { studionsAdress } from './studion.ts';
 import { ursprung } from './ursprung.ts';
 
@@ -59,11 +60,18 @@ function kanalen(stig: string): { bord?: string } {
   return egen ? { bord: new URL(egen).host } : {};
 }
 
-/** Bara ett bord ritar i 3D, och bara när det finns ett lager att hämta filerna ur. Annars är regeln den vanliga. */
+/** Sidorna som visar scenernas bilder: lobbyerna, Nytt spel och Ändra spel. */
+const MED_BILDER: ReadonlySet<string> = new Set<Sidvag>(['/lobby', '/[bolag]', '/spelbolag/[bolag]/nytt', '/spelbolag/[bolag]/spel/[spel]']);
+
+/**
+ * Bara ett bord ritar i 3D, och får hämta filmer och 3D-filer ur lagret. Sidorna med bilder får bara hämta bilder där. Utan lager,
+ * och på alla andra sidor, är regeln den vanliga.
+ */
 function scenen(stig: string): Pick<Cspval, 'tredimension' | 'lager'> {
-  const lager = lasSpeladress(stig) ? lasLager() : null;
+  const bord = lasSpeladress(stig) !== null;
+  const lager = bord || MED_BILDER.has(hittaSida(stig)?.rad.vag ?? '') ? lasLager() : null;
   if (!lager) return {};
-  return { tredimension: true, ...(lager.vard !== null && { lager: lager.vard }) };
+  return { ...(bord && { tredimension: true }), ...(lager.vard !== null && { lager: lager.vard }) };
 }
 
 export function proxy(fraga: NextRequest): NextResponse {
