@@ -12,6 +12,7 @@ import { lasLager } from '../delar/lager.ts';
 const [SCENEN, RUMMET, FILTEN, DOCKAN] = [1, 2, 3, 4].map((nr) => `00000000-0000-4000-8000-00000000000${nr}`) as [string, string, string, string];
 const lager = lasLager({ FILVARD: 'lager.example.test' });
 const SCEN = { sceneId: SCENEN, version: 7, val: { bakgrund: RUMMET, bord: FILTEN } };
+const PLATT = { scen: null, klipp: [] };
 
 const fil = (path: string) => ({ store: 'public', path });
 /** Databasens svar på frågan om scenen, i lasPublikScens form. */
@@ -48,55 +49,72 @@ const logg = (t: TestContext) => {
 test('scenen läses med bolagets val, och filerna får lagrets adress', async (t) => {
   const rader = logg(t);
   const { las, fragor } = databasen(async () => ({ rows: [RADEN] }));
-  const scen = await lasBordsscen(SCEN, { lager, las });
-  assert.deepEqual(fragor, [[SCENEN, 7, FILTEN, RUMMET]]);
+  const { scen, klipp } = (await lasBordsscen(SCEN, { lager, las }))!;
+  // Bara en fråga: en docka har inga klipp att läsa.
+  assert.deepEqual([fragor, klipp], [[[SCENEN, 7, FILTEN, RUMMET]], []]);
   assert.deepEqual(scen?.dealer, { slag: 'docka', docka: DOCKAN, version: 2, riggversion: 'rigg-1', fil: 'https://lager.example.test/docka.glb' });
-  assert.equal(scen.filer.bord, 'https://lager.example.test/bord.glb');
+  assert.equal(scen?.filer.bord, 'https://lager.example.test/bord.glb');
 
-  assert.equal((await lasBordsscen({ ...SCEN, val: { bakgrund: null, bord: null } }, { lager, las }))?.sceneId, SCENEN);
+  assert.equal((await lasBordsscen({ ...SCEN, val: { bakgrund: null, bord: null } }, { lager, las }))?.scen?.sceneId, SCENEN);
   assert.deepEqual(fragor[1], [SCENEN, 7, null, null]);
+  assert.deepEqual(rader(), []);
+});
+
+/** Ett klipp i lasScenklipps form, med filen i det publika lagret. */
+const KLIPPET = {
+  action: 'ge-kort', seat: 1, hand: 1, card: 1, direction: null, start_anchor: 'sko', start_anchor_version: 'avtryck-1', end_anchor: 'sko',
+  end_anchor_version: 'avtryck-1', frames: 64, fps: 30, release_frame: 20, transparency: 'mask', generation: 'prov-1', film: fil('klipp.mp4'), spar: null,
+  crop: { bild: { bredd: 1280, hojd: 720 }, utsnitt: { x: 0, y: 0, bredd: 1728, hojd: 972 } }, val: 'forval', hurOfta: null, slutord: null, stamning: null, styrs: false,
+};
+
+test('en filmdealer får klippen i scenens låsta version, och utan ett enda klipp är bordet platt', async (t) => {
+  const rader = logg(t);
+  const filmscen = { ...RADEN, slag: 'film', dealer_version: 4, placement: { mattversion: 'matt-1', platsversion: 'platser-1' }, rorelser: null };
+  const lasMed = (klippen: unknown[]) => databasen(async (varden) => ({ rows: varden[2] === DOCKAN ? klippen : [filmscen] }));
+  const { las, fragor } = lasMed([KLIPPET]);
+  const { scen, klipp } = (await lasBordsscen(SCEN, { lager, las }))!;
+  assert.deepEqual(scen?.dealer, { slag: 'film', filmdealer: DOCKAN, version: 4 });
+  assert.deepEqual(klipp.map(({ film, plats }) => [film, plats]), [['https://lager.example.test/klipp.mp4', 1]]);
+  assert.deepEqual(fragor, [[SCENEN, 7, FILTEN, RUMMET], [SCENEN, 7, DOCKAN, 4]]);
+  assert.deepEqual(await lasBordsscen(SCEN, { lager, las: lasMed([]).las }), PLATT);
   assert.deepEqual(rader(), []);
 });
 
 test('utan lager ställs ingen fråga, och en scen som saknas eller har en privat fil ger platt bord', async () => {
   const { las, fragor } = databasen(async () => ({ rows: [RADEN] }));
-  assert.equal(await lasBordsscen(SCEN, { lager: null, las }), null);
+  assert.deepEqual(await lasBordsscen(SCEN, { lager: null, las }), PLATT);
   assert.deepEqual(fragor, []);
   for (const rows of [[], [{ ...RADEN, filer: { ...RADEN.filer, dealer_desktop: { store: 'blob', path: 'docka.glb' } } }]]) {
-    assert.equal(await lasBordsscen(SCEN, { lager, las: databasen(async () => ({ rows })).las }), null);
+    assert.deepEqual(await lasBordsscen(SCEN, { lager, las: databasen(async () => ({ rows })).las }), PLATT);
   }
 });
 
-test('en läsning som faller ger null, och aldrig ett fel till sidan', async (t) => {
+test('en läsning som faller ger null, inte ett platt bord, och aldrig ett fel till sidan', async (t) => {
   const rader = logg(t);
   const nekad = Object.assign(new Error('uppgift om ett bolag'), { code: '42501' });
-  assert.equal(await lasBordsscen(SCEN, { lager, las: databasen(() => Promise.reject(nekad)).las }), null);
+  assert.deepEqual(await lasBordsscen(SCEN, { lager, las: databasen(() => Promise.reject(nekad)).las }), null);
   assert.deepEqual(rader(), ['Scenen kunde inte läsas: otillganglig 42501']);
-  assert.equal(await lasBordsscen(SCEN, { lager, las: () => Promise.reject(nekad) }), null);
-  assert.equal(await lasBordsscen(SCEN, { lager, las: () => { throw nekad; } }), null);
+  assert.deepEqual(await lasBordsscen(SCEN, { lager, las: () => Promise.reject(nekad) }), null);
+  assert.deepEqual(await lasBordsscen(SCEN, { lager, las: () => { throw nekad; } }), null);
 });
 
 // timeout: utan gränsen hade provet annars hängt i stället för att falla.
 test('en läsning som hänger ger null vid gränsen, och det som kommer efteråt märks inte', { timeout: 10_000 }, async (t) => {
   const rader = logg(t);
   const { promise, reject } = Promise.withResolvers<never>();
-  assert.equal(await lasBordsscen(SCEN, { lager, las: () => promise, gransMs: 0 }), null);
+  assert.deepEqual(await lasBordsscen(SCEN, { lager, las: () => promise, gransMs: 0 }), null);
   assert.deepEqual(rader(), ['Scenen hann inte läsas']);
   // Ett ofångat fel här fäller provet.
   reject(new Error('för sent'));
   await setImmediate();
 });
 
-test('sidan läser scenen och listan i rita, och skickar bara dem till webbläsaren', () => {
+test('sidan läser scenen, klippen och listan i rita, och skickar bara dem till webbläsaren', () => {
   const sidan = readFileSync(join(import.meta.dirname, '../app/[bolag]/[spel]/[spelbord]/page.tsx'), 'utf8');
   // data finns bara i rita, efter prövningen av spelaren. I sidans egen läsning hade ett fel fällt hela sidan.
-  assert.deepEqual(sidan.match(/^.*(?:lasBordsscen\(|lasBordsval\(|data\.scen\b|bolagId).*$/gm), [
-    '    const scen = await lasBordsscen(data.scen);',
-    '    const utseende = await lasBordsval(data.scen.bolagId, scen);',
-  ]);
+  assert.deepEqual(sidan.match(/^.*(?:lasScenpaket\(|lasBordsscen|lasBordsval|data\.scen\b|bolagId).*$/gm), ['    const paket = (await lasScenpaket(data.scen, { utanLista: true })) ?? plattPaket(data.scen);']);
   const [, varden = ''] = /<Bordet\s([^>]*)\/>/.exec(sidan) ?? [];
-  assert.deepEqual(varden.match(/\w+(?==)/g), ['spel', 'bordId', 'spelareId', 'sprak', 'scen', 'utseende', 'vagar']);
-  assert.match(varden, /\bscen=\{scen\}/);
-  assert.match(varden, /\butseende=\{utseende\}/);
+  assert.deepEqual(varden.match(/\w+(?==)/g), ['spel', 'bordId', 'spelareId', 'sprak', 'paket', 'vagar']);
+  assert.match(varden, /\bpaket=\{paket\}/);
   assert.doesNotMatch(varden, /\.\.\.|=\{data\}/);
 });

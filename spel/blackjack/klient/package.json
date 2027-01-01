@@ -9,7 +9,8 @@
     "./kommandon": "./kommandon.ts",
     "./valj-rorelse": "./valj-rorelse.ts",
     "./scenspelaren": "./scenspelaren.ts",
-    "./utseendeval": "./utseendeval.ts"
+    "./utseendeval": "./utseendeval.ts",
+    "./scenpaket": "./scenpaket.ts"
   },
   "scripts": {
     "typer": "tsc"
@@ -24,6 +25,7 @@
     "@scout/innehall-bord": "0.0.0",
     "@scout/visning-scen3d": "0.0.0",
     "@scout/innehall-rigg": "0.0.0",
-    "@scout/innehall-bakgrunder": "0.0.0"
+    "@scout/innehall-bakgrunder": "0.0.0",
+    "@scout/innehall-filmklipp": "0.0.0"
   }
 }

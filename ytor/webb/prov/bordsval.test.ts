@@ -66,7 +66,7 @@ const logg = (t: TestContext) => {
 test('listan kommer ur spelbolagets scener, och bär bara id, namn och utseende', async (t) => {
   const rader = logg(t);
   const { las, fragor } = databasen(async () => ({ rows: RADER }));
-  const lista = await lasBordsval(BOLAGET, SCEN, { lager, las });
+  const svar = await lasBordsval(BOLAGET, SCEN, { lager, las }), lista = svar?.lista;
   assert.deepEqual(fragor, [[BOLAGET]]);
   // Exakt lika: ett fält till, som dealern, scenen eller bolaget, fäller provet.
   assert.deepEqual(lista, {
@@ -75,6 +75,14 @@ test('listan kommer ur spelbolagets scener, och bär bara id, namn och utseende'
   });
   assert.doesNotMatch(JSON.stringify(lista), new RegExp(`Hemlig|docka|${[BOLAGET, SCENEN, SCEN_2, DOCKAN].join('|')}`));
   assert.deepEqual(rader(), []);
+});
+
+test('en filmdealer har samma val som dockan, och ett bord med en annan form är inte heller där med', async () => {
+  const film: Spelscen = { ...SCEN, dealer: { slag: 'film', filmdealer: DOCKAN, version: 1 } };
+  const rakt = rad(uuid(10), { bakgrund_id: ROTT, bakgrundsnamn: 'Rött', bakgrund: ROD }, bordet(RAKT, 'rak'));
+  const lista = (scen: Spelscen) => lasBordsval(BOLAGET, scen, { lager, las: databasen(async () => ({ rows: [...RADER, rakt] })).las });
+  assert.deepEqual((await lista(film))?.lista?.bord.map(({ id }) => id), [FILTEN, BLATT]);
+  assert.deepEqual(await lista(film), await lista(SCEN));
 });
 
 const bakgrund = (id: string, visning: Spelscen['bakgrund'], namn = 'Bakgrund') => ({ id, namn, visning, bild: 'bild' in visning ? visning.bild : null });
@@ -113,22 +121,21 @@ test('utan två val av något finns ingen lista', () => {
   assert.equal(utseendelistan(SCEN, { bakgrunder: [bakgrund(RUMMET, RUM), bakgrund(ROTT, PLATT)], bord: bordsval(bordet(FILTEN), bordet(RAKT, 'rak')) }), null);
 });
 
-test('utan lager, scen, docka eller bordets fil ställs ingen fråga', async () => {
+test('utan lager, scen, dealer eller bordets fil ställs ingen fråga', async () => {
   const { las, fragor } = databasen(async () => ({ rows: RADER }));
-  assert.equal(await lasBordsval(BOLAGET, SCEN, { lager: null, las }), null);
+  assert.deepEqual(await lasBordsval(BOLAGET, SCEN, { lager: null, las }), { lista: null });
   for (const scen of [
     null,
     { ...SCEN, dealer: { slag: 'stillbild' } },
-    { ...SCEN, dealer: { slag: 'film', filmdealer: DOCKAN, version: 1 } },
     { ...SCEN, filer: { ...SCEN.filer, bord: null } },
   ] satisfies (Spelscen | null)[]) {
-    assert.equal(await lasBordsval(BOLAGET, scen, { lager, las }), null);
+    assert.deepEqual(await lasBordsval(BOLAGET, scen, { lager, las }), { lista: null });
   }
   assert.deepEqual(fragor, []);
 });
 
 // timeout: utan gränsen hade provet annars hängt i stället för att falla.
-test('en läsning som faller eller hänger ger ingen lista, och aldrig ett fel till sidan', { timeout: 10_000 }, async (t) => {
+test('en läsning som faller eller hänger är inte en tom lista, och aldrig ett fel till sidan', { timeout: 10_000 }, async (t) => {
   const rader = logg(t);
   const nekad = Object.assign(new Error('uppgift om ett bolag'), { code: '42501' });
   assert.equal(await lasBordsval(BOLAGET, SCEN, { lager, las: databasen(() => Promise.reject(nekad)).las }), null);

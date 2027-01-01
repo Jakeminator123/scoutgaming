@@ -16,6 +16,7 @@ import { startaDealerworker } from './startprogram/dealerworker.ts';
 import { geEgnaScener } from './startprogram/egna-scener.ts';
 import { type LokalaFiler, medFiler, oppnaFiler, oppnaMapp } from './startprogram/filerna.ts';
 import { oppnaFillagret } from './startprogram/fillagret.ts';
+import { DEN_FILMADE_DOCKAN, FILMBORDET, laggUtFilmbordet } from './startprogram/filmbordet.ts';
 import { laggInFilmdealern } from './startprogram/filmdealern.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
 import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
@@ -96,9 +97,9 @@ export async function oppnaWebben(
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
  * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, ger Provbolaget
  * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan. Studions karta visar samma docka, också utan
- * medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen. Den kräver medSpel. avbryt stoppar
- * starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den skrivs länken aldrig ut, och den ligger bara i
- * breven: så hamnar den aldrig i loggen från CI.
+ * medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen och delar vid Filmbordet. Den kräver
+ * medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den skrivs länken aldrig ut,
+ * och den ligger bara i breven: så hamnar den aldrig i loggen från CI.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
@@ -157,6 +158,7 @@ export async function startaAllt(
       await laggUtSpelen(igang);
       // Före de egna scenerna: den som bolaget får sist är förvald i Nytt spel.
       await laggUtDealerbordet(igang, { docka: dockmapp, film: filmmapp });
+      if (filmmapp !== undefined) await laggUtFilmbordet(igang, DEN_FILMADE_DOCKAN);
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
       await laggInFilmdealern(igang);
     }
@@ -182,11 +184,15 @@ export function lasFlaggor(alla: readonly string[]): Flaggor {
   return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
 }
 
-/** Det som skrivs ut när allt är igång: vart man går, kontona och hur Glömt lösenordet provas. Demospelet har spelbord men inget Dealerbord. */
+/**
+ * Det som skrivs ut när allt är igång: vart man går, kontona och hur Glömt lösenordet provas. Demospelet har spelbord men inget
+ * Dealerbord. Filmbordet finns bara med --film.
+ */
 export function besked(
   { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Pick<LokalaFiler, 'provbord' | 'provrum' | 'provdocka'> },
   medSpel: boolean,
   dealerbordet = medSpel,
+  filmbordet = false,
 ): string {
   return [
     `\nÖppna: ${adress}`,
@@ -194,6 +200,7 @@ export function besked(
     `${PROVBOLAG.namn}s egen lobby: ${adress}/${PROVBOLAG.slug}`,
     ...(medSpel ? [] : ['Båda är tomma. Starta med --med-spel för att se dem med spelbord.']),
     ...(dealerbordet ? [`${DEALERBORDET.namn}, med dealern: ${adress}/${PROVBOLAG.slug}/blackjack/${DEALERBORDET.adress}`] : []),
+    ...(filmbordet ? [`${FILMBORDET.namn}, med dealern på film: ${adress}/${PROVBOLAG.slug}/blackjack/${FILMBORDET.adress}`] : []),
     `Studions scen: ${adress}/studio/4-gra-studio`,
     `Studions karta: ${adress}/studio/3-rorelser`,
     ...(filer.provbord ? ['Bordet är ett enkelt provbord. Starta med --filer <mapp med bord.glb> för att se det riktiga.'] : []),
@@ -231,8 +238,8 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
       await stang().catch((orsak: unknown) => console.error(orsak));
       throw fel;
     }
-    console.log(besked(igang, medSpel));
-    if (val.film !== undefined) console.log('Standarddealern på film finns i studions scen, under Film.');
+    console.log(besked(igang, medSpel, medSpel, val.film !== undefined));
+    if (val.film !== undefined) console.log(`${DEN_FILMADE_DOCKAN} finns också i studions scen, under Film.`);
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);
     if (!avbrott.signal.aborted) console.error(`${DELARNA} avslutades. Allt stängs.`);

@@ -1,8 +1,9 @@
 // Dealern i 3D mot pengarna: samma sko spelas tre gånger genom klientens egen kod och den riktiga spelservern. En gång utan
 // scen, en gång med en hel, och en gång med en som kastar överallt och vars hämtning hänger. Det som plånboken har skrivit ska
-// vara samma rader varje gång.
+// vara samma rader varje gång. Sedan en gång med en hel film och en gång med en trasig.
 //
-// Scenspelaren är den riktiga. Ritytan, dockan och filerna är påhittade här, för 3D-koden går inte att köra utan webbläsare.
+// Scenspelaren är den riktiga. Ritytan, dockan, filmdealern och filerna är påhittade här, för 3D-koden går inte att köra utan
+// webbläsare.
 // Seddes falla när klientens tryck fick vänta på scenen: se LAS-MIG.md.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -35,6 +36,17 @@ const SCENEN: Spelscen = {
   sko: { id: 'sko', slag: 'sko', namn: 'Sko', form: FORM }, slask: { id: 'slask', slag: 'slask', namn: 'Slask', form: FORM },
   filer: { bord: '/bord', dockaTelefon: null }, rorelser: RORELSER,
 };
+
+type Klipp = Scenspelarval['klipp'][number];
+/** Samma rörelser på film. Korten har ett kortspår, utan ett enda kort i bild. */
+const KLIPPEN: readonly Klipp[] = RORELSER.map(({ handling, mal, fran, till, rutor, fil }) => ({
+  handling, plats: (mal.plats ?? null) as Klipp['plats'], hand: (mal.hand ?? null) as Klipp['hand'], kort: mal.kort ?? null, riktning: null, fran, till, rutor,
+  bilderPerSekund: 30, bild: { bredd: 16, hojd: 9 }, utsnitt: { x: 0, y: 0, bredd: 16, hojd: 9 }, genomskinlighet: 'mask',
+  slappruta: handling === 'ge-kort' ? 20 : null, val: 'forval', hurOfta: null, slutord: null, stamning: null, styrs: false,
+  film: `${fil}.mp4`, spar: handling === 'ge-kort' ? `${fil}.json` : null,
+}));
+const FILMSCENEN: Spelscen = { ...SCENEN, dealer: { slag: 'film', filmdealer: 'filmdealer', version: 1 }, rorelser: [] };
+const filmfil = async (adress: string): Promise<Uint8Array> => new TextEncoder().encode(adress.endsWith('.json') ? JSON.stringify({ form: 1, bilderPerSekund: 30, drag: [] }) : adress);
 
 /** En hel bakad fil utan leder och kort. Formen står i innehall/rigg/bakfil.ts: huvudets längd, huvudet och 45 byte per ruta. */
 async function bakad({ handling, fran, till, rutor }: Scenrorelse): Promise<Uint8Array> {
@@ -75,15 +87,20 @@ function trasigDel<T extends object>(vidAnrop: () => void, hela: Partial<T> = {}
 }
 
 type Scen = { readonly lage: () => string; readonly ligger: () => readonly string[]; stang(): void };
-type Ge = (bord: Bordet, nu: () => number, tid: Scenspelarval['tid']) => { scen: Scen; prova(): void } | null;
+/** `borjat` säger om ett kort har fått sin film. Provet väntar på det innan det flyttar klockan, annars hinner ingen film med. */
+type Ge = (bord: Bordet, nu: () => number, tid: Scenspelarval['tid']) => { scen: Scen; prova(): void; borjat?(): boolean } | null;
 
+const UTAN_DEALER: Scenyta = {
+  klar: Promise.resolve(), lagg() {}, bytTillbehor() {}, vidPlatser: () => () => {}, stang() {},
+  docka: () => assert.fail('scenen har ingen docka'), filmdealer: () => assert.fail('scenen har ingen filmdealer'),
+};
 const hel: Ge = (bord, nu, tid) => {
   const yta: Scenyta = {
-    klar: Promise.resolve(), lagg() {}, bytTillbehor() {}, vidPlatser: () => () => {}, stang() {}, docka: async () => helDocka(nu),
+    ...UTAN_DEALER, docka: async () => helDocka(nu),
   };
   let hamtade = 0;
   const scen = skapaScenspelare({
-    kalla: bord.scenen, scen: SCENEN, telefon: true, lugn: false, tid, oppna: async () => yta, synlig: () => true, vidLage() {},
+    kalla: bord.scenen, scen: SCENEN, klipp: [], telefon: true, lugn: false, tid, oppna: async () => yta, synlig: () => true, vidLage() {},
     hamta(adress) {
       hamtade++;
       return bakad(RORELSER.find(({ fil }) => fil === adress)!);
@@ -102,7 +119,7 @@ const trasig: Ge = (bord, _nu, tid) => {
   };
   bord.scenen.lyssna(fel);
   const scen = skapaScenspelare({
-    kalla: bord.scenen, scen: SCENEN, telefon: true, lugn: false, tid, synlig: fel, vidLage: fel,
+    kalla: bord.scenen, scen: SCENEN, klipp: [], telefon: true, lugn: false, tid, synlig: fel, vidLage: fel,
     oppna: async () => trasigDel<Scenyta>(vidKast, { klar: Promise.resolve() }),
     hamta() {
       hanger++;
@@ -110,6 +127,39 @@ const trasig: Ge = (bord, _nu, tid) => {
     },
   });
   return { scen, prova: () => assert.ok(scen.lage() !== 'dealer' && kast > 0 && hanger > 0, `scenen var trasig: ${scen.lage()}, ${kast}, ${hanger}`) };
+};
+
+/** Scenen med en dealer på film. Hon syns från början, och `vidFilm` körs varje gång en film ska spelas. */
+function filmad(bord: Bordet, tid: Scenspelarval['tid'], hamta: Scenspelarval['hamta'], vidFilm: (filmer: readonly string[]) => void): Scen {
+  const filmdealer: Scenyta['filmdealer'] = () => ({
+    async visa() {}, stall() {}, ruta: () => 0, rutor: () => 1, stang() {},
+    spela: (led) => vidFilm(led.flatMap(({ film }) => film?.klipp.adress ?? [])),
+  });
+  return skapaScenspelare({
+    kalla: bord.scenen, scen: FILMSCENEN, klipp: KLIPPEN, telefon: true, lugn: false, tid, oppna: async () => ({ ...UTAN_DEALER, filmdealer }), synlig: () => true, vidLage() {}, hamta,
+  });
+}
+const helFilm: Ge = (bord, _nu, tid) => {
+  const spelade = new Set<string>();
+  const scen = filmad(bord, tid, filmfil, (filmer) => { for (const fil of filmer) spelade.add(fil); });
+  const borjat = (): boolean => [...spelade].some((fil) => fil.includes('ge-kort'));
+  return { scen, borjat, prova: () => assert.ok(scen.lage() === 'dealer' && borjat(), `filmen var med hela handen: ${scen.lage()}, ${spelade.size}`) };
+};
+/** Hon syns, men varje film kastar när den ska spelas, två hänger i hämtningen, och vid delningen går scenen sönder helt. */
+const trasigFilm: Ge = (bord, _nu, tid) => {
+  let [kast, hanger] = [0, 0];
+  const scen = filmad(bord, tid, (adress) => {
+    // Bara två: fyra hämtas samtidigt, och de andra ska komma fram.
+    if (!/-[24]-1-2\.mp4$/.test(adress)) return filmfil(adress);
+    hanger++;
+    return new Promise(() => {});
+  }, (filmer) => {
+    const delad = (bord.las().bild?.rutor ?? []).some(({ hander }) => hander.length > 1);
+    if (filmer.length === 0 && !delad) return;
+    kast++;
+    throw new Error('Filmen är trasig.');
+  });
+  return { scen, borjat: () => kast > 0, prova: () => assert.ok(scen.lage() === 'platt' && kast > 1 && hanger > 0, `filmen var trasig: ${scen.lage()}, ${kast}, ${hanger}`) };
 };
 
 /** Scenens timrar på kedjans klocka. De som är sena när provet har flyttat den går i `ikapp`. */
@@ -178,7 +228,7 @@ async function spelaHanden(t: TestContext, ge: Ge) {
   if (med) t.after(() => med.scen.stang());
   const bilden = (): Bordsbild => bord.las().bild!;
   await tills(() => bord.las().anslutning.lage === 'ansluten', 'Klienten anslöt');
-  if (ge === hel) await tills(() => med!.scen.lage() === 'dealer', 'Dealern syns');
+  if (med && ge !== trasig) await tills(() => med!.scen.lage() === 'dealer', 'Dealern syns');
 
   async function tryck(vad: Tryck): Promise<void> {
     const fore = webblasare.anrop.length;
@@ -211,6 +261,7 @@ async function spelaHanden(t: TestContext, ge: Ge) {
   await tryck({ slag: 'redo' });
   await framTill('Dubbla går', minTur('double'));
   await tryck({ slag: 'drag', drag: 'double' });
+  if (med?.borjat) await tills(med.borjat, 'Det dubblade kortet fick sin film');
   await framTill('Dela går', minTur('split'));
   await tryck({ slag: 'drag', drag: 'split' });
   for (let nr = 0; nr < 2; nr++) {
@@ -238,4 +289,18 @@ test('En rörelse ändrar aldrig pengar: samma sko utan scen, med en hel och med
   assert.deepEqual(utan.skarmen, { saldo: SALDO + 2_000, netto: { insats: 4_000, ater: 6_000, netto: 2_000, utfall: 'vinst' } });
   assert.deepEqual(medHel, utan);
   assert.deepEqual(medTrasig, utan);
+});
+
+test('En film ändrar aldrig pengar: samma sko med en hel film och med en trasig ger samma rader', async (t) => {
+  const hander: Awaited<ReturnType<typeof spelaHanden>>[] = [];
+  for (const [vad, ge] of [['med en hel film', helFilm], ['med en trasig film', trasigFilm]] as const) {
+    await t.test(vad, async (egen) => void hander.push(await spelaHanden(egen, ge)));
+  }
+  const [medHel, medTrasig] = hander;
+  assert.ok(medHel);
+  assert.deepEqual(medHel.journal.map((rad) => [rad.kind, rad.amount_minor]), [
+    ['start_credit', SALDO], ['stake', -2_000], ['double', -1_000], ['split', -1_000], ['payout', 6_000],
+  ]);
+  assert.deepEqual([medHel.avrakning.length, medHel.reservationer, medHel.skarmen.saldo], [1, [], SALDO + 2_000]);
+  assert.deepEqual(medTrasig, medHel);
 });

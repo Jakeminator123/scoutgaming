@@ -1,12 +1,12 @@
 // Filmklippen, filmdealerns versioner, tagningarna och deras snitt i databasen. Bara för servern. Klippen och versionerna är
-// rollen studios, och vid tagningarnas dörrar står rollen.
+// rollen studios, utom lasScenklipp sist i filen som är rollen webbs. Vid tagningarnas dörrar står rollen.
 import { randomUUID } from 'node:crypto';
 import { kanoniskJson, type Las, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import type { Klippuppgift } from '@scout/innehall-rorelsescheman/format';
-import type { Filmklipp } from './format.ts';
-import { provaKlipp } from './kontroll.ts';
+import type { Filmklipp, Scenklipp } from './format.ts';
+import { provaBilden, provaKlipp } from './kontroll.ts';
 import { provaSnitt, provaTagning, type Snitt, type Tagningsuppgift } from './tagning.ts';
 import { somUppgift } from './uppgift.ts';
 
@@ -531,6 +531,70 @@ export async function lasFilmdealrarnasKlipp(db: Las): Promise<readonly Dealerkl
     return [{
       dealer, handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, bild, utsnitt, genomskinlighet, handbyte, slappruta,
       film: rad.film, spar: rad.spar,
+    }];
+  });
+}
+
+// Klippen i en låst scen, för spelarens bord ---------------------------------------------------------------------------
+
+type Lagerfil = { readonly store: 'repo' | 'blob' | 'public'; readonly path: string };
+type Scenrad = Omit<Klipprad, 'camera' | 'table_shape' | 'rights'> & Pick<Fastrad, 'release_frame' | 'transparency' | 'generation'> & {
+  crop: Partial<Fastrad['crop']>; film: Lagerfil; spar: Lagerfil | null;
+  val: Scenklipp['val']; hurOfta: Scenklipp['hurOfta']; slutord: string | null; stamning: string | null; styrs: boolean;
+};
+
+/**
+ * Klippen som spelarens bord får spela i en låst scen, i filmdealerns ordning, som rollen webb. `scen` är scenens egna id:n och
+ * versioner ur `lasPublikScen`, aldrig något ur webbläsaren: här prövas ingen behörighet. `adress` ger filens adress, eller null
+ * när spelaren inte når den.
+ *
+ * Ett klipp är inte med när det är bortvalt, spärrat eller underkänt, när filmen är raderad, när en av filerna är privat eller
+ * när bilden har fel form. Filerna läses bara genom vyn studio.scene_files. Är bara kortspåret raderat är `spar` null. Något
+ * okänt ger en tom lista.
+ *
+ * Ankarens versioner stannar här: ut går ett litet nummer, lika för samma namn och version i samma generation. Klipp ur två
+ * generationer möts därför aldrig.
+ */
+export async function lasScenklipp(
+  db: Las, scen: { readonly sceneId: string; readonly version: number; readonly filmdealer: string; readonly filmversion: number },
+  adress: (fil: Lagerfil) => string | null,
+): Promise<readonly Scenklipp[]> {
+  const { sceneId, version, filmdealer, filmversion } = scen;
+  if (!UUID.test(sceneId) || !UUID.test(filmdealer) || !heltal(version, 1) || !heltal(filmversion, 1)) return [];
+  const { rows } = await db.query<Scenrad>(
+    `-- Vyn läses en gång för hela scenen, annars kan den läsas om för varje klipp.
+    WITH filer AS MATERIALIZED (
+      SELECT f.film_clip_id, f.part, jsonb_build_object('store', f.store, 'path', f.path) AS fil
+      FROM studio.scene_files f WHERE f.scene_id = $1 AND f.scene_version = $2 AND f.part IN ('film', 'card_track')
+    )
+    SELECT c.action, c.seat, c.hand, c.card, c.direction, c.start_anchor, c.start_anchor_version, c.end_anchor, c.end_anchor_version,
+      c.frames, c.fps, c.release_frame, c.crop, c.transparency, c.generation, f.fil AS film, s.fil AS spar,
+      k.choice AS val, k.frequency AS "hurOfta", k.suffix AS slutord, k.mood AS stamning, k.steerable AS styrs
+    FROM studio.film_dealer_clips k
+    JOIN studio.film_clips c ON c.id = k.clip_id
+    JOIN filer f ON f.film_clip_id = c.id AND f.part = 'film'
+    LEFT JOIN filer s ON s.film_clip_id = c.id AND s.part = 'card_track'
+    WHERE k.dealer_id = $3 AND k.dealer_version = $4 AND k.choice <> 'bortvald' AND c.rights <> 'blocked' AND c.review <> 'rejected'
+    ORDER BY k.position`,
+    [sceneId, version, filmdealer, filmversion],
+  );
+  const nummer = new Map<string, string>();
+  return rows.flatMap((rad): Scenklipp[] => {
+    const [film, spar] = [adress(rad.film), rad.spar && adress(rad.spar)];
+    const { bild, utsnitt } = rad.crop;
+    if (film === null || (rad.spar !== null && spar === null) || provaBilden({ bild, utsnitt, genomskinlighet: rad.transparency }).length > 0) return [];
+    const ankaret = (namn: string, ur: string): Filmklipp['fran'] => {
+      const nyckel = JSON.stringify([rad.generation, namn, ur]);
+      const nr = nummer.get(nyckel) ?? String(nummer.size + 1);
+      nummer.set(nyckel, nr);
+      return { namn, version: nr };
+    };
+    const { val, hurOfta, slutord, stamning, styrs } = rad;
+    return [{
+      handling: rad.action, plats: rad.seat, hand: rad.hand, kort: rad.card, riktning: rad.direction,
+      fran: ankaret(rad.start_anchor, rad.start_anchor_version), till: ankaret(rad.end_anchor, rad.end_anchor_version),
+      rutor: rad.frames, bilderPerSekund: rad.fps, bild: bild!, utsnitt: utsnitt!, genomskinlighet: rad.transparency,
+      slappruta: rad.release_frame, val, hurOfta, slutord, stamning, styrs, film, spar,
     }];
   });
 }

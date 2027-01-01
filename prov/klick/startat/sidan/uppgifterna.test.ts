@@ -1,6 +1,6 @@
 // Spelarens egna uppgifter mot en riktig databas, som rollen webb: node --test prov/klick/startat/sidan/uppgifterna.test.ts
-// Läsningarna bakom Profil och Historik, och rutten som sparar namnet och språket. Det är webbens egna filer som körs, med
-// riktiga inloggningar. Bara databasen startas, varken webben eller Chrome.
+// Läsningarna bakom Profil och Historik, rutten som sparar namnet och språket, och rutten som ger bordet dess scen. Det är
+// webbens egna filer som körs, med riktiga inloggningar. Bara databasen startas, varken webben eller Chrome.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -71,6 +71,9 @@ type Uppgifter = {
 };
 type Historiken = Uppgifter & { summor: Spelarhistorik | null; rundor: readonly Spelarrunda[]; namn: ReadonlyMap<string, string> };
 type Las<T> = (tx: Tx, aktor: SpelarAktor) => Promise<T>;
+type Scenpaket = {
+  version: number; scen: { sceneId: string; version: number; dealer: { slag: string } } | null; klipp: readonly unknown[]; utseende: unknown;
+};
 type Sidlistan = { SIDOR: readonly { vag: string; skydd: unknown }[] };
 const webbens = async <T>(fil: string): Promise<T> =>
   (await import(pathToFileURL(join(import.meta.dirname, '../../../../ytor/webb', fil)).href)) as T;
@@ -82,6 +85,7 @@ const { SIDOR } = await webbens<Sidlistan>('sidor.ts');
 const { lasSpelaruppgifter } = await webbens<{ lasSpelaruppgifter: Las<Uppgifter> }>('app/profil/spelaruppgifter.ts');
 const { lasHistoriken } = await webbens<{ lasHistoriken: Las<Historiken> }>('app/historik/historiken.ts');
 const { PUT } = await webbens<{ PUT: Rutt }>('app/api/spelare/profil/route.ts');
+const { GET: hamtaScen } = await webbens<{ GET: Rutt }>('app/api/spelare/scen/route.ts');
 
 type Person = keyof Fixturid['konton'] | keyof Fixturid['spelare'];
 const ytanFor = (vem: Person): Yta => (vem === 'scout' ? 'scout' : vem in SPELARE ? 'player' : 'operator');
@@ -248,4 +252,49 @@ test('utloggad, Scouts konto, bolagets konton och en spelare som har stängts av
     assert.deepEqual(andrade(fore, await sparat()), [], String(vem));
   }
   assert.equal(await oppna('/historik', 'b2', lasHistoriken), 'logga_in');
+});
+
+// Bordets scen ---------------------------------------------------------------------------------------------------
+
+async function scenen(vem: Person | null, bord: string, version: number): Promise<Svaret> {
+  const svaret = await hamtaScen(new Request(`${URSPRUNG}/api/spelare/scen?${new URLSearchParams({ bord, version: String(version) })}`, {
+    headers: { cookie: await kakaFor(vem) },
+  }), { params: Promise.resolve({}) });
+  const { begaran: _, ...resten } = (await svaret.json()) as Record<string, unknown>;
+  return [svaret.status, resten];
+}
+
+test('bordets scen går bara till den som får spela där, och varje nej är samma svar som för ett bord som inte finns', async (t) => {
+  // Fixturens filer ligger i det privata lagret, och då är varje bord platt. Här får spelaren se dem.
+  await admin.query("UPDATE studio.assets SET store = 'public'");
+  process.env.FILVARD = 'lager.example.test';
+  t.after(() => { delete process.env.FILVARD; });
+
+  /** Spelets version, och scenen med sin egen version. */
+  const last = async (vem: Person, bord: string, version: number): Promise<unknown> => {
+    const [status, kropp] = await scenen(vem, bord, version);
+    const { version: spelets, scen, klipp, utseende, ...mer } = kropp as Scenpaket;
+    assert.deepEqual([status, klipp, mer], [200, [], {}], vem);
+    // Bolagets id stannar på servern, också i listan att välja ur.
+    assert.doesNotMatch(JSON.stringify({ scen, utseende }), new RegExp(Object.values(BOLAG).join('|')));
+    return [spelets, scen?.sceneId, scen?.version, scen?.dealer.slag];
+  };
+  const { scen1, scen2 } = ID.scener;
+  for (const vem of ['a1', 'scout1'] as const) assert.deepEqual(await last(vem, BORD.oppet, 2), [2, scen1, 2, 'docka'], vem);
+  // Bordet kan ha kvar en äldre version tills nästa runda.
+  assert.deepEqual(await last('a1', BORD.oppet, 1), [1, scen1, 1, 'docka']);
+  assert.deepEqual(await last('b1', BORD.bOppet, 1), [1, scen2, 1, 'docka']);
+
+  const finnsInte: Svaret = [404, { kod: 'saknas' }];
+  const nej: readonly (readonly [string, Person, string, number])[] = [
+    ['ett okänt bord', 'a1', randomUUID(), 1], ['inget id', 'a1', 'x', 1],
+    ['ett annat bolags bord', 'b1', BORD.oppet, 2], ['ett annat bolags bord, åt andra hållet', 'a1', BORD.bOppet, 1],
+    ['ett stängt bolags spelare', 'avstangt1', BORD.oppet, 2],
+    ['ett pausat spel', 'a1', BORD.pausat, 1], ['ett borttaget spel', 'a1', BORD.borttaget, 1],
+    ['en version som inte gäller än', 'a1', BORD.oppet, 3], ['version 0', 'a1', BORD.oppet, 0],
+  ];
+  for (const [vad, vem, bord, version] of nej) assert.deepEqual(await scenen(vem, bord, version), finnsInte, vad);
+  for (const vem of UTANFOR) {
+    for (const bord of [BORD.oppet, randomUUID()]) assert.deepEqual(await scenen(vem, bord, 2), [401, { kod: 'ej_inloggad' }], String(vem));
+  }
 });
