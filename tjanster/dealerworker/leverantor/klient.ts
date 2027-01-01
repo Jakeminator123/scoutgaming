@@ -148,12 +148,12 @@ export function skapaKlient(tjanst: Tjanst, { ledning, underlag, tider = TIDER }
     async hamta(uppgift, signal) {
       const svar = await lasUppgift(ledning, uppgift, signal);
       if (tjanst.pagar.includes(svar.status)) return { lage: 'pagar' };
-      const krediter = tjanst.krediter(svar);
-      // Ett belopp som inte går att läsa blir ett fel, aldrig 0.
-      if (!arKrediter(krediter)) throw stopp();
-      if (svar.status === 'SUCCEEDED') return { lage: 'klart', krediter };
+      const sagt = tjanst.krediter(svar);
+      // Ett belopp som inte går att läsa blir aldrig 0. Det är null på ett misslyckat köp, och ett fel på ett lyckat.
+      const krediter = arKrediter(sagt) ? sagt : null;
       if (tjanst.misslyckat.includes(svar.status)) return { lage: 'misslyckat', krediter };
-      throw stopp();
+      if (svar.status !== 'SUCCEEDED' || krediter === null) throw stopp();
+      return { lage: 'klart', krediter };
     },
 
     async radera(uppgift, signal) {

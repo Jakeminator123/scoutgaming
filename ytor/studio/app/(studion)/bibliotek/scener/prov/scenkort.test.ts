@@ -28,11 +28,12 @@ const medRum = (bild: boolean): Utbud => ({
 const utbud = medRum(true);
 const utanRum = medRum(false);
 const UTKAST = { dealer: 'docka', bakgrund: 'venedig', bord: 'vinrod', sko: 'klar', slask: 'klar' };
-const LAST = { slag: 'docka', dealer: null, bord: BORDEN[1]!.namn, bakgrund: 'Venedig' } as const;
+const LAST = { slag: 'docka', dealer: null, bord: BORDEN[1]!.namn, bakgrund: 'Venedig', bild: null } as const;
 const POST: Scenpost = {
   id: SCEN, namn: 'Provscen', utkast: UTKAST, revision: 3, lage: 'utkast', undanlagd: false, sparad: new Date('2027-01-01T12:00:00Z'), last: null,
 };
-const kort = (andrat: Partial<Scenpost>, ur = utbud) => scenkort({ ...POST, ...andrat }, ur);
+const LAGRET = 'https://lager.example.test';
+const kort = (andrat: Partial<Scenpost>, ur = utbud, lagret: string | null = LAGRET) => scenkort({ ...POST, ...andrat }, ur, lagret);
 
 test('ett helt utkast har postens läge, och bara en scen som ett bolag har frågar före Lägg undan', () => {
   for (const [lage, utlagd] of [['utkast', false], ['utlagd', true], ['andrad', true]] as const) {
@@ -76,6 +77,19 @@ test('en scen som låstes utanför studion ritas ur sin låsta version, och är 
   }
   assert.deepEqual(utan(null).utkast, forval);
   assert.deepEqual(utan(LAST, utanRum).utkast, { ...forval, bord: BORDEN[1]!.id });
+});
+
+test('bilden visas bara när scenen är som den lades ut, och annars gäller ritningen av det som är sparat nu', () => {
+  const bild = `scener/${SCEN}/${'a'.repeat(64)}.jpg`;
+  const med = (lage: Scenpost['lage'], last: Scenpost['last'], lagret?: string | null) => kort({ lage, last }, utbud, lagret).bild;
+  assert.equal(med('utlagd', { ...LAST, bild }), `${LAGRET}/${bild}`);
+  assert.equal(med('utlagd', { ...LAST, bild }, '/lokala-filer/publikt'), `/lokala-filer/publikt/${bild}`);
+  // Ändrad sedan dess, utan bolag, utan bild, aldrig utlagd, utan lager och med en trasig sökväg.
+  for (const utan of [med('andrad', { ...LAST, bild }), med('utkast', { ...LAST, bild }), med('utlagd', LAST), med('utkast', null), med('utlagd', { ...LAST, bild }, null), med('utlagd', { ...LAST, bild: '/ond.example.test/a.jpg' })]) {
+    assert.equal(utan, null);
+  }
+  // En scen som låstes utanför studion har inget utkast, och kan ha en bild.
+  assert.equal(kort({ utkast: null, lage: 'utlagd', last: { ...LAST, bild } }).bild, `${LAGRET}/${bild}`);
 });
 
 test('länken bär valen och sparningen de bygger på, aldrig namnet, och Ny scen pekar inte på någon scen', () => {

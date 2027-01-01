@@ -1,4 +1,4 @@
-// Stegen för att ladda upp en tagning, till studion.test.ts: från kartan till sidan, vad dealern gör, en trasig film, en som duger
+// Stegen för att ladda upp en tagning, till dealern.test.ts: från kartan till sidan, vad dealern gör, en trasig film, en som duger
 // och köas, och en tagning som provet lägger in. Bara tangentbordet. Inga egna prov. Jobbet som läser filmen har egna prov.
 // Dealerworkern tar det när den vaknar, ibland mitt i stegen, och då faller det: filmen har inga bilder. Inget steg kräver ett läge.
 // Stegen väntar på text, fokus och rullning som sidan visar, aldrig på en tid.

@@ -94,7 +94,7 @@ Ruttens nej: fel kropp `ogiltigt` 422. Okänd dealer, filmdealer, ur bruk, perso
 
 **Klickfallet,** med bara tangentbordet: ett påhittat jobb om tre rörelser läggs in som hämtat i samma transaktion, så att den riktiga dealerworkern aldrig tar det. Förloppet går från 1 till 2 av 3, i 1280 och 390 punkter utan rullning i sidled. *Avbryt* når databasen, provet avslutar jobbet, och kortet säger *Avbrutet* och hur många som är klara, också efter en omladdning. Två tryck på *Försök igen* ger en fråga och ett nytt jobb. 3D-koden hålls inne, som i `lagg-ut.ts`.
 
-**Var det ryms:** `klick-studion-1` summerar till 187,4 av 200 och `klick-studion-2` till 187,5. Fallet får 10 i det första. Går `klick-studion-3` in före, flyttas det till `dealern.test.ts`, som har omkring 50 i luft.
+**Var det ryms:** `klick-studion-1` summerar till 187,4 av 200 och `klick-studion-2` till 187,5. `klick-studion-3` gick in före, så fallet ligger i `dealern.test.ts`, efter handstorlekens. Där var luften 54.
 
 ## 5. Beroenden och gränser
 

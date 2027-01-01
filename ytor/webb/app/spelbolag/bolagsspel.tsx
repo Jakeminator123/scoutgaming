@@ -22,7 +22,7 @@ const LANK = 'border-faltkant transition-colors duration-150 hover:border-accent
  * egen rad under, för de får inte ligga i en länk. En läsare har inga knappar, men kan kontrollera. bolag är bolagets adress.
  */
 export function Bolagsspel({ spel, knappar, bolag }: { spel: Spelkortet; knappar: Spelknappar | null; bolag: string }) {
-  const { id, namn, adress, lage, href, kortleken, fakta } = spel;
+  const { id, namn, adress, lage, href, kortleken, bordBytt, fakta } = spel;
   const harRad = knappar !== null || kortleken !== null;
   const rubrik = `spel-${id}`;
   const innehall = (
@@ -53,6 +53,19 @@ export function Bolagsspel({ spel, knappar, bolag }: { spel: Spelkortet; knappar
       {harRad ? (
         <div className="flex flex-wrap gap-2 rounded-b-xl border border-t-0 border-linje bg-yta p-4 sm:px-5">
           {knappar?.valjDealer ? <p className="basis-full text-base">{start.nyDealer.rad}</p> : null}
+          {bordBytt ? (
+            <p className="basis-full pb-1 text-base">
+              {start.bordBytt.rad}
+              {knappar ? (
+                <>
+                  {' '}
+                  <a href={`${knappar.andra}#bord`} aria-describedby={rubrik} className="rounded-md py-3 font-medium whitespace-nowrap underline underline-offset-4 hover:text-accent">
+                    {start.bordBytt.lank}
+                  </a>
+                </>
+              ) : null}
+            </p>
+          ) : null}
           {knappar ? (
             <Lankknapp href={knappar.andra} aria-describedby={rubrik}>{knappar.valjDealer ? start.nyDealer.knapp : start.andra}</Lankknapp>
           ) : null}

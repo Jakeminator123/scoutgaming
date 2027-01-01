@@ -7,9 +7,9 @@ import { grafUr, kedja, SKON } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Kedjebit, Schemarad, Uppgift } from '../format.ts';
 import { vagen } from '../kontroll.ts';
-import { BORDETS_TIDER, HANDLINGARNAS_MAL, KRAVDA } from './krav.ts';
+import { BORDETS_TIDER, HANDLINGARNAS_MAL, KRAVDA, STAMNINGAR } from './krav.ts';
 
-export { BORDETS_TIDER, HANDLINGARNAS_MAL, KRAVDA };
+export { BORDETS_TIDER, HANDLINGARNAS_MAL, KRAVDA, STAMNINGAR };
 
 type Film = Rad & { readonly handling: string };
 type Ankaret = (pos: string) => Schemarad['fran'];

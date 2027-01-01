@@ -1,11 +1,14 @@
 // Kropparna till rutterna för scener: exakt fälten i scenrutter.ts. Ett nej säger aldrig vad som stod i dem. Om scenen och dealern
 // finns avgör lagringen.
+import { FilFel } from '@scout/grund-filer';
+import { lasBildform } from '@scout/grund-filer/bildform';
 import { KontoFel } from '@scout/grund-konton';
 import { arPost } from '@scout/innehall-bord/kontroll';
 import { renatNamn } from '@scout/innehall-personer/kontroll';
 import type { Scenutkast } from '@scout/innehall-scener/format';
 import { provaUtkast } from '@scout/innehall-scener/kontroll';
-import type { Forkontrollsfraga, Lagesfraga, Laggutfraga, NyScenfraga, Sparfraga } from '../../../scenrutter.ts';
+import type { Provbild } from '../../../lagg-ut/stillbild.ts';
+import { type Forkontrollsfraga, type Lagesfraga, type Laggutfraga, type NyScenfraga, type Sparfraga, STILLBILD } from '../../../scenrutter.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const arId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
@@ -41,6 +44,23 @@ export function lasLaggut(ra: unknown): Laggutfraga | null {
   if (!harFalten(ra, 'bolag,nyckel,revision') || !arId(ra.nyckel) || !arRevision(ra.revision) || !Array.isArray(ra.bolag)) return null;
   const { nyckel, revision, bolag } = ra;
   return bolag.every(arId) && new Set(bolag).size === bolag.length ? { nyckel, revision, bolag } : null;
+}
+
+/** Kroppens tak i byte: den största bilden som base64, och plats för fälten. */
+export const STORSTA_BILDKROPP = Math.ceil(STILLBILD.storst / 3) * 4 + 128;
+
+/**
+ * Scenens bild, prövad ur innehållet: en hel JPEG i STILLBILD:s mått. Bilden avkodas inte, så att den är tom syns inte här. En för
+ * stor bild har en egen kod.
+ */
+export function lasStillbild(ra: unknown): Provbild | null {
+  if (!harFalten(ra, 'bild,revision') || !arRevision(ra.revision) || typeof ra.bild !== 'string') return null;
+  const bild = Buffer.from(ra.bild, 'base64');
+  // Node hoppar över tecken som inte hör till base64. Skrivs den tillbaka likadan fanns det inga.
+  if (bild.toString('base64') !== ra.bild) return null;
+  if (bild.byteLength > STILLBILD.storst) throw new FilFel('for_stor');
+  const form = lasBildform(bild);
+  return form?.contentType === 'image/jpeg' && form.bredd === STILLBILD.bredd && form.hojd === STILLBILD.hojd ? { revision: ra.revision, bild } : null;
 }
 
 /** Scenens id ur vägen. Fel form får samma svar som en okänd scen. */

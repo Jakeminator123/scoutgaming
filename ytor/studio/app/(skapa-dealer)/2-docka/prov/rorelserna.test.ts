@@ -1,6 +1,6 @@
 // Kortet Rörelserna så som servern ritar det, ur samma frågor till databasen som sidan ställer, och frågan bakom knapparna. Rutten och
 // frågorna mot en riktig databas prövas i prov/klick/startat/studion/uppladdningen.test.ts, och det som händer i webbläsaren i
-// studion.test.ts. Orden står utskrivna här, för klickprovet söker på dem.
+// dealern.test.ts. Orden står utskrivna här, för klickprovet söker på dem.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Rad, Tx } from '@scout/grund-databas';

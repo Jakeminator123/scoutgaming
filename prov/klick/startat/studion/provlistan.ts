@@ -1,4 +1,4 @@
-// En påhittad lista med tre korta rörelser, och en docka som kan få dem, till uppladdningen.test.ts och studion.test.ts. Inga egna prov.
+// En påhittad lista med tre korta rörelser, och en docka som kan få dem, till uppladdningen.test.ts och dealern.test.ts. Inga egna prov.
 // Listan har samma id som den riktiga, så den går bara i en databas utan startinnehållet (start.ts utan --med-spel). Ägarens
 // rörelsepaket öppnas aldrig: raderna och rutorna kommer ur listan i repot, och bara filernas rader läggs in, aldrig själva filerna.
 import { createHash, randomUUID } from 'node:crypto';

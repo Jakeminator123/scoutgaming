@@ -1,4 +1,4 @@
-// Stegen när en dockas rörelser görs klara på steg 2, till studion.test.ts: förloppet, Avbryt, omladdningen och Försök igen, med bara
+// Stegen när en dockas rörelser görs klara på steg 2, till dealern.test.ts: förloppet, Avbryt, omladdningen och Försök igen, med bara
 // tangentbordet. Inga egna prov. Provet spelar arbetaren: jobbet läggs in som redan hämtat, så att den riktiga dealerworkern aldrig tar
 // det. Stegen väntar på text, aldrig på en tid. Vad jobbet räknar ut prövas i dealerworkern, och rutten i uppladdningen.test.ts.
 import assert from 'node:assert/strict';

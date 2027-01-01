@@ -10,7 +10,7 @@ type Val = {
   bolag: string | null;
 };
 
-/** Scenerna som bolaget får använda, var och en med Ta bort. */
+/** Scenerna som bolaget får använda, var och en med Ta bort. En ny läggs ut i studion. */
 export function Scener({ scenerna, bolag }: Val) {
   const { rubrik, rad, tomt, tomtRad, rattighet: ratten, taBort } = bolaget.scener;
   return (
@@ -31,7 +31,6 @@ export function Scener({ scenerna, bolag }: Val) {
                   <Scenknapp
                     bolag={bolag}
                     scen={{ id, namn }}
-                    far={false}
                     knapp={taBort.knapp}
                     fraga={{ rubrik: taBort.fraga(namn), foljder: taBort.foljder }}
                   />

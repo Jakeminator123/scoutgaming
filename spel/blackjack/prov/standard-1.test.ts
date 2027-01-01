@@ -5,11 +5,12 @@ import { test } from 'node:test';
 import type { Kortfoljd, Lista, Mal, Rad } from '@scout/innehall-rorelser/paket/format';
 import { SKON, VILAN, grafUr } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { BORDETS_TIDER, FORSTA_RADERNA, HANDLINGARNAS_MAL, KRAVDA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { BORDETS_TIDER, FORSTA_RADERNA, HANDLINGARNAS_MAL, KRAVDA, STAMNINGAR, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { forLanga, ospelbara, saknas, uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { lasbarRad } from '@scout/innehall-rorelsescheman/lasbar-rad';
 import { HANDLINGAR, type Handling } from '../kontrakt/handlingar.ts';
+import { STAMNINGAR as KONTRAKTETS } from '../kontrakt/onskan.ts';
 import { RORELSETIDER } from '../kontrakt/tider.ts';
 import { GRUNDRUNDOR, OVRIGA, type Runda } from './provrundor.ts';
 import { brister, tackning, tarReserven, type Tackning } from './tackning.ts';
@@ -57,6 +58,8 @@ test('kraven i standard-1 är kontraktets, och varje handling har ett stadium', 
     }
   }
 });
+
+test('stämningarna som når spelaren är kontraktets', () => assert.deepEqual([...STAMNINGAR], [...KONTRAKTETS]));
 
 test('handlingarna och målen som ett klippkort får ha är kontraktets', () => {
   const FALT = ['plats', 'hand', 'kort', 'riktning'] as const;

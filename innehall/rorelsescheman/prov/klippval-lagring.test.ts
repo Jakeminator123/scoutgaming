@@ -239,6 +239,20 @@ test('det som inte passar skrivs inte, men går att välja bort', async (t) => {
   assert.equal((await valj(v, { klipp: ankare, revision: null, val: 'forval' })).utfall, 'sparat');
 });
 
+test('ett underkänt filmklipp går bara att välja bort, och ställer inga krav på det som väljs efter', async (t) => {
+  const v = await start(t);
+  const [klipp, annan] = [await film(v, 201, KEDJAN), await film(v, 202, KEDJAN, { kamera: 'kamera-2' })];
+  await valj(v, { klipp, revision: null, val: 'forval' });
+  v.filmer.set(klipp.id, { ...v.filmer.get(klipp.id)!, underkant: true });
+  const fore = await rader(v.admin);
+  // Också när raden redan är det som begärs, och när bara en text ändras.
+  for (const ny of [{ val: 'forval' }, { val: 'variant' }, { beskrivning: 'Ny text' }] as const) await assert.rejects(valj(v, { klipp, revision: 1, ...ny }), INAKTUELL, inspect(ny));
+  assert.deepEqual(await rader(v.admin), fore);
+  assert.equal((await valj(v, { klipp: annan, revision: null, val: 'forval' })).utfall, 'sparat');
+  assert.equal((await valj(v, { klipp, revision: 2, val: 'bortvald' })).utfall, 'sparat');
+  assert.deepEqual(await valen(v, FILMDEALER), { [klipp.id]: 'bortvald', [annan.id]: 'forval' });
+});
+
 test('ett sparat val väcker en vilande rad, och en tillbakadragen eller raderad rad är fast', async (t) => {
   const v = await start(t);
   const klipp = await egen(v, 201, KEDJAN);

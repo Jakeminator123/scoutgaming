@@ -133,3 +133,33 @@ export type Valsvar =
   | { readonly utfall: 'passar_inte'; readonly besked: readonly Besked[] };
 
 export type Direktivsvar = { readonly utfall: 'sparat' | 'oforandrat'; readonly andrad: Andrad<Kortrad> };
+
+/** Har någon tagit ställning till klippet? */
+export type Granskning = 'ny' | 'godkand' | 'underkand';
+
+/** Ett klipp på kartan, med det som gäller hos dealern just nu. */
+export type Kartklipp = {
+  readonly klipp: Klippref;
+  readonly uppgift: Klippuppgift;
+  /** Null när klippet saknar plats. */
+  readonly kort: Klippkort | null;
+  readonly granskning: Granskning;
+  /** Det som gäller nu. Ett klipp som aldrig spelas är bortvalt här, också när raden säger något annat. */
+  readonly val: Klippval;
+  /** Null när klippet inte står i listan. */
+  readonly listans: Klippval | null;
+  /** Dealerns egen rad, med revisionen till nästa ändring. */
+  readonly rad: Valrad | null;
+  /** Låses vid nästa Lägg ut. */
+  readonly foljerMed: boolean;
+};
+
+/** Varför dealerns val inte går att låsa, ett kort i taget. `vag` står med när uppgiften har klipp på en annan väg: då gäller bristen bara den. */
+export type Kortbrist = {
+  readonly slag: 'utan-klipp' | 'utan-forval' | 'gar-inte-hem' | 'for-langt'; readonly uppgift: Uppgift; readonly vag?: Pick<Klippkort, 'fran' | 'till'>;
+};
+
+/** `tomma` är frivilliga uppgifter där inget klipp är valt. De stoppar inte. */
+export type Schemasvar =
+  | { readonly utfall: 'klar'; readonly schema: { readonly id: string; readonly version: number }; readonly tomma: readonly Uppgift[] }
+  | { readonly utfall: 'brister'; readonly brister: readonly Kortbrist[] };

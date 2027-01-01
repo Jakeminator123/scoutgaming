@@ -29,7 +29,9 @@ export type JobbFelKod =
   /** Ett tidigare köp av samma mål är inte avslutat. Det ska redas ut först. 409 */
   | 'oklart_kop'
   /** Köpet är redan skickat, så det går inte att skicka igen. 409 */
-  | 'redan_skickat';
+  | 'redan_skickat'
+  /** Köpet har redan leverantörens nummer, så det finns inget att leta efter. Hämta resultatet i stället. 409 */
+  | 'har_nummer';
 
 const STATUS: Readonly<Record<JobbFelKod, number>> = {
   felformad: 400,
@@ -46,6 +48,7 @@ const STATUS: Readonly<Record<JobbFelKod, number>> = {
   over_taket: 409,
   oklart_kop: 409,
   redan_skickat: 409,
+  har_nummer: 409,
 };
 
 export class JobbFel extends SakertFel {

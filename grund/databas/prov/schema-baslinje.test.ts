@@ -145,9 +145,12 @@ test('konton, pengar och spel har inga läsare utom ägaren, och publiceringen f
   for (const tabell of ['identity.accounts', 'play.players', 'play.wallet_reservations', 'publish.games', 'publish.game_versions']) {
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, [], tabell);
   }
-  for (const tabell of ['studio.scenes', 'studio.scene_versions', 'identity.operators']) {
+  for (const tabell of ['studio.scenes', 'identity.operators']) {
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, ['grund/publicering'], tabell);
   }
+  // Dockans lagring läser bara om en låst version pekar på bakningen, så att den aldrig ändras. Mappen får inte läsa
+  // scenernas, så frågan går inte genom dess dörr.
+  assert.deepEqual(GRANSER.tabeller['studio.scene_versions']?.lasare, ['grund/publicering', 'innehall/dockor']);
   // Scenernas egen lagring läser också filerna, som bara går att läsa genom vyn. Filmklippen läser en låst scens filmer och
   // kortspår där, åt spelarens bord: vyn döljer det som är spärrat, och klippens egna tabeller äger filmklippen själva.
   assert.deepEqual(GRANSER.tabeller['studio.scene_files']?.lasare, ['grund/publicering', 'innehall/scener', 'innehall/filmklipp']);
