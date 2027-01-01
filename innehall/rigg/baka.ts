@@ -2,6 +2,7 @@
 //
 // Går att köra i webbläsaren, eftersom studion får räkna i fliken. Därför inga Node-moduler. Spelarens sidor når den aldrig.
 import type { Rorelse, Ruta } from '@scout/innehall-rorelser/format';
+import { harSaker } from '@scout/innehall-rorelser/kontroll';
 import type { SkinnedMesh } from 'three';
 import { avlasare, lederna, naten } from './avlas.ts';
 import { bakningUr, stallningVid, type Bakning, type Lage, type Stallning } from './bakfil.ts';
@@ -88,10 +89,7 @@ function provaNyckeln(rorelse: Rorelse): void {
 
 function provaSparet({ spar }: Rorelse): void {
   if (spar.frames.length < 2) throw Error('Rörelsen har för få rutor för att bakas.');
-  // Kortbunten i handen är också en sak: filen har plats för ett kort.
-  if (spar.frames.some(({ bord, card }) => bord?.length || (card?.stack ?? 1) > 1)) {
-    throw Error('Rörelsen har saker på bordet, och de går inte att visa än. Bara kort går att baka.');
-  }
+  if (harSaker(spar)) throw Error('Rörelsen har saker på bordet, och de går inte att visa än. Bara kort går att baka.');
 }
 
 /** Kortet som ska synas i en ruta. */
