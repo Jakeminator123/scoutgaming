@@ -35,8 +35,8 @@ async function paEgnaDatorn({ bygg, port }: Extract<Demoval, { mal: 'egen' }>, {
   const dog = slut.then(() => stoppa('Något av det som startades har avslutats. Allt stängs.'));
   try {
     await Promise.race([fyll(igang, { fraga, rad, avbryt }), dog, avbrutet.then(() => stoppa(AVBRUTET))]);
-    // Raderna om --filer, --bilder och --docka gäller start.ts. Här finns inte de flaggorna.
-    rad(besked({ ...igang, filer: { provbord: false, provrum: false, provdocka: false } }, true));
+    // Raderna om --filer, --bilder och --docka gäller start.ts. Här finns varken de flaggorna eller Dealerbordet.
+    rad(besked({ ...igang, filer: { provbord: false, provrum: false, provdocka: false } }, true, false));
     rad(`Provspelaren heter ${DEMOSPELARE} och har lösenordet du skrev in.`);
     await Promise.race([avbrutet, dog]);
   } finally {

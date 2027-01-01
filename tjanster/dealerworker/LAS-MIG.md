@@ -1,6 +1,6 @@
 # Dealerworkern
 
-Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har en dörr, `./film/ffmpeg`, och den läses utifrån bara av proven i `prov/klick`.
+Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har två dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` av dess prov, och `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger.
 
 Det finns en jobbkod: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person). I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 

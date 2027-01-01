@@ -7,7 +7,8 @@
     ".": "./index.ts",
     "./spelbord": "./Spelbord.tsx",
     "./kommandon": "./kommandon.ts",
-    "./valj-rorelse": "./valj-rorelse.ts"
+    "./valj-rorelse": "./valj-rorelse.ts",
+    "./scenspelaren": "./scenspelaren.ts"
   },
   "scripts": {
     "typer": "tsc"
@@ -19,6 +20,9 @@
     "@scout/innehall-scener": "0.0.0",
     "react": "19.3.0",
     "@scout/visning-klippvaljare": "0.0.0",
-    "@scout/innehall-bord": "0.0.0"
+    "@scout/innehall-bord": "0.0.0",
+    "@scout/visning-scen3d": "0.0.0",
+    "@scout/innehall-rigg": "0.0.0",
+    "@scout/innehall-bakgrunder": "0.0.0"
   }
 }

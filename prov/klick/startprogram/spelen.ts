@@ -79,12 +79,12 @@ export const provapp = (ursprung: string, pool: Databaspool): App => skapaApp({
   ursprung, pool: async () => pool, mejl: null, lankvag: LANKVAG, sidor: [{ vag: LANKVAG, sok: ['t'] }], klientadress: () => null,
 });
 
-const UTVECKLAREN = { slag: 'skriv', yta: 'scout', vy: 'utvecklare', ratt: 'scen.tilldela' } as const;
-const ADMINISTRATOREN = { slag: 'skriv', yta: 'operator' } as const;
+export const UTVECKLAREN = { slag: 'skriv', yta: 'scout', vy: 'utvecklare', ratt: 'scen.tilldela' } as const;
+export const ADMINISTRATOREN = { slag: 'skriv', yta: 'operator' } as const;
 type Inne = { app: App; krav: typeof UTVECKLAREN | typeof ADMINISTRATOREN; cookie: string };
 
 /** Arbetet i en egen skrivande rutt, som när någon trycker på en knapp. Ger det som arbetet gav. */
-async function utfor<T>({ app, krav, cookie }: Inne, arbete: (tx: Tx, aktor: Aktor, requestId: string) => Promise<T>): Promise<T> {
+export async function utfor<T>({ app, krav, cookie }: Inne, arbete: (tx: Tx, aktor: Aktor, requestId: string) => Promise<T>): Promise<T> {
   let klart: { gav: T } | undefined;
   await anropa(app, skyddad(app, krav, async ({ tx, aktor, begaran }) => {
     klart = { gav: await arbete(tx, aktor, begaran) };
@@ -96,7 +96,7 @@ async function utfor<T>({ app, krav, cookie }: Inne, arbete: (tx: Tx, aktor: Akt
 export const loggaInMed = (app: App, { namn, losenord }: Pick<Provkonto, 'namn' | 'losenord'>, yta: Yta): Promise<Response> =>
   anropa(app, oppen(app, { slag: 'skriv' }, ({ begaran }) => loggaIn(app, { namn, losenord, ytor: [yta], begaran })));
 
-const kakorna = (inne: Response): string => inne.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ');
+export const kakorna = (inne: Response): string => inne.headers.getSetCookie().map((kaka) => kaka.split(';')[0]).join('; ');
 
 /** Kör rutten i processen, från webbens eget ursprung. Allt utom 200 stoppar utläggningen. */
 async function anropa({ ursprung }: App, rutt: Rutt, cookie = ''): Promise<Response> {

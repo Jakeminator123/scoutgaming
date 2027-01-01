@@ -55,7 +55,7 @@ export type Bordsbild = Readonly<{
  * kort är kvittots, i samma form som en pågående rundas, så att de ritas med samma kod. Andras händer ligger kvar om de
  * syntes. Annars är underlaget orört: ett kvitto för en annan runda, eller utan händer, ritar ingenting.
  */
-function medKvittot(underlag: Underlag, nu: number): Underlag {
+export function medKvittot(underlag: Underlag, nu: number): Underlag {
   const { lage, plan } = underlag;
   const { hands: mina = [], dealer = [], roundId } = lage.me.lastSettlement ?? {};
   if (mina.length === 0 || roundId !== lage.roundId || !utfallSyns(lage, nu)) return underlag;
