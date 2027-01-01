@@ -142,7 +142,7 @@ export const MATRIS: Matris = {
     dealerworker: { SELECT: true },
   },
   'studio.motion_versions': {
-    webb: { SELECT: ['motion_id', 'version', 'rights'] },
+    webb: { SELECT: ['motion_id', 'version', 'rights', 'start_anchor', 'start_anchor_version', 'end_anchor', 'end_anchor_version', 'frames'] },
     studio: { SELECT: true, INSERT: true, UPDATE: ['rights', 'remarks'] },
     dealerworker: { SELECT: true },
   },
@@ -407,6 +407,13 @@ export const MATRIS: Matris = {
 
   // Vyn har också filerna som scene_files döljer. Bara den som låser scener och begär bort filer läser den.
   'studio.locked_scene_assets': { studio: { SELECT: true } },
+
+  // ==== Etapp 6: raderingens spel (068) ====
+
+  // Bara raderingen och vyn nedan läser den, med ägarens rätt.
+  'studio.person_scenes': {},
+  // Bolagens spelnamn, för rutan som bara Scouts utvecklare ser.
+  'studio.person_games': { studio: { SELECT: true } },
 };
 
 /** Databasens funktioner. EXECUTE är borttaget från PUBLIC, så en funktion utan rad är stängd. En tom lista säger det rent ut. */

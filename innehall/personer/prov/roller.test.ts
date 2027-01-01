@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import type { Tx } from '@scout/grund-databas';
 import { bestall } from '@scout/grund-jobb';
 import {
-  borjaRadera, dealerbevis, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, lasFilensPersonlage, lasPersoner, raderingsfoljd, skapaPerson,
+  borjaRadera, dealerbevis, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, lasFilensPersonlage, lasPersoner, lasRaderingsspel,
+  raderingsfoljd, skapaPerson,
 } from '../lagring.ts';
 import { A, B, databasNej, felkod, gor, JA, KONTO, medDealrar, NU, nyDealer, nyttId, radera, rader } from './hjalp.ts';
 
@@ -20,7 +21,7 @@ test('webben, spelservern, läsrollen och dealerworkern nekas varje skrivning so
     skapaPerson: (tx) => skapaPerson(tx, { ...val, id: nyttId(303), namn: 'Provfigur Cé' }),
     lamnaSamtycke: (tx) => lamnaSamtycke(tx, { ...JA, ...val, textversion: 'text-2', bevisFilId: A.bevis }),
     draTillbaka: (tx) => draTillbaka(tx, val),
-    borjaRadera: (tx) => borjaRadera(tx, { ...val, namn: A.namn, kvitto, spelIds: [] }),
+    borjaRadera: (tx) => borjaRadera(tx, { ...val, namn: A.namn, kvitto }),
     knytPerson: (tx) => knytPerson(tx, { ...val, dealerIds: [FRI.dealer] }, async (inre, { dealerId, personId }) => {
       await inre.query('UPDATE studio.dealers SET person_id = $1 WHERE id = $2', [personId, dealerId]);
     }),
@@ -62,6 +63,15 @@ test('dealerworkern får pröva samtycket innan den sparar, men webben når aldr
   // Samma läsningar går för studion, så det är rollen som nekas.
   assert.equal((await lasPersoner(som('studio'), NU)).length, 2);
   assert.equal(await lasFilensPersonlage(som('studio'), A.docka), 'active');
+});
+
+test('bara studion läser namnen på spelen som en radering byter', async (t) => {
+  const { som } = await medDealrar(t);
+  // Dealerworkern läser personen men inte spelen. Den får bara byta namnen, genom erase_person.
+  for (const roll of ['webb', 'spelserver', 'lasning', 'dealerworker'] as const) {
+    await assert.rejects(lasRaderingsspel(som(roll), A.id), UTAN_RATT, roll);
+  }
+  assert.deepEqual(await lasRaderingsspel(som('studio'), A.id), { pausas: 0, bolag: [] });
 });
 
 test('en persons bevis duger inte till en annan persons dealer', async (t) => {

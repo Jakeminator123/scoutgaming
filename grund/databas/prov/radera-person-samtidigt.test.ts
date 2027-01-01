@@ -4,7 +4,8 @@ import test, { type TestContext } from 'node:test';
 import type { Fragare, Klient } from '@scout/grund-databas';
 import { nyProvdatabas, type Provdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
-import { kopiera } from './hjalp-film.ts';
+import { jobb } from './hjalp-bestallning.ts';
+import { kopiera, laggIn } from './hjalp-film.ts';
 import { nyttKort, rorelseval, TOMMA_TEXTER } from './hjalp-klippval.ts';
 import { medOppna, utfall, vantarPa, vantarPaRad } from './hjalp-las.ts';
 import {
@@ -118,6 +119,23 @@ test('ett spel som lades ut medan funktionen väntade på bolagets lås pausas o
   assert.equal(rows.length, 0, 'Det sena spelet fick också ett nytt namn.');
 });
 
+test('ett bolag som lägger ut sitt första spel på en stillbild av personen väntas in, och spelet pausas och byter namn', async (t) => {
+  // Bolaget har scenen men inget spel. En stillbild har ingen dealer, så den som lägger ut håller bara bolagets lås.
+  const db = await redoAttTomma(t, (admin) =>
+    laggIn(admin, 'publish.operator_scenes', { operator_id: nyttBolag, scene_id: A.scen.stillbild, granted_by: ID.konton.scout }));
+  await medOppna([db.admin], async (laggUt) => {
+    await las(laggUt!, KLASS.bolag, nyttBolag);
+    await nyttSpel(laggUt!, A.id(901), nyttBolag, `Nytt med ${A.namn}`, [A.scen.stillbild]);
+    const vantande = radera(db.som('dealerworker'), A);
+    await vantarPa(db.admin, KLASS.bolag);
+    await laggUt!.query('COMMIT');
+    assert.deepEqual(await vantande, KLAR);
+  });
+  assert.equal(await spelet(db.admin, A.id(901)), 'paused erasure');
+  const { rows: [spel] } = await db.admin.query<{ name: string }>('SELECT name FROM publish.games WHERE id = $1', [A.id(901)]);
+  assert.match(spel!.name, /^Spel [0-9a-f]{6}$/);
+});
+
 test('ett namn som sparas medan raderingen pågår kommer inte tillbaka, vem som än hinner först', async (t) => {
   const db = await redoAttTomma(t);
   const [studio, arbetare] = [db.som('studio'), db.som('dealerworker')];
@@ -203,4 +221,51 @@ test('får ett nytt bolag ett spel med dealern under väntan börjar anropet om'
   assert.equal(await spelet(db.admin, A.spel.scout), 'live', 'Det avbrutna anropet pausade inget.');
   assert.deepEqual(await radera(arbetare, A), KLAR);
   assert.equal(await spelet(db.admin, A.id(902)), 'paused erasure');
+});
+
+test('ett jobb med bara dealern i målet: raderingen räknar det, eller så sparas det inte', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  await laggInPersoner(db.admin);
+  const [studio, arbetare] = [db.som('studio'), db.som('dealerworker')];
+  const INTE_AKTIV = { code: '23514', constraint: 'only_active_person' };
+  const koa = (fragare: Fragare, nr: number, dealer: string): Promise<unknown> => jobb(fragare, 0, { id: A.id(nr), target_key: `dealer/${dealer}/${nr}` });
+  const borja = (fragare: Fragare, p: Person): Promise<unknown> => fragare.query("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [p.person]);
+  const finns = async (nr: number): Promise<number> => (await db.admin.query('SELECT FROM studio.jobs WHERE id = $1', [A.id(nr)])).rows.length;
+
+  // Trycket på Radera först. Jobbet väntar på det, och svaret beror på hur det gick.
+  for (const [nr, avslut, svar] of [[901, 'ROLLBACK', 'sparad'], [902, 'COMMIT', INTE_AKTIV]] as const) {
+    await medOppna([studio], async (trycket) => {
+      await borja(trycket!, B);
+      const jobbet = utfall(koa(studio, nr, B.dealer));
+      await vantarPa(db.admin, KLASS.person);
+      await trycket!.query(avslut);
+      assert.deepEqual(await jobbet, svar, avslut);
+    });
+    assert.equal(await finns(nr), avslut === 'COMMIT' ? 0 : 1);
+  }
+
+  // Jobbet först. Trycket väntar på det, och raderingen ser sedan jobbet.
+  await medOppna([studio], async (jobbet) => {
+    await koa(jobbet!, 903, A.dealer);
+    const trycket = utfall(borja(studio, A));
+    await vantarPa(db.admin, KLASS.person);
+    await jobbet!.query('COMMIT');
+    assert.equal(await trycket, 'sparad');
+  });
+  await borjaRadera(db.admin, A);
+  assert.equal((await radera(arbetare, A)).jobs_left, 1);
+
+  // Dealern hade ingen person när jobbet kom. Den får en som raderas medan jobbet väntar.
+  const sen = { person: B.id(910), dealer: B.id(911) };
+  await laggIn(db.admin, 'studio.persons', { id: sen.person, slug: 'person-910', label: 'Person', created_by: ID.konton.scout });
+  await laggIn(db.admin, 'studio.dealers', { id: sen.dealer, slug: 'dealer-911', label: 'Dealer' });
+  await medOppna([studio], async (tx) => {
+    await tx!.query('UPDATE studio.dealers SET person_id = $1 WHERE id = $2', [sen.person, sen.dealer]);
+    await tx!.query("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", [sen.person]);
+    const jobbet = utfall(koa(studio, 904, sen.dealer));
+    await vantarPa(db.admin, KLASS.dealer);
+    await tx!.query('COMMIT');
+    assert.deepEqual(await jobbet, INTE_AKTIV);
+  });
 });

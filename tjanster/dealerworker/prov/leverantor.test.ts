@@ -19,7 +19,7 @@ import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { skapaSlinga, type Slinga } from '../slinga.ts';
 import type { Jobbkod } from '../typer.ts';
-import { jobbraden, koaJobb, laggInUnderlag, PROVTYP } from './hjalp.ts';
+import { INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, PROVTYP } from './hjalp.ts';
 
 const nyttId = (nr: number): string => `00000000-0000-4000-8000-000000000${nr}`;
 const NAMN = 'leverantor-1';
@@ -65,7 +65,7 @@ async function varld(t: TestContext) {
       (await admin.query('SELECT state AS lage, provider_task_id AS uppgift FROM studio.purchases WHERE job_id = $1', [id])).rows[0],
     slinga(kod: Jobbkod, nu?: () => Date): Slinga {
       const ny = skapaSlinga({
-        db: worker, mappar, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])), jobbkoder: { [PROVTYP]: kod },
+        db: worker, mappar, offentligt: INGET_OFFENTLIGT, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])), jobbkoder: { [PROVTYP]: kod },
         privat: () => new Proxy({} as PrivatLager, { get: () => assert.fail('fillagret används inte här') }),
         tider: { vilaMs: 5, langstaVilaMs: 20, langstaFelMs: 20 }, ...(nu && { nu }),
       });

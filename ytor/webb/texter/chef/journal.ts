@@ -64,6 +64,7 @@ export const journal = {
     'dealer.retired': 'En dealer togs ur bruk',
     'dealer.removed': 'En dealer togs bort',
     'purchase.approved': 'Ett köp godkändes',
+    'dealer.created': 'En dealer skapades',
   } satisfies Record<Handling, string>,
   /** En handling som sidan inte känner till. */
   annan: 'Annan ändring',

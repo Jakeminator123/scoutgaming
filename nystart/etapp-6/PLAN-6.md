@@ -1,10 +1,10 @@
 # Etapp 6: studion
 
-**Läget 30 december:** 2 av 79 PR:er (3 %), den klickbara visningen (6.7-0) och tre delar i utseendet (6.7-F1). Etapp 4 är 79 % och etapp 5 är 46 %. Våg 0 är igång: kön för studions jobb (6.4-F1 till F3), kontrakten för bolagets bord (6.1-F1 till F3), rörelseprovet (6.8-1), raderingen av filer (6.3-F2) och finlirets förarbeten (6.6-F1 och F3) byggs. Studion är en egen app i en egen mapp, så den går att flytta ut.
+**Läget 31 december, sent på kvällen:** 28 av 79 PR:er (35 %). Fyra syns: den klickbara visningen (6.7-0), rörelseprovet (6.8-1), personer och samtycke (6.3-1) och radera allt om en person (6.3-2). Resten är förarbeten: 6.1-F1 till F3, 6.2-F1 till F3, 6.3-F1 till F5, 6.4-F1 till F3 och F5, 6.5-F1, F2, F4 och F5, 6.6-F1 till F3, 6.7-F1 och 6.8-F1. Etapp 4 är klar och etapp 5 är 79 %. Av våg 0 är 6.4-F4 och 6.8-F2 kvar. Studion är en egen app i en egen mapp, så den går att flytta ut.
 
 **För ägaren, i ordning**
 
-1. **Nu:** två saker att titta på. Samma giv i gammal och ny rörelse bredvid varandra, och en klickbar visning av studion. Visningen finns nu på webben under `/visning/studio`. Rörelseprovet byggs. Säg vad som är fult innan de riktiga sidorna byggs.
+1. **Nu:** två saker att titta på. Samma giv i gammal och ny rörelse bredvid varandra, och en klickbar visning av studion. Visningen finns nu på webben under `/visning/studio`. Rörelseprovet är också inne. Säg vad som är fult innan de riktiga sidorna byggs.
 2. **När etapp 4 och 5 är inne:** du sätter ihop en scen, sparar den och lägger ut den till Scout och bolagen (stopp A).
 3. **Sedan:** du lämnar in en färdig docka, väljer, skriver direktiv och raderar på Korten. Direktiven står kvar när du byter rörelser, och valen flyttas med ett tryck. En dealer går att ta bort och en person att radera helt (stopp B).
 4. **Direkt efter:** beställ ett klipp, beställ en variant, bygg en dealer ur en färdig yta. En ny 3D-rörelse kommer ur en fil, ett annat kort eller finliret, aldrig ur en text.
@@ -16,7 +16,7 @@
 
 | Våg | PR | Det som syns | Väntar på |
 |---:|---|---|---|
-| **0** | 6.8-1 (byggs) · 6.7-0 (inne) | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
+| **0** | 6.8-1 (inne) · 6.7-0 (inne) | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
 | 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2 | – | Inget, utom 6.4-F4: datorn saknar ett containerprogram, och hur den provas avgörs senare |
 | 1 | 6.6-F1→F3 · 6.6-F2 | – | Bara 6.6-F2 väntar: 5.1 PR 2 |
 | 2 | 6.1-F5→6.1-1→6.7-8 | Spara en scen. Studions första sida | 5.0 PR 4, 5.1 PR 3 |
@@ -75,6 +75,6 @@ Numren är frågans nummer i [målbilden](../MALBILD.md), avsnitt 14.
 | 15 | Efter B: stanna, eller fortsätta? | Fortsätta med beställa, variant och bygga en dealer |
 | 16 | Krävs en fil som bevis för samtycke? | Ja, till exempel ett foto av ett undertecknat papper |
 | 17 | Vem får säga ja till köp? | Bara ditt eget konto |
-| 18 | Får bolagens spelnamn bytas om de bär namnet på en person som raderas? | Ja, de som kryssas i |
+| 18 | Får bolagens spelnamn bytas om de bär namnet på en person som raderas? | **Avgjord 31 december:** ja, alltid, hos alla bolag och utan kryssruta |
 | 19 | Får handmått ur två filmade förlagor användas? Rätten är oklar | De används, och byts utan ny kod om du säger nej |
 | 13 | Hand 3 och 4 i rörelserna? | Dealern står kvar och visningen gör resten |

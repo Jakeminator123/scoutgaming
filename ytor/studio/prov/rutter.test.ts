@@ -8,9 +8,10 @@ import { pathToFileURL } from 'node:url';
 import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
 import type { Personlage } from '@scout/innehall-personer/format';
+import { lasNyDealer } from '../app/api/dealrar/indata.ts';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
 import { lasUtlamnad } from '../app/api/filregler.ts';
-import { lasNyPerson, lasSamtycke } from '../app/api/personer/indata.ts';
+import { lasNyPerson, lasRadering, lasSamtycke } from '../app/api/personer/indata.ts';
 import type { Ruttrad } from '../app/api/ruttrad.ts';
 import { TILLATNA } from '../filrutter.ts';
 
@@ -20,7 +21,7 @@ const mappar = (namn: RegExp) => filer.filter((fil) => namn.test(fil)).map(dirna
 const RUTTER = mappar(/(?:^|[\\/])route\.[jt]sx?$/);
 
 test('varje rutt har sin egen rad med samma väg, metod och skydd som koden', async () => {
-  assert.ok(RUTTER.length >= 5);
+  assert.ok(RUTTER.length >= 9);
   assert.deepEqual(mappar(/(?:^|[\\/])rutt\.ts$/), RUTTER);
   for (const mapp of RUTTER) {
     const { RUTT } = (await import(pathToFileURL(join(APP, mapp, 'rutt.ts')).href)) as { RUTT: Ruttrad };
@@ -74,6 +75,30 @@ test('kropparna för en person har exakt sina fält, och namnet kommer ut rensat
     { textversion: 'utkast-1', satt: 'papper' }, { textversion: 'utkast-1', samtycke: 'leverantor' }, { textversion: 'utkast-1', bevisFilId: PERSON },
   ];
   for (const ra of samtycken) assert.equal(lasSamtycke(ra), null, JSON.stringify(ra));
+});
+
+test('kroppen till en radering har bara namnet och kvittot, och ett kvitto med fel form nekas', () => {
+  const kvitto = 'b'.repeat(64);
+  assert.deepEqual(lasRadering({ namn: ' Provperson  A', kvitto }), { namn: 'Provperson A', kvitto });
+  const ratt = { namn: 'Provperson A', kvitto };
+  const trasiga: unknown[] = [
+    null, [], {}, { namn: ratt.namn }, { kvitto }, { ...ratt, spel: [] }, { ...ratt, personId: PERSON }, { ...ratt, namn: '' }, { ...ratt, namn: null },
+    { ...ratt, kvitto: '' }, { ...ratt, kvitto: kvitto.toUpperCase() }, { ...ratt, kvitto: `${kvitto}b` }, { ...ratt, kvitto: [kvitto] }, { ...ratt, kvitto: null },
+  ];
+  for (const ra of trasiga) assert.equal(lasRadering(ra), null, JSON.stringify(ra));
+});
+
+test('kroppen för en ny dealer har exakt tre fält, slaget är film och namnet kommer ut rensat', () => {
+  const ny = { id: PERSON, namn: 'Provdealer 1', slag: 'film' };
+  assert.deepEqual(lasNyDealer({ slag: 'film', namn: '  Provdealer   1 ', id: PERSON }), ny);
+  assert.deepEqual(lasNyDealer({ ...ny, namn: 'å'.repeat(120) }), { ...ny, namn: 'å'.repeat(120) });
+  const { slag: _, ...utanSlag } = ny;
+  const trasiga: unknown[] = [
+    null, [], {}, 'film', utanSlag, { ...ny, person: null }, { ...ny, person: PERSON }, { ...ny, agare: 'scout' }, { ...ny, slag: 'docka' }, { ...ny, slag: ['film'] },
+    { ...ny, id: PERSON.replace('8000', 'A000') }, { ...ny, id: `${PERSON} ` }, { ...ny, id: [PERSON] }, { ...ny, id: null },
+    { ...ny, namn: '' }, { ...ny, namn: ' ' }, { ...ny, namn: 'å'.repeat(121) }, { ...ny, namn: 'Prov\u200bdealer' }, { ...ny, namn: null }, { ...ny, namn: [ny.namn] },
+  ];
+  for (const ra of trasiga) assert.equal(lasNyDealer(ra), null, JSON.stringify(ra));
 });
 
 test('tabellen har bara typer som lagret tar emot', () => {

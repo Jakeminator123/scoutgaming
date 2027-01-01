@@ -99,7 +99,7 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
     'studio.motion_versions.remarks', 'studio.motions.label', 'studio.orders.note', 'studio.persons.label', 'studio.scenes.draft', 'studio.scenes.label',
   ];
   assert.deepEqual(await medNamnet(admin, A), overallt, 'Fixturen har namnet i varje fält som människor skriver.');
-  await borjaRadera(admin, A, [A.spel.bolagA, A.spel.bolagB]);
+  await borjaRadera(admin, A);
   await taBortFilerna(admin, A);
   assert.equal((await radera(prov.som('dealerworker'), A)).done, true);
   assert.deepEqual(await medNamnet(admin, A), []);

@@ -5,10 +5,10 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | Dörr | Gör |
 |---|---|
 | `./lagring` | Allt mot databasen. Bara för servern |
-| `./format` | Samtyckets två koder, personens lägen, kortet i listan och svaren om en radering. Ren kod |
+| `./format` | Samtyckets två koder, personens lägen, kortet i listan, spelen i rutan och svaren om en radering. Ren kod |
 | `./kontroll` | Prövar namnet och koderna. Ren kod, också för skärmen |
 | `./fel` | `PersonFel` |
-| `./samtyckestext` | `SAMTYCKESTEXT`: texten i stycken, med sin version. `UTKAST` är början på en version som inte är godkänd. Ren kod |
+| `./samtyckestext` | `SAMTYCKESTEXT`: texten i stycken, med sin version. `KONTAKTADRESS` är dit personen skriver. `UTKAST` är början på en version som inte är godkänd. Ren kod |
 
 | Funktion i `./lagring` | Gör | Roll |
 |---|---|---|
@@ -19,7 +19,9 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | `draTillbaka` | Tar tillbaka `leverantor` | `studio` |
 | `kravPerson` | Prövar ja:et och ger beviset till `koa` | `studio`, `dealerworker` |
 | `dealerbevis` | Samma sak när bara dealern är känd. `null` när dealern saknar person | `studio`, `dealerworker` |
-| `raderingsfoljd` | Läser vad en radering tar, med kvittot | `studio` |
+| `raderingsfoljd` | Läser vad en radering tar, i antal, med kvittot | `studio` |
+| `lasRaderingsspel(db, personId)` | Spelen på personens scener, per bolag, med namn. Alla byter namn och adress | `studio` |
+| `lasRaderingsjobb(db, personId)` | Det senaste jobbet `radera-person`, för förloppet. `null` när ingen har tryckt | `studio` |
 | `borjaRadera` | Trycket på knappen. Köar jobbet `radera-person` | `studio` |
 | `korRadering` | Ett varv av jobbet. Enda anropet av `studio.erase_person` | `dealerworker` |
 | `knytPerson` | Ger en dealer och dess filer en person i efterhand | `studio` |
@@ -47,7 +49,10 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 - Bevisfilen är av slaget `personer` och har personens märke. Registreras den i samma transaktion som ja:et: ta `taPersonlas(tx, personId, 'ensamt')` allra först.
 - **Ett ja till ett utkast räknas aldrig.** Börjar `textversion` med `utkast-` sparas raden, men den ger inget bevis och kortet säger `samtycke-saknas`. Regeln står i `LAMNADE` i `lagring.ts`.
 - **Texten är ett utkast tills ägaren har godkänt den.** Vid godkännandet får `SAMTYCKESTEXT` en version utan `utkast-`. Efter det ändras texten aldrig under samma version, för raden i databasen bär bara versionen. En ny text får en ny version, och den gamla texten ligger kvar i filen så länge någon har sagt ja till den.
-- **Texten lovar aldrig mer än raderingen gör.** `erase_person` byter namnet på ett annat bolags spel bara när spelet är kryssat, och det står i texten. Ändras raderingen: ändra texten också.
+- **Texten lovar aldrig mer än raderingen gör.** Den lovar att varje spel där personen syns eller har synts får ett nytt namn och en ny adress, också hos andra bolag. `prov/spel.test.ts` prövar löftet mot en riktig radering. Ändras raderingen: ändra texten också, med en ny version.
+- **Adressen i texten ska finnas som brevlåda innan texten godkänns**, och någon ska läsa den. Den är en roll hos Scout, aldrig någons egen adress. `KONTAKTADRESS` är nu en platshållare på en reserverad domän, och `prov/listan.test.ts` fäller en godkänd text som har den kvar.
+- **Texten säger upp till ett dygn i äldre kopior av registret**, för databasens historik är 24 timmar. En ny gren eller ögonblicksbild av databasen som tas medan ett namn finns bär namnet längre. Den som tar en sådan raderar den inom samma tid. Blir historiken längre: ändra texten först.
+- **Upp till en timme på nätet** är livslängden på de publika filerna i `grund/filer/publikt.ts`. Blir den längre: ändra texten först.
 - `textversion` och `satt` är koder som koden själv har. Skicka aldrig något som någon har skrivit: bara formen prövas.
 - Bara `leverantor` går att ta tillbaka för sig. Att ta tillbaka det första är en radering.
 - **Beviset gäller en person, ett ändamål och en transaktion.** Be om det i samma transaktion som `koa`, och igen i den som sparar resultatet. `kravPerson` ger aldrig ett bevis för att radera.
@@ -56,10 +61,17 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 
 ## En radering
 
-1. Rutan visar `raderingsfoljd`. Ägaren skriver namnet, och kvittot skickas med.
-2. `borjaRadera` tar låsen och prövar namnet och kvittot under dem. Har en fil, en dealer eller ett jobb kommit till eller försvunnit blir det `andrad_plan`, och inget är ändrat. Annars får personen läget `erasing`, alla ja återkallas, jobben ombeds sluta och `radera-person` köas. **Det går inte att ångra.** Ett tryck till ger samma jobb, eller ett nytt om det förra är slut. Det ber också de jobb sluta som har köats sedan dess.
+1. Rutan visar `raderingsfoljd` och spelen ur `lasRaderingsspel`. Ägaren skriver namnet, och kvittot skickas med. Inget kryssas i.
+2. `borjaRadera` tar låsen och prövar namnet och kvittot under dem. Har en fil, en dealer eller ett jobb kommit till eller försvunnit blir det `andrad_plan`, och inget är ändrat. Annars får personen läget `erasing`, alla ja återkallas, jobben ombeds sluta och `radera-person` köas. **Det går inte att ångra.** Ett tryck till ger samma jobb, eller ett nytt om det förra är slut. Det ber också de jobb sluta som ändå är kvar.
 3. Jobbet kör `korRadering` varv efter varv. Så länge något är kvar begärs personens alla filer bort, också de publika och de som en låst scen visar. Mellan varven tas filerna ur lagret (`kvarAttRadera`, sedan `markeraRaderad`), och jobbet väntar in andra jobb, mappar, köp och tillstånd.
-4. Sista varvet svarar `klar`. Då är namnen tömda, och `klart` körs **sist i samma transaktion**. Är svaret inte `klar` där ska jobbet kasta, så att inget sparas.
+4. Sista varvet svarar `klar`. Då är namnen tömda, varje spel i `studio.person_games` har ett nytt namn och en ny adress, och `klart` körs **sist i samma transaktion**. Är svaret inte `klar` där ska jobbet kasta, så att inget sparas.
+
+- **Alla spel byts, hos alla bolag.** Det gäller spel som visar eller har visat personen, och spel som bara använder en annan version av samma scen: de kan ha fått scenens namn, som ofta är personens. De står i rutan med `visas` falskt. Databasen avgör vilka när jobbet körs, så jobbet bär inget (`payload` är `{}`), och ett spel som läggs ut efter trycket byts också.
+- **Rutan och raderingen hittar spelen genom samma vy**, `studio.person_games` (`068`). Räkna aldrig fram spelen på ett annat sätt.
+- **De gamla adresserna raderas men spärras inte.** Ett bolag kan skriva in samma adress eller namn för hand igen.
+- **Svaret från `lasRaderingsspel` bär andra bolags spelnamn**, och i dem kan personens namn stå. Det är bara för Scouts utvecklare med rätten `person.radera`, som rutten prövar. Skriv det aldrig i en logg, ett kvitto eller ett svar till ett bolag. `raderingsfoljd` bär därför bara antal.
+- **Spelen står inte i kvittot.** Annars kan ett bolag som lägger ut ett spel hålla upp raderingen.
+- **Ett sent jobb nekas av databasen.** Från det att personen har läget `erasing` ger `koa` `person_raderas`, också när jobbet bara har dealern i målet (`068`). Köas jobbet samtidigt med trycket syns det antingen i planen (`andrad_plan`) eller nekas. Undantagen är `radera-person` och `red-ut-kop`.
 
 `korRadering` tar inga lås själv, för `erase_person` tar bolagens före personens. Anropa den därför först i transaktionen. Ett fel med orsaken `40001` eller `40P01` betyder att hela transaktionen ska köras om.
 

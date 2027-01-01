@@ -3,8 +3,8 @@
 import { text, type Prov } from '@scout/innehall-bord/kontroll';
 import type { Ankare } from '@scout/innehall-rorelser/format';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
-import { KRAVDA } from './blackjack/krav.ts';
-import type { Klippmal, Klipptider, Schemarad, Uppgift } from './format.ts';
+import { HANDLINGARNAS_MAL, KRAVDA } from './blackjack/krav.ts';
+import type { Besked, Klippkort, Klippmal, Klipptider, Klippuppgift, Klippval, Kortkrav, Schemarad, Uppgift } from './format.ts';
 import { SLUTORD } from './lasbar-rad.ts';
 
 /** Ställningen där kortet går över till andra handen. Där slutar en giv som drar nästa kort på hemvägen. */
@@ -35,6 +35,17 @@ function malbrister({ plats, hand, kort, riktning }: Klippmal): string[] {
     ...(kort === undefined || heltal(kort, 1) ? [] : ['kortets nummer ska vara ett heltal från 1']),
     ...(riktning === undefined || riktning === 'ut' || riktning === 'in' ? [] : ['riktningen ska vara ut eller in']),
   ];
+}
+
+/** En hand tar inget mer kort på 21, så den har aldrig fler än 21. */
+const FLEST_KORT = 21;
+/** Något som dealern kan göra i spelet, också när listan saknar klipp för det: kontraktets handling med rätt mål. */
+export function arUppgift({ handling, mal }: Uppgift): boolean {
+  if (!Object.hasOwn(HANDLINGARNAS_MAL, handling)) return false;
+  const { ska = [], kan = [] } = HANDLINGARNAS_MAL[handling]!;
+  const har = (Object.keys(mal) as (keyof Klippmal)[]).filter((falt) => mal[falt] !== undefined);
+  return ska.every((falt) => har.includes(falt)) && har.every((falt) => ska.includes(falt) || kan.includes(falt)) &&
+    malbrister(mal).length === 0 && (mal.kort ?? 1) <= FLEST_KORT;
 }
 
 /** Två filmer i följd ska mötas i samma ställning, annars hoppar dealern. */
@@ -75,7 +86,7 @@ export function provaSchema(rader: readonly Schemarad[]): readonly string[] {
   return rader.flatMap((rad, i) => {
     const pa = forval.get(vagen(rad)) ?? [];
     return [
-      ...(heltal(rad.niva, 1, 4) ? [] : ['nivån ska vara 1 till 4']),
+      ...(heltal(rad.niva, 1) ? [] : ['nivån ska vara ett heltal från 1']),
       ...textbrist('handlingen', text(80), rad.handling),
       ...(rad.kravs === KRAVDA.has(rad.handling) ? [] : ['kravet stämmer inte med handlingen']),
       ...[rad.fran, rad.till].flatMap(({ namn, version }) => [...textbrist('ankaret', text(40), namn), ...textbrist('ankarets version', text(100), version)]),
@@ -162,16 +173,54 @@ export function ospelbara(rader: readonly Schemarad[]): readonly Uppgift[] {
   ]);
 }
 
-/** Tiden som raden ska rymmas i, eller null när bordet inte väntar på den för sig. */
-function gransen({ handling, till }: Schemarad, { ledMs, kortMs }: Klipptider): number | null {
-  if (handling === 'ge-kort') return till.namn === SKON || till.namn === HANDBYTET ? kortMs : null;
+/** Tiden som ett klipp på kortet ska rymmas i, eller null när bordet inte väntar på det för sig. */
+export function hogstMs({ handling, till }: Klippkort, { ledMs, kortMs }: Klipptider): number | null {
+  if (handling === 'ge-kort') return till === SKON || till === HANDBYTET ? kortMs : null;
   return FORE_KORTEN.has(handling) ? ledMs : null;
 }
+
+/** Räknat i heltal, så att ett klipp på exakt gränsen ryms. */
+const ryms = (rutor: number, bilderPerSekund: number, ms: number): boolean => rutor * 1000 <= ms * bilderPerSekund;
 
 /** Raderna som är längre än bordet väntar. En bortvald rad spelas aldrig och räknas inte. Hela rundor mäts i speltypens prov. */
 export function forLanga(rader: readonly Schemarad[], tider: Klipptider, bilderPerSekund: number): readonly Schemarad[] {
   return rader.filter((rad) => {
-    const grans = rad.val === 'bortvald' ? null : gransen(rad, tider);
-    return grans !== null && rad.rutor * 1000 > grans * bilderPerSekund;
+    const grans = rad.val === 'bortvald' ? null : hogstMs({ ...rad, fran: rad.fran.namn, till: rad.till.namn }, tider);
+    return grans !== null && !ryms(rad.rutor, bilderPerSekund, grans);
   });
+}
+
+/**
+ * Varför klippet inte får ligga på kortet, ett besked per fel. En tom lista betyder att det passar. Ett filmklipp visar sin
+ * handling, så den ska vara kortets. Dockans rörelse får kortets handling. Målet är alltid klippets eget.
+ */
+export function passar(uppgift: Klippuppgift, krav: Kortkrav): readonly Besked[] {
+  const { slag, handling, mal, fran, till, rutor, bilderPerSekund, bordsform, kamera, rattighet } = uppgift;
+  // Versionen prövas bara där namnet stämmer, så att ett fel inte ger två besked.
+  const annanVersion = krav.versioner !== null &&
+    ((fran.namn === krav.fran && fran.version !== krav.versioner.fran) || (till.namn === krav.till && till.version !== krav.versioner.till));
+  const fel: Readonly<Record<Besked, boolean>> = {
+    fel_handling: slag === 'film' && handling !== krav.handling,
+    fel_mal: JSON.stringify(malnyckel(mal)) !== JSON.stringify(malnyckel(krav.mal)),
+    fel_ankare: fran.namn !== krav.fran || till.namn !== krav.till,
+    fel_ankarversion: annanVersion,
+    for_langt: krav.hogstMs !== null && !ryms(rutor, bilderPerSekund, krav.hogstMs),
+    fel_bordsform: bordsform !== krav.bordsform,
+    fel_kamera: krav.kamera !== null && kamera !== krav.kamera,
+    sparrad: rattighet === 'blocked',
+  };
+  return (Object.keys(fel) as Besked[]).filter((besked) => fel[besked]);
+}
+
+/** Ett klipp på ett kort och valet det har. `klipp` är vilken nyckel som helst som skiljer kortets klipp åt. */
+export type Kortval = { readonly klipp: string; readonly val: Klippval };
+
+/**
+ * Klicket på ett val: bara det som ändras, det gamla förvalet först. Samma val igen tar bort det (null), och ett annat ersätter
+ * det. Kortet har högst ett förval, så ett nytt gör det gamla till variant. `pa` är alla val på kortet.
+ */
+export function nyttVal(pa: readonly Kortval[], klick: Kortval): readonly { readonly klipp: string; readonly val: Klippval | null }[] {
+  if (pa.some(({ klipp, val }) => klipp === klick.klipp && val === klick.val)) return [{ klipp: klick.klipp, val: null }];
+  const gamla = klick.val === 'forval' ? pa.filter(({ klipp, val }) => val === 'forval' && klipp !== klick.klipp) : [];
+  return [...gamla.map(({ klipp }) => ({ klipp, val: 'variant' as const })), { klipp: klick.klipp, val: klick.val }];
 }

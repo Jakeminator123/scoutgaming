@@ -37,6 +37,8 @@ export async function publiceraNytt(p: Bolagslage, { namn, ...u }: NyttSpel): Pr
 /**
  * Nytt namn, och en ny version när något annat än namnet är ändrat. Den förra versionen står orörd, och bordet byter vid nästa
  * runda. Adressen och läget är desamma: ett pausat spel förblir pausat. Samma val igen skriver inget.
+ *
+ * Är dealern borttagen kan samma scen ha fått en ny i en senare version. Då är versionen också ett val.
  */
 export async function andraSpel(p: Bolagslage, { revision, namn, begaran, ...u }: Spelandring & { begaran: string }): Promise<{ adress: string }> {
   const { publicerat, ...spel } = await hittaSpelet(p);
@@ -44,7 +46,8 @@ export async function andraSpel(p: Bolagslage, { revision, namn, begaran, ...u }
   const efter = await bytNamn(p.tx, p.aktor, {
     operatorId: p.bolag.id, gameId: spel.id, namn, expectedRevision: revision, requestId: begaran,
   });
-  if (!harSammaVal(publicerat, u)) await laggUt(p, efter, { ...u, nyckel: begaran }, publicerat);
+  const nyVersion = spel.pausadAv === 'erasure' && publicerat.sceneVersion !== u.version;
+  if (nyVersion || !harSammaVal(publicerat, u)) await laggUt(p, efter, { ...u, nyckel: begaran }, publicerat);
   return { adress: spel.adress };
 }
 
@@ -89,7 +92,7 @@ async function hittaSpelet({ tx, aktor, bolag, delar }: Bolagslage): Promise<Bol
   return spel;
 }
 
-/** Bara det som bolaget väljer. Scenens version följer med scenen, så den räknas inte: annars hade ett nytt namn bytt den. */
+/** Bara det som bolaget väljer. Scenens version följer med scenen, så den räknas inte här: annars hade ett nytt namn bytt den. */
 const harSammaVal = (
   v: Pick<Publicerat, 'sprak' | 'granser' | 'sceneId' | 'backgroundId' | 'tableDesignId'>, u: Spelinnehall,
 ): boolean =>

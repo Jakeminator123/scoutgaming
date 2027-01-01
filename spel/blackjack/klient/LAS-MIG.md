@@ -6,6 +6,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 |---|---|
 | `./spelbord` | `Spelbord`, hela bordet som en React-komponent, och typen `Spelbordsval`. En egen dörr, för rotens typprövning läser `.` och klarar ingen `.tsx` |
 | `.` | `oppnaBordet`: bordet för den som ritar, med `las` och `lyssna` för `useSyncExternalStore`, och `tryck` och `forsokIgen` för spelaren. `las` bär också `sen` och `kommando` och byter objekt när en av dem ändras |
+| `.` | `Bordet.scenen`: läget och serverns presentation, ram för ram, åt den som ritar en scen. `las`, `nu` och `lyssna`, med typerna `Scenkalla` och `Scenram`. Inget använder den än |
 | `.` | Delarna var för sig: `skapaAnslutning`, `skapaBordslage`, `taEmot`, `bordsvy`, `avgjord`, `nastaAndring`, `forsakringsbelopp`, `TEXTER`, `feltext` och deras typer |
 | `.` | `Moment`: en sak dealern ska göra, med blackjacks handlingar. `Handling` och `Stadium` ur kontraktet |
 | `./valj-rorelse` | `valjRorelser`: klippen för en plan med tider, åt dockan eller filmen. Också `momentUr`, `vilosignal`, `viloslump` och typen `Steg`. Bordssidan läser den inte än |
@@ -86,6 +87,9 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 - En bokförd runda ritas ur kvittot, `me.lastSettlement`, med samma kod som en pågående (`medKvittot` i `bordsvy.ts`): mina händer och dealerns kort, från `endAt`. Andras händer ligger kvar utan utfall för den som såg dem. Ett kvitto för en annan runda ritas aldrig.
 - Handens `utfall` och `avgjord()` visar bara det servern har sagt. Saknar kvittot händer, som från en äldre spelserver, visas bara resultatraden.
 - En lyssnare som kastar får inte stoppa de andra. Nästa omritning är ställd innan lyssnarna anropas.
+- **En scen läser bara `Bordet.scenen`.** Den får en egen kopia av ramen och hörs sist, när bordet är klart med den. `bordsvy`, `klocka` och `tryck` får aldrig veta att den finns.
+- **Scenen läser ramen i sin lyssnare.** Nästa ram ersätter den, och `ny` sägs bara en gång. Bordet väntar medan lyssnaren kör, så tungt arbete läggs i en bildruta.
+- **En scen som börjar läsa sent räknar sin första ram som `forsta`.** Korten läggs direkt på plats, och ingen rörelse spelas i efterhand.
 
 ## Så ritas bordet
 

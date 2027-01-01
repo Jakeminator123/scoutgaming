@@ -1,4 +1,4 @@
-// Dealerworkern som egen process, med den lokala filklienten och en mapp som försvinner när allt stängs.
+// Dealerworkern som egen process, med studions fillager och en egen arbetsmapp som försvinner när allt stängs.
 // Körd direkt visar filen ett påhittat jobb: node prov/klick/startprogram/dealerworker.ts
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -16,9 +16,9 @@ const TJANSTEN = join(import.meta.dirname, '../../../tjanster/dealerworker');
 /** Så länge väntar titten på att det påhittade jobbet blir klart. */
 const LANGSTA_VANTAN = 60_000;
 
-/** Hela dealerworkerns miljö. mapp är den tillfälliga mappen: jobbens filer och fillagret får var sin del av den. */
+/** Hela dealerworkerns miljö. mapp är dess egen tillfälliga mapp, där jobbens filer får en del. filmapp är fillagrets. */
 export function dealerworkermiljo(
-  val: { databas: string; mapp: string; cafil: string },
+  val: { databas: string; mapp: string; filmapp: string; cafil: string },
   fran: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
   return {
@@ -26,12 +26,18 @@ export function dealerworkermiljo(
     NODE_EXTRA_CA_CERTS: val.cafil,
     DEALERWORKER_DATABAS_URL: val.databas,
     DEALERWORKER_MAPP: join(val.mapp, 'arbete'),
-    DEALERWORKER_FILMAPP: join(val.mapp, 'filer'),
+    DEALERWORKER_FILMAPP: val.filmapp,
   };
 }
 
-/** Klar när dealerworkern har prövat miljön och databasen. pahittad kör samma program med en jobbkod för titten. */
-export async function startaDealerworker(val: { databas: string; ca: string; pahittad?: boolean }): Promise<Dealerworker> {
+/**
+ * Klar när dealerworkern har prövat miljön och databasen. filmapp är studions fillager, så att en radering når filerna där. Utan
+ * studion, undefined, får dealerworkern ett eget. Stäng dealerworkern före fillagret. pahittad kör samma program med en jobbkod
+ * för titten.
+ */
+export async function startaDealerworker(
+  val: { databas: string; ca: string; filmapp: string | undefined; pahittad?: boolean },
+): Promise<Dealerworker> {
   const databas = kravEgenDator(val.databas);
   // Den verkliga sökvägen: Windows kan ge den tillfälliga mappen ett kort namn.
   const mapp = await realpath(await mkdtemp(join(tmpdir(), 'scout-dealerworker-')));
@@ -39,9 +45,10 @@ export async function startaDealerworker(val: { databas: string; ca: string; pah
   try {
     const cafil = join(mapp, 'ca.crt');
     await writeFile(cafil, val.ca);
+    const filmapp = val.filmapp === undefined ? join(mapp, 'filer') : await realpath(val.filmapp);
     const { slut, stang } = await startaProcess(join(TJANSTEN, val.pahittad ? 'prov/pahittad.ts' : 'start.ts'), {
       namn: 'Dealerworkern',
-      miljo: dealerworkermiljo({ databas, mapp, cafil }),
+      miljo: dealerworkermiljo({ databas, mapp, filmapp, cafil }),
       visa: val.pahittad === true,
     });
     return { mapp, slut, stang: () => stang().finally(stada) };
@@ -80,7 +87,7 @@ async function titta(avbryt: AbortSignal): Promise<void> {
   const databas = await startaDatabas();
   try {
     if (avbryt.aborted) return;
-    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, pahittad: true });
+    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, filmapp: undefined, pahittad: true });
     const dog = dealerworker.slut.then(() => Promise.reject(new Error('Dealerworkern avslutades.')));
     // Den slutar alltid till sist. Bara när den gör det för tidigt är det ett fel.
     dog.catch(() => {});

@@ -16,7 +16,7 @@ import { inom } from '../forsok.ts';
 import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { skapaSlinga } from '../slinga.ts';
-import { jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
+import { INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
 
 /** Skickar allt vidare till databasen. tysta gör att de anslutningar som finns just då aldrig mer får ett svar. Nya går bra. */
 async function mellanhand(t: TestContext, adress: string): Promise<{ adress: string; tysta(): number }> {
@@ -71,7 +71,7 @@ test('tystnar databasen mitt i ett jobb eller i vilan töms mappen ändå, och s
   };
   let tystMittI = true;
   const slinga = skapaSlinga({
-    db, mappar, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])),
+    db, mappar, offentligt: INGET_OFFENTLIGT, stada: null, logg: skapaLogg((rad) => void rader.push(JSON.parse(rad) as (typeof rader)[number])),
     privat: () => new Proxy({} as PrivatLager, { get: () => assert.fail('fillagret används inte här') }),
     jobbkoder: {
       [PROVTYP]: async () => {

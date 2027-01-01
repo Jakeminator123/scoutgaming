@@ -16,7 +16,7 @@ import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { nyProvdatabas, provadress, type Provdatabas } from '@scout/prov-databas';
 import { TIDER } from '../forsok.ts';
 import { farStada, kravKlocka, LANGSTA_SVAR } from '../program.ts';
-import { jobbraden, koaJobb, laggInUnderlag, mapprader } from './hjalp.ts';
+import { borjaRaderingen, jobbraden, koaJobb, laggInUnderlag, mapprader, nyPerson } from './hjalp.ts';
 
 /** Lång, för datorn kör ofta flera sviter samtidigt. */
 const LANGST = 60_000;
@@ -156,6 +156,13 @@ async function begardFil({ studio, filmapp }: Varld, nr: number, store: 'blob' |
   return { id, plats };
 }
 
+/** Miljön för samma databas under ett namn som i molnet, med en egen arbetsmapp. */
+function paNatet({ databas, mapp }: Varld): Record<string, string> {
+  const adress = new URL(databas.adress('dealerworker'));
+  adress.hostname = 'db.example.test';
+  return { DEALERWORKER_DATABAS_URL: adress.href, DEALERWORKER_MAPP: join(mapp, '../../annan'), PROVETS_VARD: adress.hostname };
+}
+
 /** Väntar tills kön har stått tom ett tag: jobbet får hämtas först en stund efter starten. Då har städningen haft sin tur. */
 async function efterTomKo({ studio }: Varld, korning: Korning, nr: number): Promise<void> {
   await korning.tills('startad');
@@ -251,13 +258,30 @@ test('en begärd fil i vart lager försvinner från disken, och en omstart samma
   await kvar(andra, []);
 
   // En ny mapp har aldrig städat. Här är det bara databasens värd som hindrar.
-  const adress = new URL(v.databas.adress('dealerworker'));
-  adress.hostname = 'db.example.test';
-  const annanVard = v.starta({
-    DEALERWORKER_DATABAS_URL: adress.href, DEALERWORKER_MAPP: join(v.mapp, '../../annan'), PROVETS_VARD: adress.hostname,
-  });
+  const annanVard = v.starta(paNatet(v));
   await efterTomKo(v, annanVard, 142);
   await kvar(annanVard, ['stadning_avstangd']);
+});
+
+test('raderingen av en person hämtas bara mot en databas på den egna datorn', async (t) => {
+  const v = await varld(t);
+  const personId = '00000000-0000-4000-8000-000000000911';
+  await nyPerson(v.studio, personId, 'Provperson A');
+  const id = await borjaRaderingen(v.studio, personId, 'Provperson A');
+  const lage = async (): Promise<unknown[]> => (({ lage, forsok }) => [lage, forsok])(await jobbraden(v.admin, id));
+
+  // Filerna ligger i ett lager på nätet, och den lokala klienten hade kallat dem borta.
+  const annanVard = v.starta(paNatet(v));
+  await efterTomKo(v, annanVard, 151);
+  assert.deepEqual(await lage(), ['queued', 0]);
+  assert.equal(annanVard.rader.filter(({ handelse }) => handelse === 'stadning_avstangd').length, 1);
+  annanVard.barn.disconnect();
+  assert.equal(await annanVard.slutkod(), 0);
+
+  const korning = v.starta();
+  await korning.tills('jobb_klart', id);
+  assert.deepEqual(await lage(), ['succeeded', 1]);
+  assert.ok(!korning.utdata().includes('Provperson'), 'namnet nådde utdatan');
 });
 
 test('bara en databas på den egna datorn städas', () => {

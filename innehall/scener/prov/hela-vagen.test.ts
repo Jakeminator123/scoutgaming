@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { Aktor } from '@scout/grund-bolag';
-import { transaktion, type Tx } from '@scout/grund-databas';
+import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
 import { filsokvag, registreraFil } from '@scout/grund-filer';
 import { lasSpelstart, sattLage, skapaSpel, tilldelaScen } from '@scout/grund-publicering';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
@@ -20,7 +20,7 @@ import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { provaktor } from '@scout/prov-fixtur/aktor';
 import { frysDocka, frysStillbild, lasPublikScen, skapaScen } from '../lagring.ts';
 import { STARTSCEN } from '../startscen.ts';
-import { baraPublikt, dockscenen, fixturdocka, laggInDelar, nyttId, publicera, publikDocka, taBortFil } from './hjalp.ts';
+import { baraPublikt, dockscenen, fixturdocka, laggInDelar, nyFil, nyttBord, nyttId, nyttRum, publicera, publikDocka, taBortFil } from './hjalp.ts';
 
 /** Ingen import: scenerna får inte läsa en tjänst. Provet startar kommandot som en människa gör. */
 const KOMMANDO = join(import.meta.dirname, '../../../tjanster/dealerworker/jobb/startinnehall.ts');
@@ -43,6 +43,12 @@ async function startinnehallet(t: TestContext, databas: Provdatabas): Promise<()
   };
 }
 
+/** Så läser spelarens bord sin scen: id:t, versionen och bolagets val kommer alla ur spelets egen version. */
+async function spelarensScen(webb: Databaspool, gameId: string) {
+  const { sceneId, sceneVersion, backgroundId, tableDesignId } = await lasSpelstart(webb, gameId);
+  return lasPublikScen(webb, sceneId, sceneVersion, baraPublikt, { bakgrund: backgroundId, bord: tableDesignId });
+}
+
 async function varld(t: TestContext) {
   const databas = await nyProvdatabas(t);
   await laggInFixtur(databas.admin);
@@ -56,7 +62,8 @@ async function varld(t: TestContext) {
   const skriv = <T>(arbete: (tx: Tx) => Promise<T>): Promise<T> => transaktion(webb, arbete);
   return {
     databas, webb,
-    tilldela: (sceneId: string) => skriv((tx) => tilldelaScen(tx, utvecklare, { operatorIds: [operatorId], sceneId, requestId: randomUUID() })),
+    tilldela: (sceneId: string, operatorIds: readonly string[] = [operatorId]) =>
+      skriv((tx) => tilldelaScen(tx, utvecklare, { operatorIds, sceneId, requestId: randomUUID() })),
     /**
      * Skapar ett spel, lägger ut det med scenen och öppnar det. Den andra transaktionen tar bolagets lås och läser underlaget,
      * som ytan ska göra. `som` lägger ut spelet, och administratören i samma bolag har skapat det.
@@ -161,4 +168,36 @@ test('en docka läggs ut hela vägen, men inte av ett annat bolag eller av den s
   // Tas en av dockans filer bort går scenen inte att lägga ut igen, också av bolaget som har den.
   await taBortFil(admin, 'prov/2000-telefon.glb');
   await assert.rejects(laggUt('Efter raderingen', sceneId), { kod: 'scen_ej_godkand' });
+});
+
+test('två bolag med samma scen har var sitt val vid bordet, och en scen som inte är tilldelad når aldrig ett annat bolags spel', async (t) => {
+  const { databas, webb, tilldela, laggUt } = await varld(t);
+  const { admin } = databas;
+  const [delar, dealer, dockscen, bildscen] = [await laggInDelar(admin), await fixturdocka(admin, 1), nyttId(1301), nyttId(1302)];
+  await publikDocka(admin, 2000, dealer, 2);
+  await nyFil(admin, nyttId(1801), 'bord', 'prov/bord-1800.glb', 'public');
+  const [bord, bakgrund] = [await nyttBord(admin, 1800, { asset_id: nyttId(1801) }), await nyttRum(admin, 1810)];
+  await transaktion(databas.som('studio'), async (tx) => {
+    await skapaScen(tx, { id: dockscen, namn: 'Dockscenen', skapadAv: ID.konton.scout });
+    await frysDocka(tx, await dockscenen(admin, dockscen, 1, delar, dealer, 2));
+    await skapaScen(tx, { id: bildscen, namn: 'Bildscenen', skapadAv: ID.konton.scout });
+    await frysStillbild(tx, { ...delar, sceneId: bildscen, version: 1, bord, bakgrund, stol: null, stillbild: null, skapadAv: ID.konton.scout });
+  });
+  // Båda bolagen har dockan. Bara det första har scenen med det andra rummet och bordet.
+  await tilldela(dockscen, [ID.bolag.a, ID.bolag.b]);
+  await tilldela(bildscen);
+  const forsta = await spelarensScen(webb, await laggUt('Med eget val', dockscen, { bord, bakgrund }));
+  const andra = await spelarensScen(webb, await laggUt('Utan val', dockscen, { som: 'annat bolag' }));
+  assert.ok(forsta && andra);
+  assert.deepEqual([forsta.bord.id, forsta.filer.bord, 'bild' in forsta.bakgrund && forsta.bakgrund.bild], [bord, '/public/prov/bord-1800.glb', '/public/prov/1810-dator.webp']);
+  assert.deepEqual([andra.bord.id, andra.filer.bord, andra.bakgrund], [delar.bord, null, { slag: 'farg', farg: '#00b140' }]);
+  assert.deepEqual([forsta.dealer, forsta.rorelser, forsta.rorelser.length], [andra.dealer, andra.rorelser, 2]);
+
+  // Det andra bolaget når varken scenen eller det som bara finns i den. Spelet får ingen version, och därför ingen scen.
+  const nekade = [['Annans scen', bildscen, {}], ['Annans rum', dockscen, { bakgrund }], ['Annans bord', dockscen, { bord }]] as const;
+  for (const [namn, sceneId, val] of nekade) {
+    await assert.rejects(laggUt(namn, sceneId, { ...val, som: 'annat bolag' }), { kod: 'scen_ej_tilldelad' }, namn);
+    const { rows: [spel] } = await admin.query<{ id: string }>('SELECT id FROM publish.games WHERE name = $1 AND operator_id = $2', [namn, ID.bolag.b]);
+    await assert.rejects(spelarensScen(webb, spel!.id), { kod: 'saknas' }, namn);
+  }
 });

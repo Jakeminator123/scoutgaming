@@ -59,6 +59,19 @@ export async function lasEgenlobby(slug: string, sok: URLSearchParams, kalla: Lo
   }
 }
 
+/**
+ * Lobbyns läge för hälsan: listan över bolag, och spelborden hos ett av dem. Listan läser inte borden, så ett fel som
+ * gäller dem hos alla bolag syns bara om ett bolags lobby också läses. Ett bolag som just stängdes är inget fel.
+ */
+export async function lasLobbylage(kalla: Lobbykalla | null = webbens()): Promise<Scoutlobby['lage']> {
+  const lobby = await lasScoutlobby(new URLSearchParams(), kalla);
+  // Ett ensamt bolag är förvalt, och då är dess bord redan lästa.
+  if (lobby.lage !== 'klar' || lobby.val !== null) return lobby.lage;
+  const [forsta] = lobby.bolagen;
+  if (!forsta) return 'klar';
+  return (await lasEgenlobby(forsta.slug, new URLSearchParams(), kalla)).lage === 'fel' ? 'fel' : 'klar';
+}
+
 /** Adressen till spelbordet, eller null när spelet inte är öppet hos bolaget. */
 export function spellank({ bolag, spelen }: Pick<Bordsval, 'bolag' | 'spelen'>, spelId: string): string | null {
   const spel = spelen.find(({ id }) => id === spelId);
