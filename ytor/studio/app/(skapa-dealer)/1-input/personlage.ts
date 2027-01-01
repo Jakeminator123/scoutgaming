@@ -1,5 +1,5 @@
 // Vad personens kort visar i varje läge. Ren kod. Läget räknas av servern, i innehall/personer.
-import type { Kortlage } from '@scout/innehall-personer/format';
+import type { Kortlage, Personkort } from '@scout/innehall-personer/format';
 import { SAMTYCKESTEXT, UTKAST } from '@scout/innehall-personer/samtyckestext';
 import type { Ton } from '@scout/visning-utseende';
 import { personer as ord } from '../../../texter/personer.ts';
@@ -38,4 +38,20 @@ const VISNING: Readonly<Record<Kortlage, Kortvisning>> = {
   raderad: { ...inget, ton: 'neutral', ord: lagen.raderad, rad: raderad },
 };
 
-export const kortvisning = (lage: Kortlage): Kortvisning => VISNING[lage];
+/** okand: ingen vet om raderingen började. Då går det bara att öppna raderingen igen, tills servern har svarat. */
+export function kortvisning(lage: Kortlage, okand = false): Kortvisning {
+  const visning = VISNING[lage];
+  if (!okand || lage === 'raderas' || lage === 'raderad') return visning;
+  return { ...inget, ton: 'varning', ord: ord.okand.laget, rad: ord.okand.rad, taTillbaka: visning.taTillbaka };
+}
+
+/** Två personer får heta lika. Det här skiljer dem åt, och går att läsa och jämföra: slutet av personens id. */
+export const beteckning = (personId: string): string => personId.slice(-6).toUpperCase();
+
+/** De som går att välja till en docka. Heter någon annan i listan likadant står beteckningen efter namnet, också när den är vald. */
+export function valbaraPersoner(personer: readonly Personkort[]): { id: string; namn: string }[] {
+  const antal = new Map<string | null, number>();
+  for (const { namn } of personer) antal.set(namn, (antal.get(namn) ?? 0) + 1);
+  return personer.flatMap(({ id, namn, lage }) =>
+    (lage === 'klar' && namn !== null ? [{ id, namn: antal.get(namn)! > 1 ? ord.medBeteckning(namn, beteckning(id)) : namn }] : []));
+}

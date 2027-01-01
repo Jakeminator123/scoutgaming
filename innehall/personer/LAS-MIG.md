@@ -19,7 +19,7 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | `lamnaSamtycke` | Sparar ett ja. `ny` är sant bara när raden skrevs nu, och bara då skriver rutten i journalen | `studio` |
 | `draTillbaka` | Tar tillbaka `leverantor` | `studio` |
 | `kravPerson` | Prövar ja:et och ger beviset till `koa` | `studio`, `dealerworker` |
-| `dealerbevis` | Samma sak när bara dealern är känd. `null` när dealern saknar person | `studio`, `dealerworker` |
+| `dealerbevis` | Samma sak när bara dealern är känd. `null` när dealern saknar person, och `saknas` när den dealern är raderad | `studio`, `dealerworker` |
 | `raderingsfoljd` | Läser vad en radering tar, i antal, med kvittot | `studio` |
 | `lasRaderingsspel(db, personId)` | Spelen på personens scener, per bolag, med namn. Alla byter namn och adress | `studio` |
 | `lasRaderingsjobb(db, personId)` | Det senaste jobbet `radera-person`, för förloppet. `null` när ingen har tryckt | `studio` |
@@ -66,6 +66,7 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 - **Beviset gäller en person, ett ändamål och en transaktion.** Be om det i samma transaktion som `koa`, och igen i den som sparar resultatet. `kravPerson` ger aldrig ett bevis för att radera.
 - **Ett köp hos en leverantör kräver två bevis i samma transaktion:** `bygga` till `bestall` och `leverantor` till `godkannKop`. Dealerworkern tar `leverantor` igen precis före anropet, så ett ja som återkallas medan jobbet står i kön stoppar köpet.
 - `dealerbevis` håller dealern till transaktionens slut, också när svaret är `null`. Får dealern sin person medan låset väntar blir det `annan_person` med fältet `dealerId`. Gör då om hela transaktionen.
+- **En raderad dealer får inget svar.** `dealerbevis` läser märket, läget `retired` och namnet `RADERAD_DEALER` ur `./kontroll`, efter låset och ger `saknas`. Köa därför alltid jobbet i samma transaktion. En dealer som bara är tagen ur listan svarar som förut.
 
 ## En radering
 
