@@ -2,8 +2,9 @@
 // förslaget fram ur rörelselistan. Bara räkning, och listan kommer alltid som argument.
 import { arPost, provaPost, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
-import { ANKARE, heltal, MAL, RUTOR, tomt } from './falt.ts';
+import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKvalitet, RUTOR, tomt } from './falt.ts';
 import type { Filmklipp } from './format.ts';
+import type { RentGront } from './frilagg.ts';
 import type { Stodpunkt } from './kortspar.ts';
 
 /** Vilken film i listan ledet följer, och rutorna i den. Avtrycket är filmens SHA-256 med små bokstäver. */
@@ -26,6 +27,51 @@ export type Snitt = { readonly form: 1; readonly led: readonly Snittled[] };
 /** Den största listan ryms med de här taken i databasens 200 000 tecken, också med mellanslagen som jsonb lägger till. */
 const FLEST_LED = 150;
 const FLEST_KNUTAR = 8;
+
+/** Vad tagningen är, utan dealern och filerna. Det som sparas i film_takes. */
+export type Tagningsuppgift = Pick<Filmklipp, 'metod' | 'kvalitet' | 'kamera' | 'bordsform' | 'rutor' | 'bilderPerSekund' | 'bild'> & {
+  /** Om filmen visar kort. */
+  readonly kort: 'syns' | 'syns-inte';
+  /** Null när filmen inte har någon grön bakgrund. */
+  readonly gront: RentGront | null;
+};
+
+const TAGNING: Falt = { ...FILMEN, kort: ['korten', nagot('syns', 'syns-inte')] };
+const GRONT: Falt = {
+  form: ['formen', (form) => (form === 1 ? null : 'ska vara 1')],
+  kolumner: ['antalet kolumner', heltal(1)],
+  rader: ['antalet rader', heltal(1)],
+};
+
+/** Så många fält ryms i databasens 65 536 tecken. Mätningen ger 32 kolumner, så det räcker till en bild som är fyra gånger så hög som bred. */
+const FLEST_FALT = 4096;
+const arFarg = heltal(0, 255);
+
+/** Det gröna får bara bära tal, så att ingen text följer med in i databasen. */
+function provaGront(v: unknown): readonly string[] {
+  if (!arPost(v)) return provaPost(v, 'Det gröna', {});
+  const { farger, ...resten } = v;
+  const brister = provaPost(resten, 'Det gröna', GRONT);
+  if (brister.length > 0) return brister;
+  const antal = (v.kolumner as number) * (v.rader as number);
+  if (antal > FLEST_FALT) return [`Det gröna: högst ${FLEST_FALT} fält får plats.`];
+  // Array.from fyller hål i listan med undefined, så att de också prövas.
+  const duger = Array.isArray(farger) && farger.length === antal * 3 && Array.from<unknown>(farger).every((tal) => arFarg(tal) === null);
+  return duger ? [] : ['Det gröna: färgerna ska vara tre heltal från 0 till 255 för varje fält.'];
+}
+
+/** Prövar det som ska sparas om en tagning. Varje brist är en mening, och en tom lista betyder godkänt. Kastar aldrig. */
+export function provaTagning(v: unknown): readonly string[] {
+  if (!arPost(v)) return provaPost(v, 'Tagningen', {});
+  const { bild, gront, ...resten } = v;
+  const brister = [
+    ...provaPost(resten, 'Tagningen', TAGNING),
+    ...provaPost(bild, 'Bilden', BILD),
+    ...(gront === null ? [] : provaGront(gront)),
+  ];
+  // Varje fält är prövat ovan, så här är värdet en hel uppgift.
+  return brister.length > 0 ? brister : provaKvalitet(v as unknown as Tagningsuppgift, 'Tagningen');
+}
 
 /** Tecken som jsonb skriver som flera, eller inte kan spara, får inte finnas. Då är textens längd också längden i databasen. */
 const enkel = (hogst: number): Prov => (v) =>

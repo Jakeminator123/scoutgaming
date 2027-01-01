@@ -1,6 +1,6 @@
 // Spärren i schema/067-dealerns-filslag.sql: en dealer pekar aldrig på en delad fil, så raderingen av en person missar ingen.
-// Ankarbilderna har samma regel i 065, med egna utlösare. Kolumnerna läses ur databasens katalog. En ny kolumn prövas av sig
-// själv, och en ny tabell gör provet rött tills den har en rad i TABELLER.
+// Ankarbilderna har samma regel i 065, med egna utlösare, och tagningarna har 067:s utlösare genom 069. Kolumnerna läses ur
+// databasens katalog. En ny kolumn prövas av sig själv, och en ny tabell gör provet rött tills den har en rad i TABELLER.
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { installera, lasSchemafiler, planera } from '@scout/grund-databas/installera';
@@ -9,7 +9,7 @@ import { laggInFixtur } from '@scout/prov-fixtur';
 import type { Fragare, Rad } from '../typer.ts';
 import { nekas } from './hjalp-bestallning.ts';
 import { kopiera, scenversion } from './hjalp-film.ts';
-import { A, borjaRadera, laggInPersoner, nyFil, radera, taBortFilerna } from './hjalp-person.ts';
+import { A, borjaRadera, iTransaktion, laggInPersoner, nyFil, radera, taBortFilerna } from './hjalp-person.ts';
 
 const NEKAD = nekas('dealer_file_kind');
 const PAKETETS = nekas('file_has_one_person');
@@ -26,6 +26,8 @@ interface Filtabell {
   roll: Roll;
   /** Filerna ska ligga i det privata lagret, och då bära dealerns person. */
   privat?: true;
+  /** Kolumnen där varje rad måste ha en egen fil. */
+  egen?: string;
 }
 /** Tabellerna där en dealer har filer: en rad att utgå från, det som gör den ny, vägen till dealern och vem som skriver. */
 const TABELLER: Readonly<Record<string, Filtabell>> = {
@@ -37,14 +39,18 @@ const TABELLER: Readonly<Record<string, Filtabell>> = {
   },
   'studio.film_clips': { urval: `r.id = '${A.klipp}'`, ny: (nr) => ({ id: A.id(nr) }), dealer: 'r.dealer_id', roll: 'studio' },
   'studio.film_anchor_images': { urval: `r.id = '${A.ankarbild}'`, ny: (nr) => ({ id: A.id(nr) }), dealer: 'r.dealer_id', roll: 'dealerworker', privat: true },
+  'studio.film_takes': {
+    urval: `r.id = '${A.tagning}'`, ny: (nr) => ({ id: A.id(nr) }), dealer: 'r.dealer_id', roll: 'dealerworker', privat: true, egen: 'original_asset_id',
+  },
+  'studio.film_take_stills': { urval: `r.take_id = '${A.tagning}'`, ny: (nr) => ({ frame: nr }), dealer: 'r.dealer_id', roll: 'dealerworker', privat: true },
 };
 /** Scenens egna filer. Stolen är delad, och stillbilden är undantagen med flit. */
 const SCENENS = ['studio.scene_versions.chair_asset_id', 'studio.scene_versions.still_asset_id'];
 
 const las = async (fragare: Fragare, sql: string, varden?: readonly unknown[]): Promise<Rad[]> => (await fragare.query(sql, varden)).rows;
 
-/** Kolumnerna som pekar på en fil, i varje tabell som når en dealer genom sina nycklar. */
-async function filkolumner(fragare: Fragare): Promise<{ tabell: string; kolumn: string }[]> {
+/** Kolumnerna som pekar på en fil, i varje tabell som når en dealer genom sina nycklar. `utom` är tabellerna som inte finns än. */
+async function filkolumner(fragare: Fragare, utom: readonly string[] = []): Promise<{ tabell: string; kolumn: string }[]> {
   const rader = await las(fragare, `
     WITH RECURSIVE nyckel AS (SELECT conrelid AS tabell, confrelid AS mot, conkey FROM pg_constraint WHERE contype = 'f'),
       dealerns AS (
@@ -56,7 +62,7 @@ async function filkolumner(fragare: Fragare): Promise<{ tabell: string; kolumn: 
   const namn = alla.map(({ tabell, kolumn }) => `${tabell}.${kolumn}`);
   assert.deepEqual(namn.filter((ett) => SCENENS.includes(ett)), SCENENS);
   const dealerns = alla.filter((_, nr) => !SCENENS.includes(namn[nr]!));
-  assert.deepEqual([...new Set(dealerns.map(({ tabell }) => tabell))], Object.keys(TABELLER).sort(), 'En tabell med dealer och fil behöver spärren och en rad i TABELLER.');
+  assert.deepEqual([...new Set(dealerns.map(({ tabell }) => tabell))], Object.keys(TABELLER).filter((tabell) => !utom.includes(tabell)).sort(), 'En tabell med dealer och fil behöver spärren och en rad i TABELLER.');
   assert.ok(dealerns.length >= 13);
   return dealerns;
 }
@@ -76,14 +82,22 @@ async function medPersoner(t: TestContext) {
   };
   /** Person A:s rad en gång till, med en annan fil i kolumnen. Skrivs som rollen, med de kolumner den får skriva. */
   const skriv = async (roll: Roll, tabell: string, kolumn: string, asset: string): Promise<void> => {
-    const { urval, ny } = TABELLER[tabell]!;
+    const { urval, ny, egen } = TABELLER[tabell]!;
     const [mall] = await las(prov.pool, `SELECT to_jsonb(r) AS rad FROM ${tabell} r WHERE ${urval}`);
     const [far] = await las(prov.pool, `SELECT string_agg(quote_ident(attname), ', ') AS kolumner FROM pg_attribute
       WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND has_column_privilege($2, attrelid, attnum, 'INSERT')`, [tabell, roll]);
-    const rad = { ...(mall!['rad'] as Rad), ...ny(nasta()), [kolumn]: asset };
-    await prov.som(roll).query(
+    const rad: Rad = { ...(mall!['rad'] as Rad), ...ny(nasta()), [kolumn]: asset };
+    const skrivRaden = (fragare: Fragare): Promise<unknown> => fragare.query(
       `INSERT INTO ${tabell} (${String(far!['kolumner'])}) SELECT ${String(far!['kolumner'])} FROM jsonb_populate_record(NULL::${tabell}, $1::jsonb)`,
       [JSON.stringify(rad)]);
+    if (!egen || egen === kolumn) return void (await skrivRaden(prov.som(roll)));
+    // Raden behöver en egen fil till. De skrivs ihop, så en rad som nekas lämnar ingen fil efter sig.
+    await iTransaktion(prov.pool, async (tx) => {
+      rad[egen] = A.id(nasta());
+      await nyFil(tx, String(rad[egen]), 'filmklipp', A.person);
+      await tx.query(`SET LOCAL ROLE ${roll}`);
+      await skrivRaden(tx);
+    });
   };
   return { ...prov, fil, skriv };
 }
@@ -112,7 +126,7 @@ test('varje filkolumn hos en dealer nekar en delad fil, för varje roll som skri
     }
   }
   assert.ok(provade.includes('dealerworker: studio.film_clips.film_asset_id') && provade.includes('studio: studio.motion_versions.reference_asset_id'));
-  assert.equal(provade.length, 22, 'Studion skriver i elva kolumner och dealerworkern i elva.');
+  assert.equal(provade.length, 25, 'Studion skriver i elva kolumner och dealerworkern i fjorton.');
 });
 
 test('paketets rörelse och scenens stillbild får vara en delad fil, men aldrig en docka', async (t) => {
@@ -164,14 +178,18 @@ test('filen stannar när en dealer redan pekar på en delad fil, med tabellens n
   const migrator = som('migrator');
   const filer = await lasSchemafiler();
   const spar = filer.find(({ version }) => version === 67)!;
-  // Bara tabellerna som filen själv vaktar. Ankarbilderna har sina spärrar i 065.
+  const tagningar = filer.find(({ version }) => version === 69)!;
+  // Bara tabellerna som filen själv vaktar. Ankarbilderna har sina spärrar i 065, och tagningarna kommer i 069.
+  const senare = ['studio.film_takes', 'studio.film_take_stills'];
   const vaktade = [...spar.sql.matchAll(/CREATE TRIGGER dealer_file_kind BEFORE INSERT ON (\S+)/g)].map((traff) => traff[1]!);
-  assert.deepEqual(vaktade.toSorted(), Object.keys(TABELLER).filter((tabell) => tabell !== 'studio.film_anchor_images').sort());
+  assert.deepEqual(vaktade.toSorted(), Object.keys(TABELLER).filter((tabell) => ![...senare, 'studio.film_anchor_images'].includes(tabell)).sort());
   const { mal } = await planera(migrator);
   const kor = (dessa = filer) => installera(migrator, { mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  await kor(filer.filter((ett) => ett !== spar));
+  // 069 använder funktionerna i 067 och går inte in utan dem. Filerna sparas var för sig, och sist faller rättigheterna: de nämner
+  // tagningarna.
+  await assert.rejects(kor(filer.filter((ett) => ett !== spar && ett !== tagningar)), /Rättigheterna föll \(42P01\): relation "studio\.film_take/);
   await laggInFixtur(pool);
-  await laggInPersoner(pool);
+  await laggInPersoner(pool, { tagningar: false });
   const delade = await Promise.all(DELADE.map(async ([slag, store], nr) => {
     await nyFil(pool, A.id(900 + nr), slag, null, { store });
     return A.id(900 + nr);
@@ -181,7 +199,7 @@ test('filen stannar när en dealer redan pekar på en delad fil, med tabellens n
   await scenversion(pool, 3, { still_asset_id: delade[1], chair_asset_id: delade[2] });
 
   // Varje kolumn för sig, i en transaktion som rullas tillbaka. Texten körs utan installationen, så att bara filen prövas.
-  const kolumner = (await filkolumner(pool)).filter(({ tabell }) => vaktade.includes(tabell));
+  const kolumner = (await filkolumner(pool, senare)).filter(({ tabell }) => vaktade.includes(tabell));
   const [vila] = await las(pool, "SELECT v.asset_id AS id FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id WHERE m.slug = 'vila' AND v.version = 1");
   // En dealer utan person får ha en sådan fil, så den hindrar inte.
   await kopiera(pool, 'studio.dealer_versions', "r.version = 1 AND r.dealer_id = (SELECT d.id FROM studio.dealers d WHERE d.slug = 'dealer-1')", { version: 2, source_asset_id: vila!['id'] });
@@ -213,8 +231,9 @@ test('filen stannar när en dealer redan pekar på en delad fil, med tabellens n
   await kopiera(pool, 'studio.film_clips', urval, { ...ny(910), film_asset_id: delade[2] });
   const klippen = (): Promise<Rad[]> => las(pool, 'SELECT * FROM studio.film_clips ORDER BY id');
   const lage = (): Promise<Rad[]> => las(pool, `SELECT to_regproc('studio.dealer_file_kind')::text AS slag, to_regproc('studio.package_file_has_no_person')::text AS paket,
-    (SELECT count(*)::int FROM pg_trigger WHERE tgname IN ('dealer_file_kind', 'shared_file_has_no_person')) AS triggrar,
-    EXISTS (SELECT FROM ops.schema_migrations WHERE version = 67) AS inne`);
+    (SELECT count(*)::int FROM pg_trigger WHERE tgname IN ('dealer_file_kind', 'shared_file_has_no_person')
+      AND tgrelid = ANY ($1::text[]::regclass[])) AS triggrar,
+    EXISTS (SELECT FROM ops.schema_migrations WHERE version = 67) AS inne`, [[...vaktade, 'studio.dealers']]);
   const fore = await klippen();
   await assert.rejects(kor(), (fel: Error) => {
     assert.match(fel.message, /^067-dealerns-filslag föll \(P0001\): studio\.film_clips har en dealer som pekar på en delad fil/);

@@ -5,7 +5,7 @@ import { MED_AGARENS_RATT } from '@scout/grund-databas/roller';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur, laggInRunda, NU } from '@scout/prov-fixtur';
 import type { Databaspool, Rad } from '../typer.ts';
-import { FILMFIL, KLIPP, laggInFilm } from './hjalp-film.ts';
+import { FILMDEALER, FILMFIL, KLIPP, laggIn, laggInFilm } from './hjalp-film.ts';
 
 const EGNA = "n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'";
 const HASH = 'a'.repeat(64);
@@ -49,6 +49,9 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'studio.film_clips': ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'],
   'studio.film_dealer_clips': [],
   'studio.film_dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
+  'studio.film_take_cuts': [],
+  'studio.film_take_stills': [],
+  'studio.film_takes': ['removed_at', 'removed_by'],
   'studio.motion_bakes': [],
   'studio.motion_schedule_items': [],
   'studio.motion_schedules': [],
@@ -106,6 +109,12 @@ async function fyllResten(pool: Databaspool): Promise<void> {
      FROM studio.film_clips WHERE id = $1`,
     [KLIPP.forsta, FILMFIL.referens.id, FILMFIL.bearbetad.id, RUNDA],
   );
+  await laggIn(pool, 'studio.film_takes', {
+    id: RUNDA, dealer_id: FILMDEALER, camera: 'kamera-1', table_shape: 'halvcirkel', method: 'docka-filmad', original_asset_id: FILMFIL.original.id,
+    frames: 240, fps: 24, width: 1280, height: 720, cards: 'syns', created_by: ID.konton.scout,
+  });
+  await laggIn(pool, 'studio.film_take_stills', { take_id: RUNDA, dealer_id: FILMDEALER, frame: 0, asset_id: FILMFIL.referens.id });
+  await laggIn(pool, 'studio.film_take_cuts', { take_id: RUNDA, dealer_id: FILMDEALER, version: 1, cuts: '{}', created_by: ID.konton.scout });
 }
 
 test('tabellerna och vyerna är precis de som granser.json ger en ägare', async (t) => {
@@ -255,6 +264,13 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   film_dealer_versions_dealer: 'primärnyckeln börjar med dealer_id',
   film_dealer_versions_reviewed_by_fkey: ALDRIG_RADERAD,
   film_dealer_versions_schedule: 'scheman är fasta',
+  film_take_cuts_created_by_fkey: ALDRIG_RADERAD,
+  film_take_cuts_take: 'primärnyckeln börjar med take_id',
+  film_take_stills_asset_id_fkey: FILRAD,
+  film_take_stills_take: 'primärnyckeln börjar med take_id',
+  film_takes_created_by_fkey: ALDRIG_RADERAD,
+  film_takes_processed_asset_id_fkey: FILRAD,
+  film_takes_removed_by_fkey: ALDRIG_RADERAD,
   game_addresses_game: 'spel raderas aldrig, och ett bolags adresser läses ur primärnyckeln',
   game_versions_background_id_fkey: 'bakgrunder är fasta',
   game_versions_game: 'primärnyckeln börjar med game_id',
