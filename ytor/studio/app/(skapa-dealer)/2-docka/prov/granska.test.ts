@@ -5,10 +5,10 @@ import type { Granskafraga } from '../../../../dockrutter.ts';
 import { type Granskafel, skapaGranskning } from '../granskaforsok.ts';
 
 const DEALER = '00000000-0000-4000-8000-000000000001';
-const BOCKEN: Granskafraga = { version: 2, gor: 'bocka', del: 'ogon' };
+const BOCKEN: Granskafraga = { version: 2, gor: 'bocka', del: 'ogon', filer: [1, 2, 3, 4, 5].map((nr) => DEALER.replace(/1$/, `${nr}`)) };
 const JA = { dealer: { id: DEALER }, version: 2 };
 
-test('dubbla tryck ger en fråga, med bara versionen och det som trycktes, och sidan läses om först när svaret har kommit', async () => {
+test('dubbla tryck ger en fråga, med versionen, det som trycktes och för en bock filerna i provet, och sidan läses om först när svaret har kommit', async () => {
   const fragor: [string, unknown][] = [];
   const svaret = Promise.withResolvers<Response>();
   let omlasta = 0;

@@ -5,7 +5,8 @@ import type { Granskafraga } from '../../../dockrutter.ts';
 import { ettITaget } from '../1-input/personforsok.ts';
 
 /**
- * samtycke: personens ja saknas eller gäller inte. inaktuell: en ny version, en saknad bock, eller någon annan har redan svarat.
+ * samtycke: personens ja saknas eller gäller inte. inaktuell: en ny version, en rörelse i provet som har gjorts om, en
+ * saknad bock, eller någon annan har redan svarat.
  * oklart: servern svarade, men inte om det sparades. inget_svar: servern gick inte att nå, eller hann inte svara.
  */
 export type Granskafel = 'utloggad' | 'nekad' | 'samtycke' | 'saknas' | 'inaktuell' | 'oklart' | 'inget_svar' | 'gick_inte';

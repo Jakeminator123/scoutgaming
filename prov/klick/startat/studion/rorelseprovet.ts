@@ -17,7 +17,10 @@ const DELAR = [['ansikte', 'Ansiktet ser rätt ut'], ['ogon', 'Ögonen ser rätt
  */
 export async function provaRorelseprovet(sida: Page, adress: string, namn: string): Promise<void> {
   const skickat: unknown[] = [];
+  const hamtat = new Set<string>();
   sida.on('request', (fraga) => {
+    const fil = /\/studio\/api\/fil\/([0-9a-f-]{36})$/.exec(fraga.url())?.[1];
+    if (fil !== undefined) hamtat.add(fil);
     if (fraga.method() === 'POST') skickat.push(fraga.postDataJSON());
   });
   const innehall = sida.getByRole('main');
@@ -71,7 +74,10 @@ export async function provaRorelseprovet(sida: Page, adress: string, namn: strin
   await sida.locator('output:focus').filter({ has: upplast }).waitFor();
   // Resten av rörelserna görs klara utan ett tryck till. Hur det jobbet går prövas inte här.
   await gorKlara.waitFor({ state: 'detached' });
-  assert.deepEqual(skickat, [...DELAR.map(([del]) => ({ version: 1, gor: 'bocka', del })), { version: 1, gor: 'godkann' }]);
+  // Varje bock säger vilka filer som provet visade, och det är de som sidan hämtade.
+  const { filer } = skickat[0] as { filer: string[] };
+  assert.ok(filer.length > 0 && filer.every((fil) => hamtat.has(fil)), 'bocken bär andra filer än provets');
+  assert.deepEqual(skickat, [...DELAR.map(([del]) => ({ version: 1, gor: 'bocka', del, filer })), { version: 1, gor: 'godkann' }]);
 
   const spela = innehall.getByRole('button', { name: 'Spela provet', exact: true });
   await tabbaTill(sida, spela, 'Spela provet');

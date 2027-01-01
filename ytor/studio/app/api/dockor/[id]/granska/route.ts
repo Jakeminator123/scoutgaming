@@ -1,6 +1,6 @@
 import { skrivJournal } from '@scout/grund-bolag';
 import { KontoFel, lasOmAktor, skyddad, svar } from '@scout/grund-konton';
-import { godkannGranskad, sattBock, underkannDockversion } from '@scout/innehall-dockor/lagring';
+import { godkannGranskad, lasGranskning, sattBock, underkannDockversion } from '@scout/innehall-dockor/lagring';
 import type { Granskasvar } from '../../../../../dockrutter.ts';
 import { koaRorelserna } from '../../../../../gor-klara.ts';
 import { personfilerOppna } from '../../../../../grind.ts';
@@ -21,8 +21,12 @@ export const POST = skyddad(
     const granskat = { dealerId: id, version, av: aktor.kontoId };
     const medGrind = { ...granskat, personfilerOppna: personfilerOppna(), nu };
     let godkand = false;
-    if (indata.gor === 'bocka') await sattBock(tx, { ...medGrind, del: indata.del });
-    else if (indata.gor === 'godkann') godkand = (await godkannGranskad(tx, medGrind)) === 'ny';
+    if (indata.gor === 'bocka') {
+      await sattBock(tx, { ...medGrind, del: indata.del });
+      // Bocken gäller filerna som provet har nu. Visade skärmen andra kastas den, med resten av transaktionen.
+      const provet = (await lasGranskning(tx, id))?.rorelser ?? [];
+      if (provet.map(({ fil }) => fil).join() !== indata.filer.join()) throw new KontoFel('inaktuell');
+    } else if (indata.gor === 'godkann') godkand = (await godkannGranskad(tx, medGrind)) === 'ny';
     else await underkannDockversion(tx, granskat);
     // Går jobbet inte att köa gäller godkännandet ändå. Kortet Rörelserna säger hur det står till, och har knappen.
     if (godkand) await koaRorelserna(tx, { dealerId: id, kontoId: aktor.kontoId, nu });

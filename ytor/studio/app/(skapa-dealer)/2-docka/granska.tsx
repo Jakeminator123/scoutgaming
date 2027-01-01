@@ -104,7 +104,7 @@ export function Granska({ id, docka, granskning, utanProv, bordet }: { id: strin
                 upptagen={upptagen}
                 sparar={arbetarMed(del)}
                 beskrivs={sparasDirekt}
-                onBocka={() => void tryck(del, { version, gor: 'bocka', del })}
+                onBocka={() => void tryck(del, { version, gor: 'bocka', del, filer: rorelser.map(({ fil }) => fil) })}
               />
               {vidBocken && tryckt === del ? felet : null}
             </>

@@ -22,10 +22,11 @@ export type Gorklarsvar = { jobb: { id: string } };
 
 /**
  * Kroppen till POST /studio/api/dockor/[id]/granska, där [id] är dealerns. version är den som sidan visar: är den inte den senaste
- * blir svaret ett nej. Samma fråga igen ändrar inget. En bock och ett beslut går inte att ta tillbaka.
+ * blir svaret ett nej. filer är filernas id:n i provet som visades, i spelordning: har en av dem bytts blir svaret också ett nej, och
+ * bocken sparas inte. Samma fråga igen ändrar inget. En bock och ett beslut går inte att ta tillbaka.
  */
 export type Granskafraga =
-  | { version: number; gor: 'bocka'; del: Dockdel }
+  | { version: number; gor: 'bocka'; del: Dockdel; filer: readonly string[] }
   | { version: number; gor: 'godkann' } | { version: number; gor: 'godkann-inte' };
 /** Säger bara att det är sparat. Bockarna och läget läses om från servern. */
 export type Granskasvar = { dealer: { id: string }; version: number };

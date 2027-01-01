@@ -31,7 +31,7 @@ import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 import { type Dealerstudion, provaDealerkontona, provaDealerlaget, provaDealerraderingen } from './dealrarutterna.ts';
 import { provaDetSomInteGar, provaGorklarsKonton, provaGorklarsPerson, provaGorklarsTryck, type Rorelsestudion } from './gor-klara.ts';
-import { type Granskningen, provaBockarna, provaGranskarna, provaGranskningensGrind } from './granskningen.ts';
+import { type Granskningen, provaBockarna, provaBockensFiler, provaGranskarna, provaGranskningensGrind } from './granskningen.ts';
 import {
   provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaSammaFil, provaStangdGrind, provaTrycken, type Studion,
 } from './mottagningen.ts';
@@ -1409,6 +1409,7 @@ const granskningen: Granskningen = { ...studion, granska: GRANSKA };
 
 test('bara Scouts utvecklare bockar och godkänner en docka, och ett nej säger aldrig vad som finns', () => provaGranskarna(granskningen));
 test('dubbla tryck ger en rad per bock och ett godkännande i journalen, två bockar räcker inte och en äldre version är inaktuell', () => provaBockarna(granskningen));
+test('en bock gäller bara filerna som skärmen visade, och görs en rörelse i provet om sparas inget från den gamla fliken', () => provaBockensFiler(granskningen));
 test('med stängd grind eller ett återkallat ja går en persons docka varken att bocka eller godkänna', () => provaGranskningensGrind(granskningen));
 
 // Dealrarna i biblioteket ----------------------------------------------------------------------------------------
