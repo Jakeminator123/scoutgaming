@@ -2,6 +2,7 @@
 import type { Egenbesked, Egenbrist } from '@scout/innehall-dockor/format';
 import type { Vald } from '../app/(studion)/3-rorelser/grannar.ts';
 import type { Handled, Handrad } from '../app/(studion)/4-gra-studio/handtyper.ts';
+import type { Nej } from '../app/(studion)/4-gra-studio/egen-fil.ts';
 import type { Egetsvar } from '../app/(studion)/4-gra-studio/egen-docka.ts';
 import { type Tryck, vagnamn, type Vagnamn } from '../app/(studion)/4-gra-studio/kortval.ts';
 import { gruppera, type Saknadgrupp } from '../app/(studion)/4-gra-studio/saknas.ts';
@@ -232,7 +233,7 @@ const STILL: Readonly<Record<NonNullable<Egetsvar['still']>, string>> = {
 
 const STORST = 96;
 
-const SKAL: Readonly<Record<NonNullable<Egetsvar['skal']>, string>> = {
+const SKAL: Readonly<Record<Nej, string>> = {
   trasig: 'Filen är trasig, för tung eller av fel sort. Spara dockan på nytt som en 3D-fil och välj den igen.',
   packad: 'Filen är en förminskad kopia. Välj dockans ursprungliga fil.',
   'annan-adress': 'Filen hämtar delar från en annan adress. Spara allt i en enda fil och välj den igen.',
