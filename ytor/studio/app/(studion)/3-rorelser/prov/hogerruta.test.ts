@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Klippval } from '@scout/innehall-rorelsescheman/format';
+import { createElement } from 'react';
 import type { Klipprad } from '../../../../klippvalsrutter.ts';
+import { rita } from '../../../../prov/rita.ts';
+import { justera } from '../../../../texter/justera.ts';
+import type { Spelunderlag } from '../dockscen.ts';
 import { hogerruta, type Knapp, type Ordning, vagenAttVisa } from '../hogerruta.ts';
 import type { Klipp, Ruta, Vag } from '../karta.ts';
 
@@ -105,6 +109,20 @@ test('Justera öppnas bara för en rörelse med spår, och är då det enda läg
     assert.notEqual(svaret.lage, 'justera', vad);
     assert.ok(!knapparna(svaret).includes('justera'), vad);
   }
+});
+
+test('ett flyttat klipp justeras ur sitt eget spår, aldrig ur spåret som hör till kortets egen väg', async () => {
+  // .tsx går att läsa först när rita.ts är laddad.
+  const { Hogerruta } = await import('../hogerruta.tsx');
+  const vag = { id: 'vagen', fran: 'A2.3', till: 'A2.3', klipp: [inlagt('forval', { fil: 'ratta-kort.p2.h1.k1.A2.3-A2.3' })] };
+  const ruta: Ruta = { id: 'ge-kort.p2.h1.k1', stadium: 'giv', handling: 'ge-kort', mal: KORTET.mal, kravs: true, vagar: [vag] };
+  const spelas = { bordsfil: '/bord.glb', dockfiler: '/docka/' } as Spelunderlag;
+  const kanOppnas = (spar: string): boolean => {
+    const html = rita(createElement(Hogerruta, { ruta, rutor: [ruta], urval: { bara: 'allt', hogstaNiva: null }, spelas, medSpar: [spar], dealerId: 'dockan', onRor() {}, onTillKartan() {} }));
+    assert.ok(html.includes(justera.knapp));
+    return new RegExp(`<button[^>]*>${justera.knapp}</button>`).test(html);
+  };
+  assert.deepEqual([kanOppnas('ratta-kort.p2.h1.k1.A2.3-A2.3'), kanOppnas('ge-kort.p2.h1.k1.A2.3-A2.3')], [true, false]);
 });
 
 test('ett eget förval utan fil går varken att spela eller justera, för då hade listans rörelse visats', () => {

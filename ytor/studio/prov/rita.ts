@@ -29,7 +29,7 @@ registerHooks({
 
 const ROUTER = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} } as unknown as AppRouterInstance;
 /** Det som servern skickar, innan någon kod har körts i webbläsaren. */
-const rita = (del: ReactNode): string => renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: ROUTER }, del));
+export const rita = (del: ReactNode): string => renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: ROUTER }, del));
 
 type Oppensida<T> = { las(tx: Tx, aktor: AktorFor<'scout'>, sok: URLSearchParams): Promise<T>; rita(val: { aktor: AktorFor<'scout'>; data: T }): ReactNode };
 const UTVECKLARE = { slag: 'scout', namn: 'Prov', roll: 'developer', vy: 'utvecklare' } as unknown as AktorFor<'scout'>;

@@ -14,7 +14,7 @@ import { Justera, Justerknapp } from './justera.tsx';
 import { farJusteras } from './justering.ts';
 import { dealernsVagar, halskal, type Ruta, type Urval } from './karta.ts';
 import { Klippen } from './klippen.tsx';
-import { filnamn } from './leden.ts';
+import { klippfil } from './leden.ts';
 import { Namnet } from './namnet.tsx';
 import { Spelruta } from './spelruta.tsx';
 import { Tagningen } from './tagningen.tsx';
@@ -57,15 +57,17 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, onRor }: Omit<
   // En ny ruta börjar alltid på sin första väg, också när man kommer tillbaka till den.
   if (val.ruta !== ruta.id) setVal({ ruta: ruta.id, vag: null });
   const vag = ruta.vagar.find(({ id }) => id === val.vag) ?? vagenAttVisa(ruta, urval);
-  const harSpar = spelas !== null && vag !== null && medSpar.includes(filnamn({ ruta, vag }));
+  // Justera gäller kortets första klipp, med dess egen fil och eget spår.
+  const justeras = vag && { ruta, vag, fil: klippfil({ ruta, vag }, vag.klipp[0]) };
+  const harSpar = spelas !== null && justeras !== null && medSpar.includes(justeras.fil);
   const ordning = hogerruta({ ruta, vag, justerar: val.justera === 'oppen', harSpar });
   const tillJustera = (justera: 'oppen' | 'stangd') => () => setVal({ ruta: ruta.id, vag: vag?.id ?? null, justera });
   // Ett läge i stället för resten av kortet, så att bara en scen finns.
-  if (ordning.lage === 'justera' && vag && spelas) {
+  if (ordning.lage === 'justera' && justeras && spelas) {
     return (
       <div className="flex min-w-0 flex-col gap-5">
         <Namnet ruta={ruta} vag={vag} />
-        <Justera vald={{ ruta, vag }} rutor={rutor} urval={urval} spelas={spelas} onKlar={tillJustera('stangd')} />
+        <Justera vald={justeras} rutor={rutor} urval={urval} spelas={spelas} onKlar={tillJustera('stangd')} />
       </div>
     );
   }
@@ -87,7 +89,7 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, onRor }: Omit<
     // Nyckeln är alltid densamma, så att scenen är kvar när man byter ruta.
     spela: (
       <Spelruta
-        key="spela" vald={klippet && vag ? { ruta, vag, fil: klippet.rad?.fil ?? null } : null} rutor={rutor} urval={urval} spelas={spelas} fylld={fylld === 'spela'}
+        key="spela" vald={klippet && vag ? { ruta, vag, fil: klippfil({ ruta, vag }, klippet) } : null} rutor={rutor} urval={urval} spelas={spelas} fylld={fylld === 'spela'}
         // Med ett enda klipp på kortet är det klart vilket som spelas.
         namn={inlagda.length > 1 ? klippet?.rad?.namn ?? null : null}
       />
