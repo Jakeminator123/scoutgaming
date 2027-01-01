@@ -2,7 +2,7 @@
 import { STEG, type Stegid } from './steg.ts';
 
 /** Sidans adress i studion, utan /studio. */
-export type Studiovag = '/' | `/${Stegid}`;
+export type Studiovag = '/' | `/${Stegid}` | '/3-rorelser/tagningsplan';
 type Sidrad = {
   vag: Studiovag;
   /** Frågorna som sidan läser ur adressen. sida.ts tar bort alla andra före prövningen, så att de aldrig stoppar någon. */
@@ -16,13 +16,17 @@ const rad = (vag: Studiovag, eget: Partial<Pick<Sidrad, 'sok' | 'tredimension'>>
   vag, sok: [], tredimension: false, skydd: { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' }, ...eget,
 });
 
-/** Det som skiljer ett steg från de andra. Frågorna i steg 4 är valen i valen.ts. */
+/** Det som skiljer ett steg från de andra. Frågorna i steg 4 är valen i valen.ts. Steg 3 spelar klippen med dockan. */
 const EGET: Partial<Record<Stegid, Partial<Pick<Sidrad, 'sok' | 'tredimension'>>>> = {
   '4-gra-studio': { sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
+  '3-rorelser': { tredimension: true },
 };
 
 /** Alla har samma skydd. Bara vyn utvecklare har rätten innehall.lasa. */
-export const SIDOR: readonly Sidrad[] = [rad('/'), ...STEG.map(({ id }) => rad(`/${id}`, EGET[id]))];
+export const SIDOR: readonly Sidrad[] = [
+  rad('/'), ...STEG.map(({ id }) => rad(`/${id}`, EGET[id])),
+  rad('/3-rorelser/tagningsplan', { sok: ['dealer'] }),
+];
 
 /** Webbens sida för nytt lösenord. Studion har den inte och skickar inga mejl, men grund/konton kräver raden. */
 export const LANKRAD = { vag: '/logga-in/valj-losenord', sok: ['t'] } as const;

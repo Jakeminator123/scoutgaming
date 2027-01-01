@@ -1,4 +1,4 @@
-// En fråga till studions egen server, utan React. Allt som sidorna skickar går härigenom.
+// En fråga till studions egen server, utan React. Allt som sidorna skickar eller hämtar går härigenom.
 //
 // Här kastas inget, och svaret bär bara serverns kod. Det som skickades kan bära ett namn, och står aldrig i ett fel.
 import { studioadress } from '../steg.ts';
@@ -9,12 +9,21 @@ import { studioadress } from '../steg.ts';
  */
 export type Postsvar<T> = { ok: true; data: T } | { ok: false; kod: string | null; tappat: boolean };
 
+type Val = { tid: number; avbrott?: AbortSignal; hamta?: typeof fetch };
+
 /** Bara ett svar som las godtar är ett ja. tid är i millisekunder. Efter ett avbrott är svaret tappat. */
-export async function posta<T>(
+export const posta = <T>(vag: `/${string}`, kropp: unknown, las: (data: unknown) => T | null, val: Val): Promise<Postsvar<T>> =>
+  fraga(vag, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp) }, las, val);
+
+/** Som posta, men läser bara. */
+export const hamta = <T>(vag: `/${string}`, las: (data: unknown) => T | null, val: Val): Promise<Postsvar<T>> =>
+  fraga(vag, { method: 'GET' }, las, val);
+
+async function fraga<T>(
   vag: `/${string}`,
-  kropp: unknown,
+  begaran: RequestInit,
   las: (data: unknown) => T | null,
-  { tid, avbrott, hamta = fetch }: { tid: number; avbrott?: AbortSignal; hamta?: typeof fetch },
+  { tid, avbrott, hamta: skicka = fetch }: Val,
 ): Promise<Postsvar<T>> {
   // Egen klocka: AbortSignal.any och AbortSignal.timeout saknas i äldre webbläsare.
   const styr = new AbortController();
@@ -22,10 +31,8 @@ export async function posta<T>(
   const klocka = setTimeout(stoppa, tid);
   avbrott?.addEventListener('abort', stoppa, { once: true });
   try {
-    const svar = await hamta(studioadress(vag), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(kropp),
+    const svar = await skicka(studioadress(vag), {
+      ...begaran,
       credentials: 'same-origin',
       cache: 'no-store',
       redirect: 'error',

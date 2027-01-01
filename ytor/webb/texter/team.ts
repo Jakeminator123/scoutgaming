@@ -17,6 +17,9 @@ export const team = {
   du: 'Du',
   // Ingen kan välja ett eget namn än. Den som får ändra i teamet ser i stället den maskerade adressen, när den går att läsa.
   utanNamn: 'Utan namn',
+  /** När två heter likadant. nr är slutet av kontots id, och ändras aldrig. */
+  sarskilt: (namn: string, { epost, tillagd, nr }: { epost: string | null; tillagd: string; nr: string }) =>
+    `${namn} (${epost === null ? '' : `${epost}, `}tillagd ${tillagd}, nr ${nr})`,
   roll: { admin: 'Administratör', member: 'Läsare' } satisfies Record<Bolagsroll, string>,
   lage: { active: 'Aktiv', invited: 'Inbjuden', suspended: 'Avstängd' } satisfies Record<Medlem['lage'], string>,
 } as const;

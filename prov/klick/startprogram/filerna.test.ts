@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
-import { BORDSFIL, laggTillPublika, type LokalaFiler, medFiler, oppnaFiler, PUBLIKT, RUMSBILDER } from './filerna.ts';
+import { BORDSFIL, DOCKFILER, laggTillPublika, type LokalaFiler, medFiler, oppnaFiler, PUBLIKT, RUMSBILDER } from './filerna.ts';
 
 type Svar = { status: number; typ: string | undefined; kropp: Buffer };
 
@@ -22,7 +22,7 @@ async function oppna(t: TestContext, filer: LokalaFiler): Promise<(vag: string, 
   const { port } = server.address() as AddressInfo;
   return (path, method = 'GET') =>
     new Promise((klar, avbruten) => {
-      request({ host: '127.0.0.1', port, path, method, agent: false }, async (svar) => {
+      request({ host: '127.0.0.1', port, path, method, agent: false, signal: AbortSignal.timeout(10_000) }, async (svar) => {
         const bitar: Buffer[] = [];
         for await (const bit of svar) bitar.push(bit as Buffer);
         klar({ status: svar.statusCode ?? 0, typ: svar.headers['content-type'], kropp: Buffer.concat(bitar) });
@@ -37,7 +37,7 @@ async function tillfallig(t: TestContext): Promise<string> {
 
 test('utan mappar svarar bordet och vart och ett av rummen, var för sig på sin adress och med rätt typ', async (t) => {
   const filer = await oppnaFiler();
-  assert.deepEqual([filer.provbord, filer.provrum], [true, true]);
+  assert.deepEqual([filer.provbord, filer.provrum, filer.provdocka], [true, true, true]);
   const hamta = await oppna(t, filer);
   const bord = await hamta(BORDSFIL);
   assert.deepEqual([bord.status, bord.typ, bord.kropp.toString('latin1', 0, 4)], [200, 'model/gltf-binary', 'glTF']);
@@ -70,7 +70,7 @@ test('bara de fasta adresserna svarar: .., kodade tecken, okända id:n och andra
   for (const vag of [
     '/lokala-filer', '/lokala-filer/', '/lokala-filer?x', RUMSBILDER, `${RUMSBILDER}finns-inte`, `${RUMSBILDER}${id}/`, `${RUMSBILDER}${id}.jpg`,
     `${RUMSBILDER}${RUMMEN[0]!.fil}`, `${RUMSBILDER}../bord.glb`, `${RUMSBILDER}%2e%2e/bord.glb`, `${RUMSBILDER}..%2fbord.glb`, `${RUMSBILDER}..\\bord.glb`,
-    '/lokala-filer/../package.json', '/lokala-filer/%62ord.glb', '/lokala-filer/BORD.glb', '/lokala-filer//bord.glb', `${RUMSBILDER}__proto__`, `${RUMSBILDER}constructor`,
+    '/lokala-filer/../package.json', '/lokala-filer/%62ord.glb', '/lokala-filer/BORD.glb', DOCKFILER, `${DOCKFILER}__proto__`, `${DOCKFILER}../bord.glb`, `${DOCKFILER}1`, '/lokala-filer//bord.glb', `${RUMSBILDER}__proto__`, `${RUMSBILDER}constructor`,
   ]) {
     const { status, typ, kropp } = await hamta(vag);
     assert.deepEqual([status, typ, String(kropp)], [404, 'text/plain; charset=utf-8', 'Filen finns inte.'], vag);
@@ -110,7 +110,7 @@ test('med mapparna lämnas de riktiga filerna ut, och en bild med fel avtryck ne
   await writeFile(join(mapp, 'bord.glb'), 'glTF och resten');
 
   const filer = await oppnaFiler({ filer: mapp, bilder: mapp }, [rum]);
-  assert.deepEqual([filer.provbord, filer.provrum], [false, false]);
+  assert.deepEqual([filer.provbord, filer.provrum, filer.provdocka], [false, false, true]);
   const hamta = await oppna(t, filer);
   assert.deepEqual(await hamta(BORDSFIL), { status: 200, typ: 'model/gltf-binary', kropp: Buffer.from('glTF och resten') });
   assert.deepEqual(await hamta(`${RUMSBILDER}ett`), { status: 200, typ: 'image/jpeg', kropp: innehall });
@@ -120,6 +120,34 @@ test('med mapparna lämnas de riktiga filerna ut, och en bild med fel avtryck ne
   await assert.rejects(oppnaFiler({ bilder: mapp }, [rum]), /^Error: Bilden natur\/ett\.jpg .* har ändrats/);
 });
 
+test('dockan och hennes rörelser lämnas ut på sina namn: provdockans utan mapp, och mappens egna med den', async (t) => {
+  const namn = 'ge-kort.p4.h1.k1.A2.3-A2.3';
+  const prov = await oppna(t, await oppnaFiler());
+  const dockan = await prov(`${DOCKFILER}docka.glb`);
+  assert.deepEqual([dockan.status, dockan.typ, dockan.kropp.toString('latin1', 0, 4)], [200, 'model/gltf-binary', 'glTF']);
+  const given = await prov(DOCKFILER + namn);
+  assert.deepEqual([given.status, given.typ], [200, 'application/octet-stream']);
+
+  const mapp = await tillfallig(t);
+  await writeFile(join(mapp, 'hemlig-docka.glb'), 'mappens docka');
+  await writeFile(join(mapp, 'hemlig-ett.bakad'), given.kropp);
+  await writeFile(join(mapp, 'hemlig-trasig.bakad'), 'skräp');
+  const filer = await oppnaFiler({ docka: mapp });
+  assert.equal(filer.provdocka, false);
+  const hamta = await oppna(t, filer);
+  assert.deepEqual(await hamta(`${DOCKFILER}docka.glb`), { status: 200, typ: 'model/gltf-binary', kropp: Buffer.from('mappens docka') });
+  assert.deepEqual((await hamta(DOCKFILER + namn)).kropp, given.kropp);
+  // Provdockans andra rörelser följer inte med, och varken filnamnet eller löpnumret är en adress.
+  for (const annat of ['vila.A1-A1', 'hemlig-ett.bakad', 'hemlig-docka.glb', '1', `${namn}.bakad`]) {
+    const { status, kropp } = await hamta(DOCKFILER + annat);
+    assert.deepEqual([status, String(kropp)], [404, 'Filen finns inte.'], annat);
+  }
+  assert.equal((await hamta(DOCKFILER + namn, 'HEAD')).status, 404);
+  // En rörelse som inte går att göra är en fil som saknas, aldrig ett svar som hänger.
+  const trasig = await oppna(t, { ...filer, rorelser: new Map([[DOCKFILER + namn, () => Promise.reject(new Error(mapp))]]) });
+  assert.deepEqual(await trasig(DOCKFILER + namn), { status: 404, typ: 'text/plain; charset=utf-8', kropp: Buffer.from('Filen finns inte.') });
+});
+
 test('en mapp eller en fil som saknas ger en mening om flaggan, aldrig sökvägen', async (t) => {
   const mapp = await tillfallig(t);
   const borta = join(mapp, 'finns-inte');
@@ -127,6 +155,8 @@ test('en mapp eller en fil som saknas ger en mening om flaggan, aldrig sökväge
     assert.rejects(oppnaFiler(val), (fel: Error) => vantat.test(fel.message) && !fel.message.includes(mapp));
   await nekas({ filer: borta }, /^Mappen i --filer finns inte\.$/);
   await nekas({ bilder: borta }, /^Mappen i --bilder finns inte\.$/);
+  await nekas({ docka: borta }, /^Mappen i --docka finns inte/);
+  await nekas({ docka: mapp }, /^Mappen i --docka ska ha precis en 3D-fil/);
   await nekas({ filer: mapp }, /--filer har ingen bord\.glb/);
   await nekas({ bilder: mapp }, /^Bilden \S+\.jpg \S+ finns inte i mappen i --bilder\.$/);
   await writeFile(join(mapp, 'bord.glb'), 'inte ett bord');

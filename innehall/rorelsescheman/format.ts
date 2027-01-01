@@ -43,8 +43,8 @@ export type Kedjebit = {
 
 /** En rad i ett rörelseschema: ett klipp på en väg. En väg är handling, mål, från och till. */
 export type Schemarad = Uppgift & {
-  /** Lägst först. 4 är parkerad. */
-  readonly niva: 1 | 2 | 3 | 4;
+  /** Från 1 och uppåt, lägst först. I standardlistan är 4 parkerad. */
+  readonly niva: number;
   /** Utan klippet går en runda inte att spela. Kommer ur speltypens kontrakt. */
   readonly kravs: boolean;
   readonly fran: Ankare;
@@ -62,7 +62,74 @@ export type Schemarad = Uppgift & {
   readonly stamning: string | null;
   /** Regissören utifrån får välja klippet. Av från början. */
   readonly styrs: boolean;
+  /** Får spelas medan en spelare väljer. Utelämnat är nej. */
+  readonly lugn?: boolean;
 };
 
 /** Så länge bordet väntar, i millisekunder: vägen till skon, och ett kort från skon till skon. */
 export type Klipptider = { readonly ledMs: number; readonly kortMs: number };
+
+/** En plats på kartan: handling, mål, från och till. Ankarna står med bara namnet, som i `vagen`. */
+export type Klippkort = Uppgift & { readonly fran: Ankarnamn; readonly till: Ankarnamn };
+
+/** Klippet som ett val gäller: en rörelses version eller ett filmklipp. */
+export type Klippref =
+  | { readonly slag: 'rorelse'; readonly id: string; readonly version: number }
+  | { readonly slag: 'film'; readonly id: string };
+
+/** Det som ett klipp är gjort för. `kamera` är null för en rörelse. */
+export type Klippuppgift = Uppgift & {
+  readonly slag: Klippref['slag'];
+  readonly fran: Ankare;
+  readonly till: Ankare;
+  readonly rutor: number;
+  readonly bilderPerSekund: number;
+  readonly bordsform: string;
+  readonly kamera: string | null;
+  readonly rattighet: 'unclear' | 'cleared' | 'blocked';
+};
+
+/** Det som ett kort kräver av ett klipp. Null betyder att kortet inte ställer det kravet. */
+export type Kortkrav = Klippkort & {
+  readonly versioner: { readonly fran: string; readonly till: string } | null;
+  readonly bordsform: string;
+  readonly kamera: string | null;
+  readonly hogstMs: number | null;
+};
+
+/** Varför ett klipp inte passar på ett kort. */
+export type Besked =
+  | 'fel_handling' | 'fel_mal' | 'fel_ankare' | 'fel_ankarversion' | 'for_langt' | 'fel_bordsform' | 'fel_kamera' | 'sparrad';
+
+/** Fälten som ägaren skriver på ett val. */
+export type Valfalt = Pick<Schemarad, 'hurOfta' | 'slutord' | 'styrs' | 'beskrivning' | 'stamning'>;
+
+/** Ett sparat val hos en dealer. `kort` är null när klippet saknar plats. */
+export type Valrad = Valfalt & {
+  readonly klipp: Klippref;
+  /** Källans SHA-256 när valet sparades. */
+  readonly avtryck: string;
+  readonly kort: Klippkort | null;
+  readonly val: Klippval;
+  readonly vilande: boolean;
+  readonly lage: 'kvar' | 'tillbakadragen' | 'raderad';
+  readonly revision: number;
+};
+
+/** Ägarens direktiv för ett kort hos en dealer. Det står kvar när klippen byts. */
+export type Kortrad = {
+  readonly kort: Klippkort;
+  readonly beskrivning: string | null;
+  readonly stamning: string | null;
+  readonly lugn: boolean;
+  readonly revision: number;
+};
+
+/** En rad som den var och som den blev. `fore` är null när raden är ny. */
+export type Andrad<R> = { readonly fore: R | null; readonly efter: R };
+
+export type Valsvar =
+  | { readonly utfall: 'sparat' | 'oforandrat'; readonly andrade: readonly Andrad<Valrad>[] }
+  | { readonly utfall: 'passar_inte'; readonly besked: readonly Besked[] };
+
+export type Direktivsvar = { readonly utfall: 'sparat' | 'oforandrat'; readonly andrad: Andrad<Kortrad> };

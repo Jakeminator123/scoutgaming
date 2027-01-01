@@ -5,6 +5,6 @@ export type Ruttrad = {
   /** Vägen i studion, utan /studio. */
   vag: `/api/${string}`;
   /** En rutt med GET svarar också på HEAD. */
-  metod: 'GET' | 'POST';
+  metod: 'GET' | 'POST' | 'PUT';
   skydd: { yta: 'scout'; vy: 'utvecklare'; ratt: Ratt };
 };

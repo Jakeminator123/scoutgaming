@@ -15,18 +15,34 @@ export type Teamrad = { konto: string; revision: number; namn: string; du: boole
 const NAMNLOS = 'Inbjuden';
 const TON: Readonly<Record<Medlem['lage'], Ton>> = { active: 'godkant', invited: 'neutral', suspended: 'varning' };
 
-/** jag är kontot som tittar. adresser är de maskerade som inbjudan.ts läste, och visas för den som saknar ett eget namn. */
-export function teamrader(team: readonly Medlem[], jag: string, adresser: ReadonlyMap<string, string>): readonly Teamrad[] {
+/** jag är kontot som tittar. Namnet står också i frågan före en ändring, så två rader har aldrig samma namn för den som får ändra. */
+export function teamrader(team: readonly Medlem[], jag: string): readonly Teamrad[] {
+  const lika = Map.groupBy(team, namnet);
   return team.map((en) => ({
     konto: en.kontoId,
     revision: en.revision,
-    namn: en.visningsnamn === NAMNLOS ? (adresser.get(en.kontoId) ?? ord.utanNamn) : en.visningsnamn,
+    namn: sarskilt(en, lika.get(namnet(en))!),
     du: en.kontoId === jag,
     roll: ord.roll[en.roll],
     lage: ord.lage[en.lage],
     ton: TON[en.lage],
     kan: knappen(en),
   }));
+}
+
+/** Den som saknar ett eget namn visas med sin maskerade adress. */
+const namnet = ({ visningsnamn, epost }: Medlem): string => (visningsnamn === NAMNLOS ? (epost ?? ord.utanNamn) : visningsnamn);
+
+const DATUM = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'long', timeZone: 'Europe/Stockholm' });
+
+/** lika är alla med samma namn, också en själv. Den som inte får veta mer om medlemmarna, läsaren, ser bara namnet. */
+function sarskilt(en: Medlem, lika: readonly Medlem[]): string {
+  const namn = namnet(en);
+  if (lika.length === 1 || en.tillagd === null) return namn;
+  const slutet = ({ kontoId }: Medlem, langd: number): string => kontoId.replaceAll('-', '').slice(-langd);
+  let langd = 4;
+  while (langd < 32 && lika.some((annan) => annan !== en && slutet(annan, langd) === slutet(en, langd))) langd += 1;
+  return ord.sarskilt(namn, { epost: en.epost === namn ? null : en.epost, tillagd: DATUM.format(en.tillagd), nr: slutet(en, langd) });
 }
 
 /** Bara det som servern har lagt i far. Ordet roll där ger ingen knapp: den kommer i en senare leverans. */

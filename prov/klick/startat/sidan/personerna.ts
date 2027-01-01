@@ -1,4 +1,4 @@
-// Stegen på studions steg 1, till start.test.ts: en ny person, texten och samtycket. Filen har inga egna prov.
+// Stegen på studions steg 1, till studion.test.ts: en ny person, texten och samtycket. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { STUDION } from '../../startprogram/matris.ts';

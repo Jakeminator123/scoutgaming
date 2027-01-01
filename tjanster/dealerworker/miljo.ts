@@ -1,4 +1,5 @@
-// Dealerworkerns miljö. Värdena kommer bara in som argument. Här läses aldrig en fil, och ett fel bär aldrig ett värde.
+// Dealerworkerns miljö. Värdena kommer in som argument, och bara grinden läser processens egen miljö som förval. Här läses
+// aldrig en fil, och ett fel bär aldrig ett värde.
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { provaAdress } from '@scout/grund-databas';
 import type { Loggkod } from './typer.ts';
@@ -23,6 +24,12 @@ function liggerI(mapp: string, yttre: string): boolean {
   const vag = relative(yttre, mapp);
   return !isAbsolute(vag) && vag !== '..' && !vag.startsWith(`..${sep}`);
 }
+
+/**
+ * Grinden för filer med en verklig person: samma variabel och samma regel som i studion. Bara exakt ja öppnar. Den sätts aldrig
+ * i en fil i repot.
+ */
+export const personfilerOppna = (miljo: NodeJS.ProcessEnv = process.env): boolean => miljo.PERSONFILER_OPPNA === 'ja';
 
 export function lasMiljo(miljo: NodeJS.ProcessEnv): { databas: string; mapp: string; filmapp: string } {
   const las = (namn: string): string => {

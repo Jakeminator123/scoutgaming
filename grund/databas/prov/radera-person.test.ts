@@ -11,10 +11,10 @@ import { laggIn, scenversion, somFilm } from './hjalp-film.ts';
 import { medOppna } from './hjalp-las.ts';
 import {
   A, B, bild, borjaRadera, dealerUtanPerson, laggInPersoner, nyFil, nyttKop, nyttSpel, nyttTillstand, type Person, type Raderingsrad, radera,
-  skillnad, type Spelnamn, taBortFilerna,
+  skillnad, SPELNAMN, type Spelnamn, taBortFilerna,
 } from './hjalp-person.ts';
 
-const { a: bolagA, b: bolagB, scout } = ID.bolag;
+const { a: bolagA, b: bolagB, avstangt: bolagC, scout } = ID.bolag;
 const KLAR: Raderingsrad = { done: true, files_left: 0, permits_left: 0, purchases_left: 0, jobs_left: 0, workdirs_left: 0 };
 const kvar = (antal: Partial<Raderingsrad>): Raderingsrad => ({ ...KLAR, done: false, ...antal } as Raderingsrad);
 const ANTAL_FILER = Object.keys(A.fil).length;
@@ -30,8 +30,18 @@ const lista = async (admin: Databaspool, sql: string, varden?: readonly unknown[
 const spelrad = async (admin: Databaspool, id: string): Promise<string> =>
   (await lista(admin, "SELECT concat_ws(' ', status, paused_by, revision) AS rad FROM publish.games WHERE id = $1", [id]))[0]!;
 
+/** En scen med personens namn och en version per dealer i ordning. */
+async function nyScen(admin: Databaspool, nr: number, dealrar: readonly Person[], draft: Rad): Promise<string> {
+  const id = A.id(nr);
+  await laggIn(admin, 'studio.scenes', { id, label: `Hos ${A.namn}`, draft: JSON.stringify(draft), created_by: ID.konton.scout });
+  for (const [plats, p] of dealrar.entries()) {
+    await scenversion(admin, plats + 1, { scene_id: id, dealer_id: p.dealer, schedule_id: p.schema, still_asset_id: p.fil.stillbild });
+  }
+  return id;
+}
+
 /** Kolumnerna som ändras när personens namn töms. Nya rader och spelens adresser räknas för sig. */
-function tomt(p: Person, spel: readonly Spelnamn[]): Record<string, string> {
+function tomt(p: Person): Record<string, string> {
   return {
     [`studio.persons ${p.person}`]: 'erased_at label status',
     [`studio.person_consents ${p.samtycke}`]: 'withdrawn_at',
@@ -43,7 +53,7 @@ function tomt(p: Person, spel: readonly Spelnamn[]): Record<string, string> {
     [`studio.film_dealer_clips ${p.filmdealer} 1 1`]: 'description mood suffix',
     [`studio.orders ${p.bestallning}`]: 'note',
     ...Object.fromEntries(Object.values(p.scen).map((id) => [`studio.scenes ${id}`, 'draft erased_at label revision status'])),
-    ...Object.fromEntries(spel.map((namn) => [`publish.games ${p.spel[namn]}`, 'name revision'])),
+    ...Object.fromEntries(Object.values(p.spel).map((id) => [`publish.games ${id}`, 'name revision'])),
   };
 }
 /** Delar upp skillnaden: det som står i `tomt`, journalens tömda rader, nya rader och borttagna adresser. */
@@ -62,7 +72,7 @@ test('det första anropet pausar spelen som visar personen, räknar filerna och 
   const { admin, arbetare } = await medPersoner(t);
   const filer = 'SELECT asset_id AS rad FROM studio.person_files WHERE person_id = $1 ORDER BY 1';
   assert.deepEqual(await lista(admin, filer, [A.person]), Object.values(A.fil).sort(), 'Alla personens filer, och inga andra.');
-  await borjaRadera(admin, A, [A.spel.bolagA]);
+  await borjaRadera(admin, A);
   const fore = await bild(admin);
   assert.deepEqual(await radera(arbetare, A), kvar({ files_left: ANTAL_FILER }));
   const pausat = await bild(admin);
@@ -87,30 +97,30 @@ test('det första anropet pausar spelen som visar personen, räknar filerna och 
 
 test('när filerna är borta tömmer det andra anropet personens namn, och grannens rader och kostnaderna är kvar', async (t) => {
   const { admin, arbetare } = await medPersoner(t);
-  await borjaRadera(admin, A, [A.spel.bolagA]);
+  await borjaRadera(admin, A);
   await radera(arbetare, A);
   await taBortFilerna(admin, A);
   const fore = await bild(admin);
   assert.deepEqual(await radera(arbetare, A), KLAR);
 
   const { andrat, journal, nytt, borta } = dela(skillnad(fore, await bild(admin)));
-  const bytta: Spelnamn[] = ['scout', 'film', 'stillbild', 'utkast', 'harVisat', 'borttaget', 'bolagA'];
-  assert.deepEqual(andrat, tomt(A, bytta));
-  assert.deepEqual(journal, Array(bytta.length * 2).fill('detail'), 'Spelens två rader var.');
+  assert.deepEqual(andrat, tomt(A), 'Alla åtta spelen, hos Scout och hos båda bolagen.');
+  assert.deepEqual(journal, Array(SPELNAMN.length * 2).fill('detail'), 'Spelens två rader var.');
   // Spelens båda adresser är borta. Det borttagna spelet hade ingen som gällde och får ingen ny.
   const adresser = (bolag: string, namn: string): string[] => [`publish.game_addresses ${bolag} ${namn}`, `publish.game_addresses ${bolag} ${namn}-forr`];
   const scouts = ['person-a', 'person-a-film', 'person-a-bild', 'person-a-utkast', 'person-a-igen', 'person-a-slut'];
-  assert.deepEqual(borta, [...scouts.flatMap((namn) => adresser(scout, namn)), ...adresser(bolagA, 'bord-med-person-a')].sort());
-  assert.equal(nytt.filter((rad) => rad.startsWith('publish.game_addresses ')).length, bytta.length - 1);
+  assert.deepEqual(borta,
+    [...scouts.flatMap((namn) => adresser(scout, namn)), ...adresser(bolagA, 'bord-med-person-a'), ...adresser(bolagB, 'hos-b-med-person-a')].sort());
+  assert.equal(nytt.filter((rad) => rad.startsWith('publish.game_addresses ')).length, SPELNAMN.length - 1);
   assert.equal(nytt.filter((rad) => rad.startsWith('identity.journal ')).length, 1);
-  assert.equal(nytt.length, bytta.length);
+  assert.equal(nytt.length, SPELNAMN.length);
 
   assert.deepEqual(await lista(admin, `SELECT concat_ws(' ', actor_id, operator_id, subject_kind, subject_id, detail) AS rad
     FROM identity.journal WHERE action = 'person.erased'`), [`${ID.konton.scout} person ${A.person} {"jobbId": "${A.jobb.radera}"}`]);
   assert.deepEqual(await lista(admin, 'SELECT concat_ws(\' \', credits_max, credits_charged) AS rad FROM studio.purchases WHERE id = $1', [A.kop.klart]), ['12 11']);
   assert.deepEqual(await lista(admin, 'SELECT status AS rad FROM studio.persons ORDER BY id'), ['erased', 'active']);
-  const namn = await lista(admin, 'SELECT name AS rad FROM publish.games WHERE id = ANY ($1::uuid[])', [bytta.map((ett) => A.spel[ett])]);
-  assert.equal(new Set(namn).size, bytta.length, 'Varje spel fick ett eget namn.');
+  const namn = await lista(admin, 'SELECT name AS rad FROM publish.games WHERE id = ANY ($1::uuid[])', [Object.values(A.spel)]);
+  assert.equal(new Set(namn).size, SPELNAMN.length, 'Varje spel fick ett eget namn.');
   assert.ok(!namn.some((ett) => /person/i.test(ett)));
 });
 
@@ -139,22 +149,71 @@ test('det som andras låsta scener och utlagda spel behöver finns kvar, och fun
     Object.keys(A.spel).length + 1);
 });
 
-test('ett bolags spel byter namn bara om det är kryssat och visar eller har visat personen', async (t) => {
+test('varje spel som visar eller har visat personen byter namn och adress hos varje bolag, och inget annat hos bolagen är rört', async (t) => {
   const { admin, arbetare } = await medPersoner(t);
-  await nyttSpel(admin, A.id(901), bolagB, `Var ${A.namn}`, [A.scen.docka, ID.scener.scen1]);
-  // Tre kryss som inte gäller personens dealer: grannens spel, fixturens spel och ett id som inte finns.
-  await borjaRadera(admin, A, [A.id(901), B.spel.bolagA, ID.spel.bOppet, 'inget-id']);
+  const [harVisat, efterTrycket, mellanAnropen] = [A.id(901), A.id(902), A.id(903)];
+  // Bolag B:s spel har bytt dealer. Bara dess äldre version visar personen.
+  await nyttSpel(admin, harVisat, bolagB, `Var ${A.namn}`, [A.scen.docka, ID.scener.scen1]);
+  // Listan som ett äldre jobb bar: grannens spel, fixturens spel och ett id som inte finns. Den läses aldrig.
+  await borjaRadera(admin, A, { payload: JSON.stringify({ spel: [B.spel.bolagA, ID.spel.bOppet, 'inget-id'] }) });
+  await nyttSpel(admin, efterTrycket, bolagA, `Nytt med ${A.namn}`, [A.scen.film]);
   await radera(arbetare, A);
   await taBortFilerna(admin, A);
-  const namn = async (id: string): Promise<string[]> => lista(admin, `SELECT concat_ws(' ', g.name, a.address, a.state) AS rad FROM publish.games g
-    JOIN publish.game_addresses a ON a.game_id = g.id WHERE g.id = $1 ORDER BY 1`, [id]);
-  const andras = [A.spel.bolagA, A.spel.bolagB, B.spel.bolagA, ID.spel.bOppet];
-  const fore = await Promise.all(andras.map(namn));
+  await nyttSpel(admin, mellanAnropen, bolagC, `Sist med ${A.namn}`, [A.scen.stillbild]);
+
+  const alla = [...Object.values(A.spel), harVisat, efterTrycket, mellanAnropen];
+  const adresser = (falt: string): Promise<string[]> =>
+    lista(admin, `SELECT concat_ws(' ', ${falt}) AS rad FROM publish.game_addresses WHERE game_id = ANY ($1::uuid[]) ORDER BY 1`, [alla]);
+  const gamla = await adresser("'publish.game_addresses', operator_id, address");
+  assert.equal(gamla.length, alla.length * 2);
+  const fore = await bild(admin);
   assert.deepEqual(await radera(arbetare, A), KLAR);
-  assert.deepEqual(await Promise.all(andras.map(namn)), fore);
-  assert.match((await namn(A.id(901))).join(), /^Spel [0-9a-f]+ spel-[0-9a-f]+ current$/);
-  assert.equal(await spelrad(admin, A.id(901)), 'live 2', 'Det visar inte personen längre och pausas inte.');
-  assert.equal(await spelrad(admin, ID.spel.bOppet), 'live 1');
+
+  // Hela skillnaden utanför studion. Spelversionerna, med gränser, insatser och språk, är inte med, och inget av grannens eller
+  // fixturens spel.
+  const { andrat, journal, borta } = dela(skillnad(fore, await bild(admin)));
+  assert.deepEqual(Object.fromEntries(Object.entries(andrat).filter(([rad]) => !rad.startsWith('studio.'))), {
+    ...Object.fromEntries(alla.map((id) => [`publish.games ${id}`, 'name revision'])),
+    [`publish.games ${mellanAnropen}`]: 'name paused_by revision status',
+  });
+  assert.deepEqual(journal, Array(alla.length * 2).fill('detail'));
+  assert.deepEqual(borta, gamla, 'De gamla adresserna är borta, också de som bara var reserverade.');
+  const nya = await adresser("state, regexp_replace(address, '[0-9a-f]{12}$', 'nytt')");
+  assert.deepEqual(nya, Array(alla.length - 1).fill('current spel-nytt'), 'En ny adress var, utom det borttagna.');
+  const namn = await lista(admin, 'SELECT name AS rad FROM publish.games WHERE id = ANY ($1::uuid[])', [alla]);
+  assert.ok(namn.every((ett) => /^Spel [0-9a-f]{6}$/.test(ett)), namn.join(', '));
+
+  assert.equal(await spelrad(admin, harVisat), 'live 2', 'Det visar inte personen längre och pausas inte.');
+  assert.equal(await spelrad(admin, A.spel.bolagB), 'paused erasure 3');
+  assert.equal(await spelrad(admin, efterTrycket), 'paused erasure 3');
+  assert.equal(await spelrad(admin, mellanAnropen), 'paused erasure 3');
+});
+
+test('ett spel som bara har visat grannen i personens scen byter namn och adress, men pausas inte', async (t) => {
+  const { admin, arbetare } = await medPersoner(t);
+  // Ett nytt spel får scenens namn som förslag. Den ena scenen har bytt till grannens dealer, och i den andra står personens dealer
+  // bara i utkastet. Det tredje spelet är på grannens egen scen.
+  const bytt = await nyScen(admin, 901, [A, B], { dealerId: B.dealer });
+  const paVag = await nyScen(admin, 902, [B], { dealerId: A.dealer.toUpperCase() });
+  const [iBytt, iPaVag, grannens] = [A.id(911), A.id(912), A.id(913)];
+  await nyttSpel(admin, iBytt, bolagA, `Hos ${A.namn}`, [[bytt, 2]]);
+  await nyttSpel(admin, iPaVag, bolagC, `Hos ${A.namn}`, [paVag]);
+  await nyttSpel(admin, grannens, bolagB, 'Grannens', [B.scen.docka]);
+  assert.deepEqual(await lista(admin, `SELECT concat_ws(' ', game_id, shown_now) AS rad FROM studio.person_games
+    WHERE person_id = $1 AND game_id = ANY ($2::uuid[]) ORDER BY 1`, [A.person, [iBytt, iPaVag, grannens]]), [`${iBytt} f`, `${iPaVag} f`]);
+
+  await borjaRadera(admin, A);
+  await taBortFilerna(admin, A);
+  assert.deepEqual(await radera(arbetare, A), KLAR);
+  const sparet = `SELECT concat_ws(' ', g.name, (SELECT string_agg(a.address, ' ' ORDER BY 1) FROM publish.game_addresses a WHERE a.game_id = g.id),
+    (SELECT string_agg(j.detail::text, ' ' ORDER BY j.detail::text) FROM identity.journal j WHERE j.subject_id = g.id::text)) AS rad FROM publish.games g WHERE g.id = $1`;
+  for (const id of [iBytt, iPaVag]) {
+    assert.equal(await spelrad(admin, id), 'live 2');
+    const [rad] = await lista(admin, sparet, [id]);
+    assert.match(rad!, /^Spel [0-9a-f]{6} spel-[0-9a-f]{12} [{]/);
+    assert.doesNotMatch(rad!, /person-a|person a/i, 'Varken namnet, adressen eller journalen bär personens namn.');
+  }
+  assert.equal(await spelrad(admin, grannens), 'live 1');
 });
 
 test('varje sort som är kvar stoppar tömningen var för sig', async (t) => {
@@ -276,17 +335,9 @@ test('en scen utan stillbild hittas genom dockan och genom filmdealern', async (
 test('en scen som har bytt till grannens dealer byter bara namn, och grannens utkast och läge är orört', async (t) => {
   const { admin, arbetare } = await medPersoner(t);
   const utkast = { dealerId: B.dealer, ljus: 'kvall' };
-  const nyScen = async (nr: number, dealrar: readonly Person[], draft: Rad): Promise<string> => {
-    const id = A.id(nr);
-    await laggIn(admin, 'studio.scenes', { id, label: `Hos ${A.namn}`, draft: JSON.stringify(draft), created_by: ID.konton.scout });
-    for (const [plats, p] of dealrar.entries()) {
-      await scenversion(admin, plats + 1, { scene_id: id, dealer_id: p.dealer, schedule_id: p.schema, still_asset_id: p.fil.stillbild });
-    }
-    return id;
-  };
-  const bytt = await nyScen(901, [A, B], utkast);
-  const tillbaka = await nyScen(902, [B, A], utkast);
-  const paVag = await nyScen(903, [A, B], { dealerId: A.dealer });
+  const bytt = await nyScen(admin, 901, [A, B], utkast);
+  const tillbaka = await nyScen(admin, 902, [B, A], utkast);
+  const paVag = await nyScen(admin, 903, [A, B], { dealerId: A.dealer });
   await borjaRadera(admin, A);
   await taBortFilerna(admin, A);
   assert.deepEqual(await radera(arbetare, A), KLAR);
@@ -402,7 +453,7 @@ test('ett spel som lades ut eller öppnades mellan anropen pausas av det andra',
 test('grannen går att radera efteråt, med sina egna spel', async (t) => {
   const { admin, arbetare } = await medPersoner(t);
   for (const p of [A, B]) {
-    await borjaRadera(admin, p, [p.spel.bolagA, p.spel.bolagB]);
+    await borjaRadera(admin, p);
     await taBortFilerna(admin, p);
     assert.deepEqual(await radera(arbetare, p), KLAR);
   }

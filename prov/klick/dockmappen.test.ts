@@ -3,9 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { kortplats } from '@scout/innehall-bord/platser';
-import { type Bakhuvud, bakningUr, lasBakning, packaBakning, stallningVid } from '@scout/innehall-rigg/bakfil';
+import { type Bakhuvud, type Bakning, bakningUr, lasBakning, packaBakning, stallningVid } from '@scout/innehall-rigg/bakfil';
 import { type Dockmapp, oppnaDockmapp, provmapp } from './dockmappen.ts';
+import { provfiler } from './provbakning.ts';
+import { rorelsenamn } from './rorelsenamn.ts';
 
 /** Står i filnamn, nycklar och okända handlingar, och får aldrig synas. */
 const HEMLIGT = 'hemlig';
@@ -184,4 +187,56 @@ test('utan mapp har provdockan en hel kedja och två som slutar i vilan, och kor
     [...c, ...l, ...n].forEach((x, i) => assert.ok(Math.abs(x - ratt[i]!) < 1e-6, `ruta ${ruta}, tal ${i}: ${x}`));
   }
   assert.ok(stallningVid(giv!, landning! - 1).kort!.c[1]! > 0.001, 'kortet ligger redan före landningen');
+});
+
+type Vag = { readonly fran: string; readonly till: string };
+type Ruta = { readonly id: string; readonly handling: string; readonly mal: Partial<Pick<Bakhuvud, 'plats' | 'hand' | 'kort' | 'riktning'>>; readonly vagar: readonly Vag[] };
+const studions = async <T>(fil: string): Promise<T> => (await import(pathToFileURL(fil).href)) as T;
+const { filnamn } = await studions<{ filnamn(vald: { ruta: Ruta; vag: Vag }): string }>(join(import.meta.dirname, '../../ytor/studio/app/(studion)/3-rorelser/leden.ts'));
+const { kartunderlag } = await studions<{ kartunderlag(): { rutor: readonly Ruta[] } }>(join(import.meta.dirname, '../../ytor/studio/app/(studion)/3-rorelser/underlag.ts'));
+
+test('en rörelse heter som studions karta frågar efter den, och mappen hittar varje läst fil på namnet', async (t) => {
+  const { rutor } = kartunderlag();
+  const vagarna = rutor.flatMap((ruta) => ruta.vagar.map((vag) => ({ ruta, vag })));
+  const ankare = (namn: string): Bakhuvud['fran'] => ({ namn, version: '1' });
+  // Också hålen, med en påhittad väg: bara de har en riktning än.
+  for (const { ruta, vag } of [...vagarna, ...rutor.map((ruta) => ({ ruta, vag: { fran: 'A1', till: 'A3' } }))]) {
+    assert.equal(rorelsenamn({ handling: ruta.handling, ...ruta.mal, fran: ankare(vag.fran), till: ankare(vag.till) }), filnamn({ ruta, vag }));
+  }
+  // Allt som provdockan kan finns på kartan.
+  const pakartan = new Set(vagarna.map(filnamn));
+  assert.deepEqual([...provfiler().keys()].filter((namn) => !pakartan.has(namn)), []);
+
+  // A1.2 känner varken listan eller klippen. Två filer med samma namn: den första gäller, som för klippen.
+  const { mapp, lagg } = await mappMed(t, [
+    { ...ge(4, 1, 'A2.3 1'), fran: 'A2.3 1' }, { ...ge(4, 1, 'A2.3 2'), fran: 'A2.3 2' }, { ...ge(null, 2, 'A2.3 1'), fran: 'A2.3 1' }, { handling: 'till-skon', fran: 'A1.2 1' },
+  ]);
+  lagg('4.bakad', 'skräp');
+  const { nummer, klipp } = await oppnaDockmapp(mapp);
+  assert.deepEqual(Object.fromEntries(nummer), { 'ge-kort.p4.h1.k1.A2.3-A2.3': 1, 'ge-kort.k2.A2.3-A2.3': 3, 'till-skon.A1.2-A2.3': 4 });
+  assert.deepEqual(klipp.map(({ nr }) => nr), [1, 2, 3]);
+});
+
+test('provdockans givar börjar och slutar vid skon, och varje kort landar på sin egen plats', async () => {
+  const filer = provfiler();
+  const las = async (namn: string) => lasBakning(await filer.get(namn)!());
+  const [till, fran, vila] = await Promise.all(['till-skon.A1-A2.3', 'fran-skon.A2.3-A1', 'vila.A1-A1'].map(las));
+  const sammaStallning = (a: Bakning, b: Bakning, skarv: string): void => {
+    const [slut, start] = [stallningVid(a, a.huvud.tider.at(-1)!), stallningVid(b, 0)];
+    for (const [ledet, { vridning }] of Object.entries(slut.leder)) {
+      vridning!.forEach((x, i) => assert.ok(Math.abs(x - start.leder[ledet]!.vridning![i]!) < 1e-3, `${skarv}: ${ledet} hoppar`));
+    }
+  };
+  sammaStallning(vila!, till!, 'vilan till vägen till skon');
+  sammaStallning(fran!, vila!, 'vägen från skon till vilan');
+  for (const [namn, id] of [['p1.h1.k7', 'P1H1C7'], ['p4.h1.k1', 'P4H1C1'], ['p7.h1.k2', 'P7H1C2'], ['k5', 'DC5']] as const) {
+    const giv = await las(`ge-kort.${namn}.A2.3-A2.3`);
+    sammaStallning(till!, giv, `till skon och ${id}`);
+    sammaStallning(giv, giv, `${id} och nästa kort`);
+    sammaStallning(giv, fran!, `${id} och från skon`);
+    const { landning } = giv.huvud;
+    const { c } = stallningVid(giv, landning!).kort!;
+    kortplats(id).mitt.forEach((x, i) => assert.ok(Math.abs(x - c[i]!) < 1e-6, `${id}, tal ${i}: ${c[i]}`));
+    assert.ok(stallningVid(giv, landning! - 1).kort!.c[1]! > 0.001, `${id} ligger redan före landningen`);
+  }
 });

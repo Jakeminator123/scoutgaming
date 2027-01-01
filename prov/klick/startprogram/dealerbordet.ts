@@ -28,7 +28,7 @@ import type { Startat } from './typer.ts';
 
 export const DEALERBORDET = { namn: 'Dealerbordet', adress: 'dealerbordet' } as const;
 
-const SCEN = { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f911', version: 1, namn: 'Dealerbordet' } as const;
+const SCEN = { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f914', version: 1, namn: 'Dealerbordet' } as const;
 const BORD_ID = '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f912';
 const BORDSFILENS_ID = '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f913';
 /** Namnen som startinnehållet ger dockan och en av bakgrunderna utan bild. */

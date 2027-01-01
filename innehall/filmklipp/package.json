@@ -14,10 +14,21 @@
     "./frilagg": "./frilagg.ts",
     "./matning": "./matning.ts",
     "./kortfoljd": "./kortfoljd.ts",
-    "./flytta-hand": "./flytta-hand.ts"
+    "./flytta-hand": "./flytta-hand.ts",
+    "./uppgift": "./uppgift.ts",
+    "./lagring": "./lagring.ts",
+    "./tagningsplan": "./tagningsplan.ts",
+    "./filmuppgifter": "./filmuppgifter.ts",
+    "./tagningspris": "./tagningspris.ts"
   },
   "dependencies": {
+    "@scout/grund-databas": "0.0.0",
     "@scout/innehall-bord": "0.0.0",
-    "@scout/innehall-rorelser": "0.0.0"
+    "@scout/innehall-rorelser": "0.0.0",
+    "@scout/innehall-rorelsescheman": "0.0.0"
+  },
+  "devDependencies": {
+    "@scout/prov-databas": "0.0.0",
+    "@scout/prov-fixtur": "0.0.0"
   }
 }

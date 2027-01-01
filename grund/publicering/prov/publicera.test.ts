@@ -174,6 +174,96 @@ test('ett pausat spel öppnas aldrig av en publicering, vem som än har pausat d
   }
 });
 
+test('en ny dealer byter raderingens paus, samma dealer behåller den, och en annan paus är orörd', async (t) => {
+  const v = await varld(t);
+  // Den ena scenen har samma dealer som spelen, den andra en stillbild. Båda har egen bakgrund och eget bord.
+  const [samma, annan] = [await egenScen(v, { bolag: [A, SCOUT] }), await egenScen(v, { bolag: [A, SCOUT], dealer: 'stillbild' })];
+  const prov = { samma: scenprov({ sceneId: samma.sceneId }), annan: scenprov({ sceneId: annan.sceneId, dealer: 'stillbild' }) };
+  for (const [vem, vy, operatorId] of EGNA) {
+    const aktor = await v.aktor(vem, vy);
+    // Hos Scout publicerar vyn Utvecklare, och vyn Chef öppnar.
+    const oppnaren = vem === 'scout' ? await v.aktor(vem, 'chef') : aktor;
+    for (const av of PAUSER) {
+      const gameId = await nyttUtkast(v, aktor, operatorId);
+      await publicera(v, aktor, { operatorId, gameId });
+      await tvinga(v, gameId, 'paused', av);
+      const byt = async (scen: keyof typeof prov, expectedRevision: number) => {
+        const { spel } = await publicera(v, aktor, { operatorId, gameId, scenprov: prov[scen], oppna: true, expectedRevision });
+        return [spel.lage, spel.pausadAv, ((await journalen(v)).at(-1)!.detail as { pausadAv?: object }).pausadAv];
+      };
+      const oppna = (expectedRevision: number) => utfall(() =>
+        skriver(v, (tx) => sattLage(tx, oppnaren, { operatorId, gameId, lage: 'live', expectedRevision, requestId: randomUUID() })));
+      // Det är dealern som avgör, inte scenen.
+      assert.deepEqual(await byt('samma', 2), ['paused', av, undefined], `${vem}, ${av}: samma dealer`);
+      if (av === 'erasure') assert.equal(await oppna(3), 'radering_paus', vem);
+      // Ingen hade pausat spelet före raderingen. Scouts utvecklare får inte veta det, och då är pausen Scouts.
+      const till = vem === 'scout' ? 'scout' : 'operator';
+      const [efter, bytet] = av === 'erasure' ? [till, { fran: 'erasure', till }] : [av, undefined];
+      assert.deepEqual(await byt('annan', 3), ['paused', efter, bytet], `${vem}, ${av}: ny dealer`);
+      // Bolaget häver sin egen paus men aldrig Scouts.
+      assert.equal(await oppna(4), efter === 'scout' && vem !== 'scout' ? 'scout_paus' : 'ja', `${vem}, ${av}: öppna`);
+    }
+  }
+});
+
+test('raderingen skriver över en paus, och med en ny dealer gäller den igen: Scouts häver bolaget aldrig', async (t) => {
+  const v = await varld(t);
+  const [admin, chef] = [await v.aktor('aAdmin'), await v.aktor('scout', 'chef')];
+  const annan = await egenScen(v, { bolag: [A], dealer: 'stillbild' });
+  const satt = async (gameId: string, aktor: Aktor, lage: 'live' | 'paused'): Promise<string> => {
+    const { rows: [rad] } = await v.admin.query<{ revision: number }>('SELECT revision FROM publish.games WHERE id = $1', [gameId]);
+    return utfall(() => skriver(v, (tx) => sattLage(tx, aktor, { operatorId: A, gameId, lage, expectedRevision: rad!.revision, requestId: randomUUID() })));
+  };
+  /** Pausen efter raderingen och en ny dealer. Pausen skrivs som i databasfil 068: utan någon rad i journalen. */
+  const raderaOchByt = async (gameId: string, scen: Scenprov): Promise<unknown> => {
+    const { rows: [rad] } = await v.admin.query<{ revision: number }>(
+      "UPDATE publish.games SET status = 'paused', paused_by = 'erasure', revision = revision + 1 WHERE id = $1 RETURNING revision", [gameId]);
+    const { spel } = await publicera(v, admin, { gameId, scenprov: scen, expectedRevision: rad!.revision });
+    return [spel.lage, spel.pausadAv];
+  };
+  const stillbilden = scenprov({ sceneId: annan.sceneId, dealer: 'stillbild' });
+  type Steg = [Aktor, 'live' | 'paused'];
+  const fallen: [string, Steg[], 'scout' | 'operator'][] = [
+    ['ingen paus', [], 'operator'],
+    ['bolagets', [[admin, 'paused']], 'operator'],
+    ['Scouts', [[chef, 'paused']], 'scout'],
+    ['Scouts över bolagets', [[admin, 'paused'], [chef, 'paused']], 'scout'],
+    ['Scouts, hävd', [[chef, 'paused'], [chef, 'live']], 'operator'],
+  ];
+  for (const [vad, stegen, efter] of fallen) {
+    const gameId = await nyttUtkast(v, admin, A);
+    await publicera(v, admin, { gameId, oppna: true });
+    for (const [aktor, lage] of stegen) assert.equal(await satt(gameId, aktor, lage), 'ja', vad);
+    // Mer än en sida i journalen sedan pausen.
+    await v.admin.query(
+      `INSERT INTO identity.journal (operator_id, actor_id, action, subject_kind, subject_id)
+       SELECT $1, $2, 'player.blocked', 'player', 'prov-' || nr FROM generate_series(1, 120) AS nr`, [A, ID.konton.aAdmin]);
+    assert.deepEqual(await raderaOchByt(gameId, stillbilden), ['paused', efter], vad);
+    if (efter === 'scout') {
+      assert.equal(await satt(gameId, admin, 'live'), 'scout_paus', vad);
+      // En radering till ändrar inte vems pausen är.
+      assert.deepEqual(await raderaOchByt(gameId, scenprov()), ['paused', 'scout'], vad);
+      assert.equal(await satt(gameId, admin, 'live'), 'scout_paus', vad);
+    }
+    assert.equal(await satt(gameId, efter === 'scout' ? chef : admin, 'live'), 'ja', vad);
+  }
+});
+
+test('en ny version av samma scen byter raderingens paus bara när den visar en annan', async (t) => {
+  const v = await varld(t);
+  const aktor = await v.aktor('aAdmin');
+  const { sceneId } = await egenScen(v, { bolag: [A], dealer: 'stillbild' });
+  await nyScenversion(v, sceneId, 2);
+  await nyScenversion(v, sceneId, 3, { utanStillbild: true });
+  const gameId = await nyttUtkast(v, aktor, A);
+  const prov = (sceneVersion: number) => ({ gameId, expectedRevision: sceneVersion, scenprov: scenprov({ sceneId, sceneVersion, dealer: 'stillbild' }) });
+  await publicera(v, aktor, prov(1));
+  await tvinga(v, gameId, 'paused', 'erasure');
+  for (const [sceneVersion, efter] of [[2, 'erasure'], [3, 'operator']] as const) {
+    assert.equal((await publicera(v, aktor, prov(sceneVersion))).spel.pausadAv, efter, `version ${sceneVersion}`);
+  }
+});
+
 test('ett spel som har varit öppet öppnas inte igen av en publicering, och ett borttaget nekas', async (t) => {
   const v = await varld(t);
   const aktor = await v.aktor('aAdmin');

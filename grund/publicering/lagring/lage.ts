@@ -6,8 +6,9 @@ import type { Spel } from '../typer.ts';
 import { kravNyckel, kravRevision, kravSpel, oppnaBolag, sparaSpel } from './gemensamt.ts';
 
 /**
- * Bolaget häver aldrig Scouts paus, och ingen häver pausen erasure. Scout tar över bolagets paus, men bolaget aldrig
- * Scouts. Samma läge igen ändrar inget. En gammal revision är inaktuell också när läget redan stämmer.
+ * Bolaget häver aldrig Scouts paus, och ingen häver pausen erasure här: den byts mot pausen före raderingen först när
+ * publiceraVersion ger spelet en annan dealer. Scout tar över bolagets paus, men bolaget aldrig Scouts. Samma läge igen ändrar
+ * inget. En gammal revision är inaktuell också när läget redan stämmer.
  */
 export async function sattLage(
   tx: Tx,

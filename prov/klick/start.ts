@@ -13,6 +13,7 @@ import { startaDealerworker } from './startprogram/dealerworker.ts';
 import { geEgnaScener } from './startprogram/egna-scener.ts';
 import { type LokalaFiler, medFiler, oppnaFiler, oppnaMapp } from './startprogram/filerna.ts';
 import { oppnaFillagret } from './startprogram/fillagret.ts';
+import { laggInFilmdealern } from './startprogram/filmdealern.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
 import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
 import { startaKanalen } from './startprogram/kanalen.ts';
@@ -33,13 +34,14 @@ type Portval = { port?: number | readonly number[] | undefined };
 /**
  * Webben bakom fördelaren, och studion bakom webben. Saknas studions databasadress startas varken den eller dess fillager,
  * och webben får inte veta var den ligger. Saknas spelserverns startas varken den eller realtidskanalen, och spel saknas i
- * svaret. Varje steg läggs i attStanga så snart det är igång, så att den som ropar kan stänga allt.
+ * svaret. filmapp är fillagrets mapp, för dealerworkern. Varje steg läggs i attStanga så snart det är igång, så att den som ropar
+ * kan stänga allt.
  */
 export async function oppnaWebben(
   databas: Pick<Databas, 'webb' | 'ca'> & Partial<Pick<Databas, 'studio' | 'spelserver'>>,
   attStanga: (() => Promise<void>)[],
   val: { filer?: LokalaFiler } & Portval = {},
-): Promise<{ adress: string; ytor: readonly Webb[]; spel?: { spelserver: Spelserver; kanal: Kanal } }> {
+): Promise<{ adress: string; ytor: readonly Webb[]; filmapp: string | undefined; spel?: { spelserver: Spelserver; kanal: Kanal } }> {
   const portar = new Map<string, number>();
   const regler = lasRegler(JSON.parse(await readFile(join(import.meta.dirname, '../../vercel.json'), 'utf8')));
   const { port, filer = await oppnaFiler() } = val;
@@ -82,21 +84,22 @@ export async function oppnaWebben(
     adress, databas: databas.webb, ca: databas.ca, studio: studio && `http://localhost:${studio.port}`, koppling, port: efter(1),
   }));
   portar.set('webb', webb.port);
-  return { adress, ytor, ...(spel && { spel }) };
+  return { adress, ytor, filmapp: lager?.mapp, ...(spel && { spel }) };
 }
 
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
- * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, och ger Provbolaget
- * scener till Nytt spel. avbryt stoppar starten mellan två steg.
+ * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, ger Provbolaget
+ * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan. Studions karta visar samma docka, också utan
+ * medSpel. avbryt stoppar starten mellan två steg.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat> {
-  const { bygg = true, medSpel = false, avbryt, port, docka, ...mappar } = val;
+  const { bygg = true, medSpel = false, avbryt, port, ...mappar } = val;
   // Före bygget: en mapp som saknas ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
-  const dockmapp = docka === undefined ? undefined : await oppnaMapp(docka, '--docka');
+  const dockmapp = mappar.docka === undefined ? undefined : await oppnaMapp(mappar.docka, '--docka');
   const attStanga: (() => Promise<void>)[] = [];
   let stangning: Promise<void> | undefined;
   /** I omvänd ordning. Ett steg som faller hindrar inte de andra. */
@@ -117,9 +120,10 @@ export async function startaAllt(
     avbryt?.throwIfAborted();
     const konton = await skapaProvkonton(databas);
 
-    const { adress, ytor, spel } = await oppnaWebben(databas, attStanga, { filer, port });
+    const { adress, ytor, filmapp, spel } = await oppnaWebben(databas, attStanga, { filer, port });
     const { spelserver, kanal } = spel!;
-    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca });
+    // Efter webben i listan, så att den stängs före fillagret som den läser.
+    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, filmapp });
     attStanga.push(dealerworker.stang);
 
     const slut = Promise.race([...ytor.map((yta) => yta.slut), spelserver.slut, databas.slut, dealerworker.slut]);
@@ -141,6 +145,7 @@ export async function startaAllt(
       // Före de egna scenerna: den som bolaget får sist är förvald i Nytt spel.
       await laggUtDealerbordet(igang, { docka: dockmapp });
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
+      await laggInFilmdealern(igang);
     }
     avbryt?.throwIfAborted();
     return { ...igang, ytor, dealerworker, spelserver, kanal, slut, stang };
@@ -157,27 +162,26 @@ export function lasFlaggor(alla: readonly string[]): Flaggor {
   const { ovriga: flaggor, val } = taVarden(alla);
   const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel');
   if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --med-spel och --utan-bygge.`);
-  const medSpel = flaggor.includes('--med-spel');
-  if (val.docka !== undefined && !medSpel) throw new Error('Flaggan --docka behöver --med-spel. Dockan syns vid Dealerbordet, som läggs ut då.');
-  return { bygg: !flaggor.includes('--utan-bygge'), medSpel, ...val };
+  return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
 }
 
-/** Det som skrivs ut när allt är igång: vart man går, och kontona. */
+/** Det som skrivs ut när allt är igång: vart man går, och kontona. Demospelet har spelbord men inget Dealerbord. */
 export function besked(
-  { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Omit<LokalaFiler, 'svar'> },
+  { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Pick<LokalaFiler, 'provbord' | 'provrum' | 'provdocka'> },
   medSpel: boolean,
-  docka?: string,
+  dealerbordet = medSpel,
 ): string {
   return [
     `\nÖppna: ${adress}`,
     `Lobbyn: ${adress}/lobby`,
     `${PROVBOLAG.namn}s egen lobby: ${adress}/${PROVBOLAG.slug}`,
     ...(medSpel ? [] : ['Båda är tomma. Starta med --med-spel för att se dem med spelbord.']),
-    ...(medSpel ? [`${DEALERBORDET.namn}, med dealern: ${adress}/${PROVBOLAG.slug}/blackjack/${DEALERBORDET.adress}`] : []),
+    ...(dealerbordet ? [`${DEALERBORDET.namn}, med dealern: ${adress}/${PROVBOLAG.slug}/blackjack/${DEALERBORDET.adress}`] : []),
     `Studions scen: ${adress}/studio/4-gra-studio`,
+    `Studions karta: ${adress}/studio/3-rorelser`,
     ...(filer.provbord ? ['Bordet är ett enkelt provbord. Starta med --filer <mapp med bord.glb> för att se det riktiga.'] : []),
-    ...(medSpel && docka === undefined ? ['Dealern är en provdocka. Starta med --docka <mapp med dockan och de bakade filerna> för att se den riktiga.'] : []),
     ...(filer.provrum ? ['Rummen är ritade provrum. Starta med --bilder <mapp med rummens bilder> för att se de riktiga.'] : []),
+    ...(filer.provdocka ? [`${dealerbordet ? 'Dealern vid Dealerbordet och dockan på kartan' : 'Dockan på kartan'} är en enkel provdocka. Starta med --docka <mapp med den lätta dockan och de bakade filerna> för att se den riktiga.`] : []),
     '',
     ...konton.map(({ namn, losenord, vad }) => `${vad}\n  Användarnamn: ${namn}\n  Lösenord: ${losenord}`),
     '\nStäng med Ctrl+C. Då försvinner allt som sparats.',
@@ -200,7 +204,7 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
   try {
     console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
     const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal });
-    console.log(besked(igang, medSpel, val.docka));
+    console.log(besked(igang, medSpel));
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);
     if (!avbrott.signal.aborted) console.error(`${DELARNA} avslutades. Allt stängs.`);

@@ -28,7 +28,7 @@ const FEL_FOR_KOD: Readonly<Record<string, Personfel>> = {
  */
 export function skapaNyPerson({ hamta = fetch, nyttId = () => crypto.randomUUID() }: { hamta?: typeof fetch; nyttId?: () => string } = {}) {
   const idn = new Map<string, string>();
-  return ettITaget(async (skrivet: string) => {
+  return ettITaget(async (skrivet: string): Promise<Personutfall> => {
     const namn = renatNamn(skrivet);
     if (namn === null) return { lage: 'fel', fel: 'namnet' };
     const id = idn.get(namn) ?? nyttId();
@@ -43,12 +43,12 @@ export function skapaNyPerson({ hamta = fetch, nyttId = () => crypto.randomUUID(
 /** Personens ja till texten som står i den här filens SAMTYCKESTEXT. Ett försök till ger samma samtycke. */
 export function skapaSamtycke(personId: string, { hamta = fetch }: { hamta?: typeof fetch } = {}) {
   const fraga: Samtyckesfraga = { textversion: SAMTYCKESTEXT.version };
-  return ettITaget(async () =>
+  return ettITaget(async (): Promise<Personutfall> =>
     utfallet(await posta(`/api/personer/${encodeURIComponent(personId)}/samtycke`, fraga, (ra) => lasId(ra, 'samtycke'), { tid: TID, hamta })));
 }
 
 /** Ett tryck till medan svaret väntas gör ingenting. Behåll funktionen mellan ritningarna, annars börjar den om. */
-function ettITaget<A extends unknown[]>(gor: (...a: A) => Promise<Personutfall>): (...a: A) => Promise<Personutfall> {
+export function ettITaget<A extends unknown[], U>(gor: (...a: A) => Promise<U>): (...a: A) => Promise<U | { lage: 'pagar' }> {
   let pagar = false;
   return async (...a) => {
     if (pagar) return { lage: 'pagar' };

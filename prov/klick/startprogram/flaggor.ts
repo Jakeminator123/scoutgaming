@@ -5,11 +5,7 @@ import type { Filmappar } from './filerna.ts';
  * port är fördelarens. Webben, studion, spelservern och kanalen tar de fyra närmast efter, i den ordningen. Utan port tas
  * de första lediga, som står i start.ts, ytan.ts, spelservern.ts och kanalen.ts.
  */
-export type Startval = Filmappar & {
-  port?: number | undefined;
-  /** Mappen med dockan och hennes bakade filer. Dealerbordet visar henne. */
-  docka?: string | undefined;
-};
+export type Startval = Filmappar & { port?: number | undefined };
 
 const MED_VARDE = { '--filer': 'en mapp', '--bilder': 'en mapp', '--docka': 'en mapp', '--port': 'ett nummer' } as const;
 const harVarde = (flagga: string): flagga is keyof typeof MED_VARDE => Object.hasOwn(MED_VARDE, flagga);

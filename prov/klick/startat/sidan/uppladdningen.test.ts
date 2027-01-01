@@ -1,7 +1,7 @@
-// Studions rutter för filer och personer, mot en riktig databas och fillagret på den egna datorn:
+// Studions rutter för filer, personer, dealrar och jobb, mot en riktig databas och fillagret på den egna datorn:
 // node --test prov/klick/startat/sidan/uppladdningen.test.ts
 // Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken
-// webben, studion eller Chrome startas. Personerna är påhittade, och filerna är några byte som görs här.
+// webben, studion eller Chrome startas. Personerna och dealrarna är påhittade, och filerna är några byte som görs här.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -16,6 +16,7 @@ import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
 import { type Databaspool, skapaPool, transaktion } from '@scout/grund-databas';
 import { begarRadering, filsokvag, registreraFil, type Slag } from '@scout/grund-filer';
+import { koa } from '@scout/grund-jobb';
 import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { borjaRadera, lamnaSamtycke, lasPersoner, raderingsfoljd, skapaPerson } from '@scout/innehall-personer/lagring';
 import { SAMTYCKESTEXT, UTKAST } from '@scout/innehall-personer/samtyckestext';
@@ -80,6 +81,11 @@ const { POST: KLAR } = await studionsFil<{ POST: Rutt }>('app/api/filer/[tillsta
 const FILEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/fil/[id]/route.ts');
 const { POST: PERSONER } = await studionsFil<{ POST: Rutt }>('app/api/personer/route.ts');
 const { POST: SAMTYCKET } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/samtycke/route.ts');
+const { POST: DEALRAR } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/route.ts');
+const FOLJDEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/personer/[id]/foljd/route.ts');
+const { POST: RADERA } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/radera/route.ts');
+const JOBBET = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/jobb/[id]/route.ts');
+const { POST: AVBRYT } = await studionsFil<{ POST: Rutt }>('app/api/jobb/[id]/avbryt/route.ts');
 
 /** Grinden, i den här processen. Varje prov börjar med den stängd. */
 const grinden = (varde?: string): void => {
@@ -130,7 +136,7 @@ const svarade = async (svaret: Response): Promise<Utfall> => {
 const heltSvar = async (svaret: Response) =>
   ({ status: svaret.status, huvuden: [...svaret.headers], kropp: (await svaret.text()).replace(/"begaran":"[^"]+"/, '') });
 
-const TYP: Partial<Record<Slag, string>> = { personer: 'application/pdf', filmklipp: 'video/mp4' };
+const TYP: Partial<Record<Slag, string>> = { personer: 'application/pdf', filmklipp: 'video/mp4', scener: 'image/webp' };
 let antal = 0;
 /** Några påhittade byte, nya varje gång. */
 const nyttInnehall = (): Buffer => Buffer.from(`påhittad fil nummer ${++antal}`);
@@ -167,7 +173,7 @@ async function uppladdad(slag: Slag, person: string | null): Promise<Tillstand &
 
 // Det som är sparat, och personerna ------------------------------------------------------------------------------
 
-const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal'];
+const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal', 'studio.dealers'];
 /** Antalet rader och ett avtryck av dem, för varje tabell som rutterna och raderingen skriver i. */
 const sparat = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
   `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows;
@@ -198,7 +204,7 @@ const taTillbaka = ({ id }: { id: string }) => admin.query('UPDATE studio.person
 /** Trycket på Radera. Personen är sedan på väg bort. */
 async function radera({ id, namn }: { id: string; namn: string }): Promise<void> {
   const { kvitto } = await raderingsfoljd(studions, id);
-  await transaktion(studions, (tx) => borjaRadera(tx, { personId: id, namn, kvitto, spelIds: [], kontoId: KONTON.scout, nu: new Date() }));
+  await transaktion(studions, (tx) => borjaRadera(tx, { personId: id, namn, kvitto, kontoId: KONTON.scout, nu: new Date() }));
 }
 
 const NEKAD: Utfall = [403, 'nekad'];
@@ -410,8 +416,8 @@ const TEXTEN = { textversion: SAMTYCKESTEXT.version };
 const provperson = () => ({ id: randomUUID(), namn: `Provperson ${++antal}` });
 const laggTill = (vem: Vem | null, kropp: object): Promise<Response> => anropa(PERSONER, 'POST', 'personer', {}, vem, kropp);
 const sagJa = (vem: Vem | null, id: string, kropp: object = TEXTEN): Promise<Response> => anropa(SAMTYCKET, 'POST', `personer/${id}/samtycke`, { id }, vem, kropp);
-const journalen = async (id: string): Promise<unknown[]> => (await admin.query(
-  "SELECT action, operator_id AS bolag, actor_id AS vem, detail - 'av' AS detalj FROM identity.journal WHERE subject_kind = 'person' AND subject_id = $1 ORDER BY id", [id])).rows;
+const journalen = async (id: string, slag: 'person' | 'dealer' = 'person'): Promise<unknown[]> => (await admin.query(
+  "SELECT action, operator_id AS bolag, actor_id AS vem, detail - 'av' AS detalj FROM identity.journal WHERE subject_kind = $2 AND subject_id = $1 ORDER BY id", [id, slag])).rows;
 const OGILTIGT: Utfall = [422, 'ogiltigt'];
 
 test('bara Scouts utvecklare lägger till en person och sparar ett ja, och ett nej säger aldrig om personen finns', async () => {
@@ -515,4 +521,236 @@ test('ett ja på sidan i dag räcker inte till något, och namnet står varken i
     for (const slag of ['dockor', 'filmklipp', 'personer']) assert.deepEqual(await begar('scout', fragan(slag, person.id)), [409, 'samtycke_saknas'], slag);
   });
   assert.deepEqual(await sparat(), fore);
+});
+
+// Dealrarna ------------------------------------------------------------------------------------------------------
+
+const provdealer = () => ({ id: randomUUID(), namn: `Provdealer ${++antal}`, slag: 'film' });
+const skapa = (vem: Vem | null, kropp: unknown): Promise<Response> => anropa(DEALRAR, 'POST', 'dealrar', {}, vem, kropp);
+
+test('bara Scouts utvecklare skapar en dealer, och ett nej säger aldrig om dealern finns', async () => {
+  const finns = provdealer();
+  assert.equal((await skapa('scout', finns)).status, 200);
+  const fall: [Vem | null, Utfall][] = [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', NEKAD],
+  ];
+  const ny = provdealer();
+  const fore = await sparat();
+  for (const [vem, nej] of fall) {
+    const svaret = await skapa(vem, ny);
+    assert.deepEqual(await svarade(svaret.clone()), nej, `${vem}`);
+    const nejet = await heltSvar(svaret);
+    for (const kropp of [finns, {}]) assert.deepEqual(await heltSvar(await skapa(vem, kropp)), nejet, `${vem}`);
+  }
+  assert.deepEqual(await sparat(), fore);
+  // Samma frågor från den som har rätten. Annars hade nejen ovan kunnat bero på något annat.
+  for (const { id, ...resten } of [ny, finns]) assert.deepEqual(await svarade(await skapa('utvecklare', { id, ...resten })), [200, { dealer: { id } }]);
+  assert.deepEqual(await svarade(await skapa('utvecklare', {})), OGILTIGT);
+});
+
+test('dubbla tryck och ett omförsök ger en filmdealer med tom karta, och namnet står varken i svaren eller i journalen', async () => {
+  const dealer = { ...provdealer(), namn: 'Provdealer Dolsk' };
+  const ja: Utfall = [200, { dealer: { id: dealer.id } }];
+  const svaren = await Promise.all([skapa('scout', { ...dealer, namn: ` ${dealer.namn} ` }), skapa('scout', dealer)]);
+  for (const svaret of svaren) assert.deepEqual(await svarade(svaret.clone()), ja);
+  const raderna = async (): Promise<unknown[]> => (await admin.query(
+    `SELECT slug, label, kind, status, person_id AS person,
+       (SELECT count(*)::int FROM studio.clip_cards k WHERE k.dealer_id = d.id) AS kort, (SELECT count(*)::int FROM studio.clip_choices v WHERE v.dealer_id = d.id) AS val
+     FROM studio.dealers d WHERE id = $1`, [dealer.id])).rows;
+  // Slugen är id:ts sista tecken och står kvar för alltid. Den får aldrig bära namnet.
+  const raden = { slug: `dealer-${dealer.id.slice(-12)}`, label: dealer.namn, kind: 'film', status: 'draft', person: null, kort: 0, val: 0 };
+  assert.deepEqual(await raderna(), [raden]);
+  assert.deepEqual(await journalen(dealer.id, 'dealer'), [{ action: 'dealer.created', bolag: null, vem: KONTON.scout, detalj: {} }]);
+
+  const enDealer = await sparat();
+  // Svaret kom aldrig fram, och webbläsaren frågar igen. Ett annat namn på samma id sparas inte.
+  for (const [vem, namn] of [['scout', dealer.namn], ['utvecklare', dealer.namn], ['scout', `${dealer.namn} Två`]] as const) {
+    const svaret = await skapa(vem, { ...dealer, namn });
+    assert.deepEqual(await svarade(svaret.clone()), ja);
+    svaren.push(svaret);
+  }
+  const trasiga: object[] = [
+    { namn: ' ' }, { namn: `${dealer.namn} `.padEnd(121, 'x') }, { namn: `${dealer.namn}\u200b` }, { slag: 'docka' }, { person: null }, { person: randomUUID() },
+    { id: 'x' }, { id: dealer.id.toUpperCase() },
+  ];
+  for (const fel of trasiga) {
+    const svaret = await skapa('scout', { ...dealer, id: randomUUID(), ...fel });
+    assert.deepEqual(await svarade(svaret.clone()), OGILTIGT, JSON.stringify(fel));
+    svaren.push(svaret);
+  }
+  const { rows: [docka] } = await admin.query<{ id: string }>("SELECT id FROM studio.dealers WHERE kind = 'docka' ORDER BY id LIMIT 1");
+  const dockans = await skapa('scout', { ...dealer, id: docka!.id });
+  assert.deepEqual(await svarade(dockans.clone()), [409, 'inaktuell']);
+  assert.deepEqual(await sparat(), enDealer);
+  for (const svaret of [...svaren, dockans]) assert.doesNotMatch(JSON.stringify(await heltSvar(svaret)), /Dolsk/);
+  assert.deepEqual((await admin.query("SELECT FROM identity.journal j WHERE j::text LIKE '%Dolsk%'")).rows, []);
+});
+
+test('en dealer får aldrig samma namn som en person i listan, för raderingen av personen når inte dealern', async () => {
+  const person = { id: randomUUID(), namn: 'Provperson Åska' };
+  // Dealern som fanns före personen, och vars svar aldrig kom fram.
+  const tidigare = { ...provdealer(), namn: 'Provperson Dimma' };
+  const ja: Utfall = [200, { dealer: { id: tidigare.id } }];
+  assert.deepEqual(await svarade(await skapa('scout', tidigare)), ja);
+  for (const ny of [person, { id: randomUUID(), namn: tidigare.namn }]) assert.equal((await laggTill('scout', ny)).status, 200);
+  const nekas = async (lage: string): Promise<void> => {
+    const fore = await sparat();
+    for (const namn of [person.namn, person.namn.toUpperCase(), ` ${person.namn.toLowerCase().replace(' ', '   ')} `]) {
+      const svaret = await skapa('scout', { ...provdealer(), namn });
+      assert.deepEqual(await svarade(svaret.clone()), [409, 'personens_namn'], `${lage}: ${namn}`);
+      assert.doesNotMatch(JSON.stringify(await heltSvar(svaret)), /åska/i);
+    }
+    assert.deepEqual(await svarade(await skapa('scout', tidigare)), ja, 'samma fråga igen ger samma dealer');
+    assert.deepEqual(await sparat(), fore);
+  };
+  await nekas('personen är kvar');
+  await radera(person);
+  await nekas('personen raderas');
+  // Bara samma namn nekas, och en raderad person har inget namn kvar att jämföra med.
+  await admin.query("UPDATE studio.persons SET status = 'erased', erased_at = now(), label = 'Raderad person' WHERE id = $1", [person.id]);
+  for (const namn of ['Provperson', 'Raderad person']) assert.equal((await skapa('scout', { ...provdealer(), namn })).status, 200, namn);
+});
+
+// Raderingen och jobbet ------------------------------------------------------------------------------------------
+
+type Foljden = { foljd: { lage: string; filer: number; dealrar: number; jobb: number; kvitto: string }; spel: { pausas: number; bolag: unknown[] } };
+type Metod = 'GET' | 'HEAD';
+const visaFoljden = (vem: Vem | null, id: string, metod: Metod = 'GET'): Promise<Response> => anropa(FOLJDEN[metod], metod, `personer/${id}/foljd`, { id }, vem);
+const tryckRadera = (vem: Vem | null, id: string, kropp: object): Promise<Response> => anropa(RADERA, 'POST', `personer/${id}/radera`, { id }, vem, kropp);
+const visaJobbet = (vem: Vem | null, id: string, metod: Metod = 'GET'): Promise<Response> => anropa(JOBBET[metod], metod, `jobb/${id}`, { id }, vem);
+const avbryt = (vem: Vem | null, id: string, kropp: object = {}): Promise<Response> => anropa(AVBRYT, 'POST', `jobb/${id}/avbryt`, { id }, vem, kropp);
+const foljden = async (id: string): Promise<Foljden> => (await (await visaFoljden('scout', id)).json()) as Foljden;
+/** Det som rutan skickar: namnet och kvittot som den just har läst. */
+const raderingen = async ({ id, namn }: { id: string; namn: string }) => ({ namn, kvitto: (await foljden(id)).foljd.kvitto });
+const jobbId = async (svaret: Response): Promise<string> => {
+  assert.equal(svaret.status, 200);
+  return ((await svaret.json()) as { jobb: { id: string } }).jobb.id;
+};
+/** Bolag B:s öppna spel visar personen: en stillbild av henne, i en egen scen. */
+async function visaHosBolagB(personId: string): Promise<void> {
+  const [scen, bild] = [randomUUID(), await registrera('scener', personId)];
+  await admin.query("INSERT INTO studio.scenes (id, label, created_by) VALUES ($1, 'Provscen', $2)", [scen, KONTON.scout]);
+  await admin.query('INSERT INTO publish.operator_scenes (operator_id, scene_id, granted_by) VALUES ($1, $2, $3)', [ID.bolag.b, scen, KONTON.scout]);
+  await admin.query(
+    `INSERT INTO studio.scene_versions SELECT (jsonb_populate_record(s, $2::jsonb)).* FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`,
+    [ID.scener.scen1, JSON.stringify({
+      scene_id: scen, still_asset_id: bild, dealer_kind: 'stillbild', dealer_id: null, dealer_version: null, bake_version: null, schedule_id: null, schedule_version: null,
+    })],
+  );
+  await admin.query(
+    `INSERT INTO publish.game_versions SELECT (jsonb_populate_record(v, $2::jsonb)).* FROM publish.game_versions v JOIN publish.games g ON g.id = v.game_id
+     WHERE g.id = $1 AND v.version = g.current_version`,
+    [ID.spel.bOppet, JSON.stringify({ version: 99, scene_id: scen, scene_version: 1, background_id: null, table_design_id: null, request_id: randomUUID() })],
+  );
+  await admin.query('UPDATE publish.games SET current_version = 99 WHERE id = $1', [ID.spel.bOppet]);
+}
+
+test('bara Scouts utvecklare ser följden, raderar, följer och avbryter, och ett nej säger aldrig om personen eller jobbet finns', async () => {
+  const [finns, raderas] = [await nyPerson(), await nyPerson()];
+  await visaHosBolagB(finns.id);
+  const jobb = await jobbId(await tryckRadera('scout', raderas.id, await raderingen(raderas)));
+  const kropp = await raderingen(finns);
+  const rutter: Record<string, [string[], (vem: Vem | null, id: string) => Promise<Response>]> = {
+    'följden': [[finns.id, raderas.id], visaFoljden], 'följden, HEAD': [[finns.id, raderas.id], (vem, id) => visaFoljden(vem, id, 'HEAD')],
+    'radera': [[finns.id, raderas.id], (vem, id) => tryckRadera(vem, id, kropp)], 'radera, trasig': [[finns.id], (vem, id) => tryckRadera(vem, id, {})],
+    'jobbet': [[jobb], visaJobbet], 'jobbet, HEAD': [[jobb], (vem, id) => visaJobbet(vem, id, 'HEAD')], 'avbryt': [[jobb], avbryt],
+  };
+  const fall: [Vem | null, Utfall][] = [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bAdmin', [401, 'ej_inloggad']], ['chef', NEKAD],
+  ];
+  const fore = await sparat();
+  for (const [vem, nej] of fall) {
+    for (const [vad, [idn, fraga]] of Object.entries(rutter)) {
+      const okant = await fraga(vem, randomUUID());
+      assert.deepEqual(await svarade(okant.clone()), nej, `${vem} ${vad}`);
+      const nejet = await heltSvar(okant);
+      for (const id of [...idn, 'inget-id']) assert.deepEqual(await heltSvar(await fraga(vem, id)), nejet, `${vem} ${vad}`);
+    }
+  }
+  assert.deepEqual(await sparat(), fore);
+
+  // Samma frågor från den som har rätten. Då syns också spelen hos ett bolag.
+  assert.deepEqual(await svarade(await visaFoljden('utvecklare', finns.id)), [200, {
+    foljd: { lage: 'active', filer: 2, dealrar: 0, jobb: 0, kvitto: kropp.kvitto },
+    spel: { pausas: 1, bolag: [{ id: ID.bolag.b, namn: 'Bolag B', eget: false, spel: [{ id: ID.spel.bOppet, namn: 'Spel B1', visas: true }] }] },
+  }]);
+  assert.equal((await visaJobbet('utvecklare', jobb)).status, 200);
+  await jobbId(await tryckRadera('utvecklare', finns.id, kropp));
+  for (const fraga of [visaFoljden, visaJobbet, avbryt]) assert.deepEqual(await svarade(await fraga('scout', randomUUID())), SAKNAS);
+  assert.deepEqual(await svarade(await tryckRadera('scout', randomUUID(), kropp)), SAKNAS);
+});
+
+test('fel namn, en trasig kropp och ett gammalt kvitto ändrar inget, och efter en ny läsning går det', async () => {
+  const person = await nyPerson();
+  const kropp = await raderingen(person);
+  const fore = await sparat();
+  const FEL_NAMN: Utfall = [422, 'fel_namn'];
+  const fall: [object, Utfall][] = [
+    [{ ...kropp, namn: `${person.namn}1` }, FEL_NAMN], [{ ...kropp, namn: person.namn.toLowerCase() }, FEL_NAMN], [{ ...kropp, namn: person.id }, FEL_NAMN],
+    [{ ...kropp, namn: ' ' }, OGILTIGT], [{ namn: kropp.namn }, OGILTIGT], [{ ...kropp, kvitto: 'x' }, OGILTIGT], [{ ...kropp, spel: [] }, OGILTIGT],
+    [{ ...kropp, kvitto: avtryck(nyttInnehall()) }, [409, 'andrad_plan']],
+  ];
+  for (const [fel, nej] of fall) assert.deepEqual(await svarade(await tryckRadera('scout', person.id, fel)), nej, JSON.stringify(Object.keys(fel)));
+  assert.deepEqual(await sparat(), fore);
+
+  // En fil kom till medan rutan stod öppen.
+  await registrera('filmklipp', person.id);
+  const medFilen = await sparat();
+  assert.deepEqual(await svarade(await tryckRadera('scout', person.id, kropp)), [409, 'andrad_plan']);
+  assert.deepEqual(await sparat(), medFilen);
+  // Blanksteg runt namnet räknas inte.
+  await jobbId(await tryckRadera('scout', person.id, { ...(await raderingen(person)), namn: `  ${person.namn} ` }));
+  assert.equal((await foljden(person.id)).foljd.lage, 'erasing');
+});
+
+test('dubbla tryck, en kollegas tryck och ett omförsök ger ett jobb och en rad i journalen', async () => {
+  const person = await nyPerson();
+  const kropp = await raderingen(person);
+  const [forsta, andra] = await Promise.all([1, 2].map(async () => jobbId(await tryckRadera('scout', person.id, kropp))));
+  assert.equal(andra, forsta);
+  const starten = { action: 'person.erasure_started', bolag: null, vem: KONTON.scout, detalj: { jobbId: forsta } };
+  assert.deepEqual(await journalen(person.id), [starten]);
+  const ettJobb = await sparat();
+  // Svaret kom aldrig fram, och webbläsaren frågar igen med samma kropp.
+  assert.equal(await jobbId(await tryckRadera('scout', person.id, kropp)), forsta);
+  assert.equal(await jobbId(await tryckRadera('utvecklare', person.id, kropp)), forsta);
+  assert.deepEqual(await svarade(await tryckRadera('scout', person.id, { ...kropp, namn: 'Provperson med annat namn' })), [422, 'fel_namn']);
+  assert.deepEqual(await sparat(), ettJobb);
+  assert.deepEqual((await admin.query("SELECT id, kind FROM studio.jobs WHERE person_id = $1", [person.id])).rows, [{ id: forsta, kind: 'radera-person' }]);
+
+  // Raderingens sista steg, förbi koden. Ett sent tryck startar inget nytt.
+  await admin.query("UPDATE studio.persons SET status = 'erased', erased_at = now(), label = 'Raderad person' WHERE id = $1", [person.id]);
+  for (const namn of [person.namn, 'Raderad person']) assert.deepEqual(await svarade(await tryckRadera('scout', person.id, { ...kropp, namn })), [409, 'raderad']);
+  assert.deepEqual(await journalen(person.id), [starten]);
+});
+
+test('raderingen går inte att avbryta men ett annat jobb går, och namnet finns varken i svaren, journalen eller jobbet', async () => {
+  const person = { id: randomUUID(), namn: 'Provperson Dold' };
+  await laggTill('scout', person);
+  const kropp = await raderingen(person);
+  const trycket = await tryckRadera('scout', person.id, kropp);
+  const id = await jobbId(trycket.clone());
+  const fore = await sparat();
+  assert.deepEqual(await svarade(await avbryt('scout', id)), [200, { utfall: 'gar_inte' }]);
+  assert.deepEqual(await svarade(await avbryt('scout', id, { utfall: 'begart' })), OGILTIGT);
+  assert.deepEqual(await sparat(), fore);
+
+  const svaret = await visaJobbet('scout', id);
+  const { jobb } = (await svaret.clone().json()) as { jobb: Record<string, unknown> };
+  assert.ok(Date.parse(String(jobb.skapad)) > 0);
+  // Hela svaret: varken målet, personen eller kontot.
+  assert.deepEqual(jobb, { id, typ: 'radera-person', lage: 'queued', framsteg: null, fel: null, avbryts: false, skapad: jobb.skapad, slut: null });
+  const svaren = [
+    trycket, svaret, await visaFoljden('scout', person.id), await avbryt('scout', id), await tryckRadera('scout', person.id, kropp),
+    await tryckRadera('scout', person.id, { ...kropp, namn: `${person.namn} Två` }), await tryckRadera('scout', person.id, { ...kropp, namn: `${person.namn}\u200b` }),
+  ];
+  assert.deepEqual(svaren.map(({ status }) => status), [200, 200, 200, 200, 200, 422, 422]);
+  for (const ett of svaren) assert.doesNotMatch(JSON.stringify(await heltSvar(ett)), /Dold/);
+  for (const tabell of ['identity.journal', 'studio.jobs']) assert.deepEqual((await admin.query(`SELECT FROM ${tabell} t WHERE t::text LIKE '%Dold%'`)).rows, [], tabell);
+
+  const annat = await transaktion(studions, (tx) => koa(tx, {
+    typ: 'tvatta-bild', payload: {}, bestallning: null, mal: `dealer/${randomUUID()}/1`, person: null, efter: null, skapadAv: KONTON.scout, nu: new Date(),
+  }));
+  for (const _ of [1, 2]) assert.deepEqual(await svarade(await avbryt('utvecklare', annat.jobb.id)), [200, { utfall: 'begart' }]);
+  assert.equal(((await (await visaJobbet('scout', annat.jobb.id)).json()) as { jobb: { avbryts: boolean } }).jobb.avbryts, true);
 });

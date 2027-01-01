@@ -41,6 +41,7 @@ await transaktion(pool, async (tx) => {
 - **Versionen går bara framåt.** Databasfil `030` nekar pekaren bakåt, och en version ändras aldrig.
 - **Bolaget väljer bakgrund och bord för sig** (`032`). Tomt betyder scenens egen.
 - **En publicering öppnar bara ett nytt spel.** Med `oppna: true` öppnas ett utkast (`draft`), och ingen väg leder tillbaka dit. Ett pausat, öppet eller borttaget spel får samma svar som utan `oppna`: det läget ändrar bara `sattLage`. Det blir två revisioner och två rader i journalen. Samma nyckel igen öppnar aldrig något.
+- **Raderingens paus (`erasure`) går inte att öppna med samma dealer.** När `publiceraVersion` ger spelet en annan dealer blir pausen den som gällde före raderingen, och raden `game.published` bär bytet i `pausadAv`. Raderingen skriver över vem som pausade, så det läses ur journalen: hade Scout pausat spelet blir den `scout`, annars `operator`. Vyn Utvecklare får inte läsa journalen, så när Scout publicerar blir den alltid `scout`. Sedan öppnar `sattLage` spelet som vanligt. Samma dealer eller samma stillbild, också i en annan scen, behåller raderingens paus. En ny version av samma scen räknas som ett byte när den visar en annan. Andra pauser är orörda. `foljScenen` ändrar aldrig en paus.
 - **Scout öppnar så bara i Scouts eget bolag.** Vyn Utvecklare får publicera i alla bolag men får `nekad` med `oppna` i ett annat, innan spelet läses. Svaret är detsamma vilket läge spelet än har.
 - **Det sparade bordet** (`033`, `ownTableDesignId`) är bolagets eget bord när scenens används i stället, för att filmen kräver en annan form. Bara `foljScenen` sparar det. Det följer med när bolaget publicerar samma scen med `tableDesignId: null`: null visar scenens bord men släpper inte bolagets. Ett bord som väljs med id, också scenens eget, eller en annan scen tömmer det.
 - **Spelen följer scenen.** `foljScenen` skriver en ny version per spel vars nuvarande version visar scenen, med bolagets val kvar. Tilldelningen prövas inte: ett spel följer med också när scenen är återkallad. Läget ändras aldrig. Formerna kommer in som `bordsformer`, för mappen läser inte bordens tabell.
@@ -48,6 +49,9 @@ await transaktion(pool, async (tx) => {
 - **Den som anropar `foljScenen` har låst alla bolagen, eller inget alls.** *Lägg ut* låser dem, tar dealerlåset, läser om `lasSpelMedScen` och börjar om i en ny transaktion om ett bolag har tillkommit. Annars svarar `foljScenen` `inaktuell`.
 - **Listorna i `folj.ts` står i svensk namnordning,** bolagen först och sedan spelen, med tal som tal. Ordningen görs i koden, i `lagring/namnordning.ts`.
 - **`lasSpelMedScen` tar inga bolagslås.** Läs den i en läsande transaktion, eller efter bolagens lås. Den läser om aktören, och i en skrivande transaktion låser det kontot, som ska låsas sist.
+- **`lasAnvandning` säger vilka spel som använder en eller flera scenversioner,** före en radering. `visas` är sant när spelet visar versionen nu, också pausat eller som utkast. Är det falskt spelar ett bord eller en oavgjord runda den klart, och ett stilla bord räknas tills någon sätter sig. Ett borttaget spel är med bara medan en runda är oavgjord.
+- **Den går bara som rollen `studio`,** och bara för Scout. Webbens roll nekas av databasen. Svaret säger aldrig något om bord, spelare eller pengar. En scenversion som inte finns ger `saknas`, så ett tomt svar betyder alltid att inget spel använder den. Den tar inga bolagslås: i en skrivande transaktion gäller samma ordning som för `lasSpelMedScen`.
+- **Den säger inte om ett bolag kan välja scenen.** Det prövar den som raderar för sig.
 - **En återkallad eller avvecklad scen stoppar bara nya val.** Ett spel som redan använder den fortsätter, men en ny version av scenen får inte ge spelet en ny dealer, bakgrund eller ett nytt bord. En stillbild har ingen dealer, så där räknas scenen själv som den.
 - **Dealerns slag i `Scenprov` prövas mot scenens rad.** Säger de olika blir svaret `ogiltigt`.
 - **Bara en dealer med status `ready` är ett nytt val** (`studio.dealers`). En `draft` eller `retired` ger `scen_ej_tilldelad`, som en scen bolaget inte har. Ett spel som redan visar dealern får nya versioner, scenens bakgrund och bord går att välja, och en stillbild har ingen dealer och går alltid. `lasBolagsval` i `innehall/scener` har samma villkor: ändra dem tillsammans. `foljScenen` prövar inte status.
@@ -70,7 +74,7 @@ await transaktion(pool, async (tx) => {
 
 ## Proven
 
-`prov/hjalp.ts` har världen, bevisen (`regelprov`, `scenprov`), `egenScen` och behörighetsraderna. Varje del har sina rader i `prov/rader/` och kör dem med `provaRader` och `provaJournalfel`.
+`prov/hjalp.ts` har världen, bevisen (`regelprov`, `scenprov`), `egenScen` och behörighetsraderna. Varje del har sina rader i `prov/rader/` och kör dem med `provaRader` och `provaJournalfel`. De går som `webb`. `prov/anvandning.test.ts` byter till `studio` med `studions`.
 
 En ny funktion i dörren kräver en rad i `prov/rader/` eller ett skäl i `prov/behorighet.test.ts`, och namnet i `prov/dorr.test.ts`. `prov/hela-vagen.test.ts` går från tilldelad scen till borttaget spel, bara genom dörren. En kapplöpning skrivs med `iFoljd`: den faller om den andra aldrig väntar på ett lås.
 

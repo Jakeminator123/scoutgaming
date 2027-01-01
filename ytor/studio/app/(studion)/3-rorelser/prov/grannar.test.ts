@@ -1,0 +1,129 @@
+// Rundans ordning och grannarna, mot en känd lista och mot standard-1.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Klippmal, Klippval, Schemarad } from '@scout/innehall-rorelsescheman/format';
+import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
+import { forstaVagen, grannarna, type Vald } from '../grannar.ts';
+import { byggKarta, iUrvalet, laget, type Ruta, type Urval } from '../karta.ts';
+
+const TAKT = { bilderPerSekund: 25, metod: 'rorelse' } as const;
+const KRAVS: Urval = { bara: 'kravs', hogstaNiva: null };
+const ALLT: Urval = { bara: 'allt', hogstaNiva: null };
+
+type Mer = { val?: Klippval; niva?: Schemarad['niva'] };
+function rad(handling: Handling, mal: Klippmal, vag = 'A2.3-A2.3', { val = 'forval', niva = 1 }: Mer = {}): Schemarad {
+  const [fran, till] = vag.split('-').map((namn) => ({ namn, version: 'v1' })) as [Schemarad['fran'], Schemarad['till']];
+  return {
+    handling, mal, niva, kravs: false, fran, till, kedja: [{ avtryck: 'film', start: 0, rutor: 50, fran, till }],
+    rutor: 50, val, hurOfta: null, slutord: null, beskrivning: null, stamning: null, styrs: false,
+  };
+}
+
+/** Rutan med just den vägen, eller med sin första. */
+function valj(rutor: readonly Ruta[], id: string, vagen?: string, urval = ALLT): Vald {
+  const ruta = rutor.find((en) => en.id === id);
+  assert.ok(ruta, id);
+  const vag = vagen === undefined ? forstaVagen(ruta, urval) : ruta.vagar.find(({ fran, till }) => `${fran}-${till}` === vagen);
+  assert.ok(vag, `${id} ${vagen ?? ''}`);
+  return { ruta, vag };
+}
+const skriv = (vald: Vald | null): string | null => vald && `${vald.ruta.id} ${vald.vag.fran}-${vald.vag.till}`;
+const bada = (rutor: readonly Ruta[], vald: Vald, urval = ALLT) => {
+  const { fore, efter } = grannarna(rutor, vald, urval);
+  return [skriv(fore), skriv(efter)];
+};
+
+/** Från det första klippet till det sista, granne för granne. Stannar om ordningen skulle gå runt. */
+function rundan(rutor: readonly Ruta[], urval: Urval): Vald[] {
+  const foljden = [valj(rutor, 'vila', undefined, urval)];
+  for (let nasta = grannarna(rutor, foljden[0]!, urval).efter; nasta; nasta = grannarna(rutor, nasta, urval).efter) {
+    foljden.push(nasta);
+    assert.ok(foljden.length < 1000, 'ordningen går runt');
+  }
+  return foljden;
+}
+
+const STANDARD = byggKarta(STANDARD_1, TAKT);
+
+test('given går runt bordet: plats 7, dealern, och sedan kort 2 till plats 1. Kort 3 till 7 går plats för plats', () => {
+  const idn = rundan(STANDARD, KRAVS).map(({ ruta }) => ruta.id);
+  const efter = (id: string): string | undefined => idn[idn.indexOf(id) + 1];
+  assert.equal(efter('ge-kort.p7.h1.k1'), 'ge-kort.k1');
+  assert.equal(efter('ge-kort.k1'), 'ge-kort.p1.h1.k2');
+  assert.equal(efter('ge-kort.k2'), 'ge-kort.p1.h1.k3');
+  assert.equal(efter('ge-kort.p1.h1.k7'), 'ge-kort.p2.h1.k3');
+  assert.equal(efter('ge-kort.p7.h1.k7'), 'vand-kort');
+  assert.equal(efter('vand-kort'), 'ge-kort.k3');
+});
+
+test('varje ruta i rundan nås en gång, och bara den första och den sista har en enda granne', () => {
+  for (const urval of [KRAVS, ALLT]) {
+    const foljden = rundan(STANDARD, urval);
+    const utom = new Set(['dra-kort', 'hand-hem']);
+    const finns = iUrvalet(STANDARD, urval).filter((ruta) => !utom.has(ruta.handling) && laget(ruta, urval) === 'finns').map(({ id }) => id);
+    const idn = foljden.map(({ ruta }) => ruta.id);
+    assert.deepEqual([...new Set(idn)].sort(), finns.sort());
+    // Bara insamlingen utan plats är med två gånger: från vilan och till vilan.
+    assert.deepEqual(idn.filter((id, nr) => idn.indexOf(id) !== nr), ['samla-in']);
+    assert.deepEqual([skriv(foljden[0]!)?.split(' ')[0], skriv(foljden.at(-1)!)], ['vila', 'samla-in S1-A1']);
+    const antal = foljden.map((vald) => bada(STANDARD, vald, urval).filter((en) => en !== null).length);
+    assert.deepEqual([antal[0], antal.at(-1), new Set(antal.slice(1, -1))], [1, 1, new Set([2])]);
+    assert.deepEqual(foljden.slice(1).map((vald) => grannarna(STANDARD, vald, urval).fore?.ruta.id), idn.slice(0, -1));
+  }
+});
+
+test('hål, bortvalda och för hög nivå hoppas över, och det valda får själv vara bortvalt', () => {
+  const kort = (plats: number): Klippmal => ({ plats, hand: 1, kort: 1 });
+  const rutor = byggKarta([
+    rad('ge-kort', kort(1)), rad('ge-kort', kort(3), undefined, { val: 'bortvald' }), rad('ge-kort', kort(4)),
+    rad('ge-kort', kort(5), undefined, { niva: 2 }), rad('ge-kort', kort(6)), rad('peka', { plats: 1 }, 'A1-A1'),
+  ], TAKT);
+  const giv = (plats: number): string => `ge-kort.p${plats}.h1.k1`;
+  const med = (plats: number): string => `${giv(plats)} A2.3-A2.3`;
+  assert.deepEqual(bada(rutor, valj(rutor, giv(4))), [med(1), med(5)]);
+  assert.deepEqual(bada(rutor, valj(rutor, giv(4)), { ...ALLT, hogstaNiva: 1 }), [med(1), med(6)]);
+  assert.deepEqual(bada(rutor, valj(rutor, giv(3))), [med(1), med(4)]);
+  // Pekningen krävs inte, så den är en granne bara när allt visas.
+  assert.deepEqual([bada(rutor, valj(rutor, giv(6)))[1], bada(rutor, valj(rutor, giv(6)), KRAVS)[1]], ['peka.p1 A1-A1', null]);
+});
+
+test('ett kort i delar hör ihop: dra, ge, hem. En hel giv har dem redan i sig', () => {
+  const [ett, tva] = [{ plats: 1, hand: 1, kort: 1 }, { plats: 2, hand: 1, kort: 1 }];
+  const rutor = byggKarta([
+    rad('till-skon', {}, 'A1-A2.3'), rad('dra-kort', {}, 'A2.3-A2M'),
+    ...[ett, tva].flatMap((mal) => [rad('ge-kort', mal), rad('ge-kort', mal, 'A2M-A3'), rad('ge-kort', mal, 'A2M-A2M'), rad('hand-hem', mal, 'A3-A1'), rad('hand-hem', mal, 'A3-A2M')]),
+  ], TAKT);
+  const [forsta, andra, hem] = ['ge-kort.p1.h1.k1', 'ge-kort.p2.h1.k1', 'hand-hem.p1.h1.k1'];
+  assert.deepEqual(bada(rutor, valj(rutor, forsta!)), ['till-skon A1-A2.3', `${andra} A2.3-A2.3`]);
+  assert.deepEqual(bada(rutor, valj(rutor, 'dra-kort')), ['till-skon A1-A2.3', `${forsta} A2M-A3`]);
+  // Hemvägen krävs inte, men hör till kortet också när bara det som krävs är valt.
+  for (const urval of [ALLT, KRAVS]) assert.deepEqual(bada(rutor, valj(rutor, forsta!, 'A2M-A3'), urval), ['dra-kort A2.3-A2M', `${hem} A3-A1`]);
+  assert.deepEqual(bada(rutor, valj(rutor, hem!, 'A3-A2M')), [`${forsta} A2M-A3`, `${andra} A2M-A3`]);
+  // Slutar given med nästa kort draget är grannen nästa giv.
+  assert.deepEqual(bada(rutor, valj(rutor, forsta!, 'A2M-A2M')), ['dra-kort A2.3-A2M', `${andra} A2M-A3`]);
+  // Saknas draget är grannen klippet före.
+  const utan = rutor.filter(({ handling }) => handling !== 'dra-kort');
+  assert.deepEqual(bada(utan, valj(utan, forsta!, 'A2M-A3'))[0], 'till-skon A1-A2.3');
+});
+
+test('grannen spelas på vägen som möter det valda, annars på sin första spelbara', () => {
+  const rutor = byggKarta([
+    rad('vila', {}, 'A1-A1', { val: 'bortvald' }), rad('vila', {}, 'A1.2-A1.2'), rad('vila', {}, 'A1-A1.2'),
+    rad('till-skon', {}, 'A1-A2.3'), rad('till-skon', {}, 'A1.2-A2.3'),
+  ], TAKT);
+  assert.deepEqual(bada(rutor, valj(rutor, 'vila', 'A1-A1.2')), [null, 'till-skon A1.2-A2.3']);
+  assert.deepEqual(bada(rutor, valj(rutor, 'vila', 'A1-A1')), [null, 'till-skon A1-A2.3']);
+  // Bara den bortvalda vägen möter, så den första spelbara tas.
+  assert.deepEqual(bada(rutor, valj(rutor, 'till-skon', 'A1-A2.3')), ['vila A1.2-A1.2', null]);
+});
+
+test('i standard-1 möts varje par från vägen till skon till spelarnas sista kort', () => {
+  const foljden = rundan(STANDARD, KRAVS);
+  const idn = foljden.map(({ ruta }) => ruta.id);
+  const biten = foljden.slice(idn.indexOf('till-skon'), idn.indexOf('ge-kort.p7.h1.k7') + 1);
+  assert.equal(biten[0]?.ruta.id, 'till-skon');
+  // Vägen till skon, 49 kort till spelarna och dealerns två första.
+  assert.equal(biten.length, 1 + 7 * 7 + 2);
+  for (const [nr, { vag, ruta }] of biten.slice(1).entries()) assert.equal(vag.fran, biten[nr]!.vag.till, ruta.id);
+});

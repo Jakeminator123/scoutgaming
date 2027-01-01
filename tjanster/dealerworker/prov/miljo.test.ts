@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
-import { lasMiljo, Startfel } from '../miljo.ts';
+import { lasMiljo, personfilerOppna, Startfel } from '../miljo.ts';
 
 const REPOT = resolve(import.meta.dirname, '../../..');
 // Provadressen sätts ihop av delar, så att ingen rad i repot ser ut som en riktig inloggning.
@@ -86,4 +86,10 @@ test('mapparna får inte ligga i varandra', () => {
     nekas(byten, 'DEALERWORKER_MAPP', /DEALERWORKER_FILMAPP ligger i varandra/);
   }
   assert.ok(lasMiljo({ ...HEL, DEALERWORKER_MAPP: join(UTE, 'a'), DEALERWORKER_FILMAPP: join(UTE, 'ab') }));
+});
+
+test('bara exakt ja öppnar grinden för filer med en verklig person', () => {
+  assert.equal(personfilerOppna({}), false);
+  for (const varde of ['', ' ', 'nej', 'JA', 'Ja', ' ja', 'ja ', 'jaa', 'true', '1']) assert.equal(personfilerOppna({ PERSONFILER_OPPNA: varde }), false, `"${varde}"`);
+  assert.equal(personfilerOppna({ PERSONFILER_OPPNA: 'ja' }), true);
 });

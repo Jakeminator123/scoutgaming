@@ -27,7 +27,13 @@ export type Medlem = {
   revision: number;
   /** Det som den som läser listan får göra med medlemmen. */
   far: readonly Teamhandling[];
+  /** Maskerad, ur bolagets egen journal. null när ingen inbjudan står där, och för den som inte får läsa journalen. */
+  epost: string | null;
+  /** När medlemmen kom till bolaget. null för den som inte får läsa journalen. */
+  tillagd: Date | null;
 };
+/** Skiljer två medlemmar som heter likadant. */
+export type Kannetecken = Pick<Medlem, 'epost' | 'tillagd'>;
 export type Medlemsval = { operatorId: string; kontoId: string; expectedRevision: number; requestId: string };
 
 /** Engelska, som övriga värden i databasen. */
@@ -42,7 +48,7 @@ export type Handling =
   | 'scene.released' | 'game.followed' | 'clip.withdrawn' | 'clip.removed'
   | 'person.created' | 'person.consented' | 'person.withdrawn' | 'person.erasure_started'
   | 'dealer.received' | 'dealer.approved' | 'purchase.approved' | 'dealer.person_denied' | 'dealer.person_linked'
-  | 'dealer.retired' | 'dealer.removed' | 'take.removed';
+  | 'dealer.retired' | 'dealer.removed' | 'take.removed' | 'dealer.created';
 
 export type Journalpost = {
   nr: number;
