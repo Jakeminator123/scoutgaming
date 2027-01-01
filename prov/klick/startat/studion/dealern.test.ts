@@ -17,6 +17,7 @@ import { provaJustera } from './justera.ts';
 import { provaKartan, provaKartansGrans } from './kartan.ts';
 import { INPUTSTEGET } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
+import { provaRorelserna } from './rorelserna.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 import { provaStrecken, utanNekadRadering } from './strecken.ts';
 import { DOCKSTEGET, gronDocka, provaHandstorlek, provaTaEmot } from './ta-emot.ts';
@@ -115,6 +116,15 @@ test('steg 1 och 2: känns händerna inte igen är den närmaste handstorleken v
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaHandstorlek(sida, adress, databas);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 2: rörelserna görs klara med förlopp, Avbryt säger hur många som blev klara, och två tryck på Försök igen ger ett jobb', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaRorelserna(sida, adress, pool, scout.namn);
   assert.deepEqual(riktiga(fel), []);
 });
 
