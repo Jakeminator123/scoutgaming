@@ -20,7 +20,7 @@ import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { DYGN_MS, skapaStadning, type Stadning } from '../stadning.ts';
 import { Jobbstopp, type Mappar, type Stadlager } from '../typer.ts';
-import { laggInUnderlag } from './hjalp.ts';
+import { begardaIgar, laggInUnderlag } from './hjalp.ts';
 
 const TIMME = 3_600_000;
 const KVART = 900_000;
@@ -102,10 +102,12 @@ async function varld(t: TestContext) {
     else await privat.spara({ ...post(innehall), store, path: fil.path, contentType }, Buffer.from(innehall));
     return transaktion(studio, (tx) => registreraFil(tx, fil));
   };
-  const begar = (...lista: Fil[]): Promise<void> => transaktion(studio, (tx) => begarRadering(tx, { ids: lista.map(({ id }) => id) }));
+  const begar = (...lista: Fil[]): Promise<void> => begardaIgar(studio, lista.map(({ id }) => id));
+  /** Som studion gör, just nu. */
+  const begarNu = (...lista: Fil[]): Promise<void> => transaktion(studio, (tx) => begarRadering(tx, { ids: lista.map(({ id }) => id) }));
 
   return {
-    admin, studio, klocka, logg, anrop, arbetsmapp, laggUpp, slutfor, uppladdad, bakad, begar,
+    admin, studio, klocka, logg, anrop, arbetsmapp, laggUpp, slutfor, uppladdad, bakad, begar, begarNu,
     vidFraga: (gor: typeof vidFraga) => void (vidFraga = gor),
     /** Vid filen: före och efter att den försvinner ur mappen, och när hela borttagningen är klar. */
     vidFil(gor: { fore?: typeof fore; efter?: typeof efter; sist?: typeof sist }) {
@@ -150,7 +152,7 @@ function andrade(fore: Rader, efter: Rader): string[] {
   return [...efter].filter(([id, rad]) => JSON.stringify(rad) !== JSON.stringify(fore.get(id))).map(([id]) => id);
 }
 
-test('bara det som är begärt och det som aldrig blev klart tas, ett dygn efter tillståndet, och en fil per steg', async (t) => {
+test('bara det som är begärt och det som aldrig blev klart tas, ett dygn efter tillståndet eller begäran, och en fil per steg', async (t) => {
   const v = await varld(t);
   // Tas.
   const [utanTillstand, begard, publik] = [await v.bakad('begärd utan tillstånd'), await v.uppladdad('begärd 25', 25 * TIMME), await v.bakad('publik', 'public')];
@@ -159,21 +161,24 @@ test('bara det som är begärt och det som aldrig blev klart tas, ett dygn efter
   await v.uppladdad('obegärd', 25 * TIMME);
   await v.bakad('obegärd och publik', 'public');
   const [galler, ung] = [await v.uppladdad('begärd, gäller', -KVART / 3), await v.uppladdad('begärd 23', 23 * TIMME)];
+  // Ett jobb på en annan dator kan ha skrivit raden och lägga upp filen först nu. Sades den vara borta letade ingen efter den.
+  const [nyss, nyssPublik] = [await v.bakad('begärd nyss utan tillstånd'), await v.bakad('begärd nyss och publik', 'public')];
   await v.laggUpp('föräldralös, gäller', -KVART / 3);
   await v.laggUpp('föräldralös 23', 23 * TIMME);
   await v.begar(utanTillstand, begard, publik, galler, ung);
+  await v.begarNu(nyss, nyssPublik);
   // En fil i lagret som varken har rad eller tillstånd.
   const okand = await v.laggUpp('okänd', 25 * TIMME);
   await v.admin.query('DELETE FROM studio.upload_permits WHERE id = $1', [okand.rad.id]);
 
   const [disk, rader] = [await v.disken(), await v.rader()];
-  assert.equal(disk.length, 11);
+  assert.equal(disk.length, 13);
   const stadning = v.stadning();
   assert.equal(await stadning.steg(inget), true);
   assert.deepEqual([await v.disken(), andrade(rader, await v.rader())], [disk, []], 'listan rör inget');
   for (const kvar of [3, 2, 1, 0]) {
     assert.equal(await stadning.steg(inget), kvar > 0);
-    assert.equal((await v.disken()).length, 7 + kvar);
+    assert.equal((await v.disken()).length, 9 + kvar);
   }
 
   const tagna = [utanTillstand, begard, publik, foraldralos.rad];
@@ -198,7 +203,7 @@ test('en fil i en låst scen ligger kvar, också när den har blivit underlag', 
     [JSON.stringify({ version: 2, source_asset_id: iScenen.id })]);
   assert.equal(underlag.rowCount, 1);
 
-  await assert.rejects(v.begar(iScenen), (fel) => fel instanceof FilFel && fel.kod === 'anvands');
+  await assert.rejects(v.begarNu(iScenen), (fel) => fel instanceof FilFel && fel.kod === 'anvands');
   await v.begar(granne);
   const [disk, rader] = [await v.disken(), await v.rader()];
   await helaVagen(v.stadning());

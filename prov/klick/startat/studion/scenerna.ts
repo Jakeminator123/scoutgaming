@@ -73,7 +73,8 @@ export async function provaScenerna(sida: Page, adress: string): Promise<void> {
     await bada.promise;
     await fraga.continue();
   });
-  await sida.goto(`${adress}${GRA_STUDION}?bord=${FORST}`);
+  // 3D-filerna hålls inne för alltid. Begärs de före load kommer load aldrig, så stegen väntar bara på sidans egen kod.
+  await sida.goto(`${adress}${GRA_STUDION}?bord=${FORST}`, { waitUntil: 'domcontentloaded' });
   // Fältet går att skriva i när Spara går att trycka på.
   await ett.aktiv(ett.spara);
   assert.equal(await ett.falt.getAttribute('name'), null);
@@ -87,7 +88,7 @@ export async function provaScenerna(sida: Page, adress: string): Promise<void> {
   await sida.waitForURL((nu) => nu.searchParams.has('scen'));
   assert.deepEqual(skickat, ['POST /studio/api/scener']);
   const sparad = valen(sida);
-  await sida.reload();
+  await sida.reload({ waitUntil: 'domcontentloaded' });
   await ett.hamtad();
   assert.deepEqual(valen(sida), sparad);
 

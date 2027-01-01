@@ -14,6 +14,7 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 - **`lagg`** tar alla kort som ska ligga på bordet och ersätter den förra bilden. Se Korten.
 - **`film`** spelar filmer över bordet. Se Filmen.
 - **`docka`** ställer dealern vid bordet. Se Dockan.
+- **`skapaFilmdealer`** spelar en hand med film i stället för dockan. Se Filmdealern.
 - **`visaPose`** och **`punkt`** visar en färdig pose på dealern och säger var handen syns på ytan. Se Posen.
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
@@ -93,6 +94,31 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 - **Medan hon spelar äger hon korten.** Kör inte `lagg` eller `film` då. Hennes nästa bild ersätter din.
 - **Utan `vila`** är vilan den första rörelsens början. Fram till dess syns hon inte: i sin 3D-fil står hon mellan kameran och bordet. Skicka den alltid när den finns, och säg till när den saknas.
 
+## Filmdealern
+
+`skapaFilmdealer({ scen, huvud, efter })` tar den öppna scenen och ger en dealer som spelas som dockan: `spela`, `stall`, `ruta`, `rutor` och `stang`. Den som spelar handen behöver därför bara en väg. Den gröna bakgrunden eller masken, skarvarna och hämtningen sköter Filmen.
+
+- **Ett led** är dockans, med `film` i stället för `bakning`: klippet, antalet rutor, kortets spår och släpprutan. Med `film: null` läggs kortet direkt på sin tid.
+- **Korten räknas ur leden innan filmen startar.** Filmen avgör bara när de syns. Saknas den, är den trasig eller hänger den ligger samma kort på samma plats.
+- **Ett steg är en enda film.** Alla led med film går i ett svep, i planens ordning. Ett led utan film mitt i svepet lägger sitt kort när det är dess tur. Före och efter svepet går klockan.
+- **Kortet i handen** är sidans, ur spåret, fram till släpprutan. Från den ligger det i kortlagret. Kommer inget kort efter det i samma svep visas nästa kort ur skon med baksidan.
+- **Farten går inte att ändra.** Filmen går i sin egen, 24 eller 30 rutor i sekunden, och förloppet räknas i 30 som dockans.
+- **Den sista bilden står kvar** när leden är slut, också under ett steg utan film.
+- **Vakten** är 7 s. Har filmen inte kommit vidare då läggs resten av korten på sin tid. Den är längre än filmens egen väntan, så att den bara gäller när filmen verkligen hänger.
+- **`stall`** stannar på en ruta och visar korten för den. `klar` körs bara när handen själv har gått till slutet.
+- **`stang`** tar bort filmen och lägger det som var på väg. Stod hon still rörs inga kort.
+- **`filmlandningar(led)`** säger när varje kort ligger, till ljudet.
+
+## Inspelningen
+
+`skapaInspelning({ docka, bord, bild, tillbehor })` i `@scout/visning-scen3d/inspelning` ritar dockan för en film med mask. Den körs bara i en webbläsare, av det som filmar, och aldrig av spelarens sidor.
+
+- **`ruta(stallning, kort)`** ger bilden som RGBA med översta raden först. Färgen är redan gånger täckningen, alltså ritad på svart.
+- **Bakgrunden finns inte med.** Dockans skugga på bordet är svart som täcker till en del.
+- **Hål** blir det där bordet, skon, slasken eller kortet i handen är framför henne. Kortet ritas av scenen när filmen spelas.
+- **Ljuset är scenens.** `EXPONERING` ska vara samma tal som i `skapaGrund` i `scen.ts`. Ändras det ena utan det andra får filmen en annan ton än dockan.
+- **`stang`** lämnar tillbaka allt.
+
 ## Posen
 
 För studions finlir. Spelarens sidor behöver den inte.
@@ -119,9 +145,11 @@ För studions finlir. Spelarens sidor behöver den inte.
 | `kortbana.ts` | Ren räkning: kortets hörn under en vändning, och korten under insamlingen |
 | `filmspelare.ts` | Filmens kö: två huvuden, bytet i skarven och vakten. Varken three eller webbläsare, och tiden skickas in |
 | `filmkalla.ts` | Huvudet med ett videoelement. Filmen hämtas hel och spelas ur minnet |
+| `filmdealer.ts` | Ren räkning: en hand med film, med dockans yta. Korten, släpprutan, vakten och leden utan film. Tiden skickas in |
 | `filmyta.ts` | Filmens yta i kamerans siktlinjer. Tar bort det gröna, eller läser masken, i grafikkortet |
 | `dockspelare.ts` | Ren räkning: förloppet av leden, ankarregeln, kortet i handen, paus, steg och en pose mitt i. Tiden skickas in |
 | `docka.ts` | Tar dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
+| `inspelning.ts` | Ritar dockan med mask, för den som filmar henne. Egen dörr |
 | `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
 | `nyckel.ts` | Ren räkning: hur grön bakgrunden är i en bild, och om bilden har en mask under sig |
 | `studio.ts` | Lamporna, omgivningsljuset, den mörka fonden och golvet |
@@ -144,7 +172,7 @@ För studions finlir. Spelarens sidor behöver den inte.
 | Del | Så här |
 |---|---|
 | Dockan | Finns. Kvar är att `scen.dealer` ska säga vilken fil, en rörlig vila, och en stillbild när `enkel` inte räcker. Korten i hand 3 och 4 är mindre på bordet än i handen, och byter storlek när de landar. |
-| Korten | Finns. Dockan lägger dem själv. Reservtrappan skickar samma bild med `lagg`, utan docka. |
+| Korten | Finns. Dockan lägger dem själv. Filmdealern gör det också. Reservtrappan skickar samma bild med `lagg`, utan docka. |
 | Filmen | Finns, för filmer med grön bakgrund och med mask. Övertoning mellan två filmer finns inte: leden möts i samma bild. |
 | Platt bild | Ett nytt fall i `bakgrund.ts` |
 | Rummets ljus på bordet | `visning.ljus` skickas till `studio.ts` |
@@ -158,4 +186,4 @@ För studions finlir. Spelarens sidor behöver den inte.
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.

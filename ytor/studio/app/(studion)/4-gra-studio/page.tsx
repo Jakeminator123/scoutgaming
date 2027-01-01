@@ -1,4 +1,6 @@
+import type { Tx } from '@scout/grund-databas';
 import { lasFilmdealrar } from '@scout/innehall-dockor/lagring';
+import { lasFilmdealrarnasKlipp } from '@scout/innehall-filmklipp/lagring';
 import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
@@ -18,8 +20,10 @@ const text = studio.steg['4-gra-studio'];
 
 export const metadata: Metadata = { title: text.namn };
 
-export default skyddadSida('/4-gra-studio', ({ aktor, data: filmdealrar }) => {
-  const { bord, rum, docka } = lasFiler();
+const dealrarna = async (tx: Tx) => ({ filmdealrar: await lasFilmdealrar(tx), klipp: await lasFilmdealrarnasKlipp(tx) });
+
+export default skyddadSida('/4-gra-studio', ({ aktor, data: { filmdealrar, klipp } }) => {
+  const { bord, rum, docka, film } = lasFiler();
   // Bara rutorna som visas, och namnen på det som saknas. Resten av listan stannar på servern.
   const { rutor } = kartunderlag();
   return (
@@ -29,6 +33,7 @@ export default skyddadSida('/4-gra-studio', ({ aktor, data: filmdealrar }) => {
           utbud={byggUtbud(rum, filmdealrar)}
           bordsfil={bord}
           dockfiler={docka}
+          filmer={film === null ? null : { filer: film, klipp }}
           rutor={kortrutor(rutor)}
           saknas={detSomSaknas(rutor)}
           rader={handrader(rutor)}
@@ -39,4 +44,4 @@ export default skyddadSida('/4-gra-studio', ({ aktor, data: filmdealrar }) => {
       </Sida>
     </Skal>
   );
-}, lasFilmdealrar);
+}, dealrarna);

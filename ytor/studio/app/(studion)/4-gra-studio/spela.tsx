@@ -3,7 +3,7 @@
 import { Knapp, Rullista } from '@scout/visning-utseende';
 import { Bock } from '@scout/visning-utseende/ikoner';
 import { useRef } from 'react';
-import { graStudio as ord } from '../../../texter/gra-studio.ts';
+import { filmenSaknas, graStudio as ord } from '../../../texter/gra-studio.ts';
 import type { Handhallare, Handlage, Handval, Provhandval } from './handtyper.ts';
 
 const IGANG: ReadonlySet<Handlage['slag']> = new Set(['hamtar', 'spelar', 'vantar']);
@@ -13,12 +13,18 @@ type Handens = {
   hander: readonly Provhandval[];
   /** Den valda handen. En annan kan vara den som spelas. */
   hand: Provhandval;
-  dockaVald: boolean;
+  /** Den valda dealern delar korten på film. */
+  medFilm: boolean;
+};
+type Hinder = {
+  /** Meningen om varför den valda dealern inte kan spela, annars null. */
+  utanDealer: string | null;
+  harBord: boolean;
 };
 
 /** Raden under knappen: varför den är avstängd, annars var handen är. Steget som hämtas eller spelas är nästa efter det som ligger färdigt. */
-function raden({ hallare: { lage, spela }, hander, hand, dockaVald }: Handens, harBord: boolean): string {
-  if (!dockaVald) return ord.handenFilm;
+function raden({ hallare: { lage, spela }, hander, hand, utanDealer, harBord }: Handens & Hinder): string {
+  if (utanDealer !== null) return utanDealer;
   if (!harBord) return ord.handenUtanBord;
   if (!spela) return ord.handenBordetHamtas;
   const { slag, steg } = lage;
@@ -34,11 +40,19 @@ function raden({ hallare: { lage, spela }, hander, hand, dockaVald }: Handens, h
   }
 }
 
+/** Varningen under raden: korten läggs utan att någon syns dela dem. */
+function utanBild({ hallare: { lage, spela }, medFilm }: Handens): string | null {
+  if (!spela || lage.slag === 'tom') return null;
+  if (medFilm) return filmenSaknas(lage.led);
+  return lage.utanDocka ? ord.handenUtanDocka : null;
+}
+
 /** Den stora knappen under scenen. Under spel börjar den om från början, med handen som är vald då. */
-export function Spela({ harBord, ...handens }: Handens & { harBord: boolean }) {
+export function Spela(handens: Handens & Hinder) {
   const stora = useRef<HTMLButtonElement>(null);
   const { hallare: { lage, spela, stoppa }, hand } = handens;
   const igang = spela !== null && IGANG.has(lage.slag);
+  const varning = utanBild(handens);
   return (
     // Läget, stegen och korten skrivs i samma rendering, så att den som läser sidan aldrig ser det ena utan det andra.
     <div data-hand={lage.slag} data-steg={lage.steg} data-kort={lage.kort} className="flex min-w-0 flex-col gap-3">
@@ -60,8 +74,8 @@ export function Spela({ harBord, ...handens }: Handens & { harBord: boolean }) {
         ) : null}
       </div>
       <output className="flex min-h-6 flex-col gap-1 text-base text-pretty text-svag">
-        <span>{raden(handens, harBord)}</span>
-        {spela && lage.slag !== 'tom' && lage.utanDocka ? <span className="text-varning">{ord.handenUtanDocka}</span> : null}
+        <span>{raden(handens)}</span>
+        {varning ? <span className="text-varning">{varning}</span> : null}
       </output>
     </div>
   );
@@ -74,7 +88,7 @@ const Omkopplare = ({ namn, pa, onByt }: { namn: string; pa: boolean; onByt: (pa
 );
 
 /** Under Visa mer: vilken hand, och hur den spelas. Nästa steg börjar handen när ingen spelas, men aldrig om på en som är slut. */
-export function Handvalen({ hallare: { lage, spela, nasta }, hander, hand, onHand, val, onVal }: Omit<Handens, 'dockaVald'> & {
+export function Handvalen({ hallare: { lage, spela, nasta }, hander, hand, medFilm, onHand, val, onVal }: Handens & {
   onHand: (hand: Provhandval) => void;
   val: Handval;
   onVal: (nytt: Partial<Handval>) => void;
@@ -124,7 +138,7 @@ export function Handvalen({ hallare: { lage, spela, nasta }, hander, hand, onHan
           <p className="min-w-0 text-base text-svag">{ord.stegaRad}</p>
         </div>
       ) : null}
-      {val.halvFart ? <p className="text-base text-svag">{ord.halvFartRad}</p> : null}
+      {val.halvFart ? <p className="text-base text-svag">{medFilm ? ord.halvFartFilm : ord.halvFartRad}</p> : null}
     </section>
   );
 }

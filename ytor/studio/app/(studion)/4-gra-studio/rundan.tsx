@@ -16,6 +16,8 @@ const passar = ({ handling, mal }: Handled) => (rad: Handrad): boolean =>
   rad.handling === handling && (['plats', 'hand', 'kort', 'riktning'] as const).every((falt) => rad.mal[falt] === mal[falt]);
 
 type Bortval = { rader: readonly Handrad[]; bort: Handval['bort']; onBort: (bort: Handval['bort']) => void };
+/** Sant när en filmdealer delar korten. */
+type Film = { medFilm: boolean };
 
 /** Rörelserna som passar ledet. Ett bortval gäller nästa gång och bara i fliken. */
 function Rorelserna({ led, rader, bort, onBort }: Bortval & { led: Handled }) {
@@ -50,7 +52,7 @@ function Rorelserna({ led, rader, bort, onBort }: Bortval & { led: Handled }) {
   );
 }
 
-function Ledrad({ led, oppen, onOppna, onFokus, ...bortval }: Bortval & { led: Handled; oppen: boolean; onOppna: () => void; onFokus: () => void }) {
+function Ledrad({ led, medFilm, oppen, onOppna, onFokus, ...bortval }: Bortval & Film & { led: Handled; oppen: boolean; onOppna: () => void; onFokus: () => void }) {
   const id = useId();
   return (
     <li className="rounded-lg border border-linje bg-yta">
@@ -64,7 +66,7 @@ function Ledrad({ led, oppen, onOppna, onFokus, ...bortval }: Bortval & { led: H
       >
         <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-4 wrap-break-word">
           <span>{rutnamn(led)}</span>
-          <span className="text-svag">{ledtext(led)}</span>
+          <span className="text-svag">{ledtext(led, medFilm)}</span>
         </span>
         <PilNer aria-hidden className={`size-4 shrink-0 text-svag ${oppen ? 'rotate-180' : ''}`} />
       </button>
@@ -78,7 +80,7 @@ function Ledrad({ led, oppen, onOppna, onFokus, ...bortval }: Bortval & { led: H
 }
 
 /** Rundan led för led, det nyaste överst, och sist hur det gick på varje plats. Utfallet är serverns, aldrig ett belopp. */
-export function Rundan({ lage: { led, utfall }, ...bortval }: Bortval & { lage: Handlage }) {
+export function Rundan({ lage: { led, utfall }, ...bortval }: Bortval & Film & { lage: Handlage }) {
   const [alla, setAlla] = useState(false);
   /** Ledets nummer från rundans början, så att raden är densamma när nya kommer överst. */
   const [oppen, setOppen] = useState<number | null>(null);
