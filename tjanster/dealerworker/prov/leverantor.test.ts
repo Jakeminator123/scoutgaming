@@ -133,25 +133,27 @@ test('bara en öppen grind, personens ja till leverantören, leverantören som k
   assert.equal(anrop.length, 1);
 });
 
-test('ingen riktig leverantör finns: mappen har fyra filer, ingen når nätet, ingen betald typ har en kod och bara skicka.ts når köpet', async () => {
+test('ingen riktig leverantör finns: mappen har sex filer, ingen når nätet, två betalda typer har en kod men ingen koppling, och bara skicka.ts når köpet', async () => {
   const rot = join(import.meta.dirname, '..');
   // En ny fil här är en leverantör eller en väg till en. LAS-MIG.md i grund/jobb säger vad som ska vara klart innan köpen öppnas.
   const mappen = (await readdir(join(rot, 'leverantor'))).toSorted();
-  assert.deepEqual(mappen, ['film.ts', 'skicka.ts', 'typer.ts', 'underlag.ts']);
-  // Filmtjänstens klient får sin ledning som argument. Med något av det här hade den haft en egen.
-  for (const fil of mappen) {
-    assert.doesNotMatch(await readFile(join(rot, 'leverantor', fil), 'utf8'), /\bfetch\b|\bWebSocket\b|node:(?:https?|http2|net|tls)\b|\b[a-z]+:\/\//i, fil);
+  assert.deepEqual(mappen, ['film.ts', 'klient.ts', 'modell.ts', 'skicka.ts', 'typer.ts', 'underlag.ts']);
+  // Klienterna får sin ledning som argument, och köpen sin koppling. Med något av det här hade de haft en egen.
+  for (const fil of [...mappen.map((namn) => `leverantor/${namn}`), 'jobb/modellkop.ts', 'jobb/vyer.ts', 'jobb/yta.ts']) {
+    assert.doesNotMatch(await readFile(join(rot, fil), 'utf8'), /\bfetch\b|\bWebSocket\b|node:(?:https?|http2|net|tls)\b|\b[a-z]+:\/\//i, fil);
   }
-  // De kostnadsfria typerna. En betald typ får inte stå här.
+  // De kostnadsfria typerna. En betald typ får inte stå här, och en ny betald typ är ett köp till: den kräver ägarens ja.
   const FRIA = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning'];
-  assert.deepEqual(Object.keys(JOBBKODER).filter((typ) => !FRIA.includes(typ)), []);
+  assert.deepEqual(Object.keys(JOBBKODER).filter((typ) => !FRIA.includes(typ)), ['kopa-vyer', 'kopa-yta']);
   const filer = (await readdir(rot, { recursive: true })).filter((fil) => fil.endsWith('.ts') && !fil.startsWith('prov')).map((fil) => fil.replaceAll('\\', '/'));
-  const [koper, filmen]: [string[], string[]] = [[], []];
-  for (const fil of filer) {
-    const text = await readFile(join(rot, fil), 'utf8');
-    if (/\bskickaKop\b/.test(text)) koper.push(fil);
-    if (/['"][^'"\n]*\bfilm\.ts['"]/.test(text)) filmen.push(fil);
-  }
-  assert.deepEqual(koper, ['leverantor/skicka.ts']);
-  assert.deepEqual(filmen, [], 'bara proven använder klienten');
+  const texter = new Map<string, string>();
+  for (const fil of filer) texter.set(fil, await readFile(join(rot, fil), 'utf8'));
+  const medText = (monster: RegExp): string[] => [...texter].filter(([, text]) => monster.test(text)).map(([fil]) => fil).sort();
+  assert.deepEqual(medText(/\bskickaKop\b/), ['leverantor/skicka.ts']);
+  assert.deepEqual(medText(/['"][^'"\n]*\bfilm\.ts['"]/), [], 'bara proven använder filmklienten');
+  // Utan koppling tar jobbet slut innan något läses, se modell-kop.test.ts. Koderna görs därför utan argument, och på ett enda ställe.
+  assert.deepEqual(medText(/\bskapaModelltjanst\b/), ['jobb/modellkop.ts', 'leverantor/modell.ts']);
+  assert.deepEqual(medText(/\bskapaModellkop\b/), ['jobb/modellkop.ts', 'jobb/vyer.ts', 'jobb/yta.ts']);
+  assert.deepEqual(medText(/\bskapaKopa\w+\(|\bkoppling\s*:\s*\(/), ['jobb/index.ts'], 'bara proven ger en koppling');
+  assert.deepEqual(texter.get('jobb/index.ts')!.match(/\bskapaKopa\w+\(.*$/gm), ['skapaKopaVyer(),', 'skapaKopaYta(),']);
 });

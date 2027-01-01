@@ -38,6 +38,7 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 
 Ett köp kostar riktiga pengar, så reglerna är till för att det aldrig görs två gånger.
 
+- **Två typer är betalda:** `kopa-vyer` (30 minuter) och `kopa-yta` (60 minuter), båda med ett försök. De väntar själva på tjänsten. Ingen av dem går att köpa än, se *Öppna spärren*.
 - **Ett köp per jobb.** `godkannKop` köar jobbet och skriver köpet i samma transaktion, och `koa` nekar en betald typ. Behövs flera betalda anrop blir det flera jobb i samma beställning, med `efter`.
 - **Släpp alltid ut felet ur transaktionen**, som med `klart`. Jobbet köas före proven, och bara tillbakarullningen tar bort det.
 - **Samma nyckel ger samma köp**, hur det än har gått med det, taket eller priset. *Försök igen* är därför en ny nyckel, och den går bara när det förra köpet är avslutat.
@@ -58,12 +59,12 @@ Ett köp kostar riktiga pengar, så reglerna är till för att det aldrig görs 
 
 ## Öppna spärren
 
-Tre lås håller den stängd. `prov/kop-avstangd.test.ts` faller om något av dem öppnas.
+Tre lås här håller den stängd, och `prov/kop-avstangd.test.ts` faller om något av dem öppnas. Ett fjärde finns i dealerworkern: ingen kod har en koppling till en riktig tjänst eller ett svar på vad som är beviset för en persons ja, och `tjanster/dealerworker/prov/leverantor.test.ts` faller om någon får det.
 
 | Lås | Provet som faller |
 |---|---|
 | `PRISLISTOR` i `leverantorer.ts` är tom | *första låset* |
-| Ingen typ i `jobbtyper.ts` är `betald`, och dörren släpper inte ut något som köar eller skickar förbi spärren | *andra låset* |
+| Bara `kopa-vyer` och `kopa-yta` är `betald`. Ingen av dem har ett pris, så de nekas också med ett tak. Dörren släpper inte ut något som köar eller skickar förbi spärren | *andra låset* |
 | `studio.purchase_limits` har ingen rad, och ingen roll får lägga till en | *tredje låset* |
 
 Innan någon öppnar ett lås ska allt det här vara klart:
@@ -72,7 +73,13 @@ Innan någon öppnar ett lås ska allt det här vara klart:
 2. En påhittad figur har raderats hos leverantören, med svaret sparat som bevis. Det gäller före varje verklig person.
 3. Sidan finns där ett oklart köp reds ut, också med ett nummer som bara leverantören har, och samtycket till att skicka till en leverantör (6.4-5).
 4. Det är prövat vad leverantören har kvar när den säger nej. Kan den neka och ändå behålla en fil ska klienten kasta, eller så behövs ett eget läge som raderingen räknar.
-5. Leverantören, dess prislista och den betalda typen är byggda (6.7-F7 och 6.8-F2), och kommandot som skriver raden i taket (6.7-6).
+5. Kopplingen till tjänsten och dess prislista är byggda, och kommandot som skriver raden i taket (6.7-6). Klienterna och de två betalda typerna finns (6.8-F2 och 6.7-F7).
+6. `innehall/personer` har en dörr som känner igen beviset för en persons ja, `arSamtyckesbevis(tx, filId)`, och den ges som `arBevis` bredvid kopplingen. Utan den skickar dealerworkern ingen bild av en person.
+7. Det är prövat att den riktiga tjänsten går att fråga på vår referens, alltså köpets id. Annars går ett tappat svar inte att reda ut.
+8. Ett köp som leverantören säger är misslyckat, utan ett belopp som går att läsa, går att avsluta. I dag kräver `avslutaKop` ett helt tal. Köpet står därför öppet, räknas med högsta priset mot dygnets tak utan slut, spärrar sitt mål och kan inte få ett bevis för raderingen. `Koputfall` behöver ett misslyckat med `krediter: null`. Databasen och räkningen av taket klarar det redan.
+9. Koden som ber leverantören radera och sparar svaret på köpet finns (6.8-2). Raderingen av en person väntar på det för varje köp som har ett nummer, också ett misslyckat.
+10. Det är bestämt vad som händer när leverantören drar mer än det högsta priset. I dag sparas det verkliga beloppet och jobbet säger det, men nästa köp stoppas bara av dygnets tak.
+11. En film tvättas från sina uppgifter innan den skickas, som bilderna gör i dag. Det gäller filmköpen.
 
 Ändra sedan provet i samma PR som öppnar låset, så att det säger exakt vad som är öppet.
 
@@ -98,7 +105,7 @@ Den som köar flera mål i en transaktion gör det i sorterad ordning efter mål
 
 1. Lägg till ordet i `JOBBTYPER` i `typer.ts`.
 2. Skriv raden i `jobbtyper.ts`: försök, tidsgräns, lease, betald, om den går att avbryta och vilket ändamål beviset ska ha. En betald typ har alltid ett försök och ändamålet `leverantor`. Den behöver också ett pris i `leverantorer.ts`, och först allt under *Öppna spärren*.
-3. Skriv raden i `FACIT` i `prov/jobbtyper.test.ts`, med om typen är betald.
+3. Skriv raden i `FACIT` i `prov/jobbtyper.test.ts`, med om typen är betald. En ny betald typ ändrar också *andra låset*, och kräver ägarens ja.
 4. Behöver payloaden en kod i ett nytt fält läggs fältet i `KODFALT`. Lägg aldrig till ett fält som en människa fyller i: ett förnamn går inte att skilja från en kod.
 5. Behöver målet ett nytt ord läggs det i `MALORD`, på samma villkor.
 

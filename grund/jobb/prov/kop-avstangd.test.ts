@@ -29,15 +29,22 @@ test('första låset: ingen leverantör har en prislista, så inget har ett pris
   }
 });
 
-test('andra låset: ingen jobbtyp är betald, så ett godkännande nekas också med ett tak, och dörren har ingen väg förbi', async () => {
-  assert.deepEqual(Object.entries(REGLER).filter(([, regel]) => regel.betald).map(([typ]) => typ), []);
+test('andra låset: bara två jobbtyper är betalda, varje godkännande nekas också med ett tak, och dörren har ingen väg förbi', async () => {
+  const betalda = Object.entries(REGLER).filter(([, regel]) => regel.betald).map(([typ]) => typ);
+  assert.deepEqual(betalda, ['kopa-vyer', 'kopa-yta']);
   // Bara namnen som får finnas. Med koaBetalt eller markeraSkickat ute går det att köa eller skicka utan spärren.
   assert.deepEqual(Object.keys(dorren).filter((namn) => /kop|betal|skicka|pris|planera|regler|redut/i.test(namn)).sort(),
     ['KOPLAGEN', 'avslutaKop', 'godkannKop', 'kopLage', 'lasKop', 'planera', 'redUt', 'skickaKop']);
   const id = await laggInBestallning(admin, 820);
   try {
     await admin.query("INSERT INTO studio.purchase_limits (provider, per_purchase, per_day, approver_id) VALUES ('leverantor-1', 100, 100, $1)", [SKAPARE]);
-    for (const typ of dorren.JOBBTYPER) await assert.rejects(godkann(id, typ), medKod('felformad'), typ);
+    // De betalda saknar ett pris, och de andra går aldrig att köpa.
+    for (const typ of dorren.JOBBTYPER) await assert.rejects(godkann(id, typ), medKod(betalda.includes(typ) ? 'kop_avstangt' : 'felformad'), typ);
+    for (const typ of ['kopa-vyer', 'kopa-yta'] as const) {
+      await assert.rejects(transaktion(studio, (tx) => dorren.koa(tx, {
+        typ, payload: {}, bestallning: null, mal: `dealer/${DEALER.utanPerson}/1`, person: null, efter: null, skapadAv: SKAPARE, nu: NU,
+      })), medKod('felformad'), `${typ} utan köp`);
+    }
     assert.equal((await dorren.kopLage(studio, { leverantor: 'leverantor-1', nu: NU })).avstangt, true, 'ett tak räcker inte');
   } finally {
     await admin.query('DELETE FROM studio.purchase_limits');
