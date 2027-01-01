@@ -7,8 +7,8 @@ import { baknyckel, skapaBakare, type Docka } from '../baka.ts';
 import { lasBakning, packaBakning, stallningVid, type Bakning } from '../bakfil.ts';
 import { dealerlage, forScen, fotstod, loadFigure, lyftkurva, planeraSarg, poseOfFrame, type Figure } from '../figur/index.ts';
 import { handmatare } from '../kontakt.ts';
-import { provposer, UTANFOR, type Ruta } from './gor-facit.ts';
-import { docka, dockaMedDeladHandled, FILM, KORT_CM, lagHandled, LAGEN, NAMN, rorelseUr, rutorUr } from './provrorelse.ts';
+import { UTANFOR, type Ruta } from './gor-facit.ts';
+import { docka, dockaMedDeladHandled, FILM, KORT_CM, lagHandled, LAGEN, NAMN, overSargen, pose, rorelseUr, rutorUr, upp, vriden } from './provrorelse.ts';
 
 const NARA_MM = 0.1;
 const ladda = (d: Docka): Promise<Figure> => loadFigure(forScen(d.fil), d.lage === 'person' ? { person: true, provLangdCm: d.langdCm } : {});
@@ -47,22 +47,6 @@ function lagst(figur: Figure, bakning: Bakning, tider: readonly number[]): numbe
 }
 const tatt = (rutor: number): number[] => Array.from({ length: (rutor - 1) * 4 + 1 }, (_, i) => i / 4);
 
-const pose = (namn: string): Ruta => provposer().find((p) => p.namn === namn)!.ruta;
-type Arm = Ruta['R'];
-const medHoger = (ruta: Ruta, flytta: (p: number[]) => number[]): Ruta => {
-  const { R } = ruta;
-  const arm: Arm = { ...R, e: flytta(R.e), w: flytta(R.w), p: R.p.map(flytta) };
-  return { ...ruta, R: arm };
-};
-/** Höger hand vriden runt underarmen, i grader. */
-function vriden(ruta: Ruta, grader: number): Ruta {
-  const handled = new Vector3().fromArray(ruta.R.w);
-  const langs = handled.clone().sub(new Vector3().fromArray(ruta.R.e)).normalize();
-  return medHoger(ruta, (p) => new Vector3().fromArray(p).sub(handled).applyAxisAngle(langs, (grader * Math.PI) / 180).add(handled).toArray());
-}
-/** Höger hand så högt att den aldrig kommer nära filten. */
-const upp = (ruta: Ruta): Ruta => medHoger(ruta, ([x, y, z]) => [x!, y! + 0.15, z!]);
-
 /** Bakar rörelsen och jämför varje led med figurmodellen, ruta för ruta. Svarar med det mesta som läget person har lagt till. */
 async function jamfor(d: Docka, rorelse: Rorelse, vad: string): Promise<{ stod: number; lyft: number; sarg: number }> {
   const [facit, figur] = [await ladda(d), await ladda(d)];
@@ -89,14 +73,7 @@ for (const lage of LAGEN) {
 }
 
 test('person: fotstödet, armbågens lyft och armens väg över sargen följer med i filen', async () => {
-  // Vänster hand går fort lågt över sargen till skon, nuddar den mitt i klippet och går samma väg tillbaka.
-  const skon = pose('vid skon');
-  const rutor = Array.from({ length: 21 }, (_, n): Ruta => {
-    const del = Math.min(1, Math.max(0, Math.abs(n - 10) - 1) / 6);
-    const flytta = (p: number[]): number[] => [p[0]! - 0.2 * del, p[1]! - 0.02 * del, p[2]! + 0.06 * del];
-    return { ...skon, card: null, L: { ...skon.L, e: flytta(skon.L.e), w: flytta(skon.L.w), p: skon.L.p.map(flytta) } };
-  });
-  const { stod, lyft, sarg } = await jamfor(docka('person', undefined, KORT_CM), rorelseUr(rutor), 'till skon');
+  const { stod, lyft, sarg } = await jamfor(docka('person', undefined, KORT_CM), overSargen(), 'till skon');
   // Är något av dem noll prövar jämförelsen ingenting.
   assert.ok(stod > 5 && lyft > 3 && sarg > 0.1, `fotstöd ${stod} cm, lyft ${lyft} cm, sarg ${sarg} radianer`);
 });

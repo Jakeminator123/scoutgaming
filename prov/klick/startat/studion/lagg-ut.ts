@@ -1,4 +1,4 @@
-// Stegen för att lägga ut en scen, till studion.test.ts: från steg 4 till Scouts lobby med bara tangentbordet. Inga egna prov.
+// Stegen för att lägga ut en scen, till gra-studion.test.ts: från steg 4 till Scouts lobby med bara tangentbordet. Inga egna prov.
 // Stegen väntar på text och val, aldrig på 3D-scenen eller en tid.
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';

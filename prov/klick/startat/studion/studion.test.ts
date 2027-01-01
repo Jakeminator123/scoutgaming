@@ -1,5 +1,5 @@
-// Studion i Chrome, genom den startade webben: de fem stegen, personerna, dealern, kartan, tagningsplanen, Lägg ut, och webben när
-// studion saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
+// Studion i Chrome, genom den startade webben: de fem stegen, personerna, dealern, kartan, tagningsplanen, och webben när studion
+// saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
 // Ett nytt fall för studion läggs här, men ett för den grå studion i gra-studion.test.ts. Chefen och bolaget står i start.test.ts
 // och spelaren i spelaren.test.ts, i ../sidan. Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from 
 import { provaFilmdealern } from './filmdealern.ts';
 import { GRA_STUDION } from '../sidan/gra-studio.ts';
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
-import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
+import { provaJustera } from './justera.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
@@ -202,6 +202,15 @@ test('steg 3: det valda klippet och dess grannar spelas med dockan, inget hämta
   await provaSpelaPaKartan(sida, adress, () => riktiga(fel));
 });
 
+test('steg 3: Justera med bara tangentbordet: handen flyttas, talet säger vad som blev, Ångra och Klar, och inget sparas', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaJustera(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
 test('tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter', async (t) => {
   await laggInFilmdealern(igang);
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
@@ -220,20 +229,6 @@ test('steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en
   await framme(sida, '/logga-in/roll');
   const vag = await provaTagningen(sida, adress, pool, scout.namn);
   await provaTagningensGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord), vag);
-  assert.deepEqual(riktiga(fel), []);
-});
-
-test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning', async (t) => {
-  const loggaIn = async () => {
-    const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-    t.after(stangFonster);
-    await fyllOchSkicka(sida, scout.namn, scout.losenord);
-    await framme(sida, '/logga-in/roll');
-    return { sida, fel };
-  };
-  // Provdockan görs i kod och kan ta längre tid än alla stegen, så den läggs in under inloggningen.
-  const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool)]);
-  await provaLaggUt(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });
 

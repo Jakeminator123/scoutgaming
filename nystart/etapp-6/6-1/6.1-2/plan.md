@@ -81,7 +81,7 @@ Båda rutterna är `POST`, `skyddad()`, scout, utvecklare, `scen.tilldela`. Nej:
 | `startat/studion/scenrutterna.test.ts`, stegen i `lagg-ut-rutterna.ts` (ny) | **S** Allt eller inget, med fel i journalen. **S** Två klick. **S** Nytt spel öppnas, pausat öppnas inte. **S** Spelen följer, bolagets val lika före och efter. **S** Återkallad scen. **S** Filmens granskning. **S** Bordet byts (`spelen.ts` med en påhittad film). **S** Låsen med två anslutningar: radering åt båda hållen, och ett bolags publicering. Utloggad, bolag, Scout utan vyn, chef, trasig kropp. Ett bolag som inte valdes får inget. Förkontrollen skriver inget. 50 spel, tiden i kvittot | 13 | B |
 | `ytor/studio/prov/rutter.test.ts` | Kropparna har exakt sina fält | 1 | B |
 | `5-lagg-ut/prov/laggforsok.test.ts` (ny) | Två tryck ger en fråga, tappat svar ger samma nyckel, 409 `inaktuell` försöker en gång, varje nej har sin mening | 8 | C |
-| `startat/studion/studion.test.ts`, stegen i `lagg-ut.ts` (ny) | Från steg 4 till Scouts lobby, med bara tangentbord. Under 30 s: jobbet går från 143 till omkring 170 av 200 (skattat) | 1 | C |
+| `startat/studion/gra-studion.test.ts`, stegen i `lagg-ut.ts` (ny) | Från steg 4 till Scouts lobby, med bara tangentbord. Under 30 s, i jobbet `klick-studion-2` | 1 | C |
 
 Provet av *Lägg ut* mot en databas ligger i klickmappen, för ett beroende på databasprovet i `ytor/studio` fäller `verktyg/ci.test.ts` (läst).
 
@@ -105,7 +105,7 @@ Provet av *Lägg ut* mot en databas ligger i klickmappen, för ett beroende på 
 
 1. **Ta in del A som egen PR före resten.** Den rör en fil i `tjanster/dealerworker`, där ett annat led arbetar: bara `id.ts`, och id:na är desamma.
 2. **Bordets fil finns inte i produktens databas** (antaget: inget kommando lägger in den). Tills någon sparar ett bord med fil ser spelaren ett platt bord. Startinnehållet bör göra det.
-3. **Klickfallet ligger i `studion.test.ts`,** för `gra-studion.test.ts` delas i ett annat led. Flyttas den grå studion bör fallet följa med.
+3. **Klickfallet ligger i `gra-studion.test.ts`,** sist. Med *Justera* (6.6-1) och ett flöde på 30 sekunder till är `klick-studion-1` över sin budget.
 4. **Exemplet i visningen** (`ytor/webb/app/visning/studio/lagg-ut.tsx`) skulle bort i samma PR enligt förplanen. Det ligger utanför leveransens mappar, så det är kvar.
 5. **Startinnehållet stannar** nästa gång om en av dess egna scener har lagts ut med nytt namn (sagt redan i 6.1-1).
 6. **Startprogrammet lägger inte in rummen** med de id:n som *Lägg ut* söker. Därför är varje rum en brist lokalt.
