@@ -9,6 +9,7 @@ import { arObjekt, hamta as hamtaSvar, posta, type Postsvar } from '../../../del
 import type { Foljdsvar, Raderingsfraga } from '../../../personrutter.ts';
 import { personer } from '../../../texter/personer.ts';
 import { ettITaget } from './personforsok.ts';
+import { beteckning } from './personlage.ts';
 
 const ord = personer.radera;
 
@@ -26,10 +27,17 @@ export type Raderingsutfall = { lage: 'borjad'; jobb: Jobbuppgift } | { lage: 'r
 
 const allaSpel = ({ bolag }: Foljdsvar['spel']): number => bolag.reduce((summa, { spel }) => summa + spel.length, 0);
 
-/** Raderna före spelens namn, i ordning. Också noll sägs, så att ingen undrar. Arbeten nämns bara när det finns några. */
-export function foljdrader({ foljd, spel }: Foljdsvar, vag: Raderingsvag): string[] {
+/**
+ * Raderna före spelens namn, i ordning. Vem det gäller står alltid, också när följden inte gick att läsa och svar är null. Också
+ * noll sägs, så att ingen undrar. Arbeten nämns bara när det finns några.
+ */
+export function foljdrader(svar: Foljdsvar | null, vag: Raderingsvag, personId: string): string[] {
+  const vem = ord.vem(beteckning(personId));
+  if (svar === null) return [vem];
+  const { foljd, spel } = svar;
   return [
     ...(vag === 'samtycket' ? [ord.samtycketRad] : []),
+    vem,
     ord.filer(foljd.filer),
     ord.dealrar(foljd.dealrar),
     ...(foljd.jobb > 0 ? [ord.arbeten(foljd.jobb)] : []),

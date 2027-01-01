@@ -54,6 +54,10 @@ export const personer = {
   tomt: 'Inga personer än',
   tomtRad: 'Tryck på Ny person för att lägga till den första.',
   utanNamn: 'Raderad person',
+  /** Under namnet på kortet. Två personer får heta lika. */
+  beteckning: (tecken: string): string => `Beteckning ${tecken}`,
+  /** I ett val, när någon annan i listan heter likadant. */
+  medBeteckning: (namn: string, tecken: string): string => `${namn} (${tecken})`,
   lagen,
 
   /** Står överst så länge texten är ett utkast. */
@@ -127,6 +131,8 @@ export const personer = {
     /** Överst när rutan öppnades med Ta tillbaka samtycket. */
     samtycketRad: 'Tar du tillbaka samtycket raderas allt om personen.',
 
+    /** Alltid i rutan, för två personer får heta lika. */
+    vem: (tecken: string): string => `Det gäller personen med beteckningen ${tecken}. Den står under namnet på kortet.`,
     filer: (antal: number): string => (antal === 0 ? 'Personen har inga filer.' : antal === 1 ? '1 fil tas bort.' : `${antal} filer tas bort.`),
     dealrar: (antal: number): string =>
       antal === 0 ? 'Personen har ingen dealer.' : antal === 1 ? '1 dealer tas bort.' : `${antal} dealrar tas bort.`,

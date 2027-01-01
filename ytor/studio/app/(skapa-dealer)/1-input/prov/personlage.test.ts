@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { KORTLAGEN } from '@scout/innehall-personer/format';
-import { arUtkast, kortvisning } from '../personlage.ts';
+import { KORTLAGEN, type Kortlage } from '@scout/innehall-personer/format';
+import { arUtkast, kortvisning, valbaraPersoner } from '../personlage.ts';
 
 test('varje läge har sitt eget ord, säger vad som gäller, och ett ja till ett utkast sägs rakt ut som inget ja', () => {
   const alla = KORTLAGEN.map((lage) => ({ lage, ...kortvisning(lage) }));
@@ -21,4 +21,15 @@ test('varje knapp finns bara i sitt läge, och den som raderas eller är raderad
   assert.deepEqual(med(({ ton }) => ton === 'godkant'), ['klar']);
   // Ett ja till ett utkast syns inte i läget. Därför går det att ta tillbaka också när samtycket saknas.
   assert.deepEqual(med(({ taTillbaka }) => taTillbaka), [...(arUtkast ? ['samtycke-saknas'] : []), 'bevis-saknas', 'klar']);
+});
+
+test('i valet står beteckningen efter namnet bara när någon annan i listan heter likadant, också en som inte är klar', () => {
+  const person = (slut: string, namn: string | null, lage: Kortlage = 'klar') => ({ id: `00000000-0000-4000-8000-000000${slut}`, namn, lage });
+  const personer = [
+    person('1a2b3c', 'Provperson A'), person('4d5e6f', 'Provperson A'), person('777777', 'Provperson B'),
+    person('888888', 'Provperson C'), person('999999', 'Provperson C', 'bevis-saknas'), person('aaaaaa', null, 'raderad'),
+  ];
+  assert.deepEqual(valbaraPersoner(personer).map(({ id, namn }) => [id.slice(-6), namn]), [
+    ['1a2b3c', 'Provperson A (1A2B3C)'], ['4d5e6f', 'Provperson A (4D5E6F)'], ['777777', 'Provperson B'], ['888888', 'Provperson C (888888)'],
+  ]);
 });

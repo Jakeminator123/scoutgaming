@@ -66,7 +66,7 @@ export function Radering({ person, lage, jobb, taTillbaka, beskrivs, levande, on
       )}
       {forst === null ? null : (
         <Raderingsruta
-          namn={person.namn ?? ''}
+          person={person}
           radering={radering}
           forst={forst}
           onStang={() => setForst(null)}
@@ -79,8 +79,8 @@ export function Radering({ person, lage, jobb, taTillbaka, beskrivs, levande, on
 }
 
 /** Vad som försvinner, och fältet där personens namn skrivs. Finns bara medan den är öppen. */
-function Raderingsruta({ namn, radering, forst, onStang, onBorjat, onLasOm }: {
-  namn: string;
+function Raderingsruta({ person, radering, forst, onStang, onBorjat, onLasOm }: {
+  person: Person;
   radering: Radering;
   forst: Forst;
   onStang(): void;
@@ -88,6 +88,7 @@ function Raderingsruta({ namn, radering, forst, onStang, onBorjat, onLasOm }: {
   /** Stänger rutan och läser om sidan: personen är redan raderad, eller så vet ingen om raderingen började. */
   onLasOm(): void;
 }) {
+  const namn = person.namn ?? '';
   const [svar, setSvar] = useState(forst.svar);
   const [fel, setFel] = useState(forst.fel);
   const [skrivet, setSkrivet] = useState('');
@@ -133,7 +134,7 @@ function Raderingsruta({ namn, radering, forst, onStang, onBorjat, onLasOm }: {
     <Bekrafta
       oppen
       rubrik={forst.vag === 'samtycket' ? ord.samtycketRubrik(namn) : ord.rubrik(namn)}
-      foljder={svar === null ? [] : foljdrader(svar, forst.vag)}
+      foljder={foljdrader(svar, forst.vag, person.id)}
       knapp={ord.ja}
       slag="fara"
       arbetar={arbetar}

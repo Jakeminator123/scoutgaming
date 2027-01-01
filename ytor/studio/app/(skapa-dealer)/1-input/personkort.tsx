@@ -11,7 +11,7 @@ import { personer as ord } from '../../../texter/personer.ts';
 import { Bevis } from './bevis.tsx';
 import { type Dealerutanperson, Knyt } from './knyt.tsx';
 import { type Personfel, skapaSamtycke } from './personforsok.ts';
-import { arUtkast, kortvisning } from './personlage.ts';
+import { arUtkast, beteckning, kortvisning } from './personlage.ts';
 import { Radering } from './radera.tsx';
 
 /**
@@ -46,14 +46,22 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
     setSparat(vad);
     onAndrat();
   };
-  const gemensamt = { person: person.id, beskrivs: `${id}-namn`, levande, onOppna: () => setSparat(null) };
+  const beskrivs = `${id}-namn ${id}-beteckning`;
+  const gemensamt = { person: person.id, beskrivs, levande, onOppna: () => setSparat(null) };
 
   return (
     <Kort className="flex h-full flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <h3 id={`${id}-namn`} className="min-w-0 text-lg wrap-anywhere">
-          {person.namn ?? ord.utanNamn}
-        </h3>
+        <div className="min-w-0">
+          <h3 id={`${id}-namn`} className="text-lg wrap-anywhere">
+            {person.namn ?? ord.utanNamn}
+          </h3>
+          {lage === 'raderad' ? null : (
+            <p id={`${id}-beteckning`} className="text-sm text-svag">
+              {ord.beteckning(beteckning(person.id))}
+            </p>
+          )}
+        </div>
         <Marke ton={ton}>{laget}</Marke>
       </div>
       {/* Ovanför knapparna, så att det syns där man tryckte. Finns från början, så att skärmläsaren läser det som kommer. */}
@@ -67,7 +75,7 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
             {lamnaBevis ? <Bevis {...gemensamt} onLamnat={sparade(ord.bevis.sparat)} /> : null}
             {knytDealer ? <Knyt {...gemensamt} dealrar={dealrar} onKnuten={sparade(ord.knyt.knuten)} /> : null}
             {last === null ? null : (
-              <Knapp disabled aria-describedby={`${id}-namn ${id}-last`}>
+              <Knapp disabled aria-describedby={`${beskrivs} ${id}-last`}>
                 {ord.taEmot.knapp}
               </Knapp>
             )}
@@ -85,7 +93,7 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
           lage={lage}
           jobb={borjat !== null && jobb?.id !== borjat.id ? borjat : jobb}
           taTillbaka={taTillbaka}
-          beskrivs={`${id}-namn`}
+          beskrivs={beskrivs}
           levande={levande}
           onBorjat={(nytt) => {
             setBorjat(nytt);
