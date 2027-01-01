@@ -54,22 +54,24 @@ const FEL_FOR_KOD: Readonly<Record<string, Valfel>> = {
   inaktuell: 'krock', saknas: 'borta', person_raderas: 'raderas', raderad: 'raderas', ej_inloggad: 'utloggad', nekad: 'nekad',
 };
 
+const INAKTUELL = { ok: false, kod: 'inaktuell', tappat: false } as const;
+
 export const klippnyckeln = ({ klipp }: Pick<Klipprad, 'klipp'>): string =>
   (klipp.slag === 'film' ? `film ${klipp.id}` : `rorelse ${klipp.id} ${klipp.version}`);
 
 /**
  * En begäran per ändrad rad, i svarets ordning. Revisionen är den som raden fick, så en rad som någon annan har ändrat sedan dess
- * skrivs inte över. `visad` är raden som den var före trycket.
+ * skrivs inte över. Ett annat klipp som har blivit förval sedan dess syns inte i revisionen, och därför tas bara en ledig plats.
+ * `visad` är raden som den var före trycket.
  *
  * Null när klippet inte hade något val förut: servern kan inte göra det nytt igen, bara bortvalt. De tre valen på raden räcker då.
  */
 function tillbaka(dealerId: string, andrade: readonly Andrad<Valrad>[], visad: Klipprad): readonly Klippvalsbegaran[] | null {
   if (!visad.valt && andrade.some(({ fore }) => !fore)) return null;
   return andrade.map(({ fore, efter: { klipp, revision } }): Klippvalsbegaran => {
-    const raden = { slag: 'val', dealerId, klipp, revision } as const;
-    // Raden fanns inte förut. För en rörelse vet servern vad listan säger. För ett filmklipp måste det stå här, och det är valet som
-    // gällde: listans är ett annat när dealern har ett eget förval på kortet.
-    if (!fore) return { ...raden, val: klipp.slag === 'film' ? visad.val : null };
+    const raden = { slag: 'val', dealerId, klipp, revision, baraLedigt: true } as const;
+    // Raden fanns inte förut. Valet som gällde är inte alltid listans: har dealern ett eget förval på kortet är listans variant.
+    if (!fore) return { ...raden, val: visad.val };
     const { val, hurOfta, slutord, styrs, beskrivning, stamning } = fore;
     return { ...raden, val, hurOfta, slutord, styrs, beskrivning, stamning };
   });
@@ -82,8 +84,8 @@ function tillbaka(dealerId: string, andrade: readonly Andrad<Valrad>[], visad: K
  */
 export function skapaKlippforsok(dealerId: string, { hamta = fetch }: { hamta?: typeof fetch } = {}) {
   let lage = VILAR;
-  /** Det som är kvar att ta tillbaka av det senaste valet. */
-  let kvar: { readonly klipp: string; readonly begaran: readonly Klippvalsbegaran[] } | null = null;
+  /** Det som är kvar att ta tillbaka av det senaste valet. `tappat`: den första begäran är skickad en gång, men svaret kom inte. */
+  let kvar: { readonly klipp: string; readonly begaran: readonly Klippvalsbegaran[]; readonly tappat?: true } | null = null;
   const lyssnare = new Set<() => void>();
   const byt = (nytt: Partial<Forsokslage>): void => {
     lage = { ...lage, ...nytt, angras: kvar?.klipp ?? null };
@@ -161,16 +163,17 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch }: { hamta?: 
     },
     /**
      * Tar tillbaka det senaste valet, en gång. Ett tappat svar får prövas igen: det som redan är tillbaka ändras inte av samma
-     * begäran. Därför räknas också `oforandrat` som ångrat.
+     * begäran, och då är `oforandrat` ångrat. Annars har någon annan ändrat raden sedan valet, och det är en krock.
      */
     angra: async (): Promise<boolean> => {
       const val = kvar;
       if (!val) return false;
       return ettForsok(val.klipp, async () => {
         for (const [nr, begaran] of val.begaran.entries()) {
-          const svar = await spara(begaran);
+          const kom = await spara(begaran);
+          const svar = kom.ok && kom.data.utfall === 'oforandrat' && !(nr === 0 && val.tappat) ? INAKTUELL : kom;
           if (svar.ok) continue;
-          kvar = svar.tappat ? { ...val, begaran: val.begaran.slice(nr) } : null;
+          kvar = svar.tappat ? { ...val, begaran: val.begaran.slice(nr), tappat: true } : null;
           return nr === 0 ? handelsen(svar) : { slag: 'halvvags', fel: felet(svar) };
         }
         kvar = null;

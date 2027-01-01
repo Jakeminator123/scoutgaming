@@ -110,25 +110,24 @@ test('Ångra går en gång, med en begäran per ändrad rad i svarets ordning oc
   );
   await forsok.valj(rad({ revision: 2 }), 'forval');
   assert.equal(await forsok.angra(), true);
-  const tomma = { beskrivning: null, stamning: null };
+  const lika = { slag: 'val', dealerId: DEALER, baraLedigt: true, stamning: null };
   assert.deepEqual(anrop.slice(1).map(({ kropp }) => kropp), [
-    { slag: 'val', dealerId: DEALER, klipp: rorelsen(1), revision: 3, val: 'variant', hurOfta: 'sallan', slutord: 'b', styrs: false, ...tomma },
-    { slag: 'val', dealerId: DEALER, klipp: rorelsen(2), revision: 8, val: 'forval', hurOfta: null, slutord: null, styrs: true, ...tomma, beskrivning: 'Lugnt.' },
+    { ...lika, klipp: rorelsen(1), revision: 3, val: 'variant', hurOfta: 'sallan', slutord: 'b', styrs: false, beskrivning: null },
+    { ...lika, klipp: rorelsen(2), revision: 8, val: 'forval', hurOfta: null, slutord: null, styrs: true, beskrivning: 'Lugnt.' },
   ]);
   assert.deepEqual(forsok.lage(), { ...VILAR, sist: { klipp: klippnyckeln(rad()), hande: { slag: 'angrat' } } });
   assert.equal(await forsok.angra(), false);
 });
 
-test('Ångra på en ny rad tar bort valet, och ett filmklipp får tillbaka det som gällde, också när listans är ett annat', async () => {
-  for (const [klipp, listans, gallde, val] of [
-    [rorelsen(1), 'variant', 'variant', null], [rorelsen(1), 'forval', 'variant', null], [filmen(1), 'forval', 'forval', 'forval'],
-    // Dealern har ett annat klipp som förval. Listans förval hade tagit platsen från det.
-    [filmen(1), 'forval', 'variant', 'variant'],
+test('Ångra på en ny rad ger klippet det som gällde, också när listans är ett annat', async () => {
+  // Har dealern ett annat klipp som förval är listans förval variant.
+  for (const [klipp, listans, gallde] of [
+    [rorelsen(1), 'variant', 'variant'], [rorelsen(1), 'forval', 'variant'], [filmen(1), 'forval', 'forval'], [filmen(1), 'forval', 'variant'],
   ] as const) {
     const { anrop, forsok } = riggad(ja({ fore: null, efter: valrad({ klipp, val: 'bortvald' }) }), ja({ fore: null, efter: valrad({ klipp, revision: 2 }) }));
     await forsok.valj(rad({ klipp, listans, val: gallde }), 'bortvald');
     await forsok.angra();
-    assert.deepEqual(anrop[1]!.kropp, { slag: 'val', dealerId: DEALER, klipp, revision: 1, val }, `${klipp.slag}, listans ${listans} och ${gallde}`);
+    assert.deepEqual(anrop[1]!.kropp, { slag: 'val', dealerId: DEALER, klipp, revision: 1, baraLedigt: true, val: gallde }, `${klipp.slag}, listans ${listans} och ${gallde}`);
   }
 });
 
@@ -151,6 +150,15 @@ test('det första valet på ett klipp som inget gällde för går inte att ångr
       assert.equal(forsok.lage().angras, klippnyckeln(nu));
     }
   }
+});
+
+test('har raden redan blivit som förut utan att Ångra gjorde det är det en krock, och ingen fler rad skickas', async () => {
+  const fore = valrad({ val: 'variant', revision: 1 });
+  const andra = valrad({ klipp: rorelsen(2) });
+  const { anrop, forsok } = riggad(ja({ fore, efter: valrad({ revision: 2 }) }, { fore: andra, efter: { ...andra, val: 'variant', revision: 2 } }), oforandrat({ ...fore, revision: 3 }));
+  await forsok.valj(rad({ revision: 1 }), 'forval');
+  assert.equal(await forsok.angra(), true);
+  assert.deepEqual([anrop.length, forsok.lage()], [2, { pagar: null, sist: { klipp: klippnyckeln(rad()), hande: { slag: 'fel', fel: 'krock' } }, angras: null }]);
 });
 
 test('ett Ångra vars svar tappades går att pröva igen, och är gjort också när servern svarar att inget ändrades', async () => {

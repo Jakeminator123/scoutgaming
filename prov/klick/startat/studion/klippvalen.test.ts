@@ -311,6 +311,9 @@ const nyFlik = (natet: (skicka: Skicka) => Promise<Response> = (skicka) => skick
       return natet(() => PUT(new Request(`${URSPRUNG}/api/klippval`, { method: 'PUT', headers, body: val!.body! }), { params: Promise.resolve({}) }));
     },
   });
+const tappa = (): never => {
+  throw new TypeError('nätet bröts');
+};
 type Ett = { slag: string; id: string };
 const raden = async ({ id }: Ett): Promise<{ val: string; revision: number } | undefined> =>
   (await admin.query<{ val: string; revision: number }>('SELECT choice AS val, revision FROM studio.clip_choices WHERE coalesce(motion_id, clip_id) = $1', [id])).rows[0];
@@ -326,6 +329,76 @@ async function kortet(): Promise<[a: Ett, b: Ett, c: Ett]> {
   return [a, b, c];
 }
 const KROCK = { slag: 'fel', fel: 'krock' };
+const ANGRAT = { slag: 'angrat' };
+
+test('två flikar: Ångra säger krock och skriver inget när ett annat klipp har blivit förval sedan valet', async () => {
+  // Valet som ångras tog platsen från A eller tömde den.
+  for (const [vad, valt, val, blev] of [
+    ['B blev förval', 1, 'forval', ['variant', 'variant', 'forval']], ['A blev variant', 0, 'variant', ['variant', 'variant', 'forval']],
+    ['A blev bortvalt', 0, 'bortvald', ['bortvald', 'variant', 'forval']],
+  ] as const) {
+    const klippen = await kortet();
+    const [flik1, flik2] = [nyFlik(), nyFlik()];
+    await flik1.valj(await visat(klippen[valt]), val);
+    await flik2.valj(await visat(klippen[2]), 'forval');
+    const fore = await allt();
+    assert.equal(await flik1.angra(), true, vad);
+    assert.deepEqual([flik1.lage().sist?.hande, flik1.lage().angras, await valen(...klippen)], [KROCK, null, blev], vad);
+    assert.deepEqual(await allt(), fore, vad);
+  }
+  // Listans förval, som dealern inte har någon rad för.
+  const [, , c] = await kortet();
+  const listans = await nyttKlipp();
+  const flik1 = nyFlik();
+  await flik1.valj(await visat(listans, { val: 'forval', listans: 'forval' }), 'bortvald');
+  await nyFlik().valj(await visat(c), 'forval');
+  await flik1.angra();
+  assert.deepEqual([flik1.lage().sist?.hande, await valen(listans, c)], [KROCK, ['bortvald', 'forval']]);
+});
+
+test('två flikar: blir ett annat klipp förval mitt i Ångra står det kvar, och Ångra säger att bara en del är gjord', async () => {
+  const klippen = await kortet();
+  let nr = 0;
+  // Den tredje begäran är den som ger A platsen tillbaka.
+  const flik1 = nyFlik(async (skicka) => {
+    if (++nr === 3) await nyFlik().valj(await visat(klippen[2]), 'forval');
+    return skicka();
+  });
+  await flik1.valj(await visat(klippen[1]), 'forval');
+  await flik1.angra();
+  assert.deepEqual([nr, flik1.lage().sist?.hande, await valen(...klippen)], [3, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']]);
+});
+
+test('Ångra efter ett tappat svar: samma tryck igen blir klart, men ett nyare förval står kvar', async () => {
+  for (const [vad, tappat, nyare, hande, blev] of [
+    ['begäran kom aldrig fram', 'begaran', false, ANGRAT, ['forval', 'variant', null]],
+    ['svaret kom aldrig fram', 'svaret', false, ANGRAT, ['forval', 'variant', null]],
+    ['begäran kom aldrig fram, och C blev förval', 'begaran', true, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']],
+    ['svaret kom aldrig fram, och C blev förval', 'svaret', true, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']],
+  ] as const) {
+    const klippen = await kortet();
+    let nr = 0;
+    const flik1 = nyFlik(async (skicka) => {
+      if (++nr !== 2) return skicka();
+      if (tappat === 'svaret') await skicka();
+      return tappa();
+    });
+    await flik1.valj(await visat(klippen[1]), 'forval');
+    assert.equal(await flik1.angra(), false, vad);
+    if (nyare) await nyFlik().valj(await visat(klippen[2]), 'forval');
+    assert.equal(await flik1.angra(), true, vad);
+    assert.deepEqual([flik1.lage().sist?.hande, await valen(...klippen)], [hande, blev], vad);
+  }
+});
+
+test('Ångra går också när listans förval var variant, för att dealern hade ett eget', async () => {
+  const [a, , b] = await kortet();
+  const flik = nyFlik();
+  await flik.valj(await visat(b, { val: 'variant', listans: 'forval' }), 'forval');
+  assert.deepEqual(await valen(a, b), ['variant', 'forval']);
+  await flik.angra();
+  assert.deepEqual([flik.lage().sist?.hande, await valen(a, b)], [ANGRAT, ['forval', 'variant']]);
+});
 
 test('två flikar: Godkänn på en rörelse tar inte platsen från ett förval som skärmen inte visade', async () => {
   const [a, , c] = await kortet();
