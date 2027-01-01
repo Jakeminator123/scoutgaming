@@ -333,7 +333,7 @@ test('proxyn läser inte miljo.ts, för då följer databasen med i varje anrop'
   const webben = join(import.meta.dirname, '..');
   folj(join(webben, 'proxy.ts'));
   assert.deepEqual([...lasta].map((fil) => fil.slice(webben.length + 1).replaceAll('\\', '/')).sort(), [
-    'adress.ts', 'delar/lager.ts', 'kakor.ts', 'proxy.ts', 'sidor.ts', 'studion.ts', 'ursprung.ts',
+    'adress.ts', 'delar/lager.ts', 'ingress.ts', 'kakor.ts', 'proxy.ts', 'sidor.ts', 'studion.ts', 'ursprung.ts',
   ]);
 });
 

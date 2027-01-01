@@ -5,8 +5,8 @@ import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { installera, lasSchemafiler, planera } from '../installera.ts';
 import { versionsnamn } from '../schemafiler.ts';
-import type { Fragare, Schemafil } from '../typer.ts';
-import { laggIn } from './hjalp-film.ts';
+import type { Fragare, Rad, Schemafil } from '../typer.ts';
+import { laggIn, scenversion } from './hjalp-film.ts';
 import { laggInKlippval } from './hjalp-klippval.ts';
 import { A, B, borjaRadera, laggInPersoner, type Person, radera, spelhandelse, taBortFilerna } from './hjalp-person.ts';
 import { type Raderingspost, type Satt, TILL_DEALER, TILL_FIL, TILL_PERSON } from './raderingslista.ts';
@@ -76,6 +76,20 @@ async function medNamnet(fragare: Fragare, p: Person): Promise<string[]> {
   return funna;
 }
 
+/** En scen med en låst version per dealer i ordning. */
+async function nyScen(fragare: Fragare, nr: number, label: string, dealrar: readonly Person[], draft: Rad): Promise<string> {
+  const id = A.id(nr);
+  await laggIn(fragare, 'studio.scenes', { id, label, draft: JSON.stringify(draft), created_by: ID.konton.scout });
+  for (const [plats, p] of dealrar.entries()) {
+    await scenversion(fragare, plats + 1, { scene_id: id, dealer_id: p.dealer, schedule_id: p.schema, still_asset_id: p.fil.stillbild });
+  }
+  return id;
+}
+/** Scenerna där ett id för personen, en av dess dealrar eller en av dess filer står i namnet eller utkastet. */
+const medIdn = (fragare: Fragare, p: Person): Promise<string[]> => lista(fragare, `SELECT c.id AS rad FROM studio.scenes c
+  WHERE EXISTS (SELECT FROM unnest($1::text[]) AS i WHERE strpos(lower(c.label || ' ' || c.draft::text), i) > 0) ORDER BY 1`,
+  [[p.person, p.dealer, p.filmdealer, ...Object.values(p.fil)]]);
+
 test('efter raderingen finns personens namn inte i någon kolumn i något schema', async (t) => {
   const prov = await nyPglite(t);
   const admin = prov.pool;
@@ -90,6 +104,15 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
   await spelhandelse(admin, scout, A.spel.scout, 'game.renamed', { namn: { fran: A.namn, till: 'Kvällsbordet' } });
   await spelhandelse(admin, scout, A.spel.scout, 'game.address', { adress: { fran: A.adress, till: 'kvallsbordet' } });
   await spelhandelse(admin, scout, A.spel.borttaget, 'game.removed', { namn: `${A.namn} slut`, adress: `${A.adress}-slut` });
+  // Scener vars senaste låsta version visar grannen: två där bara utkastet nämner personen, och en som har visat personen.
+  const iUtkastet = [
+    await nyScen(admin, 901, 'Kvällsscenen', [B], { dealerId: A.filmdealer, namn: `${A.namn} i kväll` }),
+    await nyScen(admin, 902, `Hos ${A.namn}`, [B], { dealerId: A.dealer }),
+  ];
+  await nyScen(admin, 903, 'Nattscenen', [A, B], { dealerId: B.dealer, namn: `${A.namn} i natt` });
+  // Två som bytte till grannens dealer före raderingen. Bara namnet är kvar av personen.
+  await nyScen(admin, 904, 'Morgonscenen', [B], { dealerId: B.filmdealer, namn: `${A.namn} i morgon` });
+  await nyScen(admin, 905, `Sent med ${A.namn}`, [], { dealerId: B.filmdealer });
 
   const overallt = [
     'identity.journal.detail', 'publish.game_addresses.address', 'publish.games.name', 'studio.clip_cards.description',
@@ -99,11 +122,15 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
     'studio.motion_versions.remarks', 'studio.motions.label', 'studio.orders.note', 'studio.persons.label', 'studio.scenes.draft', 'studio.scenes.label',
   ];
   assert.deepEqual(await medNamnet(admin, A), overallt, 'Fixturen har namnet i varje fält som människor skriver.');
+  assert.deepEqual(await medIdn(admin, A), [A.scen.docka, A.scen.utkast, ...iUtkastet].sort());
+  const grannens = await medIdn(admin, B);
   await borjaRadera(admin, A);
   await taBortFilerna(admin, A);
   assert.equal((await radera(prov.som('dealerworker'), A)).done, true);
   assert.deepEqual(await medNamnet(admin, A), []);
+  assert.deepEqual(await medIdn(admin, A), []);
   assert.deepEqual(await medNamnet(admin, B), overallt, 'Grannens namn är kvar.');
+  assert.deepEqual(await medIdn(admin, B), grannens, 'Grannens utkast är kvar.');
   // Journalen säger fortfarande vad som hände, och vem som gjorde det.
   assert.deepEqual(await lista(admin, `SELECT action || ' ' || detail::text AS rad FROM identity.journal WHERE subject_id = $1 ORDER BY id`, [A.spel.scout]), [
     'game.created {"av": {"slag": "scout"}, "spel": "blackjack", "valuta": "SEK"}', 'game.address {"av": {"slag": "scout"}}',

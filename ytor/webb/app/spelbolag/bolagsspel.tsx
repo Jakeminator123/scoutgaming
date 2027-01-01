@@ -1,6 +1,7 @@
 import { Lankknapp, Marke, type Ton } from '@scout/visning-utseende';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { Spelbild } from '../../delar/spelbild.tsx';
+import { kortleken as kortleksord } from '../../texter/kortleken.ts';
 import { start } from '../../texter/spelbolag/start.ts';
 import type { Spelknappar, Spelkortet } from './[bolag]/spelen.ts';
 import { Lagesknapp } from './lagesknapp.tsx';
@@ -17,11 +18,12 @@ const KORT = 'flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-
 const LANK = 'border-faltkant transition-colors duration-150 hover:border-accent hover:bg-upphojd';
 
 /**
- * Ett av bolagets spel. Bara ett öppet spel är en länk, till sitt kort i lobbyn. Knapparna ligger på en egen rad under, för en
- * knapp får inte ligga i en länk. bolag är bolagets adress.
+ * Ett av bolagets spel. Bara ett öppet spel är en länk, till sitt kort i lobbyn. Knapparna och Kontrollera kortleken ligger på en
+ * egen rad under, för de får inte ligga i en länk. En läsare har inga knappar, men kan kontrollera. bolag är bolagets adress.
  */
 export function Bolagsspel({ spel, knappar, bolag }: { spel: Spelkortet; knappar: Spelknappar | null; bolag: string }) {
-  const { id, namn, adress, lage, href, fakta } = spel;
+  const { id, namn, adress, lage, href, kortleken, fakta } = spel;
+  const harRad = knappar !== null || kortleken !== null;
   const rubrik = `spel-${id}`;
   const innehall = (
     <>
@@ -44,17 +46,20 @@ export function Bolagsspel({ spel, knappar, bolag }: { spel: Spelkortet; knappar
       </div>
     </>
   );
-  const klass = klassnamn(KORT, knappar && 'rounded-b-none', href === null ? 'border-linje' : LANK);
+  const klass = klassnamn(KORT, harRad && 'rounded-b-none', href === null ? 'border-linje' : LANK);
   return (
     <article className="flex h-full min-w-0 flex-col">
       {href === null ? <div className={klass}>{innehall}</div> : <a href={href} className={klass}>{innehall}</a>}
-      {knappar ? (
+      {harRad ? (
         <div className="flex flex-wrap gap-2 rounded-b-xl border border-t-0 border-linje bg-yta p-4 sm:px-5">
-          {knappar.valjDealer ? <p className="basis-full text-base">{start.nyDealer.rad}</p> : null}
-          <Lankknapp href={knappar.andra} aria-describedby={rubrik}>{knappar.valjDealer ? start.nyDealer.knapp : start.andra}</Lankknapp>
-          {knappar.lage ? (
+          {knappar?.valjDealer ? <p className="basis-full text-base">{start.nyDealer.rad}</p> : null}
+          {knappar ? (
+            <Lankknapp href={knappar.andra} aria-describedby={rubrik}>{knappar.valjDealer ? start.nyDealer.knapp : start.andra}</Lankknapp>
+          ) : null}
+          {knappar?.lage ? (
             <Lagesknapp vag={`/api/spelbolag/${bolag}/spel/${adress}/lage`} namn={namn} beskrivs={rubrik} lage={knappar.lage} />
           ) : null}
+          {kortleken ? <Lankknapp href={kortleken} aria-describedby={rubrik}>{kortleksord.rubrik}</Lankknapp> : null}
         </div>
       ) : null}
     </article>

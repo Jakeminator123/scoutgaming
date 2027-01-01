@@ -1,6 +1,12 @@
 // Chefens översikt. Orden för talen, perioden och det som inte gick att läsa står i texter/rapport.ts.
 export const oversikt = {
   rubrik: 'Översikt',
+  /** Bara spelservern är tillfrågad, så raden lovar inget om resten. klockan är den svenska tiden när sidan ritades. */
+  driften: {
+    svarar: 'Spelet svarar',
+    tyst: 'Spelet svarar inte',
+    kontrollerat: (klockan: string) => `Kontrollerat ${klockan}`,
+  },
   aktiva: 'Aktiva spelare',
   bolagen: { rubrik: 'Bolagen', rad: 'Störst insats först.', borttaget: 'Borttaget bolag' },
   vantar: {

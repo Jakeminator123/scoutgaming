@@ -195,16 +195,23 @@ test('ett spel som bara har visat grannen i personens scen byter namn och adress
   // bara i utkastet. Det tredje spelet är på grannens egen scen.
   const bytt = await nyScen(admin, 901, [A, B], { dealerId: B.dealer });
   const paVag = await nyScen(admin, 902, [B], { dealerId: A.dealer.toUpperCase() });
-  const [iBytt, iPaVag, grannens] = [A.id(911), A.id(912), A.id(913)];
+  const [iBytt, iPaVag, grannens, utanNamn] = [A.id(911), A.id(912), A.id(913), A.id(914)];
   await nyttSpel(admin, iBytt, bolagA, `Hos ${A.namn}`, [[bytt, 2]]);
   await nyttSpel(admin, iPaVag, bolagC, `Hos ${A.namn}`, [paVag]);
   await nyttSpel(admin, grannens, bolagB, 'Grannens', [B.scen.docka]);
+  // I den andra scenen, men varken namnet, adresserna eller journalen bär personens namn. Spelet har aldrig haft med den att göra.
+  await nyttSpel(admin, utanNamn, bolagA, 'Bordet i salen', [paVag]);
   assert.deepEqual(await lista(admin, `SELECT concat_ws(' ', game_id, shown_now) AS rad FROM studio.person_games
-    WHERE person_id = $1 AND game_id = ANY ($2::uuid[]) ORDER BY 1`, [A.person, [iBytt, iPaVag, grannens]]), [`${iBytt} f`, `${iPaVag} f`]);
+    WHERE person_id = $1 AND game_id = ANY ($2::uuid[]) ORDER BY 1`, [A.person, [iBytt, iPaVag, grannens, utanNamn]]), [`${iBytt} f`, `${iPaVag} f`]);
 
   await borjaRadera(admin, A);
   await taBortFilerna(admin, A);
+  const orort = async (): Promise<Rad[]> => Object.entries(Object.fromEntries(await bild(admin)))
+    .filter(([rad, falt]) => /^(publish\.|identity\.journal )/.test(rad) && JSON.stringify(falt).includes(utanNamn)).map(([, falt]) => falt);
+  const fore = await orort();
+  assert.equal(fore.length, 6, 'Spelet, versionen, två adresser och två rader i journalen.');
   assert.deepEqual(await radera(arbetare, A), KLAR);
+  assert.deepEqual(await orort(), fore, 'Bolagets länk fungerar som förut.');
   const sparet = `SELECT concat_ws(' ', g.name, (SELECT string_agg(a.address, ' ' ORDER BY 1) FROM publish.game_addresses a WHERE a.game_id = g.id),
     (SELECT string_agg(j.detail::text, ' ' ORDER BY j.detail::text) FROM identity.journal j WHERE j.subject_id = g.id::text)) AS rad FROM publish.games g WHERE g.id = $1`;
   for (const id of [iBytt, iPaVag]) {
@@ -335,7 +342,8 @@ test('en scen utan stillbild hittas genom dockan och genom filmdealern', async (
 test('en scen som har bytt till grannens dealer byter bara namn, och grannens utkast och läge är orört', async (t) => {
   const { admin, arbetare } = await medPersoner(t);
   const utkast = { dealerId: B.dealer, ljus: 'kvall' };
-  const bytt = await nyScen(admin, 901, [A, B], utkast);
+  // Ett nytt namn som väntar i utkastet kan bära personens namn, också när dealern är grannens.
+  const bytt = await nyScen(admin, 901, [A, B], { ...utkast, namn: `Nya scenen med ${A.namn}` });
   const tillbaka = await nyScen(admin, 902, [B, A], utkast);
   const paVag = await nyScen(admin, 903, [A, B], { dealerId: A.dealer });
   await borjaRadera(admin, A);
@@ -343,16 +351,16 @@ test('en scen som har bytt till grannens dealer byter bara namn, och grannens ut
   assert.deepEqual(await radera(arbetare, A), KLAR);
   const scenen = async (id: string): Promise<Rad> =>
     (await admin.query('SELECT label, draft, status, erased_at IS NOT NULL AS tomd, revision::int FROM studio.scenes WHERE id = $1', [id])).rows[0]!;
-  assert.deepEqual(await scenen(bytt), { label: 'Raderad scen', draft: utkast, status: 'active', tomd: false, revision: 2 });
+  assert.deepEqual(await scenen(bytt), { label: 'Raderad scen', draft: utkast, status: 'active', tomd: false, revision: 2 }, 'Bara namnet är borta ur utkastet.');
   const tomd = { label: 'Raderad scen', draft: {}, status: 'retired', tomd: true, revision: 2 };
   assert.deepEqual(await scenen(tillbaka), tomd, 'Den senaste versionen visar personen.');
-  assert.deepEqual(await scenen(paVag), tomd, 'Utkastet nämner personens dealer.');
+  assert.deepEqual(await scenen(paVag), { label: 'Raderad scen', draft: {}, status: 'active', tomd: false, revision: 2 }, 'Den låsta versionen visar grannen.');
 
   // Grannen raderas sedan. Scenerna som redan är tömda är fasta och stoppar inte.
   await borjaRadera(admin, B);
   await taBortFilerna(admin, B);
   assert.deepEqual(await radera(arbetare, B), KLAR);
-  assert.deepEqual(await scenen(bytt), { ...tomd, revision: 3 });
+  for (const id of [bytt, paVag]) assert.deepEqual(await scenen(id), { ...tomd, revision: 3 });
   assert.deepEqual(await scenen(tillbaka), tomd);
 });
 
