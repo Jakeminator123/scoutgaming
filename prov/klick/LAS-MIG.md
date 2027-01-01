@@ -471,9 +471,9 @@ Budgeten är högst 30 sekunder för ett flöde och 200 för vart och ett av job
 
 Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1 januari 2027. Kartans spelning fanns i två av dem och tagningsplanen i en. Att klicka ett kort och spela en hel hand kom senare: den tiden är den längsta av två. Allt gick då i en enda fil, i samma jobb som provsidans scener. Jobbet tog 120 till 161 sekunder i de tre, och 146 till 199 i åtta senare.
 
-- **Det långa flödet är delat:** *den grå studion med bara tangentbordet* var ett fall och tog som mest 39,6 sekunder, den 1 januari. Det är nu två, och de räknas som det längsta talet delat efter tre körningar på den egna datorn (i snitt 35 och 65 procent, och som mest 69 för det andra). Delningen ligger före *Nästa: Lägg ut*. Där det första fönstret stängs hade den första delen blivit omkring 31 sekunder.
+- **Det långa flödet är delat:** *den grå studion med bara tangentbordet* var ett fall och tog som mest 39,6 sekunder, den 1 januari. Det är nu två, och de tog 19,6 och 17,4 sekunder i den första körningen i CI. Delningen ligger före *Nästa: Lägg ut*. Där det första fönstret stängs hade den första delen blivit omkring 31 sekunder.
 - **De två jobben är mätta en gång,** i den första körningen i CI efter delningen: provsteget tog 86 sekunder i `klick-studion-1` och 71 i `klick-studion-2`, och hela jobben 107 och 88. Raderna är det längsta av den körningen och de äldre. Hämtningen och starten räknas i båda, med samma tal: i körningen tog de 17 och 20 sekunder i det första jobbet och 14 och 27 i det andra.
-- **Inte mätt i CI än:** de två första fallen i `klick-studion-2`. Rätta raderna efter första körningen. De andra fem är det längsta i CI till och med den 1 januari, då provsteget tog 110 sekunder.
+- **Mätta en gång i CI efter delningen:** de två första fallen i `klick-studion-2`, 19,6 och 17,4 sekunder. Provsteget tog då 84 sekunder. De andra fem är det längsta i CI till och med den 1 januari, då provsteget tog 110 sekunder.
 - **De andra filerna** i `klick-studion-2` går samtidigt och tar under 10 sekunder var, utöver sin databas. De räknas inte.
 
 #### `klick-studion-1`
@@ -501,8 +501,8 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 |---|---:|
 | Hämtningen och `npm ci` | 20 |
 | Starten med bygget, och stängningen | 36 |
-| den grå studion med bara tangentbordet: varje val byter bild och adress, och ett okänt id ger det vanliga | 14,0 |
-| valen i den grå studion ligger kvar efter nästa steg och en omladdning, och länken ger ett annat konto samma scen, också på en telefon | 25,6 |
+| den grå studion med bara tangentbordet: varje val byter bild och adress, och ett okänt id ger det vanliga | 19,6 |
+| valen i den grå studion ligger kvar efter nästa steg och en omladdning, och länken ger ett annat konto samma scen, också på en telefon | 17,4 |
 | egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den | 6,9 |
 | en egen docka laddas upp genom webben och studion, går att hämta i delar, och nekas utan rätten eller med en person | 2,8 |
 | den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen | 0,3 |
@@ -519,25 +519,25 @@ Spelarens två filer var en till och med den 1 januari 2027. Provsteget tog då 
 
 | Jobb | Provfiler | Fall i startfilen | Fallens summa | Provsteget |
 |---|---|---:|---:|---:|
-| `klick-sidan-1` | `bolagsgrans`, `provsida`, `uppgifterna` | – | – | omkring 20 |
-| `klick-sidan-2` | `bolagsskrivning`, `scenlistan`, `webblasare` | – | – | omkring 130 |
-| `klick-sidan-3` | `jamfor`, **`spelaren`** | 21 | 76 | 132 |
-| `klick-sidan-4` | `masken`, **`spelarens-rundor`** | 4 | 78 | 134 |
-| `klick-sidan-5` | `paketfilmen`, **`start`** | 26 | – | högst 147 |
+| `klick-sidan-1` | `bolagsgrans`, `provsida`, `uppgifterna` | – | – | 30 |
+| `klick-sidan-2` | `bolagsskrivning`, `scenlistan`, `webblasare` | – | – | 119 |
+| `klick-sidan-3` | `jamfor`, **`spelaren`** | 21 | 76 | 70 |
+| `klick-sidan-4` | `masken`, **`spelarens-rundor`** | 4 | 78 | 107 |
+| `klick-sidan-5` | `paketfilmen`, **`start`** | 27 | – | 148 |
 
 De långa fallen hos spelaren:
 
 | Fall | Fil | Sekunder |
 |---|---|---:|
 | två spelare och en hel hand | `spelarens-rundor` | 39,9 |
-| en runda som en annan spelare spelar | `spelarens-rundor` | 28,0 |
+| en runda som en annan spelare spelar | `spelarens-rundor` | 34,4 |
 | bakgrunden och bordet byts under Mer | `spelaren` | 14,7 |
 | utan dealerns fil är bordet platt | `spelaren` | 10,4 |
 | lobbyn från startsidan till Ditt val | `spelaren` | 9,1 |
 | filmens fyra fall i `masken`, som går samtidigt | `masken` | 18,2, 15,1, 9,5 och 4,9 |
 
-- **Mätt i CI:** fallens tider, i den körningen.
-- **Räknat, inte mätt:** provsteget i de fem jobben. Talen för 1, 2 och 5 är ur de gamla jobben, där filerna låg i andra grupper. Rätta tabellen efter den första körningen.
+- **Mätt i CI:** provsteget i de fem jobben, en gång, i den första körningen efter delningen den 1 januari 2027. Hela jobben tog 49, 143, 85, 124 och 167 sekunder. Fallens tider är de längsta av den körningen och den förra.
+- **`klick-sidan-5` ligger vid siktet.** Nästa fall i `start.test.ts` ska räknas först, och filen delas som spelarens när den går över.
 - **På den egna datorn,** med mycket annat igång, tog `spelaren` 171 sekunder och `spelarens-rundor` 124, med allt.
 
 ## Var saker ligger

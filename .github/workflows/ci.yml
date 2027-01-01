@@ -353,13 +353,31 @@ jobs:
       - run: npm ci
       - run: node verktyg/avbild.ts
 
+  # Avbilden för dealerworkern: tjanster/dealerworker/Dockerfile med repots rot som kontext. Skriptet bygger den, läser dess
+  # filer, provar FFmpeg, startar den mot en provdatabas och mäter minnet för en tung docka. Docker finns på maskinen.
+  # Alla värden är påhittade i skriptet: jobbet har inga miljövariabler och läser inga hemligheter.
+  dealerworker:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'dealerworker')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node tjanster/dealerworker/prov/avbild.ts
+
   # GitHub räknar ett överhoppat jobb som godkänt. Därför körs slutjobbet alltid, också när körningen avbryts, och kräver
   # success av alla. Bara ett jobb som planen uttryckligen inte har med får vara överhoppat.
   # En PR mot en annan gren än main provas helt men blir aldrig grön här: byter den bas till main står checken kvar på
   # samma commit, och den är provad ihop med den andra grenens kod.
   slut:
     name: CI
-    needs: [plan, kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet-1, klick-bordet-2, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-sidan-5, klick-studion-1, klick-studion-2, klick-film, spelserver]
+    needs: [plan, kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet-1, klick-bordet-2, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-sidan-5, klick-studion-1, klick-studion-2, klick-film, spelserver, dealerworker]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

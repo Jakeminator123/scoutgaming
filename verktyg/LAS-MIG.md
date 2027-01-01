@@ -30,6 +30,7 @@ Här ligger bara det som CI, hooken, en leverans eller en utrullning startar. Ve
 | `klick-studion-1` och `klick-studion-2` | Studion i Chrome. Den grå studion och proven av studions rutter mot en databas går i det andra. Filerna räknas upp i jobben | Nej, det kräver Chrome på datorn |
 | `klick-film` | Filmproven. Installerar först FFmpeg i låst version | Nej, det kräver FFmpeg på datorn |
 | `spelserver` | `node verktyg/avbild.ts`: bygger spelserverns avbild och startar den, i maskinens egen docker | Nej, det kräver docker på datorn |
+| `dealerworker` | `node tjanster/dealerworker/prov/avbild.ts`: bygger [dealerworkerns](../tjanster/dealerworker/LAS-MIG.md) avbild, provar FFmpeg i den, startar den och mäter minnet för en tung docka | Nej, det kräver docker på datorn |
 
 Checken `CI` är grön när `plan`, `kod` och alla jobb som planen har med lyckas. Ett överhoppat jobb godkänns bara om planen inte har med det. Jobben går samtidigt, så en körning tar så lång tid som planen och det långsammaste av dem.
 
@@ -47,7 +48,7 @@ Checken `CI` är grön när `plan`, `kod` och alla jobb som planen har med lycka
 | `main`: en vanlig commit, flera commits i samma push eller fler än två föräldrar | Alla |
 | Ett fel i planen | Alla |
 
-- **Så räknas det:** `ciplan.ts` börjar i jobbets provfiler och följer varje sträng som namnger en fil, en mapp eller ett paket i repot. Ett paket som nås räknas helt, med sina `dependencies` i alla led. Ett nytt paket kommer därför med av sig självt. `devDependencies` räknas bara när en fil som jobbet når namnger paketet.
+- **Så räknas det:** `ciplan.ts` börjar i jobbets provfiler och följer varje sträng som namnger en fil, en mapp eller ett paket i repot. Ett paket som nås räknas helt, med sina `dependencies` i alla led. Ett nytt paket kommer därför med av sig självt. `devDependencies` räknas bara när en fil som jobbet når namnger paketet. Av ett paket i `prov/` som bara har egna dörrar, som `@scout/prov-klick/provdocka`, räknas dörren och det den läser, inte hela paketet.
 - **Det planen inte ser** är en sökväg som räknas ut när koden körs, som `join(rot, namn)`. Skriv hela sökvägen i en sträng: `'../../grund/bolag/index.ts'`. Ett prov i `ciplan.test.ts` fäller en ny fil som går upp ur sitt paket utan att säga vart.
 - **Databasproven:** berörs högst hälften av provfilerna körs bara mapparna de ligger i. Annars körs alla. Ett databasjobb utan någon fil startar inte.
 - **Skydden:** `ci.test.ts` kräver att varje fil utom proven i paketen för pengar, utfall, behörighet och databasen ger alla databasjobb och varje klickjobb som startar allt. Tillkommer ett sådant paket: lägg det i `SKYDDAT` där.
