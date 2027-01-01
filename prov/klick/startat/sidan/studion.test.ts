@@ -16,6 +16,7 @@ import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from './allt.ts';
 import { provaFilmdealern } from './filmdealern.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
+import { provaHelHand } from './hel-hand.ts';
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { brister } from './lobbyn.ts';
@@ -433,12 +434,13 @@ test('tagningsplanen: från studions första sida, byte till filmdealern visar d
   assert.deepEqual(riktiga(fel), []);
 });
 
-test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämtas före trycket, och en rörelse som saknas stör inte sidan', async (t) => {
+test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämtas före trycket, en rörelse som saknas stör inte sidan, och en hel hand går klart', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaKlickaKort(sida, adress, () => riktiga(fel));
+  await provaHelHand(sida, () => riktiga(fel));
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

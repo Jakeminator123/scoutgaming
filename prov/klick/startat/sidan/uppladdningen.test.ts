@@ -1,4 +1,4 @@
-// Studions rutter för filer, personer, dealrar och jobb, mot en riktig databas och fillagret på den egna datorn:
+// Studions rutter för filer, personer, dealrar, jobb och provrundan, mot en riktig databas och fillagret på den egna datorn:
 // node --test prov/klick/startat/sidan/uppladdningen.test.ts
 // Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken
 // webben, studion eller Chrome startas. Personerna och dealrarna är påhittade, och filerna är några byte som görs här.
@@ -21,6 +21,7 @@ import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { borjaRadera, lamnaSamtycke, lasPersoner, raderingsfoljd, skapaPerson } from '@scout/innehall-personer/lagring';
 import { SAMTYCKESTEXT, UTKAST } from '@scout/innehall-personer/samtyckestext';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
+import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
@@ -86,6 +87,7 @@ const FOLJDEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/personer/[
 const { POST: RADERA } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/radera/route.ts');
 const JOBBET = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/jobb/[id]/route.ts');
 const { POST: AVBRYT } = await studionsFil<{ POST: Rutt }>('app/api/jobb/[id]/avbryt/route.ts');
+const { POST: PROVRUNDA } = await studionsFil<{ POST: Rutt }>('app/api/provrunda/route.ts');
 
 /** Grinden, i den här processen. Varje prov börjar med den stängd. */
 const grinden = (varde?: string): void => {
@@ -753,4 +755,68 @@ test('raderingen går inte att avbryta men ett annat jobb går, och namnet finns
   }));
   for (const _ of [1, 2]) assert.deepEqual(await svarade(await avbryt('utvecklare', annat.jobb.id)), [200, { utfall: 'begart' }]);
   assert.equal(((await (await visaJobbet('scout', annat.jobb.id)).json()) as { jobb: { avbryts: boolean } }).jobb.avbryts, true);
+});
+
+// Provrundan -----------------------------------------------------------------------------------------------------
+
+const ettSteg = (vem: Vem | null, kropp: unknown): Promise<Response> => anropa(PROVRUNDA, 'POST', 'provrunda', {}, vem, kropp);
+/** Varje tabell i spelets och bokföringens schema, och det som studions rutter skriver i. */
+const spelet = async (): Promise<unknown> => {
+  const { rows } = await admin.query<{ tabell: string }>("SELECT format('%I.%I', schemaname, tablename) AS tabell FROM pg_tables WHERE schemaname = 'play' ORDER BY 1");
+  const namnen = rows.map(({ tabell }) => tabell);
+  for (const tabell of ['play.ledger', 'play.players', 'play.rounds', 'play.tables']) assert.ok(namnen.includes(tabell), tabell);
+  return [await sparat(), (await admin.query(namnen.map((tabell) =>
+    `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows];
+};
+
+test('bara Scouts utvecklare får ett steg av en provrunda, en trasig kropp nekas, och varken spelet eller bokföringen får en rad', async () => {
+  const steget = { hand: 'vinst', steg: 1 };
+  const fall: [Vem | null, Utfall][] = [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', NEKAD],
+  ];
+  const fore = await spelet();
+  for (const [vem, nej] of fall) {
+    const svaret = await ettSteg(vem, steget);
+    assert.deepEqual(await svarade(svaret.clone()), nej, `${vem}`);
+    const nejet = await heltSvar(svaret);
+    for (const kropp of [{ hand: 'finns-inte', steg: 1 }, {}, null]) assert.deepEqual(await heltSvar(await ettSteg(vem, kropp)), nejet, `${vem} ${JSON.stringify(kropp)}`);
+  }
+  for (const vem of ['scout', 'utvecklare'] as const) assert.equal((await ettSteg(vem, steget)).status, 200, vem);
+  for (const fel of [{}, { hand: 'vinst' }, { ...steget, hand: 'finns-inte' }, { ...steget, steg: 0 }, { ...steget, steg: 99 }, { ...steget, steg: 1.5 }, { ...steget, saldo: 1 }]) {
+    assert.deepEqual(await svarade(await ettSteg('utvecklare', fel)), OGILTIGT, JSON.stringify(fel));
+  }
+  for (const fel of [null, [steget], 'vinst']) assert.deepEqual(await svarade(await ettSteg('utvecklare', fel)), [400, 'felformad'], JSON.stringify(fel));
+  assert.deepEqual(await spelet(), fore);
+});
+
+test('provrundans svar är det som en spelare hade sett: det dolda kortet finns inte före vändningen, och samma fråga ger samma utfall', async () => {
+  type Provsvar = ReturnType<typeof provhand>;
+  const fore = await spelet();
+  let innan = 0;
+  for (const { id: hand, antalSteg } of PROVHANDER) {
+    const svaren: { text: string; svar: Provsvar }[] = [];
+    for (let steg = 1; steg <= antalSteg; steg++) {
+      const svaret = await ettSteg('utvecklare', { hand, steg });
+      assert.equal(svaret.status, 200, `${hand}, steg ${steg}`);
+      const text = await svaret.text();
+      svaren.push({ text, svar: JSON.parse(text) as Provsvar });
+    }
+    const vandningen = ({ svar }: { svar: Provsvar }) => svar.presentation.events.find((h) => h.type === 'reveal');
+    const vands = svaren.findIndex(vandningen);
+    // Ingen annan har det dolda kortets valör eller färg, se spel/blackjack/prov/provhand.test.ts.
+    const { r, s } = vandningen(svaren[vands]!)!.card;
+    const syns = ({ text }: { text: string }): boolean => text.includes(s) || text.includes(`"${r}"`);
+    assert.ok(syns(svaren[vands]!), `${hand}: sökningen hittar inte kortet som vänds`);
+    for (const [i, ett] of svaren.slice(0, vands).entries()) assert.ok(!syns(ett), `${hand}, steg ${i + 1}: det dolda kortet syns`);
+    innan += vands;
+    for (const [i, { svar }] of svaren.entries()) {
+      const { startAt } = svar.presentation;
+      // Kort, utfall och tider är spelets egna, räknade från nu. Utfallet står i kvittot, och först när rundan är avräknad.
+      assert.ok(Math.abs(Date.now() - startAt) < 60_000, `${hand}, steg ${i + 1}`);
+      assert.deepEqual(svar, JSON.parse(JSON.stringify(provhand({ id: hand, steg: i + 1, startAt }))), `${hand}, steg ${i + 1}`);
+      assert.equal(svar.lage.me.lastSettlement !== null, i >= antalSteg - 2, `${hand}, steg ${i + 1}`);
+    }
+  }
+  assert.ok(innan > 30, `bara ${innan} steg ligger före en vändning`);
+  assert.deepEqual(await spelet(), fore);
 });
