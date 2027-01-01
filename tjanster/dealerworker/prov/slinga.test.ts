@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
-import { begarRadering, type PrivatLager, registreraFil } from '@scout/grund-filer';
+import { type PrivatLager, registreraFil } from '@scout/grund-filer';
 import { filsokvag } from '@scout/grund-filer/format';
 import { hamta, oppnaMapp } from '@scout/grund-jobb';
 import { nyPglite } from '@scout/prov-databas';
@@ -18,7 +18,7 @@ import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { skapaSlinga } from '../slinga.ts';
 import type { Jobbkod, Mappar } from '../typer.ts';
-import { INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
+import { begardaIgar, INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
 
 type Rad = { handelse: string; jobb?: string; kod?: string; antal?: number };
 type Val = Partial<Parameters<typeof skapaSlinga>[0]>;
@@ -63,7 +63,7 @@ function langKod(): { kod: Jobbkod; borjat: Promise<void> } {
   return { kod, borjat: borjat.promise };
 }
 
-/** Filer i registret som är begärda bort. Sökvägarna, i den ordning de begärdes. */
+/** Filer i registret som städningen ska ta. Sökvägarna, i den ordning de begärdes. */
 async function begardaFiler(studio: Databaspool, antal: number): Promise<string[]> {
   const sokvagar: string[] = [];
   for (let nr = 0; nr < antal; nr += 1) {
@@ -71,7 +71,7 @@ async function begardaFiler(studio: Databaspool, antal: number): Promise<string[
     const path = filsokvag('bakgrunder', id, 'a'.repeat(64), 'image/webp');
     await transaktion(studio, (tx) =>
       registreraFil(tx, { id, slag: 'bakgrunder', store: 'blob', path, sha256: 'a'.repeat(64), bytes: 4, contentType: 'image/webp', personId: null }));
-    await transaktion(studio, (tx) => begarRadering(tx, { ids: [id] }));
+    await begardaIgar(studio, [id]);
     sokvagar.push(path);
   }
   return sokvagar;

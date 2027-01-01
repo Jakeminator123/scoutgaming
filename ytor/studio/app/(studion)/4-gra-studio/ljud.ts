@@ -86,9 +86,15 @@ const OVERGANG = 18;
 
 export type Landning = { readonly ruta: number; readonly ljud: 'kort' | 'vand' };
 
+/** Ljudet när ledets kort landar. Ett kort som läggs tillbaka med baksidan upp, när dealern tittar på det, är tyst. */
+export function ljudetAv({ lagger, tar = [] }: Pick<Dockled, 'lagger' | 'tar'>): Landning['ljud'] | null {
+  if (!lagger || !tar.includes(lagger.id)) return lagger && 'kort';
+  return lagger.motiv ? 'vand' : null;
+}
+
 /**
  * Rutan i förloppet där varje kort landar, när dockan börjar i vilan. Räknad som i dockspelaren, men bara för ljudet: en ruta fel
- * hörs, och ändrar inget annat. Ett kort som läggs tillbaka med baksidan upp, när hon tittar på det, är tyst.
+ * hörs, och ändrar inget annat.
  */
 export function landningarna(led: readonly Dockled[]): readonly Landning[] {
   const ut: Landning[] = [];
@@ -106,9 +112,8 @@ export function landningarna(led: readonly Dockled[]): readonly Landning[] {
       langd += (sista - forsta) * takt;
       star = till.namn;
     } else if (lagger && kast) ruta = langd += (KAST_MS * PER_SEKUND) / 1000 / fart;
-    if (!lagger) continue;
-    const vant = tar.includes(lagger.id);
-    if (!vant || lagger.motiv) ut.push({ ruta, ljud: vant ? 'vand' : 'kort' });
+    const ljud = ljudetAv({ lagger, tar });
+    if (ljud) ut.push({ ruta, ljud });
   }
   return ut;
 }

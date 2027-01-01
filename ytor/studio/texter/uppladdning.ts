@@ -17,8 +17,8 @@ const steg: Readonly<Record<Uppladdningssteg['steg'], string>> = {
 };
 
 /** Vad som hände, och vad man kan göra. */
-const fel: Readonly<Record<Uppladdningsfel, (slag: Uppladdningsslag) => string>> = {
-  fel_typ: (slag) => `Filen är av fel sort. Välj ${SORT[slag]}.`,
+const fel: Readonly<Record<Uppladdningsfel, (slag: Uppladdningsslag, sort?: string) => string>> = {
+  fel_typ: (slag, sort = SORT[slag]) => `Filen är av fel sort. Välj ${sort}.`,
   for_stor: (slag) => `Filen är större än ${storst(slag)}. Gör den mindre och välj den igen.`,
   tom: () => 'Filen är tom. Välj en annan fil.',
   // Servern säger inte vilket av de två det är.
@@ -32,7 +32,8 @@ const fel: Readonly<Record<Uppladdningsfel, (slag: Uppladdningsslag) => string>>
 export const uppladdning = {
   valj: 'Välj fil',
   valjAnnan: 'Välj en annan fil',
-  vad: (slag: Uppladdningsslag): string => `Välj ${SORT[slag]} på högst ${storst(slag)}, eller dra hit den.`,
+  /** sort byter ut ordet för filen, på en sida som tar emot färre sorter än slaget. */
+  vad: (slag: Uppladdningsslag, sort: string = SORT[slag]): string => `Välj ${sort} på högst ${storst(slag)}, eller dra hit den.`,
   fragan: 'Syns en verklig person?',
   ja: 'Ja',
   nej: 'Nej',

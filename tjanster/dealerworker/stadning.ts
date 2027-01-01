@@ -5,7 +5,10 @@ import { type Fil, foraldralosa, kvarAttRadera, markeraRaderad, skrivGravsten } 
 import { loggkodFor } from './felkod.ts';
 import type { Logg, Loggkod, Mappar, Stadlager } from './typer.ts';
 
-/** Så ofta städas det. Så länge väntar också en fil efter att dess tillstånd gick ut: en uppladdning kan bli klar efteråt. */
+/**
+ * Så ofta städas det. Så länge väntar också en fil, för en uppladdning kan bli klar efteråt: från att dess tillstånd gick ut, eller
+ * från begäran när den aldrig hade något. Då är det ett jobb som lägger upp filen, och inget jobb får pågå så länge.
+ */
 export const DYGN_MS = 86_400_000;
 
 export type Stadning = {
@@ -52,7 +55,7 @@ export function skapaStadning({ db, mappar, lager, logg, nu }: Val): Stadning {
     const tid = await databasensTid(db);
     const fore = new Date(tid.getTime() - DYGN_MS);
     const kvar: Post[] = [
-      ...begarda.filter(({ vantarTill }) => vantarTill === null || vantarTill.getTime() < fore.getTime())
+      ...begarda.filter(({ vantarTill, begard }) => (vantarTill ?? begard).getTime() < fore.getTime())
         .map(({ id, path, store }) => ({ id, path, store, foraldralos: false })),
       // Tillståndets id blir filens id, och en uppladdning ligger alltid i det privata lagret.
       ...(await foraldralosa(db, { fore })).map(({ tillstandId, path }) => ({ id: tillstandId, path, store: 'blob' as const, foraldralos: true })),

@@ -29,6 +29,13 @@ export async function koaJobb(
   return jobb.id;
 }
 
+/** Filer som begärdes bort för drygt ett dygn sedan, så att städningen tar dem nu. En begäran får sin tid en gång, så den skrivs direkt. */
+export async function begardaIgar(studio: Databaspool, ids: readonly string[]): Promise<void> {
+  const { rowCount } = await studio.query(
+    "UPDATE studio.assets SET delete_requested_at = now() - interval '25 hours' WHERE id = ANY($1::uuid[]) AND delete_requested_at IS NULL", [ids]);
+  assert.equal(rowCount, ids.length);
+}
+
 /** Det publika lagret i ett prov som inte ska röra det. */
 export const INGET_OFFENTLIGT: Offentligt = {
   publikt: { taBort: async () => assert.fail('det publika lagret används inte här') },
