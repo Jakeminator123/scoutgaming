@@ -8,6 +8,7 @@
     "./blackjack/standard-1": "./blackjack/standard-1.ts",
     "./lasbar-rad": "./lasbar-rad.ts",
     "./kontroll": "./kontroll.ts",
+    "./urval": "./urval.ts",
     "./lagring": "./lagring.ts"
   },
   "dependencies": {

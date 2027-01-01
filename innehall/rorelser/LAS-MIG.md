@@ -54,7 +54,7 @@ De här filerna är interna:
 Spåren ligger i paketets mapp på den egna datorn och, när kommandot nedan har körts, i det privata lagret. I molnet finns ingen paketmapp, så där läses de ur lagret.
 
 - **Spåren och originalen ligger bara i det privata lagret.** Aldrig i det publika och aldrig i Git. Läsningen går bara på servern, och varken dess svar eller ett fel bär en sökväg, ett id eller en adress.
-- **De ska aldrig nå en webbläsare, men den vägen är inte stängd än.** Studions rutt `api/fil/[id]` lämnar ut varje privat fil av slaget `rorelser`, vilken filtyp den än har, till ett inloggat Scoutkonto med rätten `innehall.lasa`. `lasUtlamnad` i `ytor/studio/app/api/filregler.ts` ska svara `saknas` för spåren och originalen innan paketet läggs upp i molnet.
+- **De når aldrig en webbläsare.** Studions rutt `api/fil/[id]` lämnar bara ut en uppladdad rörelse av slaget `rorelser`, alltså en GLB. Spåren och originalen ger samma `saknas` som ett okänt id, också till ett inloggat Scoutkonto. Regeln sitter i `lasUtlamnad` i `ytor/studio/app/api/filregler.ts`.
 - **Id:t räknas ut, så inget pekar på filen.** Spårets id kommer ur paketets och underlagets avtryck (båda i `KVITTO`), filmens avtryck och formatets nummer. Originalets kommer bara ur filmens avtryck. Id:na går att räkna ut ur repot, så de skyddar inget. En rutt som lämnar ut filer efter id ska neka de här.
 - **Ett nytt paket ger nya spårfiler,** också för en film som är oförändrad. Det gamla paketets ligger kvar.
 - **Spårfilen är JSON:** formatets nummer, filmens avtryck, höftens punkt, numret på bilden vid skon och en rad per ruta. Bara formatets fält följer med. Bildnumren är paketets, och står aldrig i det som `lasSparUrLagret` svarar.
@@ -81,7 +81,7 @@ node innehall/rorelser/lagg-i-lagret.ts <mapp med uppackat paket> --vard <värd>
 | `SCOUT_STUDIO_ADRESS` | Rollen `studio` | Rollen `studio`, med `sslmode=verify-full` |
 | `SCOUT_PRIVAT_NYCKEL` | Behövs inte | Det privata lagrets nyckel |
 
-- **Kör det inte med `--vard` än.** Först ska studions rutt neka filerna, se ovan. Annars går hela paketet att hämta i en webbläsare. Sedan krävs ägarens ja.
+- **Kör det med `--vard` först efter ägarens ja.** Den utlagda studion ska också ha regeln som nekar filerna, se ovan. Annars går hela paketet att hämta i en webbläsare.
 - **Paketet prövas först:** det ska vara det som listan är gjord ur. Sedan sparas, läses och tas en påhittad fil på två byte bort. Är lagret publikt eller nyckeln fel stannar kommandot där, utan en rad och utan att något ur paketet är skickat.
 - **Raden skrivs före filen,** så att varje fil i lagret har en rad. Bryts kommandot: kör det igen. Det som är klart läggs inte in en gång till, och en halv fil byts ut.
 - **Originalen kommer bara med `--original`.** Ingen läser dem än. Bara filmerna tas med, för manifestet, bilderna och det packade spåret bär paketets id:n och filnamn. Filmens avtryck räknas innan raden skrivs.
@@ -172,7 +172,7 @@ Filmerna, bilderna och spåren kommer aldrig in i Git. Hit kommer bara `paket/li
 2. Se vad som skiljer: `node innehall/rorelser/ta-in.ts <mapp med uppackat paket>`. Slutkoden är 0 när inget skiljer, 1 när något gör det och 2 när paketet nekas.
 3. Skriv filerna: samma kommando med `--namnlista <fil utanför Git> --skriv`. `--skriv` kräver `--namnlista`: utan den skrivs inget, och slutkoden är 2. Kör det sedan en gång till utan `--skriv`. Det ska svara "Inget skiljer."
 4. Lägg listan och kvittot i en egen PR, före koden som använder dem.
-5. Kör [`lagg-i-lagret.ts`](#kommandot) från PR:ens gren innan den går in i `main`, mot varje lager som läses, och mot molnet först när det är tillåtet. Det är listan och kvittot på grenen som avgör vilka filer det blir. Annars svarar läsningen `saknas` tills det är gjort. Det gamla paketets spår ligger kvar, så det som körs på den gamla listan påverkas inte.
+5. Kör [`lagg-i-lagret.ts`](#kommandot) från PR:ens gren innan den går in i `main`, mot varje lager som läses, och mot molnet först efter ägarens ja. Det är listan och kvittot på grenen som avgör vilka filer det blir. Annars svarar läsningen `saknas` tills det är gjort. Det gamla paketets spår ligger kvar, så det som körs på den gamla listan påverkas inte.
 6. Peka provsidan mot den nya mappen.
 
 - **En film utan handling** är en vars id inte står i `paket/tolka.ts`. Den kommer med i listan och räknas i kvittot. Ett nytt slags id får en rad i tabellen där, och ett nytt `schema` i manifestet får en egen läsare i `paket/las.ts`.

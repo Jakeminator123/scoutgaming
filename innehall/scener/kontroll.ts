@@ -5,9 +5,8 @@
 import type { Scenprov, Tider } from '@scout/grund-publicering';
 import { filadress, provaBakgrundsvisning } from '@scout/innehall-bakgrunder/kontroll';
 import { arPost, id, provaBord, provaPost, provaTillbehor, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
-import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
-import { saknas } from '@scout/innehall-rorelsescheman/kontroll';
-import { SLUTORD } from '@scout/innehall-rorelsescheman/lasbar-rad';
+import type { Kortbrist, Uppgift } from '@scout/innehall-rorelsescheman/format';
+import { arStamning, saknas } from '@scout/innehall-rorelsescheman/kontroll';
 import type { Dealerslag, Dockrorelse, Scenunderlag, Scenutkast } from './format.ts';
 
 /** Högsta heltalet i databasens kolumn för versionen. */
@@ -73,22 +72,24 @@ const FILER: Falt = { bord: ['bordets 3D-fil', ellerNull(filadress)], dockaTelef
 
 const nagotAv = (...ord: readonly string[]): Prov => (v) => (ord.includes(v as string) ? null : `ska vara ${ord.join(' eller ')}`);
 const jaEllerNej: Prov = (v) => (typeof v === 'boolean' ? null : 'ska vara ja eller nej');
-/** Bortvald är inget svar här: en sådan rad spelas aldrig och ska inte nå spelaren. */
+/** Ett nummer inom scenen, i stället för något som inte ska nå spelaren. */
+const nummer: Prov = (v) => (typeof v === 'string' && /^[1-9]\d{0,3}$/.test(v) ? null : 'ska vara ett nummer från 1 till 9999');
+/** Bortvald är inget svar här: en sådan rad spelas aldrig och ska inte nå spelaren. Slutordet och stämningen är aldrig fri text. */
 const RORELSE: Falt = {
   handling: ['handlingen', text(80)],
   kravs: ['kravet', jaEllerNej],
   rutor: ['antalet rutor', version],
   val: ['valet', nagotAv('forval', 'variant')],
   hurOfta: ['hur ofta', ellerNull(nagotAv('sallan', 'ibland', 'ofta'))],
-  slutord: ['slutordet', ellerNull((v) => (typeof v === 'string' && SLUTORD.test(v) ? null : 'ska vara 1 till 40 små bokstäver a till z, siffror och bindestreck'))],
-  stamning: ['stämningen', ellerNull(text(40))],
+  slutord: ['slutordet', ellerNull(nummer)],
+  stamning: ['stämningen', ellerNull((v) => (arStamning(v) ? null : 'ska vara en av spelets stämningar'))],
   styrs: ['styrningen', jaEllerNej],
   fil: ['filen', filadress],
 };
 /** Versionen är ett nummer inom scenen. Rörelsens egen, som räknas ur innehållet, ska aldrig nå spelaren. */
 const ANKARE: Falt = {
   namn: ['namnet', text(40)],
-  version: ['versionen', (v) => (typeof v === 'string' && /^[1-9]\d{0,3}$/.test(v) ? null : 'ska vara ett nummer från 1 till 9999')],
+  version: ['versionen', nummer],
 };
 /** Ett mål har bara de fält som gäller handlingen. */
 const valfritt = (prov: Prov): Prov => (v) => (v === undefined ? null : prov(v));
@@ -182,6 +183,29 @@ function iOrd({ handling, mal: { plats, hand = 1, kort, riktning } }: Uppgift): 
   if (handling === 'ge-kort' && kort) return [`${vad} ${kort} till ${plats ? `plats ${plats}` : 'dealern'}`, ...handen].join(', ');
   return [vad, ...(plats ? [`plats ${plats}`] : []), ...handen, ...(kort ? [`kort ${kort}`] : []), ...(riktning ? [riktning] : [])].join(', ');
 }
+
+/** Början och slutet på meningen om ett kort på kartan. Mellan dem står kortet, eller hur många de är. */
+const KORTMENING: Readonly<Record<Kortbrist['slag'], readonly [fore: string, efter: string]>> = {
+  'utan-klipp': ['Inget klipp är valt på', 'Välj ett förval på kartan.'],
+  'utan-forval': ['Det finns varianter men inget förval på', 'Välj ett förval på kartan.'],
+  'gar-inte-hem': ['Handen kommer inte från vilan och tillbaka på', 'Välj ett annat förval på kartan.'],
+  'for-langt': ['Ett klipp är för långt på', 'Välj ett kortare på kartan.'],
+};
+
+/** Kortet i ord, med vägen när bristen bara gäller den: samma ankare som i kartans läsbara rad. */
+const kortetIOrd = ({ uppgift, vag }: Kortbrist): string => `${iOrd(uppgift)}${vag ? `, från ${vag.fran} till ${vag.till}` : ''}`;
+
+/** Det som är fel på dealerns egna kort, en mening per fel och handling, aldrig med ett id. */
+export function kortbrister(brister: readonly Kortbrist[]): readonly string[] {
+  return [...Map.groupBy(brister, ({ slag, uppgift }) => `${slag} ${uppgift.handling}`).values()].map((lika) => {
+    const [fore, efter] = KORTMENING[lika[0]!.slag];
+    const [forst, ...fler] = [...new Set(lika.map(kortetIOrd))];
+    return `${fore} ${fler.length === 0 ? `kortet ${forst}` : `${fler.length + 1} kort: ${forst}, och ${fler.length} till`}. ${efter}`;
+  });
+}
+
+/** Frivilliga kort utan klipp, med samma mening. De stoppar inget: bordet klarar sig utan dem. */
+export const tommaKort = (tomma: readonly Uppgift[]): readonly string[] => kortbrister(tomma.map((uppgift) => ({ slag: 'utan-klipp', uppgift })));
 
 /**
  * Luckorna i det som dockan kan spela, en mening per handling. Handlingen prövas mot varje plats och kort som den har i

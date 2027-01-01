@@ -1,8 +1,9 @@
 // Dealerworkerns avbild: node tjanster/dealerworker/prov/avbild.ts, från repots rot
 //
-// Jobbet dealerworker i CI. Bygger Dockerfile, läser avbilden, provar FFmpeg i den, kör kommandot före bytet och tjänsten mot
-// en provdatabas och mäter minnet för en tung docka. Kräver docker, som finns på CI:s Linux. Reglerna för Dockerfile och
-// Dockerfile.dockerignore prövas utan docker av avbild.test.ts.
+// Jobbet dealerworker i CI. Bygger Dockerfile, läser avbilden och dess storlek, provar FFmpeg, Blender och de två
+// Pythonmiljöerna i den, kör kommandot före bytet och tjänsten mot en provdatabas, och mäter minnet för en tung docka, först i
+// Node och sedan i Blender. Kräver docker, som finns på CI:s Linux. Reglerna för Dockerfile, Dockerfile.dockerignore och
+// låsfilerna prövas utan docker av avbild.test.ts och python/prov/lasfiler.test.ts.
 //
 // Alla värden är påhittade eller slumpade för körningen, och inget läses ur miljön.
 import { type ChildProcess, fork, spawn, spawnSync } from 'node:child_process';
@@ -31,6 +32,23 @@ export const instruktioner = (text: string): string[] =>
 export const kopieradeMappar = (text: string): string[] => instruktioner(text).flatMap((rad) => /^COPY (\S+) \1$/.exec(rad)?.[1] ?? []);
 /** Det som ignorefilen tar bort ur de kopierade mapparna. Allt annat där ska ligga i avbilden. */
 export const arProv = (fil: string): boolean => /(?:^|\/)prov\/|\.test\.ts$/.test(fil);
+
+/** Platsen i avbilden. Jobben når Blender här. */
+export const BLENDER = '/opt/blender/blender';
+/** Varje miljö ligger i /opt/python/<miljö> och installeras ur python/<miljö>.txt. */
+export const PYTHONMILJOER = ['matning', 'rigg'] as const;
+export type Last = { namn: string; version: string; sha256: string };
+/** En rad per paket: namn==version --hash=sha256:<64 tecken>. Kommentarer och tomma rader hoppas över. En annan form kastar. */
+export function lasLasfil(text: string): Last[] {
+  const rader = text.split('\n').map((rad) => rad.trim()).filter((rad) => rad !== '' && !rad.startsWith('#'));
+  return rader.map((rad) => {
+    const [, namn, version, sha256] = /^([a-z\d](?:[\w.-]*[a-z\d])?)==(\d[\w.+!]*) --hash=sha256:([\da-f]{64})$/i.exec(rad) ?? [];
+    if (!namn || !version || !sha256) throw new Error(`Raden i låsfilen ska vara namn==version --hash=sha256:<64 tecken>: ${rad}`);
+    return { namn, version, sha256 };
+  });
+}
+/** I byte, uppackad. */
+export const STORSTA_AVBILD = 4_000_000_000;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Processer
@@ -245,6 +263,79 @@ async function matMinnet(mapp: string): Promise<void> {
   skriv(`Minnesprov: ${mb(byteIn)} MB in, högst ${mb(processen)} MB i processen och ${containern === null ? 'okänt' : mb(containern)} MB i containern av ${mb(MINNE)}, ${sekunder(ms)} s. ${rader.join('. ')}.`);
 }
 
+/** Proven i Python. De monteras in som de andra proven. */
+const PYTHONPROV = `/app/${DEALERWORKERN}/python/prov`;
+const MED_PYTHONPROVEN = ['--volume', `${join(ROT, DEALERWORKERN, 'python/prov')}:${PYTHONPROV}:ro`];
+/** Som kedjan startar Blender: utan skärm, användarens val, skript ur filer och nät. Ett fel i skriptet ger slutkod 1. */
+const BLENDERPROVET = [
+  BLENDER, '--background', '--factory-startup', '--disable-autoexec', '--offline-mode', '--threads', '4', '--python-exit-code', '1', '--python', `${PYTHONPROV}/blenderprov.py`,
+];
+type Blendermatt = { version: string; trianglar: number; bild: readonly [number, number] | null; processen: number | null; containern: number | null; ms: number };
+type Miljobesked = { python: string; paket: readonly { namn: string; version: string }[] };
+
+/** Svaret från ett prov i Python: raden som börjar med SVAR. Blender skriver egna rader efter den. */
+function lasSvarsraden<T>(namn: string, { kod, ut, svar }: Svar): T {
+  krav(kod !== null, `${namn} blev inte klart i tid:\n${ut}`);
+  const rad = svar.split('\n').findLast((en) => en.startsWith('SVAR '));
+  return lasSvar<T>(namn, { kod, ut, svar: rad?.slice('SVAR '.length) ?? '' });
+}
+
+async function provaBlender(): Promise<void> {
+  const last = /\/blender-(\d+\.\d+\.\d+)-linux-x64\.tar\.xz/.exec(readFileSync(join(ROT, DOCKERFIL), 'utf8'))?.[1];
+  krav(last, 'Dockerfile låser inte Blender till en version.');
+  const svar = await korContainer('scout-dealerworker-blender', ['--network', 'none', ...MED_PYTHONPROVEN], BLENDERPROVET, { tidMs: 120_000 });
+  const { version, trianglar, bild, processen, ms } = lasSvarsraden<Blendermatt>('python/prov/blenderprov.py', svar);
+  krav(version === last, `Avbilden har Blender ${version}, och Dockerfile säger ${last}.`);
+  krav(bild && processen, `Blenderprovet ritade ingen bild eller mätte inte minnet:\n${svar.ut}`);
+  skriv(`Blender: ${version} skrev och läste en figur med ${trianglar} trianglar och ritade en bild på ${bild.join(' x ')} punkter, ${sekunder(ms)} s, högst ${mb(processen)} MB.`);
+}
+
+/** De installerade paketen är precis låsfilens. Ett namn kan skrivas med -, _ eller punkt, och med stora bokstäver. */
+async function provaPython(): Promise<void> {
+  const skrivet = ({ namn, version }: { namn: string; version: string }): string => `${namn.replace(/[-_.]+/g, '-').toLowerCase()} ${version}`;
+  const rader: string[] = [];
+  for (const miljo of PYTHONMILJOER) {
+    const kommando = [`/opt/python/${miljo}/bin/python`, '-I', '-B', `${PYTHONPROV}/miljoprov.py`, miljo];
+    const svar = await korContainer(`scout-dealerworker-python-${miljo}`, ['--network', 'none', ...MED_PYTHONPROVEN], kommando, { tidMs: 60_000 });
+    const { python, paket } = lasSvarsraden<Miljobesked>(`python/prov/miljoprov.py ${miljo}`, svar);
+    const lasta = lasLasfil(readFileSync(join(ROT, DEALERWORKERN, 'python', `${miljo}.txt`), 'utf8')).map(skrivet);
+    // pip följer med miljön och står inte i låsfilen.
+    const finns = paket.map(skrivet).filter((ett) => !ett.startsWith('pip '));
+    const fel = [
+      ...lasta.filter((ett) => !finns.includes(ett)).map((ett) => `${ett} saknas i miljön.`),
+      ...finns.filter((ett) => !lasta.includes(ett)).map((ett) => `${ett} står inte i låsfilen.`),
+    ];
+    krav(lasta.length > 0 && fel.length === 0, `Miljön ${miljo} är inte den i python/${miljo}.txt:\n${fel.join('\n')}`);
+    rader.push(`${miljo} har Python ${python} och ${finns.length} paket`);
+  }
+  skriv(`Python: ${rader.join(', ')}, precis låsfilernas.`);
+}
+
+/** Blender läser dockan som matMinnet gjorde, med mer minne. Talen är till den som väljer tjänstens storlek. */
+async function matBlender(mapp: string): Promise<void> {
+  const namn = 'scout-dealerworker-blenderminne';
+  const flaggor = ['--network', 'none', '--memory', '4g', '--memory-swap', '4g', '--cpus', '2', ...MED_PYTHONPROVEN, '--volume', `${join(mapp, 'docka.glb')}:/docka.glb:ro`];
+  const svar = await korContainer(namn, flaggor, [...BLENDERPROVET, '--', '/docka.glb'], { tidMs: 120_000 });
+  if (svar.kod !== null && svar.kod !== 0) {
+    const tog = (await lasContainer(namn, '{{.State.OOMKilled}}')) === 'true';
+    throw new Provfel(`Blenders minnesprov slutade med ${svar.kod}. Minnet ${tog ? 'tog slut' : 'tog inte slut'} (${mb(4 * 1024 ** 3)} MB).\n${svar.ut}`);
+  }
+  const { trianglar, processen, containern, ms } = lasSvarsraden<Blendermatt>('Blenders minnesprov', svar);
+  krav(processen, `Blenders minnesprov mätte inte minnet:\n${svar.ut}`);
+  skriv(`Blenderminne: ${trianglar} trianglar, högst ${mb(processen)} MB i processen och ${containern === null ? 'okänt' : mb(containern)} MB i containern av ${mb(4 * 1024 ** 3)}, ${sekunder(ms)} s.`);
+}
+
+/** Uppackad, som docker räknar den. Det som är installerat utanför /app ska processen inte heller kunna ändra. */
+async function provaStorleken(): Promise<void> {
+  const { kod, ut, svar } = await docker(['image', 'inspect', '--format', '{{.Size}}', AVBILD]);
+  const byte = Number(svar.trim());
+  krav(kod === 0 && byte > 0, `docker säger inte hur stor avbilden är:\n${ut}`);
+  skriv(`Avbildens storlek: ${mb(byte)} MB uppackad, av högst ${mb(STORSTA_AVBILD)}.`);
+  krav(byte < STORSTA_AVBILD, 'Avbilden är för stor.');
+  const sokning = await korContainer('scout-dealerworker-opt', ['--network', 'none'], ['find', '/opt', '!', '-type', 'l', '-writable', '-print', '-quit']);
+  krav(sokning.kod === 0 && sokning.ut.trim() === '', `Processen i avbilden kan ändra det som ligger i /opt, eller så gick det inte att läsa:\n${sokning.ut}`);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Jobbet
 
@@ -269,14 +360,22 @@ if (import.meta.main) {
     stada.push(async () => containrar.size > 0 && docker(['rm', '--force', ...containrar]));
     steg('läser avbilden');
     await lasAvbilden();
+    steg('läser avbildens storlek');
+    await provaStorleken();
     steg('provar FFmpeg utan nät');
     await provaFilmen();
+    steg('provar Blender utan nät');
+    await provaBlender();
+    steg('provar Pythonmiljöerna utan nät');
+    await provaPython();
     steg('startar provdatabasen');
     const databasen = await startaDatabasen(stada);
     steg('kör kommandot före bytet och tjänsten mot databasen');
     await korTjansten(mapp, databasen);
     steg('mäter minnet');
     await matMinnet(mapp);
+    steg('mäter Blenders minne');
+    await matBlender(mapp);
     console.log('\nAvbilden är grön.');
   } catch (fel) {
     // Ett oväntat fel kan bära en adress, så bara dess namn visas.

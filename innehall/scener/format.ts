@@ -35,8 +35,9 @@ export type Bordsscen = {
 };
 
 /**
- * En rad i schemat som scenens docka kan spela, med filen som är bakad för just den dockan. Ankarnas versioner är små nummer
- * som bara gäller inom scenen. Personen, källan, licensen, rättigheten, beskrivningen och rörelsens id följer aldrig med.
+ * En rad i schemat som scenens docka kan spela, med filen som är bakad för just den dockan. Ankarnas versioner och slutordet är
+ * små nummer som bara gäller inom scenen, och stämningen är en av spelets. Ingen text som en utvecklare skriver följer med, och
+ * inte heller personen, källan, licensen, rättigheten eller rörelsens id.
  */
 export type Scenrorelse = Pick<
   Schemarad, 'handling' | 'mal' | 'kravs' | 'fran' | 'till' | 'rutor' | 'val' | 'hurOfta' | 'slutord' | 'stamning' | 'styrs'

@@ -2,12 +2,12 @@
 // Raderna läggs in med superanvändaren.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import type { Databaspool, Rad } from '@scout/grund-databas';
+import { type Databaspool, type Rad, transaktion } from '@scout/grund-databas';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Scenklipp } from '../format.ts';
 import { provaKortspar } from '../kontroll.ts';
-import { lasScenklipp } from '../lagring.ts';
+import { granskaFilmklipp, lasScenklipp } from '../lagring.ts';
 import { KLIPP } from './provklipp.ts';
 
 /** Bokstaven gör att inget id är fixturens. */
@@ -56,11 +56,11 @@ async function lasScen(pool: Databaspool, filmversion: number, scenversion: numb
   );
 }
 
-async function medDealer(t: TestContext): Promise<{ pool: Databaspool; webb: Databaspool }> {
+async function medDealer(t: TestContext): Promise<{ pool: Databaspool; studio: Databaspool; webb: Databaspool }> {
   const { pool, som } = await nyPglite(t);
   await laggInFixtur(pool);
   await laggIn(pool, 'studio.dealers', { id: DEALER, kind: 'film', slug: 'filmdealer-b701', label: 'Filmdealer' });
-  return { pool, webb: som('webb') };
+  return { pool, studio: som('studio'), webb: som('webb') };
 }
 const korten = (klippen: readonly Scenklipp[]): readonly (number | null)[] => klippen.map(({ kort }) => kort);
 
@@ -77,12 +77,12 @@ test('scenen får klippen i sin egen låsta version, i ordning, också när deal
   });
   // Exakt lika: ett fält till, som id, person, metod eller rättighet, fäller provet.
   assert.deepEqual(await lasScenklipp(webb, SCEN, adress), [
-    klippet(302), { ...klippet(301), val: 'variant', hurOfta: 'ibland', slutord: 'titt', stamning: 'glad', styrs: true },
+    klippet(302), { ...klippet(301), val: 'variant', hurOfta: 'ibland', slutord: '1', stamning: 'glad', styrs: true },
   ]);
   assert.deepEqual(korten(await lasScenklipp(webb, { ...SCEN, version: 12, filmversion: 2 }, adress)), [303, 302]);
 });
 
-test('det som är bortvalt, raderat, privat, spärrat eller underkänt är aldrig med', async (t) => {
+test('det som är bortvalt, raderat, privat eller spärrat är aldrig med', async (t) => {
   const { pool, webb } = await medDealer(t);
   const raderad = { delete_requested_at: new Date() };
   const privat = { store: 'blob' };
@@ -93,7 +93,6 @@ test('det som är bortvalt, raderat, privat, spärrat eller underkänt är aldri
     [304, { film: privat }],
     [305, { spar: privat }],
     [306, { klipp: { rights: 'blocked' } }],
-    [307, { klipp: { review: 'rejected', reviewed_by: ID.konton.scout, reviewed_at: new Date() } }],
     [308, { klipp: { crop: {} } }],
     [309, { klipp: { transparency: 'annat' } }],
     // Kortspåret är borta men filmen finns: klippet spelas utan kort i handen.
@@ -105,6 +104,33 @@ test('det som är bortvalt, raderat, privat, spärrat eller underkänt är aldri
   const klippen = await lasScenklipp(webb, SCEN, adress);
   assert.deepEqual(klippen.map(({ kort, spar }) => [kort, spar]), [[301, '/lagret/klipp-301.json'], [310, null], [311, null]]);
   assert.deepEqual(await lasScenklipp(webb, SCEN, () => null), [], 'utan lager når spelaren ingen fil');
+});
+
+test('en låst scen ändras aldrig av att ett klipp godkänns eller underkänns', async (t) => {
+  const { pool, studio, webb } = await medDealer(t);
+  for (const nr of [301, 302]) await nyttKlipp(pool, nr);
+  await lasScen(pool, 1, 11, [[301], [302]]);
+  const fore = await lasScenklipp(webb, SCEN, adress);
+  assert.deepEqual(korten(fore), [301, 302]);
+  for (const [sag, svar] of [['ny', 'underkand'], ['underkand', 'godkand'], ['godkand', 'underkand']] as const) {
+    const svaret = await transaktion(studio, (tx) => granskaFilmklipp(tx, { dealerId: DEALER, klippId: nyttId(301), sag, svar, av: ID.konton.scout }));
+    assert.deepEqual(svaret, { utfall: 'sparat', granskning: svar });
+    assert.deepEqual(await lasScenklipp(webb, SCEN, adress), fore, svar);
+  }
+});
+
+test('ingen text som någon har skrivit går ut: slutordet blir ett nummer, och en stämning utanför spelets lista null', async (t) => {
+  const { pool, webb } = await medDealer(t);
+  const variant = { choice: 'variant', frequency: 'ofta' };
+  const valen: readonly Rad[] = [
+    { ...variant, suffix: 'privat-ord', mood: 'lugn' }, { ...variant, suffix: 'privat-annat', mood: 'som privat person' },
+    { ...variant, suffix: 'privat-ord', description: 'privat beskrivning' }, {},
+  ];
+  for (const nr of valen.keys()) await nyttKlipp(pool, 301 + nr);
+  await lasScen(pool, 1, 11, valen.map((i, nr) => [301 + nr, i]));
+  const klippen = await lasScenklipp(webb, SCEN, adress);
+  assert.deepEqual(klippen.map(({ slutord, stamning }) => [slutord, stamning]), [['1', 'lugn'], ['2', null], ['1', null], [null, null]]);
+  assert.doesNotMatch(JSON.stringify(klippen), /privat/);
 });
 
 test('ankarna får små nummer, och klipp ur två generationer möts aldrig', async (t) => {

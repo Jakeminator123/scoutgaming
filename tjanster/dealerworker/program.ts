@@ -2,7 +2,7 @@
 // efter ett tidigare program innan den hämtar sitt första jobb.
 import process from 'node:process';
 import { databasensTid, type Databaspool, kravRoll, kravSchema, Lagringsfel, provaAdress, saktDatabasfel, skapaPool } from '@scout/grund-databas';
-import { type Lagren, oppnaLokalaLagren, oppnaMolnlagren } from './lagren.ts';
+import { type Lagren, oppnaLokalaLagren, oppnaMolnlagren, provaMotRegistret } from './lagren.ts';
 import { skapaLogg } from './logg.ts';
 import { oppnaMappar } from './mapp.ts';
 import { type Filval, lasMiljo, Startfel } from './miljo.ts';
@@ -92,7 +92,9 @@ export async function korDealerworker({ jobbkoder, miljo }: { jobbkoder: Jobbkod
     let lagren: Lagren;
     if (filer.slag === 'molnet') {
       lagren = await oppnaMolnlagren(filer, mapp);
+      const svar = await provaMotRegistret(db, lagren.privat, mapp);
       logg('lagren_provade');
+      if (svar === 'obekraftat') logg('lagret_obekraftat');
     } else {
       lagren = await oppnaLokalaLagren(filer.filmapp, mapp).catch(() => {
         // Diskens eget fel bär sökvägen.
