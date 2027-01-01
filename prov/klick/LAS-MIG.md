@@ -118,6 +118,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 - **Utan `ja` nekar studion varje fil med en verklig person,** också beviset för samtycket. Skriv aldrig in värdet i en fil, och öppna bara mot den egna databasen. Det finns inget förval och ingen flagga.
 - **Webbläsaren** får bara lägga upp den fil som adressen är signerad för: rätt sökväg, typ, storlek och tid. En fil skrivs aldrig över, och en avbruten sändning lämnar ingen. Allt annat kräver nyckeln, och nejet är detsamma vare sig filen finns eller inte.
 - **Dealerworkern läser samma fillager,** så att en radering tar bort det som laddades upp i studion. Den stängs före fillagret. Utan studion får den ett eget.
+- **Spåren till rörelseprovet** ligger där från starten, och rörelsernas rader i databasen. Jobbet som tar emot en docka bakar provet, och utan dem faller det. Spåren är påhittade, ur `provpaket.ts`. Med `--med-spel` kommer raderna i stället med *Dealerbordet*.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
 
@@ -442,6 +443,7 @@ Fem filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `sidan/
 - **Uppladdningen av en egen docka** prövas genom Chrome, webben och studion i ett fall, från rutan på steg 1: filen, frågan, slutanropet, och hämtningen med och utan rätten. Det bevisar att värden skrivs om rätt på vägen.
 - **En färdig docka** prövas med `startat/studion/ta-emot.ts`, i två fall. Det första, i `gra-studion.test.ts`: en trasig fil med sin mening, en grön med bara tangentbordet och dubbelt Enter, dockan stilla på steg 2, en omladdning, två länkar som inte stämmer, och 320 och 390 punkter. Det andra, `provaHandstorlek` i `studion.test.ts`: en docka vars händer ligger mellan profilerna, jobbets svar skrivs i databasen, den närmaste storleken är vald, och valet når servern. De väntar på `data-docka`, aldrig på jobbet, för dealerworkern kan vila i 15 sekunder. Dockorna görs i kod av provdockan. Jobbet prövas i dealerworkern, och rutterna i `uppladdningen.test.ts`.
 - **Riggens rad** läggs in vid varje start, av `startprogram/riggen.ts`. Utan den går ingen docka att ta emot.
+- **Rörelseprovets rader** läggs in före provdockans rörelser, och samma rad med ett annat handbyte nekas. Därför är handbytet i `startprogram/rorelseprovet.ts` provdockans. `provpaket.test.ts` faller när de två skiljer sig.
 - **Personerna på steg 1** prövas med `startat/studion/personerna.ts`, i ett fall på omkring 4 sekunder: dubbelklick, texten, samtycket, omladdning och 320 punkter. Fallet ska ligga efter det som går igenom stegen, för det kräver att ingen person finns.
 - **Raderingen av en person** prövas med `startat/studion/raderingen.ts`, i fallet efter: rutan och dubbelklick på *Radera för gott*, fel namn på ett annat kort medan det väntar, omladdning, 320 punkter och *Raderad*. Personerna gör den själv. Fallet tar omkring 4 sekunder, och upp till 20 när dealerworkern hinner vila. Vad som raderas, och vem som får, prövas i `uppladdningen.test.ts` och i dealerworkern.
 - **En ny filmdealer** prövas med `startat/studion/filmdealern.ts`, i fallet efter raderingen, på omkring 8 sekunder: med bara tangentbordet från steg 1 till listan i steg 4, ett tomt namn, dubbelt Enter, omladdning, 320 och 390 punkter. Stegen väntar på text och val, aldrig på scenen i steg 4. Fallet lämnar en filmdealer efter sig. Vem som får spara, och vad som sparas, prövas i `uppladdningen.test.ts`.
@@ -617,6 +619,7 @@ De långa fallen hos spelaren:
 | `startprogram/filmdealern.ts` | `laggInFilmdealern` lägger in en påhittad filmdealer med fyra direktiv, till studions tagningsplan. Går att köra om. Klickprovet och `--med-spel` använder den |
 | `filma-dockan.ts`, `sida/filma.ts` | Kommandot som filmar dockan, och sidan i Chrome som ritar rutorna åt det |
 | `startprogram/riggen.ts` | `laggInRiggen` lägger in riggens rad, med samma id som dealerworkerns startinnehåll. Körs vid varje start, med kontona. Går att köra om |
+| `startprogram/rorelseprovet.ts` | `laggInRorelseprovet` lägger spåren ur `provpaket.ts` i studions fillager, och rörelsernas rader i databasen. Körs vid varje start, före dealerworkern. Går att köra om |
 | `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
@@ -664,6 +667,7 @@ De långa fallen hos spelaren:
 | `startat/sidan/filmen.ts` | Filmen som Chrome gör, filmdealern med den, och stegen till provet av en hel hand vid *Filmbordet* |
 | `startat/film/` | Proven av `film/ffmpeg.ts` och `film/tagningen.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp. Och av kommandot som filmar dockan, med påhittade rutor och till sist provdockan i Chrome |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
+| `provpaket.ts` | Dörren `@scout/prov-klick/provpaket`: påhittade spår för rörelseprovets sex filmer, räknade ur provdockans, i samma form som i det privata lagret |
 
 **Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/`, `startat/studion/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
 

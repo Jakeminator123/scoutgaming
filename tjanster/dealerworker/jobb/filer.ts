@@ -67,7 +67,7 @@ function idAv(delar: readonly (string | null)[]): string {
  */
 export async function sparaFil(
   { hamtat: { personId }, db, privat, avbryt }: Val,
-  ny: { innehall: Uint8Array; slag: 'dockor' | 'personer'; contentType: string; av: string },
+  ny: { innehall: Uint8Array; slag: 'dockor' | 'personer' | 'rorelser'; contentType: string; av: string },
 ): Promise<string> {
   const { innehall, slag, contentType, av } = ny;
   kravGrinden(personId);

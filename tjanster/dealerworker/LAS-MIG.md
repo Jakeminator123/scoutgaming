@@ -1,6 +1,6 @@
 # Dealerworkern
 
-Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har fyra dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` och `./film/tagningen` av dess prov, `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger, och `./filma` av kommandot som filmar dockan och av startprogrammet, se [Filma dockan](#filma-dockan).
+Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har fyra dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` och `./film/tagningen` av dess prov, `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger och lägger in rörelseprovets rader, och `./filma` av kommandot som filmar dockan och av startprogrammet, se [Filma dockan](#filma-dockan).
 
 Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka), och `kopa-vyer` och `kopa-yta`, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta). **Köpen är avstängda.** I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
@@ -18,10 +18,11 @@ Det finns sju jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/radera-person.ts` | Raderar en person: tar filerna, väntar in resten och tömmer namnen |
 | `jobb/las-tagning.ts` | Gör en uppladdad film till en tagning med stillbilder och det första snittet |
-| `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna och sparar en version |
-| `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version |
+| `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna, bakar rörelseprovet och sparar en version |
+| `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version med sitt eget rörelseprov |
 | `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
-| `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de tre har gemensamt: dealerns person, versionen, filerna och vilket stopp ett nej blir |
+| `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de tre har gemensamt: dealerns person, rörelseprovet, versionen, filerna och vilket stopp ett nej blir |
+| `jobb/provets-rorelser.ts` | Rörelseprovets rader i schemat, rörelsernas id i databasen, och var spåren hämtas |
 | `jobb/modellkop.ts` | Ett köps väg hos modelltjänsten: pröva, köp en gång, vänta, hämta hem, pröva filerna, spara och avsluta. `hamtaKopet` är slutet av vägen och köper aldrig |
 | `jobb/vyer.ts`, `jobb/yta.ts` | Jobben `kopa-vyer` och `kopa-yta`: vilka filer som går, vad som kommer tillbaka och vad som duger |
 | `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `filer`, `skicka`, `leta`, `hamta` och `radera` |
@@ -167,7 +168,18 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.
 - **En bild** tas emot som JPEG, PNG eller WebP och behåller sitt slag. Kopian är rätt vänd och högst 4 096 punkter, utan plats, kamera och tid. En SVG nekas, för den kan bära text och hämta annat.
 - **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
-- Rörelserna bakas inte för en mottagen docka än. Numret på nästa bakning väljs av den leverans som bygger bakningen som jobb.
+
+### Rörelseprovet
+
+`ta-emot-docka` och `latta-varianter` bakar de fem rörelser som den som granskar dockan ser (`RORELSEPROVET` i innehall/dockor): vila, tillbaka, till skon, ett kort till plats 4 och hem. Resten av rörelserna görs inte här.
+
+- **Spåren läses ur jobbets privata lager,** en rads klipp i taget, med `lasSparUrLagret`. På den egna datorn är det filmappen. `skapaTaEmotDocka` och `skapaLattaVarianter` tar en annan källa som argument.
+- **Före det första jobbet** ska spåren ligga i lagret (`innehall/rorelser/lagg-i-lagret.ts`) och rörelsernas rader i databasen (startinnehållet med `--docka`). På den egna datorn gör startprogrammet båda.
+- **Saknas spår eller rader sparas inget,** varken version eller fil. Jobbet får felet `lagring` och görs om. Allt läses och bakas före den första filen. Ett nej om filen, och `handstorlek`, svaras innan spåren läses.
+- **Att raderna finns** syns på listans fil (`LISTANS_FIL`), för `laggInRader` sparar den i samma transaktion som raderna. Saknas bara någon av dem faller jobbet först när provet ska sparas. Också då är felet `lagring`, och ingen version sparas.
+- **Bakningen sparas i samma transaktion som versionen,** som nummer 1, och bara när versionen inte har någon. Filerna är privata och bär personens märke.
+- **Rör sig inte ögonen eller munnen bakas inget.** Dockan får sin version men går inte att godkänna.
+- **Klarar dockan inte en av rörelserna** är svaret `ror-sig-inte`, och inget sparas. Dit räknas bara en hand som går under filten och inte går att lyfta. Varje annat fel i bakningen, till exempel i ett spår, fäller jobbet med `okant`. Då går samma fil att skicka igen när felet är rättat.
 
 ## Containern
 

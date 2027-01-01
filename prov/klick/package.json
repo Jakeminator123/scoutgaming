@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./provdocka": "./provdocka/index.ts"
+    "./provdocka": "./provdocka/index.ts",
+    "./provpaket": "./provpaket.ts"
   },
   "devDependencies": {
     "@scout/grund-bolag": "0.0.0",

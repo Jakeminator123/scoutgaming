@@ -7,14 +7,19 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
 import { type BlobKlient, type Fil, filsokvag, registreraFil, skapaPrivatLager } from '@scout/grund-filer';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { hamta, type Jobbtyp, koa, type Koder } from '@scout/grund-jobb';
 import { type Docksvar, HANDPROFILER } from '@scout/innehall-dockor/format';
-import { lasDealrarUtanPerson, lasDockor, sattDealerperson, skapaDealer, sparaDockversion } from '@scout/innehall-dockor/lagring';
-import { docka } from '@scout/innehall-dockor/prov/docka';
+import { lasDealrarUtanPerson, lasDockor, lasGranskning, sattDealerperson, skapaDealer, sparaDockversion } from '@scout/innehall-dockor/lagring';
+import { docka, type Dokument } from '@scout/innehall-dockor/prov/docka';
 import { knytPerson, kravPerson, lamnaSamtycke } from '@scout/innehall-personer/lagring';
+import { lasBakning } from '@scout/innehall-rigg/bakfil';
+import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
+import { sparfil } from '@scout/innehall-rorelser/paket/lagret';
+import { provpaket } from '@scout/prov-klick/provpaket';
 import { nyPglite } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
 import sharp from 'sharp';
@@ -24,8 +29,12 @@ import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { INGET_OFFENTLIGT, type Jobbfacit, jobbraden, laggInUnderlag, nyPerson } from '../prov/hjalp.ts';
 import { grinden } from '../prov/hjalp-leverantor.ts';
+import type { Jobbkod } from '../typer.ts';
 import { JOBBKODER } from './index.ts';
+import { LISTANS_FIL, PROVETS_RADER, rorelseId, urLagret } from './provets-rorelser.ts';
 import { laggInDealern, RIGG } from './startinnehall/dealern.ts';
+import { laggInRader } from './startinnehall/dockan.ts';
+import { skapaTaEmotDocka } from './ta-emot-docka.ts';
 
 const nyttId = (nr: number): string => `00000000-0000-4000-8000-000000000${nr}`;
 const A = { id: nyttId(701), namn: 'Provperson A' };
@@ -34,14 +43,25 @@ const [MED, UTAN] = [nyttId(711), nyttId(712)];
 const GLB = 'model/gltf-binary';
 const skapadAv = ID.konton.scout;
 
-/** En docka med personens namn i en nod, och en vars händer ligger mellan profilerna. */
-const MED_NAMN = docka(undefined, (dok) => void dok.nodes.push({ name: 'Provperson_A_final' }));
-const ANNAN_HAND = docka({ handrygg: 92, langd: 180 });
+/** En docka med personens namn i en nod och på en led. */
+const MED_NAMN = docka(undefined, (dok) => {
+  dok.nodes.push({ name: 'Provperson_A_final' });
+  dok.nodes.find(({ name }: Dokument) => name === 'Spine1').name = 'Provperson_A_rygg';
+});
+const stelMun = (dok: Dokument): void => void (dok.meshes[0].extras.targetNames[0] = 'egenForm');
+/** Bakningen tar några sekunder, och en docka med stel mun får ingen. De två används där den inte är det som prövas. */
+const [STEL_MUN, STEL_HAND] = [docka(undefined, stelMun), docka({ handrygg: 92, langd: 180 }, stelMun)];
+
+/** Spåren till provets filmer, som de ligger i det privata lagret. */
+const SPAREN = provpaket().map(({ film, innehall }) => ({ fil: sparfil(KVITTO, film, innehall), innehall }));
+const RADER = PROVETS_RADER.map((rad) => ({ rad, handbyte: null }));
+/** Så många filer ger provet. Dockan själv ger en lätt, för utan bilder är datorns och telefonens samma, och en tvättad källa när den har en person. */
+const PROVET = PROVETS_RADER.length;
 
 type Version = { version: number; lage: string; kalla: string; dator: string; telefon: string; profil: string };
 type Filrad = { id: string; store: string; slag: string; person: string | null; path: string };
 
-async function varld(t: TestContext) {
+async function varld(t: TestContext, { spar = SPAREN, rader = RADER }: { spar?: typeof SPAREN; rader?: typeof RADER } = {}) {
   const rot = await mkdtemp(join(tmpdir(), 'scout-mottagning-'));
   t.after(() => rm(rot, { recursive: true, force: true, maxRetries: 5 }));
   const { pool: admin, som } = await nyPglite(t);
@@ -97,9 +117,19 @@ async function varld(t: TestContext) {
     for (const id of [MED, UTAN]) await skapaDealer(tx, { id, namn: `Provdocka ${id.slice(-1)}`, slag: 'docka', person: null, agare: 'scout' });
     await knytPerson(tx, { dealerIds: [MED], personId: A.id, nu: new Date() }, sattDealerperson);
   });
+  const laggInSpar = async (nya: typeof SPAREN): Promise<void> => {
+    for (const { fil, innehall } of nya) {
+      await lokal.put(fil.path, Buffer.from(innehall), { access: 'private', contentType: fil.contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(30_000) });
+      await iStudion((tx) => registreraFil(tx, fil));
+    }
+  };
+  const laggInRorelser = async (nya: typeof RADER): Promise<void> => void (nya.length > 0 && (await iStudion((tx) => laggInRader(tx, nya))));
+  await laggInSpar(spar);
+  await laggInRorelser(rader);
+  const annans = [RIGG.filId, LISTANS_FIL, ...SPAREN.map(({ fil }) => fil.id)];
 
   return {
-    admin, studio, db, krokar, iStudion, laggUpp,
+    admin, studio, db, krokar, iStudion, laggUpp, laggInSpar, laggInRorelser,
     /** Köar jobbet som studion gör, med personens bevis när det gäller henne. */
     koa: (typ: Jobbtyp, mal: string, payload: Koder, medPerson: boolean): Promise<string> => iStudion(async (tx) => {
       const nu = new Date();
@@ -107,11 +137,11 @@ async function varld(t: TestContext) {
       return (await koa(tx, { typ, payload, bestallning: null, mal, person, efter: null, skapadAv, nu })).jobb.id;
     }),
     /** Hämtar jobbet, vad det än väntar på, och kör ett försök som i slingan. Svaret är jobbets rad efteråt. */
-    async varv(jobbId: string): Promise<Jobbfacit> {
+    async varv(jobbId: string, kod?: Jobbkod): Promise<Jobbfacit> {
       await admin.query("UPDATE studio.jobs SET available_at = now() - interval '1 second' WHERE id = $1", [jobbId]);
       const hamtat = await hamta(db, { typer: Object.keys(JOBBKODER) as Jobbtyp[], arbetare: mappar.arbetare, nu: new Date() });
       assert.equal(hamtat?.id, jobbId);
-      assert.equal(await korForsok(omvarld, hamtat, JOBBKODER[hamtat.typ]!, new AbortController().signal), true);
+      assert.equal(await korForsok(omvarld, hamtat, kod ?? JOBBKODER[hamtat.typ]!, new AbortController().signal), true);
       const allt = logg.join('\n');
       const { rows } = await admin.query<{ path: string }>('SELECT path FROM studio.assets');
       for (const hemligt of [A.namn, 'Provperson', 'Provdocka', ...rows.map(({ path }) => path)]) assert.ok(!allt.includes(hemligt), 'loggen bär ett namn eller en sökväg');
@@ -122,11 +152,17 @@ async function varld(t: TestContext) {
         `SELECT version, review AS lage, source_asset_id AS kalla, play_desktop_asset_id AS dator, play_mobile_asset_id AS telefon,
            hand_profile AS profil FROM studio.dealer_versions WHERE dealer_id = $1 ORDER BY version`, [dealerId])).rows;
     },
-    /** Filerna som jobben har lagt till, utöver fixturens och de som provet själv la upp. */
+    /** De bakade rörelserna, i provets ordning: dockans version, bakningens nummer och filen. */
+    async bakade(dealerId: string): Promise<{ version: number; bakning: number; fil: string }[]> {
+      return (await admin.query<{ version: number; bakning: number; fil: string }>(
+        `SELECT dealer_version AS version, bake_version AS bakning, asset_id AS fil FROM studio.motion_bakes WHERE dealer_id = $1 AND motion_version = 1
+         ORDER BY dealer_version, bake_version, array_position($2::uuid[], motion_id)`, [dealerId, PROVETS_RADER.map(rorelseId)])).rows;
+    },
+    /** Filerna som jobben har lagt till, utöver fixturens, paketets och de som provet själv la upp. */
     async nyaFiler(): Promise<Filrad[]> {
       return (await admin.query<Filrad>(
-        `SELECT id, store, kind AS slag, person_id AS person, path FROM studio.assets WHERE id::text NOT LIKE '00000000-0000-4000-8000-%' AND id <> $1
-         ORDER BY created_at, id`, [RIGG.filId])).rows;
+        `SELECT id, store, kind AS slag, person_id AS person, path FROM studio.assets WHERE id::text NOT LIKE '00000000-0000-4000-8000-%' AND id <> ALL ($1::uuid[])
+         ORDER BY created_at, id`, [annans])).rows;
     },
     underlag: async (): Promise<unknown[]> => (await admin.query('SELECT person_id AS person, kind AS slag, asset_id AS fil FROM studio.person_inputs')).rows,
     innehall: ({ path }: Filrad): Promise<Buffer> => readFile(join(filer, 'private', path)),
@@ -138,7 +174,7 @@ const svaret = ({ lage, framsteg }: Jobbfacit): unknown[] => [lage, framsteg];
 const klar = (version: number, tal: Record<string, number> = {}): unknown[] => ['succeeded', { steg: 'klar', tal: { ...tal, version } }];
 const nej = (steg: Docksvar, tal: Record<string, number> = {}): unknown[] => ['succeeded', { steg, tal }];
 
-test('en docka av en person ger en version som väntar, privata filer med personens märke och inget namn i dem', async (t) => {
+test('en docka av en person ger en version som väntar med rörelseprovet bakat, privata filer med personens märke och inget namn i dem', async (t) => {
   grinden(t)(true);
   const v = await varld(t);
   assert.deepEqual((await lasDealrarUtanPerson(v.studio)).map(({ id }) => id).includes(MED), false, 'personen är knuten');
@@ -150,11 +186,27 @@ test('en docka av en person ger en version som väntar, privata filer med person
   assert.deepEqual([version?.version, version?.lage, version?.profil, fler], [1, 'pending', 'man', []]);
   assert.notEqual(version!.kalla, fil, 'källan är den tvättade filen');
   const nya = await v.nyaFiler();
-  assert.deepEqual(new Set(nya.map(({ id }) => id)), new Set([version!.kalla, version!.dator, version!.telefon]));
+  const [dockor, bakade] = [nya.filter(({ slag }) => slag === 'dockor'), nya.filter(({ slag }) => slag === 'rorelser')];
+  assert.deepEqual(new Set(dockor.map(({ id }) => id)), new Set([version!.kalla, version!.dator, version!.telefon]));
+  assert.deepEqual([dockor.length, bakade.length, nya.length], [2, PROVET, 2 + PROVET]);
   for (const en of nya) {
-    assert.deepEqual([en.store, en.slag, en.person], ['blob', 'dockor', A.id]);
-    assert.doesNotMatch((await v.innehall(en)).toString('latin1'), /provperson/i);
+    assert.deepEqual([en.store, en.person], ['blob', A.id]);
+    const innehall = await v.innehall(en);
+    assert.doesNotMatch((en.slag === 'rorelser' ? gunzipSync(innehall) : innehall).toString('latin1'), /provperson/i);
   }
+
+  // Provet går att spela: en fil per rörelse, i ordning, bakad på den här dockan.
+  const provet = await v.bakade(MED);
+  assert.deepEqual(provet.map((rad) => [rad.version, rad.bakning]), PROVETS_RADER.map(() => [1, 1]));
+  const kallan = createHash('sha256').update(await v.innehall(dockor.find(({ id }) => id === version!.kalla)!)).digest('hex');
+  for (const [nr, { fil: id }] of provet.entries()) {
+    const { huvud } = await lasBakning(await v.innehall(bakade.find((en) => en.id === id)!));
+    const { handling, fran, till, rutor } = PROVETS_RADER[nr]!;
+    assert.deepEqual([huvud.handling, huvud.fran, huvud.till, huvud.tider.at(-1), huvud.lage], [handling, fran, till, rutor - 1, 'person']);
+    assert.equal(huvud.docka, kallan);
+  }
+  const granskningen = await lasGranskning(v.studio, MED);
+  assert.deepEqual([granskningen?.version, granskningen?.lage, granskningen?.rorelser?.map((en) => en.fil)], [1, 'vantar', provet.map((en) => en.fil)]);
   const listan = await lasDockor(v.studio);
   assert.deepEqual(listan.find(({ id }) => id === MED), { id: MED, namn: 'Provdocka 1', medPerson: true, version: 1, telefon: version!.telefon, fil: null });
   assert.deepEqual(listan.find(({ id }) => id === UTAN), { id: UTAN, namn: 'Provdocka 2', medPerson: false, version: null, telefon: null, fil: null });
@@ -162,15 +214,15 @@ test('en docka av en person ger en version som väntar, privata filer med person
 
 test('utan handprofil sparas inget, och samma jobb med storleken ger versionen', async (t) => {
   const v = await varld(t);
-  const fil = await v.laggUpp(722, 'dockor', ANNAN_HAND, GLB, null);
+  const fil = await v.laggUpp(722, 'dockor', STEL_HAND, GLB, null);
   const mal = `dealer/${UTAN}/fil/${fil}`;
   const forsta = await v.varv(await v.koa('ta-emot-docka', mal, { handprofil: null }, false));
-  assert.deepEqual(svaret(forsta), nej('handstorlek', { ogonMun: 0, narmast: HANDPROFILER.indexOf('prov70') }));
+  assert.deepEqual(svaret(forsta), nej('handstorlek', { ogonMun: 1, narmast: HANDPROFILER.indexOf('prov70') }));
   assert.deepEqual([await v.versioner(UTAN), await v.nyaFiler()], [[], []]);
   const iListan = async () => (await lasDockor(v.studio)).find(({ id }) => id === UTAN);
   assert.equal((await iListan())?.fil, fil, 'listan hittar tillbaka till valet');
 
-  assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', mal, { handprofil: 'kvinna' }, false))), klar(1, { ogonMun: 0, namnBort: 0 }));
+  assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', mal, { handprofil: 'kvinna' }, false))), klar(1, { ogonMun: 1, namnBort: 0 }));
   const [version] = await v.versioner(UTAN);
   assert.deepEqual([version?.kalla, version?.profil], [fil, 'kvinna'], 'utan person är källan filen som den kom');
   assert.equal((await iListan())?.fil, null);
@@ -181,18 +233,19 @@ test('utan handprofil sparas inget, och samma jobb med storleken ger versionen',
   assert.equal((await v.versioner(UTAN)).length, 1);
 });
 
-test('ett avbrott efter en fil, ett vid avslutet och samma docka en gång till ger en version och inga dubbla filer', async (t) => {
+test('ett avbrott mitt bland filerna, ett vid avslutet och samma docka en gång till ger en version, ett prov och inga dubbla filer', async (t) => {
   grinden(t)(true);
   const v = await varld(t);
   const fil = await v.laggUpp(724, 'dockor', MED_NAMN, GLB, A.id);
   const mal = `dealer/${MED}/fil/${fil}`;
   const jobbId = await v.koa('ta-emot-docka', mal, { handprofil: null }, true);
-  v.krokar.efterFil = async () => {
-    throw new Error('anslutningen bröts');
+  v.krokar.efterFil = async (path) => {
+    if (path.startsWith('rorelser/')) throw new Error('anslutningen bröts');
   };
   const { lage, fel } = await v.varv(jobbId);
   assert.deepEqual([lage, fel, await v.versioner(MED)], ['queued', 'lagring', []]);
-  assert.equal((await v.nyaFiler()).length, 1, 'raden finns före filen, så raderingen hittar den');
+  const efterAvbrottet = await v.nyaFiler();
+  assert.deepEqual(efterAvbrottet.map(({ slag, person }) => [slag, person]), [['dockor', A.id], ['dockor', A.id], ['rorelser', A.id]], 'raden finns före filen, så raderingen hittar den');
 
   // Nu är allt gjort, men jobbet får aldrig sitt avslut. Versionen ska inte ligga kvar utan det.
   v.krokar.efterFil = async () => {};
@@ -200,13 +253,12 @@ test('ett avbrott efter en fil, ett vid avslutet och samma docka en gång till g
     if (sql.includes('finished_at = $4')) throw new Error('anslutningen bröts');
   };
   assert.notEqual((await v.varv(jobbId)).lage, 'succeeded');
-  assert.deepEqual(await v.versioner(MED), []);
+  assert.deepEqual([await v.versioner(MED), await v.bakade(MED)], [[], []]);
 
   v.krokar.foreFraga = async () => {};
   assert.deepEqual(svaret(await v.varv(jobbId)), klar(1, { ogonMun: 0, namnBort: 1 }));
   assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', mal, { handprofil: null }, true))), klar(1, { ogonMun: 0, namnBort: 1 }));
-  // Den tvättade källan och en lätt fil: utan bilder är datorns och telefonens samma.
-  assert.deepEqual([(await v.versioner(MED)).length, (await v.nyaFiler()).length], [1, 2]);
+  assert.deepEqual([(await v.versioner(MED)).length, (await v.bakade(MED)).length, (await v.nyaFiler()).length], [1, PROVET, 2 + PROVET]);
 });
 
 // Numret räknas ut när alla filer är sparade, precis före transaktionen som sparar versionen.
@@ -214,7 +266,7 @@ for (const [nar, filer] of [['efter den första filen', 1], ['när numret räkna
   test(`ett ja som tas tillbaka ${nar} sparar ingen version`, async (t) => {
     grinden(t)(true);
     const v = await varld(t);
-    const fil = await v.laggUpp(725, 'dockor', MED_NAMN, GLB, A.id);
+    const fil = await v.laggUpp(725, 'dockor', STEL_MUN, GLB, A.id);
     const jobbId = await v.koa('ta-emot-docka', `dealer/${MED}/fil/${fil}`, { handprofil: null }, true);
     if (filer === 1) v.krokar.efterFil = v.taTillbakaJa;
     else v.krokar.foreFraga = async (sql) => void (sql.includes('AS hogst') && (await v.taTillbakaJa()));
@@ -226,7 +278,7 @@ for (const [nar, filer] of [['efter den första filen', 1], ['när numret räkna
 test('med stängd grind läser inget av jobben en persons fil, och stängs den mitt i sparas ingen fil till', async (t) => {
   const oppna = grinden(t);
   const v = await varld(t);
-  const kalla = await v.laggUpp(733, 'dockor', MED_NAMN, GLB, A.id);
+  const kalla = await v.laggUpp(733, 'dockor', STEL_MUN, GLB, A.id);
   const gammal = await v.laggUpp(734, 'dockor', Buffer.from('en äldre lätt fil'), GLB, A.id);
   const farg = sharp({ create: { width: 8, height: 8, channels: 3, background: '#808080' } });
   const bild = await v.laggUpp(735, 'personer', await farg.png().toBuffer(), 'image/png', A.id);
@@ -301,9 +353,78 @@ test('nya lätta filer ur samma källa ger en ny version, och en gång till samm
   const latta = async (version: number): Promise<unknown[]> =>
     svaret(await v.varv(await v.koa('latta-varianter', `dealer/${UTAN}/${version}`, { dealer: UTAN, version }, false)));
   assert.deepEqual(await latta(1), klar(2));
+  assert.deepEqual((await v.bakade(UTAN)).map(({ version, bakning }) => [version, bakning]), PROVETS_RADER.map(() => [2, 1]), 'den nya versionen har ett eget prov');
+  assert.equal((await lasGranskning(v.studio, UTAN))?.rorelser?.length, PROVET);
   const [forsta, andra] = await v.versioner(UTAN);
   assert.deepEqual([andra?.kalla, andra?.profil, andra?.lage], [kalla, 'man', 'pending']);
   assert.ok(forsta?.dator === gammal && andra?.dator !== gammal && andra?.telefon !== gammal, 'den sparade versionen är orörd');
   assert.deepEqual(await latta(2), klar(2));
-  assert.equal((await v.versioner(UTAN)).length, 2);
+  assert.deepEqual([(await v.versioner(UTAN)).length, (await v.bakade(UTAN)).length, (await v.nyaFiler()).length], [2, PROVET, 1 + PROVET]);
+});
+
+// Var för sig: saknas båda på en gång märks det inte om det ena slutar prövas innan något sparas.
+for (const saknas of ['rörelsernas rader', 'ett av rörelsernas spår'] as const) {
+  test(`saknas ${saknas} sparas inget, och samma jobb går klart sedan`, async (t) => {
+    const v = await varld(t, saknas === 'rörelsernas rader' ? { rader: [] } : { spar: SPAREN.slice(1) });
+    const jobbet = async (nr: number, innehall: Uint8Array): Promise<string> => {
+      const fil = await v.laggUpp(nr, 'dockor', innehall, GLB, null);
+      return v.koa('ta-emot-docka', `dealer/${UTAN}/fil/${fil}`, { handprofil: null }, false);
+    };
+    const jobbId = await jobbet(741, docka());
+    const { lage, fel } = await v.varv(jobbId);
+    assert.deepEqual([lage, fel, await v.versioner(UTAN), await v.nyaFiler()], ['queued', 'lagring', [], []]);
+    // En docka som inte duger får sitt svar ändå, för provet läses först när dockan är godtagen.
+    assert.deepEqual(svaret(await v.varv(await jobbet(742, docka().subarray(0, 4_000)))), nej('olaslig'));
+    assert.deepEqual(svaret(await v.varv(await jobbet(743, docka({ handrygg: 92, langd: 180 })))), nej('handstorlek', { ogonMun: 0, narmast: HANDPROFILER.indexOf('prov70') }));
+    await (saknas === 'rörelsernas rader' ? v.laggInRorelser(RADER) : v.laggInSpar(SPAREN.slice(0, 1)));
+    assert.deepEqual(svaret(await v.varv(jobbId)), klar(1, { ogonMun: 0, namnBort: 0 }));
+    assert.equal((await v.bakade(UTAN)).length, PROVET);
+  });
+}
+
+test('saknas en enda av rörelserna sparas ingen version, och inte heller ett halvt prov', async (t) => {
+  const v = await varld(t, { rader: RADER.slice(1) });
+  const fil = await v.laggUpp(744, 'dockor', docka(), GLB, null);
+  const jobbId = await v.koa('ta-emot-docka', `dealer/${UTAN}/fil/${fil}`, { handprofil: null }, false);
+  const { lage, fel } = await v.varv(jobbId);
+  assert.deepEqual([lage, fel, await v.versioner(UTAN), await v.bakade(UTAN)], ['queued', 'lagring', [], []]);
+  await v.laggInRorelser(RADER);
+  assert.deepEqual(svaret(await v.varv(jobbId)), klar(1, { ogonMun: 0, namnBort: 0 }));
+  assert.equal((await v.nyaFiler()).length, 1 + PROVET, 'filerna från det första försöket används');
+});
+
+test('en docka vars mun inte rör sig får en version utan rörelseprov, också utan spår i lagret', async (t) => {
+  const v = await varld(t, { rader: [], spar: [] });
+  const fil = await v.laggUpp(745, 'dockor', STEL_MUN, GLB, null);
+  assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', `dealer/${UTAN}/fil/${fil}`, { handprofil: null }, false))), klar(1, { ogonMun: 1, namnBort: 0 }));
+  assert.deepEqual(svaret(await v.varv(await v.koa('latta-varianter', `dealer/${UTAN}/1`, { dealer: UTAN, version: 1 }, false))), klar(1));
+  assert.deepEqual([await v.bakade(UTAN), (await v.nyaFiler()).map(({ slag }) => slag)], [[], ['dockor']]);
+  assert.deepEqual([(await lasGranskning(v.studio, UTAN))?.version, (await lasGranskning(v.studio, UTAN))?.rorelser], [1, null]);
+});
+
+test('en docka som inte klarar en av provets rörelser nekas, och inget sparas', async (t) => {
+  const v = await varld(t);
+  // Fingrarna är så långa att handen går under filten, och den går inte att lyfta fri.
+  const fil = await v.laggUpp(746, 'dockor', docka({ handrygg: 98, langd: 900 }), GLB, null);
+  const jobbId = await v.koa('ta-emot-docka', `dealer/${UTAN}/fil/${fil}`, { handprofil: 'man' }, false);
+  assert.deepEqual(svaret(await v.varv(jobbId)), nej('ror-sig-inte'));
+  assert.deepEqual([await v.versioner(UTAN), await v.nyaFiler()], [[], []]);
+});
+
+test('ett fel i ett av provets spår är inget nej om dockan: jobbet faller, och samma docka går klart sedan', async (t) => {
+  const v = await varld(t);
+  const fil = await v.laggUpp(747, 'dockor', docka(), GLB, null);
+  // Paketet godtar en marker på bordet, men den går inte att baka.
+  const marker = { slag: 'marker', antal: 1, c: [0, 0, -1] };
+  const medMarker = skapaTaEmotDocka((val) => {
+    const spar = urLagret(val);
+    return async (rad, avbryt) => {
+      const kallan = await spar(rad, avbryt);
+      return { ...kallan, klipp: (film) => ({ ...kallan.klipp(film), frames: kallan.klipp(film).frames.map((ruta) => ({ ...ruta, bord: [marker] })) }) };
+    };
+  });
+  const igen = (): Promise<string> => v.koa('ta-emot-docka', `dealer/${UTAN}/fil/${fil}`, { handprofil: null }, false);
+  const { lage, fel, framsteg } = await v.varv(await igen(), medMarker);
+  assert.deepEqual([lage, fel, framsteg, await v.versioner(UTAN), await v.nyaFiler()], ['failed', 'okant', null, [], []]);
+  assert.deepEqual(svaret(await v.varv(await igen())), klar(1, { ogonMun: 0, namnBort: 0 }));
 });
