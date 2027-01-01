@@ -52,10 +52,10 @@ test('klippet ger sin uppgift och filmens avtryck, med eller utan en egen bestä
   await nyttKlipp(pool, 732, {
     order_id: BESTALLNING.egen, seat: null, hand: null, card: null, direction: 'ut', end_anchor: 'A1', end_anchor_version: 'v2', rights: 'blocked',
   });
-  assert.deepEqual(await lasFilmuppgift(studio, { id: nyttId(731), dealerId: DEALER }), { uppgift: somUppgift(KLIPP), avtryck: AVTRYCK });
+  assert.deepEqual(await lasFilmuppgift(studio, { id: nyttId(731), dealerId: DEALER }), { uppgift: somUppgift(KLIPP), avtryck: AVTRYCK, underkant: false });
   assert.deepEqual(await lasFilmuppgift(studio, { id: nyttId(732), dealerId: DEALER }), {
     uppgift: somUppgift({ ...KLIPP, plats: null, hand: null, kort: null, riktning: 'ut', till: { namn: 'A1', version: 'v2' }, rattighet: 'blocked' }),
-    avtryck: AVTRYCK,
+    avtryck: AVTRYCK, underkant: false,
   });
 });
 

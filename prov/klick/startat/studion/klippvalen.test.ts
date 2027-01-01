@@ -247,19 +247,21 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
     // Fälten på ett val. Hur ofta och slutordet hör bara till en variant.
     { ...val, hurOfta: 'jämt' }, { ...val, styrs: null }, { ...val, styrs: 1 }, { ...val, slutord: '' }, { ...val, slutord: 'Slutord' }, { ...val, slutord: 'a'.repeat(41) },
     { ...val, val: 'forval', hurOfta: 'ofta' }, { ...val, val: 'bortvald', slutord: 'ord' }, { ...val, val: null, slutord: 'ord' },
-    { ...val, beskrivning: '' }, { ...val, beskrivning: 'a'.repeat(501) }, { ...val, beskrivning: 'a\0' }, { ...val, stamning: 'a'.repeat(41) }, { ...val, stamning: 1 },
+    { ...val, beskrivning: '' }, { ...val, beskrivning: 'a'.repeat(501) }, { ...val, beskrivning: 'a\0' }, { ...val, stamning: 1 },
+    // Stämningen når spelaren, så bara spelets egna ord går att spara.
+    { ...val, stamning: 'som Provperson A' }, { ...flytt, stamning: 'Lugn' }, { ...direktiv, stamning: 'som Provperson A' },
     // Flytten och kortet.
     { ...flytt, val: null }, { ...flytt, lugn: true }, { ...flytt, val: 'forval', hurOfta: 'ofta' }, { ...flytt, slutord: 'Slutord' }, { ...flytt, kort: null },
     ...[{ handling: '' }, { handling: 'a'.repeat(81) }, { fran: 'a'.repeat(41) }, { till: 1 }, { namn: 'x' }, { mal: null }, { mal: { plats: 8 } }, { mal: { plats: 0 } },
       { mal: { hand: 1 } }, { mal: { plats: 1, hand: 5 } }, { mal: { kort: 0 } }, { mal: { plats: null } }, { mal: { riktning: 'bort' } }, { mal: { stol: 1 } }]
       .flatMap((fel) => [flytt, direktiv].map((kropp) => ({ ...kropp, kort: { ...TITTA, ...fel } }))),
     // Direktivet.
-    utanLugn, { ...direktiv, lugn: null }, { ...direktiv, klipp }, { ...direktiv, beskrivning: ' ' }, { ...direktiv, stamning: 'a'.repeat(41) },
+    utanLugn, { ...direktiv, lugn: null }, { ...direktiv, klipp }, { ...direktiv, beskrivning: ' ' },
   ];
   const fore = await allt();
   for (const kropp of trasiga) assert.deepEqual(await spara('scout', kropp), [422, 'ogiltigt'], JSON.stringify(kropp));
   for (const kropp of ['', '{', '[]', 'null', JSON.stringify({ ...val, aktor: ID.konton.scout })]) assert.deepEqual(await spara('scout', kropp), [400, 'felformad'], kropp);
   assert.deepEqual(await allt(), fore);
   // Längsta tillåtna texter, räknade i tecken som i databasen.
-  await sparat({ ...val, hurOfta: 'sallan', slutord: 'a'.repeat(40), styrs: true, beskrivning: '\u{1f600}'.repeat(500), stamning: '\u{1f600}'.repeat(40) });
+  await sparat({ ...val, hurOfta: 'sallan', slutord: 'a'.repeat(40), styrs: true, beskrivning: '\u{1f600}'.repeat(500), stamning: 'allvarlig' });
 });

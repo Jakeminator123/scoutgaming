@@ -4,7 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { kanoniskJson, type Las, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
-import type { Klippuppgift } from '@scout/innehall-rorelsescheman/format';
+import { BORDETS_TIDER } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Granskning, Kartklipp, Klippuppgift, Klippval, Kortbrist, Uppgift } from '@scout/innehall-rorelsescheman/format';
+import { lasKlippval } from '@scout/innehall-rorelsescheman/lagring';
+import { provaUrvalet, type Urval, type Urvalsklipp, urvalet } from '@scout/innehall-rorelsescheman/urval';
 import type { Filmklipp } from './format.ts';
 import { provaKlipp } from './kontroll.ts';
 import { provaSnitt, provaTagning, type Snitt, type Tagningsuppgift } from './tagning.ts';
@@ -32,20 +35,20 @@ const uppgiften = (rad: Klipprad): Klippuppgift => somUppgift({
 });
 
 /**
- * Det som klippet är gjort för, och filmfilens SHA-256. Null när klippet saknas, hör till en annan dealer eller har en
- * beställning som gäller en annan dealer.
+ * Det som klippet är gjort för, filmfilens SHA-256 och om klippet är underkänt. Null när klippet saknas, hör till en annan
+ * dealer eller har en beställning som gäller en annan dealer.
  */
 export async function lasFilmuppgift(
   db: Las, { id, dealerId }: { readonly id: string; readonly dealerId: string },
-): Promise<{ readonly uppgift: Klippuppgift; readonly avtryck: string } | null> {
+): Promise<{ readonly uppgift: Klippuppgift; readonly avtryck: string; readonly underkant: boolean } | null> {
   if (!UUID.test(id) || !UUID.test(dealerId)) return null;
-  const { rows: [rad] } = await db.query<Klipprad & { sha256: string }>(
-    `SELECT ${FALTEN}, f.sha256
+  const { rows: [rad] } = await db.query<Klipprad & { sha256: string; underkant: boolean }>(
+    `SELECT ${FALTEN}, f.sha256, c.review = 'rejected' AS underkant
     FROM studio.film_clips c JOIN studio.assets f ON f.id = c.film_asset_id LEFT JOIN studio.orders o ON o.id = c.order_id
     WHERE ${DEALERNS} AND c.id = $2`,
     [dealerId, id],
   );
-  return rad ? { avtryck: rad.sha256, uppgift: uppgiften(rad) } : null;
+  return rad ? { avtryck: rad.sha256, uppgift: uppgiften(rad), underkant: rad.underkant } : null;
 }
 
 /** Filmdealrarna i bruk, efter namn. En docka och en pensionerad dealer är inte med. */
@@ -377,6 +380,33 @@ function sammaKlipp(sparade: readonly Fastrad[], nya: readonly Klippmedfiler[]):
   return sparade.length === nya.length && nya.every((klipp, nr) => fast(sparade[nr]!) === fast(somRad(klipp)));
 }
 
+/** Det som en version säger om ett klipp, i databasens ord. */
+type Versionsrad = {
+  clip_id: string; choice: Klippval; frequency: 'sallan' | 'ibland' | 'ofta' | null; steerable: boolean; suffix: string | null;
+  description: string | null; mood: string | null; calm: boolean;
+};
+const VALETS = 'clip_id, choice, frequency, steerable, suffix, description, mood, calm';
+type Versionshuvud = { camera: string; table_shape: string; schedule_id: string; schedule_version: number };
+
+/** Lägger in versionen med sina klipp, i ordning. Den väntar på granskning om ingen har godkänt den. */
+async function laggInVersion(
+  tx: Tx, dealerId: string, version: number, huvud: Versionshuvud, rader: readonly Versionsrad[], godkandAv: string | null,
+): Promise<void> {
+  await laggTill(
+    tx,
+    `INSERT INTO studio.film_dealer_versions (dealer_id, version, table_shape, camera, schedule_id, schedule_version, review, reviewed_by, reviewed_at)
+    VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::uuid IS NULL THEN 'pending' ELSE 'approved' END, $7, CASE WHEN $7::uuid IS NULL THEN NULL ELSE now() END)
+    RETURNING version`,
+    [dealerId, version, huvud.table_shape, huvud.camera, huvud.schedule_id, huvud.schedule_version, godkandAv],
+  );
+  await laggTill(
+    tx,
+    `INSERT INTO studio.film_dealer_clips (dealer_id, dealer_version, position, ${VALETS})
+    SELECT $1, $2, position, ${VALETS} FROM jsonb_populate_recordset(NULL::studio.film_dealer_clips, $3::jsonb) RETURNING position`,
+    [dealerId, version, JSON.stringify(rader.map((rad, position) => ({ ...rad, position })))], rader.length,
+  );
+}
+
 /**
  * Sparar en version av filmdealern med sina klipp, i ordning och alla som förval. Den väntar alltid på granskning. Filmerna och
  * kortspåren är registrerade i det publika lagret. Samma innehåll en gång till ger `fanns`, också när versionen är granskad
@@ -443,17 +473,9 @@ export async function sparaFilmdealerversion(tx: Tx, ny: {
     );
     if (!sammaKlipp(sparade, alla)) throw new SakertFel('inaktuell', 409);
   }
-  await laggTill(
-    tx,
-    `INSERT INTO studio.film_dealer_versions (dealer_id, version, table_shape, camera, schedule_id, schedule_version)
-    VALUES ($1, $2, $3, $4, $5, $6) RETURNING version`,
-    [dealerId, version, bordsform, kamera, schema.id, schema.version],
-  );
-  await laggTill(
-    tx,
-    `INSERT INTO studio.film_dealer_clips (dealer_id, dealer_version, position, clip_id)
-    SELECT $1, $2, k.nr - 1, k.id FROM unnest($3::uuid[]) WITH ORDINALITY AS k (id, nr) RETURNING position`,
-    [dealerId, version, idn],
+  await laggInVersion(
+    tx, dealerId, version, { camera: kamera, table_shape: bordsform, schedule_id: schema.id, schedule_version: schema.version },
+    idn.map((clip_id) => ({ clip_id, choice: 'forval', frequency: null, steerable: false, suffix: null, description: null, mood: null, calm: false })), null,
   );
   return 'ny';
 }
@@ -461,6 +483,12 @@ export async function sparaFilmdealerversion(tx: Tx, ny: {
 /** Personerna som raderas eller är raderade. Läses genom deras egen dörr. */
 const raderade = async (db: Las): Promise<ReadonlySet<string>> =>
   new Set((await lasPersoner(db, new Date())).flatMap(({ id, lage }) => (lage === 'raderas' || lage === 'raderad' ? [id] : [])));
+
+/** Dealerns lås ensamt, för den som granskar. En dealer vars person raderas eller är raderad ger ogiltigt. */
+async function taGranskarensLas(tx: Tx, dealerId: string): Promise<void> {
+  const person = await taDealernsLas(tx, dealerId, 'ensamt');
+  krav(person === null || !(await raderade(tx)).has(person));
+}
 
 /**
  * Godkänner en version som väntar. Dealerns status ändras inte: den äger `innehall/dockor`. En gång till ändrar varken vem eller
@@ -470,8 +498,7 @@ const raderade = async (db: Las): Promise<ReadonlySet<string>> =>
 export async function godkannFilmdealerversion(tx: Tx, val: { dealerId: string; version: number; av: string }): Promise<void> {
   const { dealerId, version, av } = val;
   krav(arId(dealerId) && arId(av) && heltal(version, 1));
-  const person = await taDealernsLas(tx, dealerId, 'ensamt');
-  krav(person === null || !(await raderade(tx)).has(person));
+  await taGranskarensLas(tx, dealerId);
   const { rows: [rad] } = await tx.query<{ review: Filmklipp['granskning']; status: string }>(
     `SELECT v.review, d.status FROM studio.film_dealer_versions v JOIN studio.dealers d ON d.id = v.dealer_id
     WHERE v.dealer_id = $1 AND v.version = $2`,
@@ -533,4 +560,168 @@ export async function lasFilmdealrarnasKlipp(db: Las): Promise<readonly Dealerkl
       film: rad.film, spar: rad.spar,
     }];
   });
+}
+
+// Granskningen av ett klipp, och dealerns val --------------------------------------------------------------------------------
+
+const GRANSKNINGEN: Readonly<Record<Filmklipp['granskning'], Granskning>> = { pending: 'ny', approved: 'godkand', rejected: 'underkand' };
+const SVARET = { godkand: 'approved', underkand: 'rejected' } as const;
+
+/**
+ * Godkänner eller underkänner ett klipp, som rollen studio. `av` är kontot ur sessionen. `sag` är det skärmen visade: har klippet
+ * hunnit bli något annat blir svaret inaktuell. Är klippet redan som svaret begär ändras varken vem eller när, också när `sag`
+ * är gammalt. Godkänt och underkänt går att byta, men inget går tillbaka till nytt. En annan dealers klipp saknas, och en dealer
+ * vars person raderas ger ogiltigt. En låst version ändras aldrig av svaret.
+ */
+export async function granskaFilmklipp(tx: Tx, val: {
+  dealerId: string; klippId: string; sag: Granskning; svar: keyof typeof SVARET; av: string;
+}): Promise<{ readonly utfall: 'sparat' | 'oforandrat'; readonly granskning: Granskning }> {
+  const { dealerId, klippId, sag, svar, av } = val;
+  krav([dealerId, klippId, av].every(arId) && Object.values(GRANSKNINGEN).includes(sag) && Object.hasOwn(SVARET, svar));
+  await taGranskarensLas(tx, dealerId);
+  const { rows: [rad] } = await tx.query<{ review: Filmklipp['granskning'] }>(
+    `SELECT c.review FROM studio.film_clips c LEFT JOIN studio.orders o ON o.id = c.order_id WHERE ${DEALERNS} AND c.id = $2`, [dealerId, klippId],
+  );
+  if (!rad) throw new SakertFel('saknas', 404);
+  const nu = GRANSKNINGEN[rad.review];
+  if (nu === svar) return { utfall: 'oforandrat', granskning: nu };
+  if (nu !== sag) throw new SakertFel('inaktuell', 409);
+  await laggTill(
+    tx, 'UPDATE studio.film_clips SET review = $2, reviewed_by = $3, reviewed_at = now() WHERE id = $1 RETURNING id', [klippId, SVARET[svar], av],
+  );
+  return { utfall: 'sparat', granskning: svar };
+}
+
+type Underlag = {
+  /** Den senaste versionen som inte är underkänd. */
+  readonly version: (Versionshuvud & { readonly version: number; readonly review: Filmklipp['granskning'] }) | null;
+  readonly urval: Urval;
+  /** Urvalet som det var i versionen, innan dealern valde något. */
+  readonly forut: Urval;
+  /** Det som kartan visar. */
+  readonly karta: readonly Kartklipp[];
+  /** Klippen som är godkända själva, eller som står i en godkänd version. */
+  readonly granskade: ReadonlySet<string>;
+};
+
+/**
+ * Dealerns val och direktiv över den senaste versionen som inte är underkänd. Kartan och låsningen läser samma underlag.
+ *
+ * Ett klipp i versionen läggs under som ett förval utan texter, hur det än står i den. Så kom det in, och allt annat har dealerns
+ * egna rader, som aldrig tas bort. Annars hade en tömd text, eller ett förval som en gång fick vika, aldrig kunnat ändras tillbaka.
+ */
+async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
+  const { rows: [version = null] } = await db.query<NonNullable<Underlag['version']>>(
+    `SELECT version, review, camera, table_shape, schedule_id, schedule_version FROM studio.film_dealer_versions
+    WHERE dealer_id = $1 AND review <> 'rejected' ORDER BY version DESC LIMIT 1`,
+    [dealerId],
+  );
+  const { rows } = await db.query<Klipprad & { id: string; review: Filmklipp['granskning']; sha256: string; choice: Klippval | null; granskat: boolean }>(
+    `SELECT c.id, c.review, ${FALTEN}, f.sha256, k.choice, c.review = 'approved' OR EXISTS (
+      SELECT FROM studio.film_dealer_clips g JOIN studio.film_dealer_versions v ON v.dealer_id = g.dealer_id AND v.version = g.dealer_version
+      WHERE g.clip_id = c.id AND g.dealer_id = c.dealer_id AND v.review = 'approved'
+    ) AS granskat
+    FROM studio.film_clips c JOIN studio.assets f ON f.id = c.film_asset_id LEFT JOIN studio.orders o ON o.id = c.order_id
+    LEFT JOIN studio.film_dealer_clips k ON k.clip_id = c.id AND k.dealer_id = c.dealer_id AND k.dealer_version = $2
+    WHERE ${DEALERNS} ORDER BY k.position NULLS LAST, c.id`,
+    [dealerId, version?.version ?? null],
+  );
+  // Ett spärrat klipp, och ett för en annan kamera eller bordsform, kan aldrig stå i versionen. Det räknas som ett underkänt.
+  const gar = (rad: Klipprad): boolean =>
+    rad.rights !== 'blocked' && (version === null || (rad.camera === version.camera && rad.table_shape === version.table_shape));
+  const underlag = rows.map((rad): Urvalsklipp => ({
+    klipp: { slag: 'film', id: rad.id }, uppgift: uppgiften(rad), avtryck: rad.sha256, niva: 1,
+    granskning: gar(rad) ? GRANSKNINGEN[rad.review] : 'underkand',
+    listans: rad.choice === null ? null
+      : { val: rad.choice === 'bortvald' ? 'bortvald' : 'forval', hurOfta: null, slutord: null, beskrivning: null, stamning: null, styrs: false, lugn: false },
+  }));
+  const urval = urvalet(underlag, await lasKlippval(db, dealerId));
+  return {
+    version, urval, forut: urvalet(underlag.map((ett) => ({ ...ett, granskning: 'godkand' })), { kort: [], val: [] }),
+    granskade: new Set(rows.filter(({ granskat }) => granskat).map(({ id }) => id)),
+    karta: urval.klipp.flatMap((ett, nr) => {
+      const rad = rows[nr]!;
+      if (rad.rights === 'blocked' || (ett.rad && ett.rad.lage !== 'kvar')) return [];
+      return [{ ...ett, granskning: GRANSKNINGEN[rad.review], listans: rad.choice }];
+    }),
+  };
+}
+
+/**
+ * Dealerns klipp till kartan, versionens först, som rollen studio. Ett underkänt klipp är med, så att svaret går att ändra. Ett som
+ * är spärrat, raderat eller tillbakadraget är inte med. `listans` är valet i den senaste versionen som inte är underkänd, och
+ * `foljerMed` säger om `frysFilmdealer` tar med klippet. En okänd dealer ger en tom lista.
+ */
+export async function lasDealernsFilmklipp(db: Las, dealerId: string): Promise<readonly Kartklipp[]> {
+  return arId(dealerId) ? (await lasUnderlaget(db, dealerId)).karta : [];
+}
+
+/** `ogranskat`: klippet, eller versionen som det står i, väntar på granskning. */
+export type Filmdealerbrist = Kortbrist | { readonly slag: 'ogranskat'; readonly uppgift: Uppgift };
+const uppgiftUr = ({ handling, mal }: Uppgift): Uppgift => ({ handling, mal });
+/** Varje brist en gång. */
+const unika = (brister: readonly Filmdealerbrist[]): readonly Filmdealerbrist[] => [...new Map(brister.map((brist) => [kanoniskJson(brist), brist])).values()];
+/** Ordningen säger inget: varje klipp står en gång, och ett kort har högst ett förval. */
+const innehallet = (rader: readonly Versionsrad[]): string => kanoniskJson(rader.toSorted((a, b) => (a.clip_id < b.clip_id ? -1 : 1)));
+
+/**
+ * Låser dealerns val som en godkänd version, som rollen studio. Finns innehållet redan i en godkänd version blir det
+ * `oforandrad` med den, annars skrivs nästa nummer med samma schema, kamera och bordsform. Äldre versioner ändras aldrig.
+ *
+ * Inget skrivs vid en brist: versionen under väntar på granskning, ett valt klipp är ogranskat, eller så går korten inte att spela
+ * (`provaUrvalet`). En filmdealer får byggas upp lite i taget, så en sorts brist som den godkända versionen redan har prövas inte.
+ * `tomma` är frivilliga kort där inget klipp är kvar. En dealer utan version saknas, en som är tagen ur bruk ger inaktuell och en
+ * vars person raderas ogiltigt. Filerna prövas när scenen låses, i `frysFilm`. `av` är kontot ur sessionen.
+ */
+export async function frysFilmdealer(tx: Tx, val: { dealerId: string; av: string }): Promise<
+  | { readonly utfall: 'ny' | 'oforandrad'; readonly version: number; readonly tomma: readonly Uppgift[] }
+  | { readonly utfall: 'brister'; readonly brister: readonly Filmdealerbrist[] }
+> {
+  const { dealerId, av } = val;
+  krav(arId(dealerId) && arId(av));
+  await taGranskarensLas(tx, dealerId);
+  const { rows: [dealern] } = await tx.query<{ status: string }>('SELECT status FROM studio.dealers WHERE id = $1', [dealerId]);
+  if (dealern!.status === 'retired') throw new SakertFel('inaktuell', 409);
+  const { version: under, urval, forut, granskade } = await lasUnderlaget(tx, dealerId);
+  if (!under) throw new SakertFel('saknas', 404);
+  if (under.review !== 'approved') {
+    return {
+      utfall: 'brister',
+      brister: unika(urval.klipp.filter(({ listans }) => listans !== null).map(({ uppgift }) => ({ slag: 'ogranskat', uppgift: uppgiftUr(uppgift) }))),
+    };
+  }
+
+  const { rader } = urval;
+  const { brister: kortens, tomma } = provaUrvalet(urval, BORDETS_TIDER);
+  const redan = new Set(provaUrvalet(forut, BORDETS_TIDER).brister.map(({ slag }) => slag));
+  const brister = unika([
+    ...kortens.filter(({ slag }) => !redan.has(slag)),
+    // En version har alltid minst ett klipp.
+    ...(rader.length === 0 ? tomma.map((uppgift) => ({ slag: 'utan-klipp' as const, uppgift })) : []),
+    ...rader.filter(({ klipp }) => !granskade.has(klipp.id)).map((rad) => ({ slag: 'ogranskat' as const, uppgift: uppgiftUr(rad) })),
+  ]);
+  if (brister.length > 0) return { utfall: 'brister', brister };
+
+  const nya = rader.map((rad): Versionsrad => ({
+    clip_id: rad.klipp.id, choice: rad.val, frequency: rad.hurOfta, steerable: rad.styrs, suffix: rad.slutord, description: rad.beskrivning,
+    mood: rad.stamning, calm: rad.lugn ?? false,
+  }));
+  const { rows: sparade } = await tx.query<Versionsrad & { version: number }>(
+    `SELECT k.dealer_version AS version, ${VALETS}
+    FROM studio.film_dealer_clips k JOIN studio.film_dealer_versions v ON v.dealer_id = k.dealer_id AND v.version = k.dealer_version
+    WHERE k.dealer_id = $1 AND v.review = 'approved' AND k.choice <> 'bortvald'
+      AND v.camera = $2 AND v.table_shape = $3 AND v.schedule_id = $4 AND v.schedule_version = $5
+    ORDER BY k.dealer_version DESC`,
+    [dealerId, under.camera, under.table_shape, under.schedule_id, under.schedule_version],
+  );
+  const samma = [...Map.groupBy(sparade, ({ version }) => version)]
+    .find(([, klippen]) => innehallet(klippen.map(({ version: _version, ...rad }) => rad)) === innehallet(nya));
+  if (samma) return { utfall: 'oforandrad', version: samma[0], tomma };
+
+  const { rows: [senast] } = await tx.query<{ version: number }>(
+    'SELECT max(version) AS version FROM studio.film_dealer_versions WHERE dealer_id = $1', [dealerId],
+  );
+  const version = senast!.version + 1;
+  await laggInVersion(tx, dealerId, version, under, nya, av);
+  return { utfall: 'ny', version, tomma };
 }
