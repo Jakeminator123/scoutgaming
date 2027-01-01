@@ -6,6 +6,7 @@
   "exports": {
     "./film/ffmpeg": "./film/ffmpeg.ts",
     "./jobb/dockan": "./jobb/startinnehall/dockan.ts",
+    "./film/tagningen": "./film/tagningen.ts",
     "./filma": "./filma/index.ts"
   },
   "dependencies": {

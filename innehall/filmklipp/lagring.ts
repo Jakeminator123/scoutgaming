@@ -290,6 +290,25 @@ export async function lasSnitt(db: Las, { tagningId, version }: { tagningId: str
   return sparad;
 }
 
+/**
+ * Tagningen som en film redan har blivit, hos vilken dealer som helst: den som frågar jämför dealern. Också en borttagen tagning
+ * svarar, för filmen får aldrig en till. Null när filmen inte är läst.
+ */
+export async function lasTagningForFilm(db: Las, original: string): Promise<{ readonly id: string; readonly dealerId: string } | null> {
+  if (!UUID.test(original)) return null;
+  const { rows: [rad] } = await db.query<{ id: string; dealerId: string }>(
+    'SELECT id, dealer_id AS "dealerId" FROM studio.film_takes WHERE original_asset_id = $1', [original],
+  );
+  return rad ?? null;
+}
+
+/** Id:t på den verkliga person som dealern är. Null utan en person, och för en dealer som inte finns. Ett ja prövas för sig. */
+export async function lasDealerperson(db: Las, dealerId: string): Promise<string | null> {
+  if (!UUID.test(dealerId)) return null;
+  const { rows: [rad] } = await db.query<{ person: string | null }>('SELECT person_id AS person FROM studio.dealers WHERE id = $1', [dealerId]);
+  return rad?.person ?? null;
+}
+
 // Filmdealerns versioner -------------------------------------------------------------------------------------------------
 //
 // En version är klippen som hör ihop, och schemat de är gjorda för. Klipp och versioner går bara att lägga till. Bara

@@ -20,6 +20,9 @@
     "./tagningsplan": "./tagningsplan.ts",
     "./filmuppgifter": "./filmuppgifter.ts",
     "./tagningspris": "./tagningspris.ts",
+    "./tagningsjobb": "./tagningsjobb.ts",
+    "./stillbilder": "./stillbilder.ts",
+    "./foljdval": "./foljdval.ts",
     "./maskbild": "./maskbild.ts"
   },
   "dependencies": {
