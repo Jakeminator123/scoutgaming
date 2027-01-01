@@ -11,6 +11,7 @@ import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from 
 import { provaFilmdealern } from './filmdealern.ts';
 import { GRA_STUDION } from '../sidan/gra-studio.ts';
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
+import { provaJustera } from './justera.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
@@ -199,6 +200,15 @@ test('steg 3: det valda klippet och dess grannar spelas med dockan, inget hämta
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaSpelaPaKartan(sida, adress, () => riktiga(fel));
+});
+
+test('steg 3: Justera med bara tangentbordet: handen flyttas, talet säger vad som blev, Ångra och Klar, och inget sparas', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaJustera(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
 });
 
 test('tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter', async (t) => {

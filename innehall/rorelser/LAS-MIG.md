@@ -7,7 +7,7 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./format` | Typerna `Rorelse` och `Spar`, och `Andring`, en ändring i ett recept |
 | `./kontroll` | `provaRorelse` svarar med en lista med brister. En tom lista betyder godkänt |
 | `./harled` | `flyttaKort` gör samma giv till ett annat kort, och `baklanges` gör marker in av marker ut |
-| `./justera` | `justera` lägger ett recept på en rörelse och svarar med en ny. `toning` säger hur stor del av en ändring som gäller vid en tid |
+| `./justera` | `justera` lägger ett recept på en rörelse och svarar med en ny. `toning` säger hur stor del av en ändring som gäller vid en tid, `frihet` hur mycket varje arm och blicken får röra sig i varje ruta, och `strackt` om armen är sträckt så långt den får |
 | `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
 | `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck`, och `namnlisttext` som läser namnlistans fil |
@@ -77,7 +77,7 @@ En rörelse med sättet `justerad` bär sina ändringar i `gjordUr.andringar`, s
 
 1. **Bara rutor runt ändringens tid rör sig.** Ändringen är hel vid `tid` och tonas till noll på `varar` sekunder åt varje håll. Den lägsta tiden är 0,2 s.
 2. **Fasta rutor är källans.** Armen (hand och armbåge) ligger fast i första och sista rutan, i handbytet, och där handen tar eller lämnar kortet. Den ligger också fast så länge handen rör ett kort eller en marker som den inte bär. Rör båda händerna kortet ligger båda fast. Blicken ligger fast i första rutan, sista rutan och handbytet.
-3. **Friheten växer mjukt** på 0,25 s från närmaste fasta ruta åt varje håll. Ligger rutan vid ändringens tid fast görs inget alls.
+3. **Friheten växer mjukt** på 0,25 s från närmaste fasta ruta åt varje håll. Ligger rutan vid ändringens tid fast görs inget alls. `frihet(kalla, matt)` ger talen, från 0 till 1, så att studion kan låsa ett handtag där inget går att flytta.
 4. **Kortet följer bara med handen som bär det.** Det är vänster hand från skon till handbytet och höger därifrån till landningen. I ett överlapp är det höger till landningen och vänster med nästa kort. Dealerns kort 2 bär vänster hand hela vägen. En marker följer aldrig med. Ett kort som `synligt` säger inte syns räknas som borta, också när rutan har kvar det: det följer ingen hand, håller ingen hand fast och tar aldrig emot.
 5. **Handled, fingrar och kort flyttas lika långt, och armbågen halva vägen.** Når armen längre än i källan följer axlarna med.
 6. **Tar något emot krymper hela ändringen**, lika mycket i alla rutor. Ändringarna läggs på i listans ordning, och en ny rör aldrig en tidigare.
