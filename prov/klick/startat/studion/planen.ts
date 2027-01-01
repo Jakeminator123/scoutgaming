@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { DIREKTIVEN, FILMDEALER } from '../../startprogram/filmdealern.ts';
 import { STUDION } from '../../startprogram/matris.ts';
-import { brister } from './lobbyn.ts';
+import { brister } from '../sidan/lobbyn.ts';
 
 /** Kräver en inloggad utvecklare, och filmdealern ur laggInFilmdealern. */
 export async function provaTagningsplanen(sida: Page, adress: string): Promise<void> {

@@ -1,5 +1,5 @@
 // Tagningsplanen visar ett pris men köper inget. Provet läser leveransens filer. Vad sidan svarar provas i tagningsplanen.test.ts,
-// och vem som kommer in i prov/klick/startat/sidan.
+// och vem som kommer in i prov/klick/startat/studion.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

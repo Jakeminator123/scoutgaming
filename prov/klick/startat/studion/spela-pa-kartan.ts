@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { KARTSTEGET } from './kartan.ts';
-import { brister } from './lobbyn.ts';
+import { brister } from '../sidan/lobbyn.ts';
 
 const GIVEN = 'ge-kort.p4.h1.k1';
 const given = (plats: number): string => `ge-kort.p${plats}.h1.k1.A2.3-A2.3`;

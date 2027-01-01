@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { STUDION } from '../../startprogram/matris.ts';
-import { brister } from './lobbyn.ts';
+import { brister } from '../sidan/lobbyn.ts';
 
 export const INPUTSTEGET = `${STUDION}/1-input`;
 /** Aldrig en verklig persons namn. */

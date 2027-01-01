@@ -1,5 +1,6 @@
 // Orden på sidan för steg 4. Stegets namn och ingress står i studio.ts. Raden om det som spelas, och rutornas namn, står i kartan.ts.
 import type { Vald } from '../app/(studion)/3-rorelser/grannar.ts';
+import type { Handled } from '../app/(studion)/4-gra-studio/handtyper.ts';
 import { vagnamn, type Vagnamn } from '../app/(studion)/4-gra-studio/kortval.ts';
 import type { Saknadgrupp } from '../app/(studion)/4-gra-studio/saknas.ts';
 import { kartan, rutnamn } from './kartan.ts';
@@ -21,7 +22,7 @@ export const graStudio = {
   underDealer: (kravs: readonly string[], harDocka: boolean) => {
     const saknas = kravs.length > NAMN_I_MENINGEN ? [...kravs.slice(0, NAMN_I_MENINGEN), 'mer'] : kravs;
     const slut = kravs.length === 0 ? 'Inget som en runda kräver saknas.' : `En runda kräver något som saknas: ${uppraknat(saknas)}.`;
-    return `${harDocka ? 'Dockan kommer fram när du trycker på ett kort under Visa mer.' : DOCKAN_INTE_HAR} ${slut}`;
+    return `${harDocka ? 'Dockan kommer fram när du spelar en hel hand eller trycker på ett kort under Visa mer.' : DOCKAN_INTE_HAR} ${slut}`;
   },
   okant: 'Något i länken finns inte. Du ser det vanliga i stället.',
 
@@ -61,7 +62,29 @@ export const graStudio = {
   loggaInForst: 'Den som öppnar länken ska vara inloggad först.',
 
   spela: 'Spela en hel hand',
+  borjaOm: 'Börja om',
+  stoppa: 'Stoppa',
+  // Raden under knappen. De tre första säger varför den är avstängd.
+  handenFilm: 'Välj Docka för att spela en hand.',
+  handenUtanBord: 'Bordet går inte att visa här än, så det går inte att spela.',
+  handenBordetHamtas: 'Det går att spela när bordet syns.',
+  handenVald: (namn: string) => `Vald hand: ${namn}.`,
+  // Efter handens namn: "Vanlig vinst. Steg 2 av 5."
+  handenHamtar: (steg: number, av: number) => `Hämtar steg ${steg} av ${av}.`,
+  handenSpelar: (steg: number, av: number) => `Steg ${steg} av ${av}.`,
+  handenVantar: (steg: number, av: number) => `Steg ${steg} av ${av} är klart. Tryck på Nästa steg under Visa mer.`,
+  handenKlar: 'Handen är klar. Hur det gick står i Rundan under Visa mer.',
+  handenStannade: 'Handen stannade, för nästa steg gick inte att hämta. Tryck på knappen för att börja om.',
+  handenUtanDocka: 'Dockan visas inte. Korten läggs ändå.',
   visaMer: 'Visa mer',
+  handen: { rubrik: 'Handen', rad: 'Det här gäller när du spelar en hel hand.' },
+  valjProvhand: 'Välj hand',
+  stega: 'Stega',
+  halvFart: 'Halv fart',
+  ljud: 'Ljud',
+  stegaRad: 'Dealern stannar efter varje steg.',
+  halvFartRad: 'Halv fart gäller från nästa steg.',
+  nastaSteg: 'Nästa steg',
   korten: { rubrik: 'Korten', rad: 'Tryck på ett kort och se dockan dela det.' },
   valjHand: kartan.valjHand,
   hand: kartan.hand,
@@ -77,7 +100,16 @@ export const graStudio = {
     inget: 'Inget saknas.',
     film: 'Vad som saknas bland filmklippen visas inte här än.',
   },
-  rundan: { rubrik: 'Rundan', rad: 'Här ska du följa rundan steg för steg och byta klipp.' },
+  rundan: { rubrik: 'Rundan', rad: 'Allt dealern har gjort, det nyaste överst. Tryck på en rad för att välja bort en rörelse.', tom: 'Spela en hel hand, så fylls listan på här.' },
+  helaRundan: (antal: number) => `Visa alla ${antal} rader`,
+  farreRader: 'Visa färre rader',
+  ingenRorelse: 'Det finns ingen rörelse för det här än.',
+  anvandes: 'Användes',
+  valjBort: 'Välj bort',
+  taMed: 'Ta med igen',
+  bortRad: 'Det gäller nästa gång du spelar, och bara här i fliken. Inget sparas.',
+  utfallet: 'Så gick det',
+  platsensUtfall: (plats: number, utfall: 'vinst' | 'lika' | 'forlust') => `Plats ${plats}: ${{ vinst: 'vinst', lika: 'lika', forlust: 'förlust' }[utfall]}`,
   provaDocka: { rubrik: 'Prova en egen docka', rad: 'Här ska du se om en egen docka passar vid bordet.' },
   kommer: 'Kommer senare i bygget.',
 } as const;
@@ -124,4 +156,12 @@ export function saknadtext({ handling, hand, riktning, platser, kort }: Saknadgr
     ...(forsta === undefined ? {} : { kort: forsta }), ...(riktning === null ? {} : { riktning }),
   };
   return rutnamn({ handling, mal }).replace(/(plats) \d+/, `$1 ${talen(platser)}`).replace(/(kort) \d+/i, `$1 ${talen(kort)}`);
+}
+
+/** Hur ett led i rundan löstes. Utan rörelse och utan kort stod dealern bara still. */
+export function ledtext({ handling, satt }: Pick<Handled, 'handling' | 'satt'>): string {
+  if (satt === 'klipp') return 'Dockan';
+  if (satt === 'variant') return 'Dockan, en variant';
+  if (satt === 'kast') return 'Kortet gled själv';
+  return LAGGER.includes(handling) ? 'Kortet lades direkt' : 'Utan rörelse';
 }

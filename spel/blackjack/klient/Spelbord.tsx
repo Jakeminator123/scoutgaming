@@ -15,6 +15,7 @@ import { kvarTryck, lasUpp, sekunderKvar, skarmen, TYST } from './skarm.ts';
 import { TEXTER } from './texter.ts';
 import type { Tryck } from './tryck.ts';
 import { type Bordet, oppnaBordet } from './uppstart.ts';
+import { attValja, FORVALET, skapaUtseendeval, type Utseendelista, valtUtseende, visasNu } from './utseendeval.ts';
 
 export type Spelbordsval = {
   bordId: string;
@@ -24,13 +25,15 @@ export type Spelbordsval = {
   scen: Spelscen | null;
   /** Vid en ny version av spelet, från nästa runda. null: scenen från öppningen behålls. Den gäller alltid än, så ingen anropar den. */
   hamtaScen(configVersion: number): Promise<Spelscen | null>;
+  /** Bakgrunderna och borden som spelaren får välja mellan. Saknas den, eller är den null, finns inget menyval. */
+  utseende?: Utseendelista | null;
   vagar: { loggaIn: string; lobby: string; historik: string };
 };
 
 /** Resultatets färg på raden. Orden säger samma sak. */
 const RADFARG = { vinst: 'text-godkant', lika: 'text-skrift', forlust: 'text-skrift' } as const;
 
-export function Spelbord({ bordId, spelareId, sprak, scen, vagar }: Spelbordsval): ReactElement {
+export function Spelbord({ bordId, spelareId, sprak, scen, vagar, utseende }: Spelbordsval): ReactElement {
   const bord = useRef<Bordet>(null);
   const sektion = useRef<HTMLElement>(null);
   const rutfokus = useRef(false);
@@ -39,6 +42,12 @@ export function Spelbord({ bordId, spelareId, sprak, scen, vagar }: Spelbordsval
   const [tryck, setTryck] = useState(0);
   const [sagt, setSagt] = useState(TYST);
   const [oppnad] = useState(garAttRita(scen) ? scen : null);
+  /** Listan från öppningen gäller hela besöket, som scenen. */
+  const [utbud] = useState(oppnad && attValja(utseende));
+  const [utseendeval] = useState(() => skapaUtseendeval(() => window.localStorage));
+  // Servern och den första ritningen ger förvalet.
+  const sparat = useSyncExternalStore(utseendeval.lyssna, utseendeval.las, () => FORVALET);
+  const visas = oppnad && visasNu(oppnad, utbud, sparat);
   const [kalla, setKalla] = useState<Scenkalla | null>(null);
   const [scenbild, setScenbild] = useState<Scenbild>({ lage: oppnad ? 'hamtar' : 'platt', kort: [] });
   const [ringar, setRingar] = useState<readonly Platspunkt[]>([]);
@@ -78,6 +87,7 @@ export function Spelbord({ bordId, spelareId, sprak, scen, vagar }: Spelbordsval
   if (upplast !== sagt) setSagt(upplast);
   const sekunder = sekunderKvar(oppning);
   const ansluten = oppning?.anslutning.lage === 'ansluten';
+  const utseendet = utbud && scenbild.lage !== 'platt' ? { lista: utbud, valt: valtUtseende(utbud, sparat), valj: utseendeval.valj } : null;
   const vidTryck = (t: Tryck): void => bord.current?.tryck(t);
   function tryckt(): void {
     if (knapp?.val === 'laddaOm') return location.reload();
@@ -129,10 +139,10 @@ export function Spelbord({ bordId, spelareId, sprak, scen, vagar }: Spelbordsval
       <div data-upplast aria-live="polite" aria-atomic className="sr-only"><p key={upplast.nr}>{upplast.text}</p></div>
       <PlattBord
         bild={bild} skarm={skarm} ord={ord} vantar={oppning?.kommando.lage !== 'ledig'} onRuta={ansluten ? (ruta) => vidTryck({ slag: 'ruta', ruta }) : undefined}
-        konsol={bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} /> : null}
-        scen={oppnad && {
-          syns: scenbild.lage === 'dealer', ringar,
-          bild: kalla && <Dealerbild kalla={kalla} scen={oppnad} bakgrund={oppnad.bakgrund} bord={oppnad.bord} lage={scenbild.lage} vidBild={vidBild} vidRingar={setRingar} />,
+        konsol={bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} utseende={utseendet} /> : null}
+        scen={oppnad && visas && {
+          syns: scenbild.lage === 'dealer', ringar, filt: visas.bord.filt,
+          bild: kalla && <Dealerbild kalla={kalla} scen={oppnad} {...visas} lage={scenbild.lage} vidBild={vidBild} vidRingar={setRingar} />,
         }}
       />
     </section>

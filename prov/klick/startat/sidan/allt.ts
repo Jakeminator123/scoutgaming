@@ -1,4 +1,4 @@
-// Det som start.test.ts, studion.test.ts och spelaren.test.ts har gemensamt: starten av allt, kontona, anropen genom
+// Det som start.test.ts, spelaren.test.ts, studion.test.ts och gra-studion.test.ts har gemensamt: starten av allt, kontona, anropen genom
 // fördelaren, fönstren i en enda Chrome, och det som ska vara borta efter stängningen. Var och en startar sitt eget. Filen har inga egna prov.
 // Lösenorden finns bara i minnet. Inget fel får visa dem, inte heller ett fel från Playwright.
 import assert from 'node:assert/strict';
