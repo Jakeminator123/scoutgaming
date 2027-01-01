@@ -4,7 +4,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 
 | Fil | Gör |
 |---|---|
-| `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna, `RORELSEPROVET` och `DOCKDELAR`, `provaDealer` och `provaDockfil`, som säger vad som är fel på en dockas 3D-fil. Får läsas av webbläsaren |
+| `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna, `RORELSEPROVET` och `DOCKDELAR`, `provaDealer` och `provaDockfil`, som säger vad som är fel på en dockas 3D-fil, och `provaEgenDocka` och `rorelsernaPassar`, se [Prova egen docka](#prova-egen-docka). Får läsas av webbläsaren |
 | `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, `lattaVarianter` bara de två lätta filerna, `skapaDockbakare` ger bakaren som mottagningen och jobbet `baka-rorelser` delar, och `bakaRorelser` gör rörelseprovets filer med den. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
 | `bakjobb.ts` | Dörren `./bakjobb`: uppgiften (`lasBakjobb`), målet (`bakmal`) och stegen för jobbet `baka-rorelser`. Får läsas av webbläsaren |
 | `byggformat.ts` | Dörren `./byggformat`: dockbyggets källor, steg och filslag, `provaByggfil` och `gallandeFil`. Får läsas av webbläsaren |
@@ -110,6 +110,24 @@ En människa ser rörelseprovet, sätter en bock för ansiktet, en för ögonen 
 - **Låsen är personens delat och sedan dealerns ensamt,** som i mottagningen. `dealerbevis` tar dealerns delat först, så den får inte användas här: två som godkänner samtidigt hade väntat på varandra.
 - Ingen av dem prövar kontot eller skriver i journalen. Det gör rutten.
 - Proven ligger i `tjanster/dealerworker/jobb/granskningen.test.ts`.
+
+## Prova egen docka
+
+`provaEgenDocka(fil)` är för studions steg 4, där filen aldrig lämnar fliken. Den kör `provaDockfil` och följer svaret, så att samma fil inte får ja där och nej i steg 2. Den kastar aldrig.
+
+| `provaDockfil` svarar | Besked |
+|---|---|
+| Mottagen utan brister | `delar` |
+| Mottagen med `handstorlek` | `handprofil` |
+| `ror-sig-inte`, eller bara `ogon-mun` | `ror-sig` när filen har egna rörelser, annars `star` |
+| `olaslig` | `oppnas-inte`, med skälet `packad`, `annan-adress` eller `trasig` |
+
+- **En ny regel för dockan skrivs i `provaDockfil`,** aldrig här. `egen.test.ts` kör samma filer genom `taEmotDocka`.
+- **Två nej kommer först i dealerworkern,** också efter `delar`: `for-tung`, och `ror-sig-inte` när en rörelse i rörelseprovet inte går att göra för dockan.
+- **Bara det som kan låsa sidan prövas extra,** och ger `trasig`: noder i en ring, en lista utanför filen, en PNG över 8192 punkter på någon sida, fler än 10 miljoner trianglar och en fil utan något att visa.
+- **`saknas` är det som fattas,** i ordningen i `Egenbrist`. Orden på skärmen är sidans.
+- **Kör den i en webbarbetare med en tidsgräns.** En fil som ritar samma yta tusentals gånger tar över en minut att mäta.
+- **`rorelsernaPassar(fil, vila)`** säger om standardens bakade rörelser går att spela på dockan utan en egen bakning. Varje led jämförs med vilans: högst 15 grader åt ett annat håll, och 0,75 till 1,33 gånger så lång. Gränserna är skattade. En vridning runt armens egen längd märks inte.
 
 ## Dockbygget
 

@@ -5,7 +5,7 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 | Dörr | Gör | Får läsas av webbläsaren |
 |---|---|---|
 | `./format` | Typerna, och ledlistan, mimiken och handprofilerna med typ | Ja |
-| `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel | Ja |
+| `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel. `forScen` ger också en kopia där prefixet framför ledernas namn är struket | Ja |
 | `./figur` | Laddar en docka, ställer den i en pose och läser av hur den står | Nej. Spelarens sidor och bordets klient når den aldrig |
 | `./baka` | Bakar rörelser för en docka. Ställer också en ruta i taget och mäter en justering på samma docka. `medDokument` ger en kopia av en GLB med ett ändrat dokument | Nej. Samma regel som för `./figur` |
 | `./matjustering` | Mäter en justering på dockan: hur mycket som blev av det begärda, och om en hand eller handled blev sämre | Nej. Samma regel som för `./figur` |
