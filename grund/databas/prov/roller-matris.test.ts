@@ -115,6 +115,15 @@ test('de hårda gränserna gäller även om SQL-filen och matrisen ändras tills
   assert.deepEqual(await vilka('UPDATE', TAGNING), ['studio'], 'En person tar bort tagningen i studion.');
   assert.deepEqual(await vilka('UPDATE', `${TAGNING} AND a.attname NOT IN ('removed_at', 'removed_by')`), [], 'Resten är fast.');
 
+  const BYGGE = "n.nspname = 'studio' AND c.relname LIKE 'doll\\_build%'";
+  assert.deepEqual(await vilka(ALLT, BYGGE), ['dealerworker', 'studio'], 'Byggena och deras filer når aldrig webben eller spelservern.');
+  assert.deepEqual(await vilka(SKRIVA, `${BYGGE} AND c.relname = 'doll_builds'`), ['studio'], 'Bara studion startar och stänger ett bygge.');
+  assert.deepEqual(await vilka(SKRIVA, `${BYGGE} AND a.attname LIKE 'chosen%'`), ['studio'], 'En person väljer filen i studion.');
+  assert.deepEqual(await vilka('UPDATE', BYGGE), ['studio'], 'Dealerworkern lägger till filer men ändrar inga.');
+  assert.deepEqual(await vilka('UPDATE', `${BYGGE} AND a.attname NOT IN ('closed_at', 'chosen_at', 'chosen_by')`), [], 'Resten är fast.');
+  assert.deepEqual(await vilka(SKRIVA, "(n.nspname, c.relname, a.attname) = ('studio', 'person_inputs', 'selected')"), ['studio'],
+    'En person väljer underlaget i studion.');
+
   // Två funktioner som kör med ägarens rätt. Raderingen går inte att ångra: bara arbetaren får köra den, och aldrig den som
   // begär den. Den andra läser bord och rundor åt studion, som inte når play.
   const farKora = async (funktion: string): Promise<string[]> =>

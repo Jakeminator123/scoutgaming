@@ -5,7 +5,8 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | Fil | Gör |
 |---|---|
 | `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna `Dealer` och `Filmdealer`, och `provaDealer`. Får läsas av webbläsaren |
-| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. Når aldrig webbläsaren |
+| `byggformat.ts` | Dörren `./byggformat`: dockbyggets källor, steg och filslag, `provaByggfil` och `gallandeFil`. Får läsas av webbläsaren |
+| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. Sist dockbyggets dörrar, se [Dockbygget](#dockbygget). Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
 | `mapp.ts` | Dörren `./mapp`: dockmappens fil `docka.json` (`MAPPFIL`, `Dockmapp`) och `lasMappfil`, som ger `null` när något är fel |
 | `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem. Dörren `./prova-docka` är samma sak för ett annat urval: `provaDocka(val, kalla)`, och `delUr`, `franSkon` och `medNyckel` som gör rörelserna |
@@ -18,7 +19,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - **En ny dealer får aldrig samma namn som en person** som inte är raderad: då kommer `personens_namn`, vare sig bokstäverna är stora eller små. Raderingen når bara de dealrar som är knutna till personen, så namnet hade annars blivit kvar. Bara hela namnet jämförs, och bara när dealern skapas.
 - **Två anropar `skapaDealer`:** startinnehållet i dealerworkern, med standarddealern, och studions rutt `POST dealrar`, med en filmdealer. Vid `fanns` skriver rutten ingen rad i journalen.
 - **`lasFilmdealrar` är listan att välja en filmdealer ur,** den nyaste först, med bara id och namn. En dealer som är tagen ur bruk är inte med, och inte heller en vars person raderas eller är raderad. Listan är bara för Scouts utvecklare.
-- Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts` och `dockscener.test.ts`, och ruttens i `prov/klick/startat/sidan/uppladdningen.test.ts`. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
+- Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts` och `dockscener.test.ts`, och ruttens i `prov/klick/startat/studion/uppladdningen.test.ts`. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
 
 ## Dockans version och bakningen
 
@@ -37,6 +38,26 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - Ett godkännande till ändrar varken vem eller när. En underkänd version och en dealer som är tagen ur bruk ger `inaktuell`: gör en ny version.
 - En transaktion skriver schemats rader före bakningen och scenen sist. Det är databasens låsordning.
 - `Bakrad` läses bara som typ ur riggen, så att three aldrig följer med hit.
+
+## Dockbygget
+
+Ett bygge håller ihop allt som finns innan dockans version finns: ytan, köpta vyer, mätningen och filen från varje steg. Det byggs av en färdig yta (`yta`) eller av personens bilder och film (`underlag`).
+
+| Anrop | Roll | Gör |
+|---|---|---|
+| `startaBygge` | `studio` | Prövar personens ja och startar. Samma öppna bygge en gång till ger `fanns`, och ett annat öppet ger `inaktuell` |
+| `sparaByggfil` | `studio`, `dealerworker` | Lägger till en fil. Ett steg som körs om ger `fanns` |
+| `valjByggfil` | `studio` | Väljer en yta, eller en vy för sin vinkel. Det senaste valet gäller |
+| `stangBygge` | `studio` | Stänger. Ett stängt bygge öppnas aldrig igen |
+| `lasBygge`, `lasByggen` | `studio`, `dealerworker` | Bygget med sina filer, utan dem som är begärda bort |
+
+- **Jobbets mål ska vara `dealer/<id>/bygge/<id>`.** Annars hittar raderingen inte ett jobb hos en dealer utan person.
+- **Bara studion stänger ett bygge:** när dockan är godkänd, eller när någon börjar om. Dealerworkern har inte rätt till det, och en dealer har högst ett öppet bygge.
+- **En fil till ett stängt bygge sparas ändå,** men går inte att välja. Den kan vara betald, och utan rad hittar raderingen den inte.
+- **Filerna är alltid privata och bär dealerns person.** En vy och en mätning visar en person, så de kräver att dealern har en.
+- **Låsen tas i ordningen person, dealer, bygge.** Byggets rad låses av den som väljer eller stänger.
+- **Nytt slag av fil:** en rad i `BYGGFILER`. Databasen prövar bara formen. Skriv aldrig ett namn i slaget, vinkeln eller handprofilen: raderna ligger kvar efter en radering.
+- Proven mot databasen ligger i `tjanster/dealerworker/jobb/dockbyggen.test.ts`.
 
 ## Gränserna
 

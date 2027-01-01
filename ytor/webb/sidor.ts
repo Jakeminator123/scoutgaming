@@ -20,13 +20,13 @@ export type Ruttrad = {
   skydd: Skydd;
 };
 
-/** Sidan dit länken i ett mejl går. grund/konton kräver raden redan innan sidan finns. */
+/** Sidan dit länken i ett mejl går. */
 export const LANKVAG = '/logga-in/valj-losenord';
 
 export const SIDOR = [
   { vag: '/', sok: [], skydd: 'oppen' },
-  { vag: '/logga-in', sok: ['till'], skydd: 'oppen' },
-  { vag: LANKVAG, sok: ['t'], skydd: 'oppen', kommer: true },
+  { vag: '/logga-in', sok: ['till', 'byt'], skydd: 'oppen' },
+  { vag: LANKVAG, sok: ['t'], skydd: 'oppen' },
   // Den enda raden med valfri: båda vyerna har rätten bolag.lasa.
   { vag: '/logga-in/roll', sok: [], skydd: { yta: 'scout', vy: 'valfri', ratt: 'bolag.lasa' } },
 
@@ -58,6 +58,7 @@ export const SIDOR = [
   { vag: '/chef/konton/[spelare]', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' } },
   { vag: '/chef/bolag/[bolag]/installningar', sok: ['fore'], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/chef/bolag/journal', sok: ['fore'], skydd: { yta: 'scout', vy: 'chef', ratt: 'journal.lasa' } },
+  { vag: '/logga-in/glomt', sok: ['till'], skydd: 'oppen' },
   { vag: '/chef/bolag/[bolag]/spel/[spel]/kortleken', sok: ['sko'], skydd: { yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' } },
   { vag: '/spelbolag/[bolag]/spel/[spel]/kortleken', sok: ['sko'], skydd: { yta: 'operator' } },
 ] as const satisfies readonly Sidrad[];

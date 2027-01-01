@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { MAPPFIL } from '@scout/innehall-dockor/mapp';
 import { besked, lasFlaggor, startaAllt } from './start.ts';
+import { brevtext } from './startprogram/brevladan.ts';
 import { skrivDockmapp } from './startprogram/dockmapp.ts';
 
 test('utan flaggor byggs webben och lobbyn är tom, och en okänd flagga stoppar starten', () => {
@@ -75,4 +76,16 @@ test('med spelen säger utskriften var Dealerbordet är, och att dealern där ä
   assert.deepEqual([text(true, false), text(true, true), text(false, true)], [[false, false], [true, true], [true, false]]);
   // Demospelet har spelbord men lägger inte ut Dealerbordet.
   assert.deepEqual(text(true, true, false), [false, false]);
+});
+
+test('utskriften säger hur Glömt lösenordet provas, och länken säger vem den är till och hur länge den gäller', () => {
+  for (const medSpel of [false, true]) {
+    const text = besked({ adress: 'http://localhost:4440', konton: [], filer: { provbord: false, provrum: false, provdocka: false } }, medSpel);
+    assert.match(text, /bolagets användarnamn\. Länken skrivs ut här, och inget mejl skickas\.\nScouts provkonto har ingen e-postadress/);
+  }
+  const adress = 'http://localhost:4440/logga-in/valj-losenord?t=prov';
+  const rader = brevtext({ typ: 'lokalt-brev', till: 'bolag@prov.test', adress }).split('\n');
+  // Ensam på sin rad: annars följer ett skiljetecken med när den markeras.
+  assert.ok(rader.includes(adress));
+  assert.match(rader.join(' '), /bolag@prov\.test.*2 timmar och en gång/);
 });

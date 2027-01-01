@@ -1,4 +1,4 @@
-// Hjälpen till klickproven i de tre filerna som startar allt: loggar in en spelare och mäter sidan. Filen har inga egna prov.
+// Hjälpen till klickproven i filerna som startar allt: loggar in en spelare och mäter sidan. Filen har inga egna prov.
 import type { Page } from 'playwright-core';
 import { INLOGGNING, PROVLOSENORD } from '@scout/prov-fixtur';
 import { medPool } from '../../startprogram/konton.ts';

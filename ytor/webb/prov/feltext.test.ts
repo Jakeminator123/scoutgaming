@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { KontoFelKod } from '@scout/grund-konton';
-import { feltext, inloggningsfel, kontofel, registreringsfel } from '../texter/fel/konto.ts';
+import { feltext, inloggningsfel, kontofel, lankfel, losenordsfel, registreringsfel } from '../texter/fel/konto.ts';
 import type { Sprak } from '../texter/sprak.ts';
 
 /** Koderna skrivna en gång till. Typen fäller en kod som saknas här, och provet en som saknas bland texterna. */
@@ -78,5 +78,32 @@ test('ett oklart svar vid registreringen säger att kontot kan finnas, aldrig at
     assert.match(sv, /kan redan vara skapat\. Prova att logga in\./, kod);
     assert.match(en, /may already be created\. Try logging in\./, kod);
     assert.doesNotMatch(`${sv} ${en}`, /går inte|misslyck|försök igen|cannot|failed|try again/i, kod);
+  }
+});
+
+test('en länk som inte gäller är en enda lugn mening, som aldrig säger varför', () => {
+  assert.equal(losenordsfel({ kod: 'saknas' }, 'sv'), 'Länken gäller inte längre.');
+  assert.equal(losenordsfel({ kod: 'saknas' }, 'en'), 'This link is no longer valid.');
+  for (const sprak of SPRAK) assert.doesNotMatch(losenordsfel({ kod: 'saknas' }, sprak), /använd|utgång|redan|fel|konto|used|expired|already|wrong|account/i);
+});
+
+test('ett oklart svar när lösenordet väljs säger att det kan vara valt, aldrig att det misslyckades', () => {
+  for (const kod of ['okant', 'lagring', '', 'PRIVAT TEXT', 'toString', '__proto__']) {
+    const [sv, en] = [losenordsfel({ kod }, 'sv'), losenordsfel({ kod }, 'en')];
+    assert.match(sv, /kan redan vara valt\. Prova att logga in\./, kod);
+    assert.match(en, /may already be chosen\. Try logging in\./, kod);
+    assert.doesNotMatch(`${sv} ${en}`, /går inte|misslyck|försök igen|cannot|failed|try again/i, kod);
+  }
+});
+
+test('den som begär en länk eller väljer lösenord har inget konto att skylla på, och får veta hur länge man väntar', () => {
+  for (const text of [lankfel, losenordsfel]) {
+    for (const sprak of SPRAK) {
+      for (const kod of KODER) assert.match(text({ kod }, sprak), /^\p{Lu}.{10,}\.$/u, kod);
+      assert.notEqual(text({ kod: 'nekad' }, sprak), feltext({ kod: 'nekad' }, sprak));
+      assert.equal(text({ kod: 'ogiltigt' }, sprak), feltext({ kod: 'ogiltigt' }, sprak));
+    }
+    for (const kod of KODER) assert.notEqual(text({ kod }, 'sv'), text({ kod }, 'en'), kod);
+    assert.match(text({ kod: 'for_manga', vanta: 900 }, 'sv'), /ungefär 15 minuter /);
   }
 });
