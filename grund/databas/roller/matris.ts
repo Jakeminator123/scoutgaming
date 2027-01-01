@@ -33,7 +33,11 @@ export const MATRIS: Matris = {
     webb: { SELECT: true, INSERT: true, UPDATE: ['slug', 'name', 'status', 'default_currency', 'revision'] },
     studio: { SELECT: true },
   },
-  'identity.operator_memberships': { webb: { SELECT: true, INSERT: true, UPDATE: ['role', 'status', 'revision'] } },
+  'identity.operator_memberships': {
+    // Bolaget läser beviset för sina egna bord, och spelservern prövar medlemskapet. Aldrig created_at.
+    spelserver: { SELECT: ['operator_id', 'account_id', 'role', 'status', 'revision'] },
+    webb: { SELECT: true, INSERT: true, UPDATE: ['role', 'status', 'revision'] },
+  },
   'identity.journal': { webb: { SELECT: true, INSERT: true }, studio: { INSERT: true }, lasning: { SELECT: true } },
 
   'play.players': { spelserver: { SELECT: true, UPDATE: ['balance_minor', 'wallet_gen'] }, webb: { SELECT: true } },

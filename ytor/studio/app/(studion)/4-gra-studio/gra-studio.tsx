@@ -17,6 +17,8 @@ import { ProvaFilm } from './prova-film.tsx';
 import { Rundan } from './rundan.tsx';
 import type { Saknadgrupp } from './saknas.ts';
 import { Scen, VisaSom } from './scen.tsx';
+import { medScenen } from './scenminnet.ts';
+import { Spara } from './spara.tsx';
 import { Handvalen, Spela } from './spela.tsx';
 import { Tackning } from './tackning.tsx';
 import { Utfallt } from './utfallt.tsx';
@@ -76,7 +78,7 @@ export function GraStudio({ utbud, bordsfil, dockfiler, rutor, saknas, rader, ha
     setLage({ val: nasta, okant: false });
     minns(nasta);
     clearTimeout(vantar.current);
-    const skriv = () => window.history.replaceState(null, '', skrivValen(nasta));
+    const skriv = () => window.history.replaceState(null, '', medScenen(skrivValen(nasta)));
     if (drar) vantar.current = setTimeout(skriv, DRAR);
     else skriv();
   };
@@ -104,6 +106,7 @@ export function GraStudio({ utbud, bordsfil, dockfiler, rutor, saknas, rader, ha
   );
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      <Spara val={val} utbud={utbud} visa={visa} />
       {okant ? (
         <output className="block rounded-lg border border-varning/40 bg-varning/10 px-4 py-3 text-md text-varning">{ord.okant}</output>
       ) : null}

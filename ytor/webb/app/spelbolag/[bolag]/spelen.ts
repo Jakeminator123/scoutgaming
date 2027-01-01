@@ -10,7 +10,7 @@ import { veckan } from '../../../delar/veckan.ts';
 import { lobby } from '../../../texter/spelare/lobby.ts';
 import { start } from '../../../texter/spelbolag/start.ts';
 import { egenvag, lobbyvag } from '../../lobby/lobbyval.ts';
-import { speletsSida } from '../bolagsval.ts';
+import { kortlekensSida, speletsSida } from '../bolagsval.ts';
 
 /** farSkapa avgör bara vad som syns: Nytt spel och knapparna på korten. Sidorna och rutterna bakom dem prövar rätten själva. */
 export type Spelsidan = { bolag: Bolag; harFlera: boolean; farSkapa: boolean; spelen: readonly Bolagetsspel[] };
@@ -40,6 +40,8 @@ export type Spelkortet = {
   lage: Lagesord;
   /** Spelets kort i lobbyn. null när spelet inte är öppet: då finns det inte där. */
   href: string | null;
+  /** Kontrollera kortleken, också för en läsare. null för ett spel som aldrig har lagts ut. */
+  kortleken: string | null;
   fakta: readonly { namn: string; varde: string }[];
 };
 
@@ -92,6 +94,7 @@ export function kortet(spel: Bolagetsspel, bolag: Pick<Bolag, 'slug' | 'hus'>, r
     adress,
     lage: spellage(spel),
     href: lobbykortet(spel, bolag),
+    kortleken: publicerat && kortlekensSida(bolag.slug, adress),
     fakta: [
       ...(publicerat
         ? [

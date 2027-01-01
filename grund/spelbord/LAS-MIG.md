@@ -95,7 +95,9 @@ Körningen skiljer på driftfel, trängsel, bordsfel och utkorgsfel. Ett bord so
 
 **Kedjan**
 - Fälten i hashen och deras ordning ändras aldrig. `shoeId` står i en egen kolumn och ingår inte i hashen.
-- `lasSkounderlag` bär andra bords rader till steg 8, eftersom kedjan är gemensam. Underlaget stannar på servern: skicka bara vidare det som speltypens `provaSkobevis` svarar.
+- **`lasSkounderlag` läser bara stycket där den valda skon levde:** från den tidigaste orsaken till skons rader, till och med den betalda starten som stängde den. Kedjans längd spelar ingen roll. Listan och en öppen sko läser ingen kedja.
+- **Taket är 10 000 rader.** `rader` är antalet som stycket ska ha. Är `kedja` kortare är stycket avkortat eller så saknas en rad, och då går skon inte att styrka.
+- Stycket bär andra bords rader till steg 8, eftersom kedjan är gemensam. Underlaget stannar på servern: skicka bara vidare det som speltypens `provaSkobevis` svarar.
 
 **Visningen**
 - Ett fel i visningen når aldrig rundan. Lagret sparar bara utkorgsraden, och den översätts efteråt.

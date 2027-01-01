@@ -17,6 +17,7 @@ import { lasUtlamnad } from '../app/api/filregler.ts';
 import { lasNyPerson, lasRadering, lasSamtycke } from '../app/api/personer/indata.ts';
 import { provrundan } from '../app/api/provrunda/indata.ts';
 import type { Ruttrad } from '../app/api/ruttrad.ts';
+import { lasLage, lasNyScen, lasSparning } from '../app/api/scener/indata.ts';
 import { TILLATNA } from '../filrutter.ts';
 
 const APP = join(import.meta.dirname, '../app');
@@ -25,7 +26,7 @@ const mappar = (namn: RegExp) => filer.filter((fil) => namn.test(fil)).map(dirna
 const RUTTER = mappar(/(?:^|[\\/])route\.[jt]sx?$/);
 
 test('varje rutt har sin egen rad med samma väg, metod och skydd som koden', async () => {
-  assert.ok(RUTTER.length >= 14);
+  assert.ok(RUTTER.length >= 19);
   assert.deepEqual(mappar(/(?:^|[\\/])rutt\.ts$/), RUTTER);
   for (const mapp of RUTTER) {
     const { RUTT } = (await import(pathToFileURL(join(APP, mapp, 'rutt.ts')).href)) as { RUTT: Ruttrad };
@@ -135,6 +136,26 @@ test('kroppen för en egen docka har exakt sex fält, och bilder kräver en pers
 
   assert.deepEqual(lasKnytning({ person: PERSON }), { person: PERSON });
   for (const ra of [null, [], {}, { person: null }, { person: 'x' }, { person: [PERSON] }, { person: PERSON, dealer: ID(2) }]) assert.equal(lasKnytning(ra), null, JSON.stringify(ra));
+});
+
+test('kropparna för en scen har exakt sina fält, och namnet kommer ut rensat', () => {
+  const utkast = { dealer: 'docka', bakgrund: 'farg-1a2b3c', bord: 'grafit', sko: 'sko', slask: 'slask' };
+  const [ny, sparning] = [{ id: PERSON, namn: 'Provscen 1', utkast }, { namn: 'Provscen 1', utkast, revision: 3 }];
+  assert.deepEqual(lasNyScen({ ...ny, namn: '  Provscen   1 ' }), ny);
+  assert.deepEqual(lasSparning({ ...sparning, namn: ' Provscen  1', utkast: { ...utkast, dealer: PERSON } }), { ...sparning, utkast: { ...utkast, dealer: PERSON } });
+  const { slask: _, ...utanSlask } = utkast;
+  const trasiga: object[] = [
+    ...['', ' ', 'å'.repeat(121), 'Prov\u200bscen', null, ['Provscen 1']].map((namn) => ({ namn })),
+    ...[null, [], {}, utanSlask, { ...utkast, utlagt: utkast }, { ...utkast, bord: 'Provscen 1' }, { ...utkast, dealer: 'annat' }].map((ett) => ({ utkast: ett })),
+    { namn: undefined }, { kontoId: PERSON }, { undanlagd: true },
+  ];
+  for (const fel of trasiga) assert.deepEqual([lasNyScen({ ...ny, ...fel }), lasSparning({ ...sparning, ...fel })], [null, null], JSON.stringify(fel));
+  for (const ra of [null, [], {}, 'x']) assert.deepEqual([lasNyScen(ra), lasSparning(ra), lasLage(ra)], [null, null, null], JSON.stringify(ra));
+  for (const id of ['x', PERSON.replace('8000', 'A000'), `${PERSON} `, [PERSON], null]) assert.equal(lasNyScen({ ...ny, id }), null, JSON.stringify(id));
+  assert.equal(lasNyScen({ ...ny, revision: 1 }), null);
+  for (const revision of [0, -1, 1.5, '3', null, 2 ** 53]) assert.equal(lasSparning({ ...sparning, revision }), null, String(revision));
+  for (const undanlagd of [true, false]) assert.deepEqual(lasLage({ undanlagd }), { undanlagd });
+  for (const ra of [{ undanlagd: 'true' }, { undanlagd: null }, { undanlagd: true, id: PERSON }]) assert.equal(lasLage(ra), null, JSON.stringify(ra));
 });
 
 test('tabellen har bara typer som lagret tar emot', () => {

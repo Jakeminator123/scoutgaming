@@ -1,6 +1,6 @@
 'use client';
 
-import { Knapp, Rullista, Segment, Snurra } from '@scout/visning-utseende';
+import { Knapp, Rullista, Segment } from '@scout/visning-utseende';
 import { Klarikon, Varningsikon } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
@@ -8,60 +8,65 @@ import type { Klarsvar, Uppladdningsslag } from '../filrutter.ts';
 import { uppladdning as ord } from '../texter/uppladdning.ts';
 import { provaFil, skapaUppladdning, type Uppladdningsfel, type Uppladdningssteg, valbara } from './uppladdning.ts';
 
-type Lage = { lage: 'valjer' | 'avbruten' | 'klar' } | { lage: 'fel'; fel: Uppladdningsfel } | ({ lage: 'laddar' } & Uppladdningssteg);
+type Lage =
+  | { lage: 'valjer' | 'provar' | 'avbruten' | 'klar' } | { lage: 'duger-inte'; mening: string }
+  | { lage: 'fel'; fel: Uppladdningsfel } | ({ lage: 'laddar' } & Uppladdningssteg);
 
-/** Vad en egen kontroll säger om filen innan den skickas. En nekad fil går inte att skicka. */
+/** Ett eget svar från prova. Det ritas under filen också när den duger. En nekad fil går inte att skicka. */
 export type Filprov = { nekad: boolean; svar: ReactNode };
-
-/** Allt är frivilligt, och utan det gör rutan som den alltid har gjort. */
-type Eget = {
-  /** Knappens ord, i stället för Ladda upp. */
-  knapp?: string;
-  /** Varför det inte går när svaret är Ja och ingen person går att välja. */
-  utanPerson?: string;
-  /** Personen är redan given. Då ställs ingen fråga och visas ingen lista. */
-  person?: string;
-  /** Följer med ett bevis: versionen av texten som personen sa ja till. */
-  textversion?: string;
-  /** Prövar filen så snart den är vald, före frågan. Kastar aldrig. */
-  prova?(fil: File): Promise<Filprov>;
-  /** Körs vid trycket. Falskt: inget skickas, och den som äger rutan har sagt varför. */
-  fore?(): boolean;
-  /** Ritas under personen när filen går att skicka. */
-  mer?(person: string | null): ReactNode;
-};
 
 /**
  * Tar emot en fil: välj eller dra, svara på om en verklig person syns, och ladda upp. personer är de som går att välja, och
  * onKlar får filen och personen när servern har sagt ja. Skärmen frågar bara. Servern avgör, också om svaret här är fel.
  */
-export function Filmottagning({ slag, rubrik, personer, onKlar, knapp, utanPerson, person: given, textversion, prova, fore, mer }: {
+export function Filmottagning({ slag, rubrik, personer, person: fastPerson, sort, prova, knapp, utanPerson, textversion, fore, mer, onKlar }: {
   slag: Uppladdningsslag;
   rubrik: string;
   personer: readonly { id: string; namn: string }[];
+  /** Id:t på den verkliga person som alltid hör till filen här. Då ställs ingen fråga, och personer läses inte. */
+  person?: string;
+  /** Vad filen är, när sidan tar emot färre sorter än slaget: «en film i MP4 eller MOV». Det är prova som stoppar resten. */
+  sort?: string;
+  /**
+   * Läser filen innan den går att ladda upp, och ger en mening när den inte duger, annars null eller ett eget svar. Kastar aldrig.
+   * Utan den prövas bara filens sort och storlek.
+   */
+  prova?: (fil: File) => Promise<string | null | Filprov>;
+  /** Knappens ord, i stället för Ladda upp. */
+  knapp?: string;
+  /** Varför det inte går när svaret är Ja och ingen person går att välja. */
+  utanPerson?: string;
+  /** Följer med ett bevis: versionen av texten som personen sa ja till. */
+  textversion?: string;
+  /** Körs vid trycket. Falskt: inget skickas, och den som äger rutan har sagt varför. */
+  fore?: () => boolean;
+  /** Ritas under personen när filen går att skicka. */
+  mer?: (person: string | null) => ReactNode;
   onKlar(fil: Klarsvar['fil'], person: string | null): void;
-} & Eget) {
+}) {
   const id = useId();
   const ruta = useRef<HTMLElement>(null);
   const valjare = useRef<HTMLInputElement>(null);
   const startknapp = useRef<HTMLButtonElement>(null);
   const besked = useRef<HTMLOutputElement>(null);
+  /** Filen som valdes sist. */
+  const senast = useRef<File>(undefined);
   const [fil, setFil] = useState<File | null>(null);
   const [svar, setSvar] = useState<'ja' | 'nej'>('ja');
-  const [person, setPerson] = useState<string | null>(null);
+  const [valdPerson, setValdPerson] = useState<string | null>(null);
+  /** Provets eget svar om filen som valdes sist. */
+  const [provsvar, setProvsvar] = useState<ReactNode>(null);
   const [over, setOver] = useState(false);
   const [lage, setLage] = useState<Lage>({ lage: 'valjer' });
-  /** Den egna kontrollen av filen. svar är null medan den räknar. */
-  const [prov, setProv] = useState<{ fil: File; svar: Filprov | null } | null>(null);
   const [uppladdning] = useState(() => skapaUppladdning({ visa: (steg) => setLage({ lage: 'laddar', ...steg }) }));
 
   const laddar = lage.lage === 'laddar';
-  // Slaget personer är alltid en verklig person, så där ställs ingen fråga.
-  const fragas = slag !== 'personer' && given === undefined;
+  // Slaget personer är alltid en verklig person, så där ställs ingen fråga. Det gör det inte heller när sidan vet vem det är.
+  const fragas = slag !== 'personer' && fastPerson === undefined;
   const medPerson = !fragas || svar === 'ja';
-  const redo = !medPerson || given !== undefined || personer.some((en) => en.id === person);
-  const vem = medPerson ? (given ?? person) : null;
-  const provad = prova === undefined || prov?.svar?.nekad === false;
+  const person = fastPerson ?? valdPerson;
+  const redo = !medPerson || fastPerson !== undefined || personer.some((en) => en.id === person);
+  const vem = medPerson ? person : null;
 
   // Lämnas sidan avbryts uppladdningen.
   useEffect(() => () => uppladdning.avbryt(), [uppladdning]);
@@ -74,28 +79,35 @@ export function Filmottagning({ slag, rubrik, personer, onKlar, knapp, utanPerso
   }, [lage.lage]);
 
   /** Varje ny fil får frågan på nytt, med Ja förvalt. Ett Nej för förra filen gäller aldrig nästa. */
-  const ta = (ny: File | undefined) => {
+  const ta = async (ny: File | undefined) => {
     if (!ny || laddar) return;
     const fel = provaFil(ny, slag);
     // Beskedet töms nu, och en tom rad ska inte ha kvar fokus.
     besked.current?.blur();
-    setFil(fel ? null : ny);
+    senast.current = ny;
+    setFil(fel || prova ? null : ny);
     setSvar('ja');
-    setPerson(null);
-    setLage(fel ? { lage: 'fel', fel } : { lage: 'valjer' });
-    setProv(fel || !prova ? null : { fil: ny, svar: null });
-    // Ett svar om en fil som är bytt under tiden gäller inte.
-    if (!fel) void prova?.(ny).then((svaret) => setProv((nu) => (nu?.fil === ny ? { fil: ny, svar: svaret } : nu)));
+    setValdPerson(null);
+    setProvsvar(null);
+    setLage(fel ? { lage: 'fel', fel } : { lage: prova ? 'provar' : 'valjer' });
+    if (fel || !prova) return;
+    const provat = await prova(ny);
+    // En annan fil valdes medan den här lästes.
+    if (senast.current !== ny) return;
+    const eget = typeof provat === 'string' ? null : provat;
+    setFil(typeof provat === 'string' || eget?.nekad ? null : ny);
+    setProvsvar(eget?.svar ?? null);
+    setLage(typeof provat === 'string' ? { lage: 'duger-inte', mening: provat } : { lage: 'valjer' });
   };
 
   const starta = async () => {
-    if (!fil || !redo || !provad || fore?.() === false) return;
+    if (!fil || !redo || fore?.() === false) return;
     const utfall = await uppladdning.starta(fil, { slag, person: vem, textversion });
     if (utfall.lage === 'pagar') return;
     setLage(utfall);
     if (utfall.lage !== 'klar') return;
     setFil(null);
-    setProv(null);
+    setProvsvar(null);
     onKlar(utfall.fil, vem);
   };
 
@@ -107,7 +119,7 @@ export function Filmottagning({ slag, rubrik, personer, onKlar, knapp, utanPerso
     if (har || !handelse.defaultPrevented) handelse.dataTransfer.dropEffect = har ? 'copy' : 'none';
     handelse.preventDefault();
     setOver(har && handelse.type === 'dragover');
-    if (har && handelse.type === 'drop') ta(handelse.dataTransfer.files[0]);
+    if (har && handelse.type === 'drop') void ta(handelse.dataTransfer.files[0]);
   });
   useEffect(() => {
     const flytta = (handelse: DragEvent) => dra(handelse);
@@ -138,7 +150,7 @@ export function Filmottagning({ slag, rubrik, personer, onKlar, knapp, utanPerso
           const ny = target.files?.[0];
           // Annars går samma fil inte att välja igen.
           target.value = '';
-          ta(ny);
+          void ta(ny);
         }}
       />
       {/* inert medan filen skickas: då kan varken filen eller svaret bytas. */}
@@ -149,30 +161,20 @@ export function Filmottagning({ slag, rubrik, personer, onKlar, knapp, utanPerso
             over && 'border-accent bg-accent/10',
           )}
         >
-          <p className={klassnamn('max-w-full text-md text-pretty wrap-break-word', !fil && 'text-svag')}>{fil ? fil.name : ord.vad(slag)}</p>
+          <p className={klassnamn('max-w-full text-md text-pretty wrap-break-word', !fil && 'text-svag')}>{fil ? fil.name : ord.vad(slag, sort)}</p>
           <Knapp onClick={() => valjare.current?.click()}>{fil ? ord.valjAnnan : ord.valj}</Knapp>
         </div>
-        {prova === undefined ? null : (
-          <div aria-live="polite" className="min-w-0 text-md text-pretty empty:hidden">
-            {prov === null ? null : prov.svar === null ? (
-              <p className="flex items-center gap-2 text-svag">
-                <Snurra namn={ord.steg.sparar} />
-                <span aria-hidden>{ord.steg.sparar}</span>
-              </p>
-            ) : (
-              prov.svar.svar
-            )}
-          </div>
-        )}
-        {fil && provad && fragas ? (
+        {/* Finns från början, så att skärmläsaren läser svaret när det kommer. */}
+        {prova ? <div aria-live="polite" className="min-w-0 text-md text-pretty empty:hidden">{provsvar}</div> : null}
+        {fil && fragas ? (
           <Segment etikett={ord.fragan} val={[{ varde: 'ja', namn: ord.ja }, { varde: 'nej', namn: ord.nej }]} valt={svar} onByt={setSvar} />
         ) : null}
-        {fil && provad && medPerson && given === undefined && personer.length > 0 ? (
-          <Rullista etikett={ord.vem} tomt={ord.valjPerson} val={personer.map((en) => ({ varde: en.id, namn: en.namn }))} valt={person} onByt={setPerson} />
+        {fil && medPerson && fastPerson === undefined && personer.length > 0 ? (
+          <Rullista etikett={ord.vem} tomt={ord.valjPerson} val={personer.map((en) => ({ varde: en.id, namn: en.namn }))} valt={valdPerson} onByt={setValdPerson} />
         ) : null}
-        {fil && provad ? mer?.(vem) : null}
+        {fil ? mer?.(vem) : null}
       </div>
-      {fil && provad ? (
+      {fil ? (
         <div className="flex min-w-0 flex-col gap-3">
           {redo ? null : (
             <p id={`${id}-last`} className="text-base text-pretty text-svag">
@@ -203,16 +205,17 @@ export function Filmottagning({ slag, rubrik, personer, onKlar, knapp, utanPerso
       ) : null}
       {/* Finns från början, så att skärmläsaren läser det som kommer. Tom tar den ingen plats. Procenten läses ur förloppet, annars avbryter varje steg. */}
       <output ref={besked} tabIndex={-1} className="flex min-w-0 items-center gap-2 text-md text-pretty empty:absolute">
+        {lage.lage === 'provar' ? ord.steg.laser : null}
         {laddar ? ord.steg[lage.steg] : null}
         {laddar && lage.steg === 'skickar' ? <span aria-hidden className="font-tal text-svag">{Math.floor(lage.andel * 100)} %</span> : null}
         {lage.lage === 'avbruten' ? ord.avbruten : null}
         {lage.lage === 'klar' ? <Klarikon aria-hidden className="size-5 shrink-0 text-godkant" /> : null}
         {lage.lage === 'klar' ? ord.klar : null}
       </output>
-      {lage.lage === 'fel' ? (
+      {lage.lage === 'fel' || lage.lage === 'duger-inte' ? (
         <p role="alert" className="flex min-w-0 items-start gap-2 text-md text-pretty text-fel">
           <Varningsikon aria-hidden className="mt-0.5 size-5 shrink-0" />
-          <span className="min-w-0">{ord.fel[lage.fel](slag)}</span>
+          <span className="min-w-0">{lage.lage === 'fel' ? ord.fel[lage.fel](slag, sort) : lage.mening}</span>
         </p>
       ) : null}
     </section>

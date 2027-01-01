@@ -1,7 +1,8 @@
-// Chefens rutt för skons bevis. Frågan godtas bara tom eller som exakt ?sko=<uuid>, och prövas innan någon sko läses.
+// Rutterna för skons bevis: chefens för alla bord, och bolagets för sina egna. Svaret är detsamma. Frågan godtas bara tom
+// eller som exakt ?sko=<uuid>, och prövas innan något läses.
 import { SakertFel } from '@scout/grund-databas';
 import { arBordsId } from '@scout/grund-ingress';
-import type { ScoutAktor } from '@scout/grund-konton/kanal';
+import type { BolagsAktor, ScoutAktor } from '@scout/grund-konton/kanal';
 import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
 import { bordUrBegaran, medKod, sokUrBegaran } from './kanal/http.ts';
 import type { Kanaltjanst } from './typer.ts';
@@ -16,18 +17,36 @@ function valdSko(sok: string): string | null {
   return skoId;
 }
 
+/** Metoden, bordet, frågan och svaret. oversatt avgör vad ett fel i läsningen blir. */
+async function svaret(
+  begaran: Request,
+  las: (bordId: string, skoId: string | null) => Promise<Skobevissvar | null>,
+  oversatt: (fel: unknown) => unknown,
+): Promise<Response> {
+  if (begaran.method !== 'GET') throw new SakertFel('fel_metod', 405);
+  const bordId = bordUrBegaran(begaran);
+  const skoId = valdSko(sokUrBegaran(begaran));
+  let bevis: Skobevissvar | null;
+  try {
+    bevis = await las(bordId, skoId);
+  } catch (fel) {
+    throw oversatt(fel);
+  }
+  if (!bevis) throw new SakertFel('saknas', 404);
+  return Response.json(bevis);
+}
+
+const otillgangligt = (fel: unknown): SakertFel => medKod(fel, 'bordet_otillgangligt', 503);
+
 export function svaraSkobevis(tjanst: Pick<Kanaltjanst, 'skobevis'>): (aktor: ScoutAktor, begaran: Request) => Promise<Response> {
-  return async (_aktor, begaran) => {
-    if (begaran.method !== 'GET') throw new SakertFel('fel_metod', 405);
-    const bordId = bordUrBegaran(begaran);
-    const skoId = valdSko(sokUrBegaran(begaran));
-    let bevis: Skobevissvar | null;
-    try {
-      bevis = await tjanst.skobevis(bordId, skoId);
-    } catch (fel) {
-      throw medKod(fel, 'bordet_otillgangligt', 503);
-    }
-    if (!bevis) throw new SakertFel('saknas', 404);
-    return Response.json(bevis);
-  };
+  return (_aktor, begaran) => svaret(begaran, (bordId, skoId) => tjanst.skobevis(bordId, skoId), otillgangligt);
+}
+
+/** Ett nej ur prövningen av bolaget går vidare som det är, till exempel när sessionen återkallas under anropet. */
+export function svaraBolagsbevis(tjanst: Pick<Kanaltjanst, 'bolagsbevis'>): (aktor: BolagsAktor, begaran: Request) => Promise<Response> {
+  return (aktor, begaran) => svaret(
+    begaran,
+    (bordId, skoId) => tjanst.bolagsbevis(aktor, bordId, skoId),
+    (fel) => (fel instanceof SakertFel && (fel.status === 401 || fel.status === 403) ? fel : otillgangligt(fel)),
+  );
 }

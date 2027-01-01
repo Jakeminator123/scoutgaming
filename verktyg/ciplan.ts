@@ -25,15 +25,17 @@ export const JOBB: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Array.from({ length: DATABASDELAR }, (_, i) => [`databas-${i + 1}`, `node ${DATABASKORAREN} --del ${i + 1}/${DATABASDELAR}`])),
   'klick-bordet-1': 'node verktyg/prov.ts prov/klick/startat/bordet --del 1/2',
   'klick-bordet-2': 'node verktyg/prov.ts prov/klick/startat/bordet --del 2/2',
-  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/4',
-  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/4',
-  'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/4',
-  'klick-sidan-4': 'node verktyg/prov.ts prov/klick/startat/sidan --del 4/4',
+  'klick-sidan-1': 'node verktyg/prov.ts prov/klick/startat/sidan --del 1/5',
+  'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/5',
+  'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/5',
+  'klick-sidan-4': 'node verktyg/prov.ts prov/klick/startat/sidan --del 4/5',
+  'klick-sidan-5': 'node verktyg/prov.ts prov/klick/startat/sidan --del 5/5',
   // Filerna räknas upp: studion och gra-studion startar var sitt av allt, och med --del hade en ny fil i mappen kunnat flytta ihop dem.
   'klick-studion-1': 'node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts',
-  'klick-studion-2': 'node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts prov/klick/startat/studion/klippvalen.test.ts prov/klick/startat/studion/tagningsplanen.test.ts prov/klick/startat/studion/uppladdningen.test.ts',
+  'klick-studion-2': 'node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts prov/klick/startat/studion/klippvalen.test.ts prov/klick/startat/studion/scenrutterna.test.ts prov/klick/startat/studion/tagningsplanen.test.ts prov/klick/startat/studion/uppladdningen.test.ts',
   'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
   spelserver: 'node verktyg/avbild.ts',
+  dealerworker: 'node tjanster/dealerworker/prov/avbild.ts',
 };
 /** Prövar dokumenten, gränserna och all kod som inte behöver databas, Chrome eller docker. Körs alltid. */
 export const ALLTID = 'kod';
@@ -71,9 +73,12 @@ const allt = (orsak: string): Plan => ({
 // Repot: paketen, och vad varje fil namnger
 
 const KOD = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-type Paket = { namn: string; beroenden: string[]; bygg: boolean };
-/** Det som en fil namnger: filer, mappar och paketens mappar. rot är sant när den går upp ur sitt paket utan att säga vart. */
-type Namngivet = { filer: string[]; mappar: string[]; paket: string[]; rot: boolean };
+type Paket = { namn: string; beroenden: string[]; bygg: boolean; dorrar: Readonly<Record<string, unknown>> };
+/**
+ * Det som en fil namnger: filer, mappar och paketens mappar. rot är sant när den går upp ur sitt paket utan att säga vart. dorrar är
+ * filerna bakom en dörr i ett paket i prov/ som bara har egna dörrar: '@scout/prov-klick/provdocka' är dockan, inte hela prov/klick.
+ */
+type Namngivet = { filer: string[]; mappar: string[]; paket: string[]; dorrar: string[]; rot: boolean };
 
 export type Repo = {
   rot: string;
@@ -106,8 +111,8 @@ export function lasRepot(rot: string, filer: readonly string[] = repotsFiler(rot
   const paket = new Map<string, Paket>();
   for (const fil of finns) {
     if (posix.basename(fil) !== 'package.json' || fil === 'package.json') continue;
-    const data = JSON.parse(readFileSync(join(rot, fil), 'utf8')) as { name?: string; dependencies?: object; scripts?: Record<string, string> };
-    paket.set(posix.dirname(fil), { namn: String(data.name), beroenden: Object.keys(data.dependencies ?? {}), bygg: data.scripts?.['bygg'] !== undefined });
+    const data = JSON.parse(readFileSync(join(rot, fil), 'utf8')) as { name?: string; exports?: Record<string, unknown>; dependencies?: object; scripts?: Record<string, string> };
+    paket.set(posix.dirname(fil), { namn: String(data.name), beroenden: Object.keys(data.dependencies ?? {}), bygg: data.scripts?.['bygg'] !== undefined, dorrar: data.exports ?? {} });
   }
   const mappFor = new Map([...paket].map(([mapp, { namn }]) => [namn, mapp]));
   const filerI = new Map<string, string[]>([...paket.keys()].map((mapp) => [mapp, []]));
@@ -117,7 +122,7 @@ export function lasRepot(rot: string, filer: readonly string[] = repotsFiler(rot
   const namnger = (fil: string): Namngivet => {
     const redan = lasta.get(fil);
     if (redan) return redan;
-    const svar: Namngivet = { filer: [], mappar: [], paket: [], rot: false };
+    const svar: Namngivet = { filer: [], mappar: [], paket: [], dorrar: [], rot: false };
     lasta.set(fil, svar);
     if (!KOD.test(fil)) return svar;
     const eget = agare(paket, fil);
@@ -129,7 +134,15 @@ export function lasRepot(rot: string, filer: readonly string[] = repotsFiler(rot
       const hal = text.indexOf('${');
       const ord = hal < 0 ? text : text.slice(0, text.lastIndexOf('/', hal) + 1);
       const annat = /^@[^/]+\/[^/]+/.exec(ord)?.[0];
-      if (annat !== undefined && mappFor.has(annat)) svar.paket.push(mappFor.get(annat)!);
+      const hos = mappFor.get(annat ?? '');
+      if (annat !== undefined && hos !== undefined) {
+        const { dorrar } = paket.get(hos)!;
+        const dorr = hos.startsWith('prov/') && dorrar['.'] === undefined ? dorrar[`.${ord.slice(annat.length)}`] : undefined;
+        const bakom = typeof dorr === 'string' ? posix.join(hos, dorr) : '';
+        // En dörr som inte hittas räknar hela paketet.
+        if (finns.has(bakom)) svar.dorrar.push(bakom, `${hos}/package.json`);
+        else svar.paket.push(hos);
+      }
       if (!/^[\w.@[\]()-][\w.@[\]()/-]*$/.test(ord) || ord === '.') continue;
       const fran = posix.dirname(fil);
       // Med ./ eller ../ gäller sökvägen filens mapp. Annars kan den gälla filens mapp, paketet eller roten.
@@ -166,6 +179,8 @@ type Start = { filer: readonly string[]; paket: readonly string[] };
 export function starten(repo: Repo, kommando: string): Start {
   if (kommando === 'npm run bygg') return { filer: [], paket: [...repo.paket].filter(([, { bygg }]) => bygg).map(([mapp]) => mapp) };
   if (kommando === 'node verktyg/avbild.ts') return { filer: ['verktyg/avbild.ts'], paket: [] };
+  // Paketet ger också de andra som containerfilen kopierar in: avbild.test.ts där kräver att de är dess dependencies, i alla led.
+  if (kommando === 'node tjanster/dealerworker/prov/avbild.ts') return { filer: ['tjanster/dealerworker/prov/avbild.ts'], paket: ['tjanster/dealerworker'] };
   const [, program, valt = '', del] = /^node (\S+)((?: (?!--)\S+)*)(?: --del (\S+))?$/.exec(kommando) ?? [];
   const valda = valt.split(' ').slice(1);
   const alla = program === DATABASKORAREN && valda.length === 0 ? repo.databasproven() : program === 'verktyg/prov.ts' && valda.length > 0 ? valdaProv(repo.rot, valda).filer : [];
@@ -198,7 +213,8 @@ function folj(repo: Repo, start: Start): Last {
       if (annat !== null && annat !== eget) taPaket(annat);
       taFil(mal);
     };
-    const { filer: namngivna, mappar, paket: andra } = repo.namnger(fil);
+    const { filer: namngivna, mappar, paket: andra, dorrar } = repo.namnger(fil);
+    for (const mal of dorrar) taFil(mal);
     for (const mapp of andra) if (mapp !== eget) taPaket(mapp);
     for (const mal of namngivna) ta(mal);
     for (const mapp of mappar) {

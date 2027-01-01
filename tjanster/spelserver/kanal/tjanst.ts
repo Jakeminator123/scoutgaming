@@ -5,7 +5,7 @@
 // sparade svaret. Ett nej hade sagt till klienten att pengarna inte rördes.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Databaspool, SakertFel } from '@scout/grund-databas';
-import type { Kanal, SpelarAktor } from '@scout/grund-konton/kanal';
+import type { BolagsAktor, Kanal, SpelarAktor } from '@scout/grund-konton/kanal';
 import type { RandomPort } from '@scout/grund-slump/kvitto';
 import {
   type Bordskorning, BordskorningsFel, type Bordslager, type Korningsdelar, type Lasplan, lasSkounderlag, skapaBordskorning,
@@ -15,6 +15,7 @@ import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning
 import { felkod } from '../logg.ts';
 import type { Kanaltjanst, Klocka, Logga, Speltyp } from '../typer.ts';
 import { type Anslutningstak, skapaAnslutning } from './anslutning.ts';
+import { arBolagetsBord } from './bolagsbord.ts';
 import { type Kanaltider, skapaBordskanal } from './bordskanal.ts';
 import { behorig, gallerFortfarande, type Kommandobevis, provaBindning, TilltradeFel } from './tilltrade.ts';
 
@@ -28,13 +29,14 @@ export type Kanaldelar = Readonly<{
   provaBindning: typeof provaBindning;
   gallerFortfarande: typeof gallerFortfarande;
   lasSkounderlag: typeof lasSkounderlag;
+  arBolagetsBord: typeof arBolagetsBord;
   tak: Partial<Anslutningstak>;
   tider: Partial<Kanaltider>;
 }>;
 
 const DELAR: Kanaldelar = {
   skapaKorning: skapaBordskorning, korningsdelar: {}, skapaAnslutning, skapaBordskanal, provaBindning, gallerFortfarande, lasSkounderlag,
-  tak: {}, tider: {},
+  arBolagetsBord, tak: {}, tider: {},
 };
 
 /**
@@ -42,6 +44,8 @@ const DELAR: Kanaldelar = {
  * databasen upp efter 5 s. Poolen bryter en fråga utan svar först efter 18 s, och till dess har varvet varken lyckats eller fallit.
  */
 const LANGSTA_VARV_MS = 10_000;
+/** Läsningar av skobevis som får vänta på sin tur. Sedan 503. */
+const SKOBEVIS_I_KO = 8;
 
 /** Kommandot som koden står i, och om det är sparat. */
 const kommandot = new AsyncLocalStorage<{ sparat: boolean }>();
@@ -268,15 +272,41 @@ export function skapaKanaltjanst(
     }
   }
 
+  let skobevisen = 0;
+  let forraSkobeviset: Promise<unknown> = Promise.resolve();
+  /**
+   * Ett skobevis åt gången i hela processen, chefens och bolagens tillsammans. Underlaget bär alla bords kedja och är tungt.
+   * Utan kön hade ett bolags läsare kunnat ta poolens alla anslutningar från spelarnas kommandon och bordens klocka.
+   */
+  function iTur<T>(las: () => Promise<T>): Promise<T> {
+    if (skobevisen > SKOBEVIS_I_KO) return Promise.reject(new SakertFel('bordet_otillgangligt', 503));
+    skobevisen += 1;
+    const svar = forraSkobeviset.then(las).finally(() => void (skobevisen -= 1));
+    forraSkobeviset = svar.catch(() => {});
+    return svar;
+  }
+
   /** Bara utfallet av prövningen och skornas rader. Kedjan, som bär alla bord, lämnar aldrig servern. */
-  async function skobevis(bordId: string, skoId: string | null): Promise<Skobevissvar | null> {
+  function skobevis(bordId: string, skoId: string | null): Promise<Skobevissvar | null> {
+    return iTur(async () => {
+      // Prövas när turen har kommit: stängs tjänsten under väntan läses inget.
+      if (lage !== 'igang') throw new BordskorningsFel('inte_igang');
+      const underlag = await del.lasSkounderlag(pool, bordId, skoId ?? undefined);
+      if (!underlag) return null;
+      return {
+        skor: underlag.skor.map(({ shoeId, commitment, openedAt, closedAt }) => ({ skoId: shoeId, commitment, oppnad: openedAt, stangd: closedAt })),
+        vald: underlag.vald ? typ.provaSkobevis(underlag, bordId) : null,
+      };
+    });
+  }
+
+  /**
+   * Gränsen först: vid ett nej läses ingen sko, och svaret är detsamma som för ett bord som inte finns. Den prövas före kön,
+   * så den som nekas tar aldrig någons plats.
+   */
+  async function bolagsbevis(aktor: BolagsAktor, bordId: string, skoId: string | null): Promise<Skobevissvar | null> {
     if (lage !== 'igang') throw new BordskorningsFel('inte_igang');
-    const underlag = await del.lasSkounderlag(pool, bordId, skoId ?? undefined);
-    if (!underlag) return null;
-    return {
-      skor: underlag.skor.map(({ shoeId, commitment, openedAt, closedAt }) => ({ skoId: shoeId, commitment, oppnad: openedAt, stangd: closedAt })),
-      vald: underlag.vald ? typ.provaSkobevis(underlag, bordId) : null,
-    };
+    return (await del.arBolagetsBord(pool, aktor, bordId)) ? skobevis(bordId, skoId) : null;
   }
 
   // Livslängden ------------------------------------------------------------------------------------------------------------
@@ -329,5 +359,6 @@ export function skapaKanaltjanst(
     uppgradera: (...arg: Parameters<Kanaltjanst['uppgradera']>) => anslutning.uppgradera(...arg),
     kommando: (...arg: Parameters<Kanaltjanst['kommando']>) => folj(() => kommando(...arg)),
     skobevis: (...arg: Parameters<Kanaltjanst['skobevis']>) => folj(() => skobevis(...arg)),
+    bolagsbevis: (...arg: Parameters<Kanaltjanst['bolagsbevis']>) => folj(() => bolagsbevis(...arg)),
   });
 }

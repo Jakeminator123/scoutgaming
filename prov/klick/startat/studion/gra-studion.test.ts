@@ -1,5 +1,5 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas och en hel hand. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand, och att spara en scen. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns varken
 // personer eller filmdealrar. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -11,6 +11,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { STUDION } from '../../startprogram/matris.ts';
+import type { OppenSida } from '../../webblasare.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
@@ -18,14 +19,19 @@ import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { INPUTSTEGET } from './personerna.ts';
 import { DOCKSTEGET, gronDocka } from './ta-emot.ts';
+import { provaScenerna } from './scenerna.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4565, 4570, 4575, 4580, 4585];
 const { adress, scout, skicka, kakaFor, oppna, fonster, framme } = await startaProvet({ port: PORTAR });
 
-test('den grå studion med bara tangentbordet: valen byter bild och adress, och länken ger ett annat konto samma scen', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
+/** Fönstret med valen som det första fallet gjorde. Fallet efter fortsätter i det, för fliken minns valen, och stänger det. */
+let gjort: { fonstret: OppenSida; bakgrund: string; valda: Record<string, string>; bild: readonly number[] } | undefined;
+
+test('den grå studion med bara tangentbordet: varje val byter bild och adress, och ett okänt id ger det vanliga', async (t) => {
+  const fonstret = await fonster('/logga-in');
+  const { sida } = fonstret;
+  t.after(() => (gjort ? undefined : fonstret.stang()));
   await sparaBilden(sida);
   await sida.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: adress });
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
@@ -64,14 +70,21 @@ test('den grå studion med bara tangentbordet: valen byter bild och adress, och 
     await sida.keyboard.press('ArrowRight');
     bild = await nyBild(sida, bild, rubriken);
   }
-  const valda = { dealer: 'docka', bakgrund, bord: BORDEN[2]!.id, sko: SKOR[1]!.id, slask: SLASKAR[1]!.id };
+  const valda = { dealer: 'docka', bakgrund: bakgrund!, bord: BORDEN[2]!.id, sko: SKOR[1]!.id, slask: SLASKAR[1]!.id };
   assert.deepEqual(valen(sida), valda);
+  gjort = { fonstret, bakgrund: bakgrund!, valda, bild };
+});
+
+test('valen i den grå studion ligger kvar efter nästa steg och en omladdning, och länken ger ett annat konto samma scen, också på en telefon', async (t) => {
+  assert.ok(gjort, 'fallet ovan gjorde inte alla val');
+  const { fonstret: { sida, fel, stang: stangFonster }, bakgrund, valda, bild } = gjort;
+  t.after(stangFonster);
 
   // Stegens egna knappar bär inga val, så fliken minns dem.
   for (const vagen of [['Nästa: Lägg ut', 'Tillbaka till Grå studio'], ['Grå studio']]) {
     for (const namn of vagen) await sida.getByRole('link', { name: namn }).click();
     await sida.waitForURL((nu) => nu.searchParams.size === 5);
-    await vantaPaScenen(sida, bakgrund!);
+    await vantaPaScenen(sida, bakgrund);
     assert.deepEqual(valen(sida), valda, vagen.join(' och '));
   }
   sammaBild(await bilden(sida), bild, 'Tillbaka från nästa steg');
@@ -88,7 +101,7 @@ test('den grå studion med bara tangentbordet: valen byter bild och adress, och 
   assert.equal(await sida.getByRole('textbox', { name: 'Kopiera länken härifrån' }).inputValue(), lank);
 
   await sida.reload();
-  await vantaPaScenen(sida, bakgrund!);
+  await vantaPaScenen(sida, bakgrund);
   sammaBild(await bilden(sida), bild, 'Efter omladdningen');
   assert.deepEqual(valen(sida), valda);
   assert.deepEqual(riktiga(fel), []);
@@ -102,7 +115,7 @@ test('den grå studion med bara tangentbordet: valen byter bild och adress, och 
   await sparaBilden(annan);
   // Ett program som skickar länken kan lägga till en egen fråga.
   await annan.goto(`${lank}&utm_source=chatt`);
-  await vantaPaScenen(annan, bakgrund!);
+  await vantaPaScenen(annan, bakgrund);
   sammaBild(await bilden(annan), bild, 'Hos det andra kontot');
   assert.deepEqual(valen(annan), { ...valda, utm_source: 'chatt' });
   assert.equal(await annan.getByText(OKANT).count(), 0);
@@ -250,4 +263,13 @@ test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämt
   await framme(sida, '/logga-in/roll');
   await provaKlickaKort(sida, adress, () => riktiga(fel));
   await provaHelHand(sida, () => riktiga(fel));
+});
+
+test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaScenerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
 });

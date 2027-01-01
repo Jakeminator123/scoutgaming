@@ -39,12 +39,15 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/logga-in` | Samma formulär för alla konton. Den som redan är inloggad går vidare: logga ut innan du provar det andra kontot |
 | `/logga-in/registrera?bolag=provbolaget` | Skapa ett spelarkonto hos Provbolaget. Utan `bolag` gäller kontot hos alla spelbolag. *Skapa konto* i lobbyerna leder hit |
 | `/logga-in/roll` | Scouts konto väljer *Chef* eller *Utvecklare* |
+| `/logga-in/glomt` | *Glömt lösenordet?* på inloggningen leder hit, se [Glömt lösenordet](#glömt-lösenordet) |
 | `/chef` | Översikten med menyn. Utan inloggning kommer man till `/logga-in` och sedan tillbaka |
 | `/chef/bolag` | De riktiga bolagen: läge, öppna spel och veckans resultat. Tryck på ett för dess spel, resultat och scener |
-| `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
+| `/studio` | Studions första sida, bara för den som är utvecklare: *Skapa dealer*, *Studion* och de tre nyaste scenerna med *Fortsätt*. Webben skickar vidare till studions egen process |
 | `/studio/1-input` | Personerna: *Ny person* med ett påhittat namn, *Läs texten* och *Samtycket är lämnat*. Texten är ett utkast, så kortet står kvar på *Samtycke saknas*. *Radera allt om personen* tar bort personen, inom omkring 15 sekunder. *Ta emot en docka* tar en färdig docka och leder till steg 2. Svara *Nej* på om en verklig person syns, för ingen person blir klar medan texten är ett utkast. *Ny filmdealer* längst ned sparar en dealer utan klipp, och *Visa i Grå studio* visar den i listan |
 | `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja, och under *Film* de filmdealrar som är skapade på steg 1. Valen står i adressen. *Spela en hel hand* låter dockan dela en hand till slutet. Under *Visa mer* väljer du hand, stegar, läser vad dockan gjorde, trycker på ett kort och läser vad som saknas |
+| `/studio/bibliotek/scener` | *Dina scener*: de sparade scenerna med bild, namn och läge. *Öppna* går till steg 4, och *Lägg undan* flyttar kortet till *Undanlagda*. Med `--med-spel` finns utlagda scener |
 | `/studio/3-rorelser/tagningsplan` | Tagningsplanen: tagningar, direktiv, sekunder och pris. *Provdealer på film* finns med `--med-spel`. Inget går att köpa |
+| `/studio/3-rorelser/tagning` | Ladda upp en tagning: välj *Provdealer på film*, som finns med `--med-spel`, och släpp en MP4 eller MOV. Kräver FFmpeg på datorn. Den läses inom omkring 15 sekunder, och sedan syns längd, takt och bilder ur filmen |
 | `/studio/2-docka` | Dockorna som är mottagna på steg 1. Den man väljer står stilla bakom bordet, och under den syns hur kontrollen gick, inom omkring 15 sekunder. Känns händerna inte igen väljer man handstorlek där |
 | `/studio/3-rorelser` | Kartan över klippen: rundan, given som plats gånger kort, och hålen. Tryck på en ruta och läs klippkortet. *Spela* och *Spela med grannarna* visar rörelserna med dockan |
 | `/lokala-filer/bord.glb` och `/lokala-filer/rum/<id>` | Filerna till den grå studion. Allt annat därunder ger 404 |
@@ -53,6 +56,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/lokala-filer/lager/…` | Studions fillager. Bara för en signerad adress eller nyckeln, annars 403 |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
 | `/spelbolag/provbolaget` | Provbolagets spel och lobbyadressen med *Kopiera*, bara för den som är med i bolaget. Ett annat bolag och ett som inte finns ger samma *Du har inte tillgång* |
+| `/chef/bolag/provbolaget/spel/kvallsbordet/kortleken` och `/spelbolag/provbolaget/spel/kvallsbordet/kortleken` | *Kontrollera kortleken*. Visar en kortlek när någon har spelat en hand. *Kontrollera* kommer först när kortleken är slut, efter 312 kort: låt `medspelaren.ts` gå, se [Spela en hand](#spela-en-hand). Den stannar efter tio minuter, när bordets anslutning förnyas: starta den igen |
 | `/shared-room/halsa` | Säger `lever: true`: realtidskanalen är igång |
 | `/shared-room/<bord>` | Bordets ramar över en WebSocket, `ws://localhost:<port>`, för en inloggad spelare hos bordets bolag |
 | `/api/shared-room/<bord>/command` | `POST`. Webben signerar och skickar vidare till spelservern, som svarar |
@@ -68,7 +72,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | Hur | Skriv |
 |---|---|
 | För hand och till skärmbilder | `node prov/klick/start.ts --med-spel --port 4720`, sedan `http://localhost:4720`. Spelserverns hälsa är `http://127.0.0.1:4723/halsa` och ska säga `klar: true` |
-| I ett prov | `startaAllt({ medSpel: true })` ur `start.ts` ger `adress`, `konton`, `databas`, `spelserver.adress`, `kanal.port` och `stang()`. Bara i de fyra filerna som redan startar allt: lägg ett fall i en av dem, se [Provet av hela webben](#provet-av-hela-webben) |
+| I ett prov | `startaAllt({ medSpel: true })` ur `start.ts` ger `adress`, `konton`, `databas`, `spelserver.adress`, `kanal.port`, `breven` och `stang()`. Bara i de fem filerna som redan startar allt: lägg ett fall i en av dem, se [Provet av hela webben](#provet-av-hela-webben) |
 
 - **Öppna alltid `localhost`,** aldrig `127.0.0.1`: spelservern, kanalen och webben prövar att ursprunget är exakt den utskrivna adressen.
 - **Bordets id och en anslutning i ett prov:** `bordetFor`, `anslut` och `handslag` i `startat/sidan/spelet.ts`. Borden finns bara med `--med-spel` eller efter `laggUtSpelen`.
@@ -77,12 +81,13 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 - **Bygget delas** av alla som startar ur samma arbetskopia, i `startprogram/bygget.ts`. En bygger i taget. Den som kommer medan det pågår väntar, och är koden densamma används bygget som det är. Måste det byggas om medan ett annat startprogram kör det gamla säger starten nej: stäng det andra först. Dödas ett startprogram släpper datorn låset. På Mac är låset en fil bland de tillfälliga filerna: blir den kvar säger starten vad filen heter, och tar aldrig bort den själv. Dödas ett startprogram medan det bygger lever byggets egna processer kvar en stund utan lås: vänta tills de är klara innan nästa start. `npm run bygg` går förbi låset, så kör det inte samtidigt.
 - **Tio fel lösenord** på ett konto stänger det i en kvart. Starta om, så är räkningen borta.
 - **Aldrig molnet:** databasen ligger alltid på den egna datorn. Programmet läser ingen adress ur miljön och nekar varje annan värd. Webben och studion ärver inte heller något, och en lokal miljöfil kan inte koppla in en annan spelserver eller studio.
+- **Inget mejl:** webben får `MEJL_NYCKEL` och `MEJL_AVSANDARE` som tom text, så att en lokal miljöfil aldrig kan skicka ett riktigt mejl. Länken till ett nytt lösenord går i stället till startprogrammets process, i `startprogram/brevladan.ts`.
 - **Öppna på telefon går inte:** inloggningens kakor kräver https eller `localhost`.
 - **Studion har en egen databasadress,** för rollen `studio`, och vet webbens adress men aldrig webbens databas eller hemligheten till spelservern. Webben vet bara var studion ligger. `startprogram/webben.test.ts` prövar det.
 - **Spelservern** är `tjanster/spelserver/start.ts`, oförändrad, som egen process och med rollen `spelserver`. `startprogram/stoppa.ts` laddas före den och gör en bruten kanal till `SIGTERM`, eftersom Windows inte har någon utifrån. Dess logg visas inte, bara varför den inte startade. Den tar porten först när den har prövat databasen och sig själv. Hinner ett annat program före provas nästa port, och med `--port` faller starten. Klar är den bara när den egna processen svarar: hälsan är öppen, så `startaSpelservern` prövar också sin signatur.
 - **Realtidskanalen** går i startprogrammets egen process, genom dörren `skapaRealtidskanal`.
 - **Webben, spelservern och kanalen får samma fyra värden,** ur `ingressmiljo` i `startprogram/spelservern.ts`: läget `lokalt`, de två adresserna och en hemlighet som är ny vid varje start och aldrig skrivs ut. Ge aldrig spelservern eller kanalen `NODE_ENV=production`: då nekas läget.
-- **Dealerworkern** startas sist, som rollen `dealerworker`, med den lokala filklienten, studions fillager och en egen tillfällig arbetsmapp. Den har fyra jobbkoder, `radera-person`, `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, och tar inga andra jobb. När kön är tom vilar den upp till 15 sekunder, så ett nytt jobb kan dröja så länge. Dess logg visas inte, bara ett fel.
+- **Dealerworkern** startas sist, som rollen `dealerworker`, med den lokala filklienten, studions fillager och en egen tillfällig arbetsmapp. Den har fem jobbkoder, `radera-person`, `las-tagning`, `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, och tar inga andra jobb. `las-tagning` kräver FFmpeg på datorn. När kön är tom vilar den upp till 15 sekunder, så ett nytt jobb kan dröja så länge. Dess logg visas inte, bara ett fel.
 - Webben, studion, spelservern, dealerworkern och databasen är egna processer. Dör en av dem stängs allt med slutkod 1. Dödas startprogrammet städar de efter sig själva. Undantaget är dealerworkern: dess mapp, med certifikatet, ligger då kvar bland datorns tillfälliga filer. Dödas databasens process står klustret kvar tills nästa start, som tar bort det.
 - Databasen startas som en fil, `prov/databas/starta.ts`. Importera den aldrig, och lägg aldrig till `@scout/prov-databas` i `package.json`: då flyttas alla prov härifrån till databaskörningen, som saknar Chrome.
 - Webben och studion körs med Nexts anrop för en egen server, inte `next start`. Det tror att besökaren skrev in dess egen port, och då svarar webben 403 bakom fördelaren. Processen står i `startprogram/ytan.ts` och är lika för båda.
@@ -111,6 +116,21 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 - **Dealerworkern läser samma fillager,** så att en radering tar bort det som laddades upp i studion. Den stängs före fillagret. Utan studion får den ett eget.
 
 **En ny tjänst** läggs in i `startaAllt()` i `start.ts`: starta den, lägg dess `stang` i `attStanga` och dess port i `portar` under namnet i `services` i `vercel.json`. Reglerna läser fördelaren själv. En regel av ett slag den inte kan stoppar starten. Studion står inte där: den är ett eget projekt, och webben skickar själv `/studio` dit.
+
+## Glömt lösenordet
+
+```
+node prov/klick/start.ts --port 4780
+```
+
+1. Öppna `http://localhost:4780/logga-in`, tryck *Glömt lösenordet?* och skriv bolagets användarnamn ur utskriften.
+2. Länken skrivs ut i startprogrammets fönster. Öppna den: koden försvinner ur adressen.
+3. Välj ett lösenord och tryck *Logga in*. Det nya går, det gamla inte. Samma länk igen ger *Länken gäller inte längre*.
+
+- **Länken gäller i 2 timmar och en gång.** En ny ersätter den förra. Ett konto får be om tre på en kvart: starta om, så är räkningen borta.
+- **Ett påhittat namn** ger samma besked, men ingen länk. Scouts provkonto har ingen e-postadress och får inte heller någon.
+- **Brevlådan** tar bara emot ett meddelande som är exakt `{ typ: 'lokalt-brev', till, adress }`, med en adress på `http://localhost` och vägen `/logga-in/valj-losenord`. Typen står också i `ytor/webb/mejl.ts`: ändra båda.
+- **Bara kommandona skriver ut länken,** `start.ts` och `demo.ts`, med `visaBrev`. `startaAllt()` gör det aldrig själv, så ett prov läser `breven` och länken hamnar aldrig i loggen från CI.
 
 ## Spela en hand
 
@@ -345,7 +365,7 @@ node prov/klick/provsida.ts --docka <mapp med den lätta dockan och de bakade fi
 |---|---|
 | `node verktyg/prov.ts` | Allt utom `prov/klick/startat`. Varken webbläsare eller startad webb behövs |
 | `node verktyg/prov.ts prov/klick` | Hela paketet, också `startat/`. Kräver Chrome och FFmpeg på datorn |
-| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och de fyra filerna som startar allt: `start.test.ts`, `spelaren.test.ts`, `studion.test.ts` och `gra-studion.test.ts` |
+| `node verktyg/prov.ts prov/klick/startat` | Webbläsarproven, filmproven, och de fem filerna som startar allt: `start.test.ts`, `spelaren.test.ts`, `spelarens-rundor.test.ts`, `studion.test.ts` och `gra-studion.test.ts` |
 | `node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts` | Bara den filen. Flera provfiler efter varandra går också |
 | `node verktyg/prov.ts prov/klick/startat/film` | Bara filmproven. Kräver FFmpeg på datorn, inte Chrome |
 
@@ -357,19 +377,21 @@ Saknas FFmpeg hoppas filmproven över med skälet *FFmpeg finns inte på datorn*
 
 ## Provet av hela webben
 
-Fyra filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `studion/studion.test.ts` och `studion/gra-studion.test.ts` i `startat/`, var och en en gång och med en enda Chrome. De tål att köras samtidigt: bygget delas, och de har var sina portar, databas och mappar.
+Fem filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `sidan/spelarens-rundor.test.ts`, `studion/studion.test.ts` och `studion/gra-studion.test.ts` i `startat/`, var och en en gång och med en enda Chrome. De tål att köras samtidigt: bygget delas, och de har var sina portar, databas och mappar.
 
 | Fil | Prövar | Portar |
 |---|---|---|
 | `start.test.ts` | Hälsan, inloggningen, varje sida mot sju konton, bolagets och chefens sidor, samma bygge utan databas, och stängningen | De vanliga, från 4440 |
 | `studion.test.ts` | Studion: de fem stegen, steg 1, 2 och 3, tagningsplanen, utloggningen på ett steg, och samma bygge utan studion eller dess databas | 4540–4564, fem i taget. De två sista fallen startar också en webb på de vanliga |
-| `gra-studion.test.ts` | Den grå studion, steg 4: valen, egna filmklipp, ett nekat konto, ett kort som klickas och en hel hand. Också uppladdningen av en egen docka | 4565–4589, fem i taget |
-| `spelaren.test.ts` | Spelarens väg: lobbyn, registreringen och bordet | 4490–4514, fem i taget |
+| `gra-studion.test.ts` | Den grå studion, steg 4: valen, egna filmklipp, ett nekat konto, ett kort som klickas, en hel hand, och att spara en scen. Också uppladdningen av en egen docka | 4565–4589, fem i taget |
+| `spelaren.test.ts` | Spelarens väg: lobbyn, registreringen och vem som når bordet. Sedan det vid bordet som inte kräver en spelad runda: sidoinsatsen, *Mer*, *Ångra*, dealern och valet av bakgrund och bord. Och stängningen | 4490–4514, fem i taget |
+| `spelarens-rundor.test.ts` | Rundorna som spelas på riktig klocka, och det som räknas ur dem: en annans runda, en hel hand, historiken, profilen och bolagets rapport | 4590–4614, fem i taget |
 
-- **Ett nytt fall för den grå studion** läggs i `gra-studion.test.ts`, och ett för resten av studion i `studion.test.ts`, också när det börjar i chefens sidor. Ett för chefen eller bolaget läggs i `start.test.ts`, och ett för spelaren, lobbyn eller bordet i `spelaren.test.ts`. I `start.test.ts` och `spelaren.test.ts` läggs det före det sista fallet, som stänger.
-- **Ordningen i `studion.test.ts`:** de fem stegen, personerna, raderingen och filmdealern bygger på varandra. Ett fall som lägger till en person eller en dealer ska ligga efter dem. Fallet om en färdig docka kräver att ingen person är klar att använda. I `gra-studion.test.ts` finns varken personer eller filmdealrar, och uppladdningen kräver att ingen person finns.
-- **Det som alla fyra behöver** ligger i `startat/sidan/allt.ts`: `startaProvet` startar och ger kontona, poolen, `skicka`, `oppna`, `kakaFor` och fönstren.
-- **Spelen läggs ut en gång i varje fil,** med `laggUtSpelen`: i `start.test.ts` i det första fallet av bolagets sidor, och i `spelaren.test.ts` i det tredje av lobbyn, efter fallet som kräver att lobbyn är tom.
+- **Ett nytt fall för den grå studion** läggs i `gra-studion.test.ts`, och ett för resten av studion i `studion.test.ts`, också när det börjar i chefens sidor. Ett för chefen eller bolaget läggs i `start.test.ts`, och ett för spelaren, lobbyn eller bordet i `spelaren.test.ts`. Spelar fallet en runda, eller läser det spelade händer, läggs det sist i `spelarens-rundor.test.ts`. I `start.test.ts` och `spelaren.test.ts` läggs det före det sista fallet, som stänger.
+- **Ordningen i `studion.test.ts`:** de fem stegen, personerna, raderingen och filmdealern bygger på varandra. Ett fall som lägger till en person eller en dealer ska ligga efter dem. Fallet om en färdig docka kräver att ingen person är klar att använda. I `gra-studion.test.ts` hör de två första fallen ihop: det andra fortsätter i det förstas fönster, för fliken minns valen. Där finns varken personer eller filmdealrar, och uppladdningen kräver att ingen person finns.
+- **Ordningen i `spelarens-rundor.test.ts`:** historiken och rapporten läser händerna som fallen före har spelat, så de fyra stannar i samma fil. Ett fall som spelar vid ett annat spelbord ändrar rapporten.
+- **Det som alla fem behöver** ligger i `startat/sidan/allt.ts`: `startaProvet` startar och ger kontona, poolen, `skicka`, `oppna`, `kakaFor` och fönstren.
+- **Spelen läggs ut en gång i varje fil,** med `laggUtSpelen`: i `start.test.ts` i det första fallet av bolagets sidor, i `spelaren.test.ts` i det tredje av lobbyn, efter fallet som kräver att lobbyn är tom, och i `spelarens-rundor.test.ts` före det första fallet.
 - **Tar en av filerna mer än 3 minuter i CI:** dela en gång till. En ny fil behöver egna portar, och får aldrig hamna i samma jobb som en av de andra. Provet i `verktyg/ci.test.ts` faller annars.
 
 - **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `sidor.ts`, i `ytor/webb` eller `ytor/studio`, och en `rutt.ts` bredvid en `route.ts` i `ytor/webb` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
@@ -381,36 +403,40 @@ Fyra filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `studi
 - **Registreringen** prövas mot den riktiga databasen: sex samtidiga anrop med samma namn, samma begäran en gång till, upptagna namn och stängda bolag. Varje fall räknar allt som kan ha sparats, med `raknaAllt` och `lasSparad` i `registreringen.ts`. En ny spelare har alltid exakt en rad i bokföringen: startkrediten.
 - **Ett bolag som provet stänger** är alltid `ANNAT_BOLAG`, som inget annat prov är med i, och det öppnas igen i `finally`.
 - **Den grå studion** prövas för sig, med hjälpen i `startat/sidan/gra-studio.ts`, som spelarens och bolagets steg också använder. Bordet ritas av processorn och tar omkring 12 sekunder per sidladdning, så lägg ett nytt påstående i en sida som redan är öppen.
-- **Att klicka ett kort i den grå studion** prövas med `startat/studion/klicka-kort.ts`, i ett fall på omkring tio sekunder sist i `gra-studion.test.ts`: kort 1 till plats 1, 4 och 7 med bara tangentbordet, inget av dockan hämtat före trycket, en rörelse på hand 2 som ger 404, och 390 och 320 punkter. Det väntar på `data-varv` och läser `data-spelade` och bilden i samma anrop, aldrig på en tid. Nivån är *Enkel*, och 3D-koden hålls tills den är vald, så att scenen bara byggs en gång. Bildernas klocka går fyra gånger fortare, så fallet säger inget om dockans fart. Konsolen läses före steget med 404.
+- **Att klicka ett kort i den grå studion** prövas med `startat/studion/klicka-kort.ts`, i ett fall på omkring tio sekunder i `gra-studion.test.ts`: kort 1 till plats 1, 4 och 7 med bara tangentbordet, inget av dockan hämtat före trycket, en rörelse på hand 2 som ger 404, och 390 och 320 punkter. Det väntar på `data-varv` och läser `data-spelade` och bilden i samma anrop, aldrig på en tid. Nivån är *Enkel*, och 3D-koden hålls tills den är vald, så att scenen bara byggs en gång. Bildernas klocka går fyra gånger fortare, så fallet säger inget om dockans fart. Konsolen läses före steget med 404.
 - **En hel hand i den grå studion** prövas med `startat/studion/hel-hand.ts`, i samma öppna sida direkt efter stegen ovan, på omkring fem sekunder: den kortaste handen med *Stega* och *Nästa steg* till slutet, korten i bilden och ett tomt bord efteråt, utfallet, att fokus och den öppna raden under *Rundan* är kvar, *Välj bort*, och 390 och 320 punkter. Det väntar på `data-hand`, `data-steg` och `data-kort` och läser dem och bilden i samma anrop, aldrig på en tid. Provdockan har bara en del av rörelserna, så konsolen har 404 för resten och inget annat. Vad som händer utan rörelser, docka eller server prövas i `ytor/studio`, och vem som får fråga rutten i `uppladdningen.test.ts`.
 - **Uppladdningen av en egen docka** prövas genom Chrome, webben och studion i ett fall, från rutan på steg 1: filen, frågan, slutanropet, och hämtningen med och utan rätten. Det bevisar att värden skrivs om rätt på vägen.
-- **En färdig docka** prövas med `startat/studion/ta-emot.ts`, i ett fall efter tagningsplanen: en trasig fil med sin mening, en grön med bara tangentbordet och dubbelt Enter, dockan stilla på steg 2, en omladdning, två länkar som inte stämmer, och 320 och 390 punkter. Sist en docka vars händer ligger mellan profilerna: jobbets svar skrivs i databasen, den närmaste storleken är vald, och valet når servern. Det väntar på `data-docka`, aldrig på jobbet, för dealerworkern kan vila i 15 sekunder. Dockorna görs i kod av provdockan. Jobbet prövas i dealerworkern, och rutterna i `uppladdningen.test.ts`.
+- **En färdig docka** prövas med `startat/studion/ta-emot.ts`, i två fall efter den uppladdade tagningen. Det första: en trasig fil med sin mening, en grön med bara tangentbordet och dubbelt Enter, dockan stilla på steg 2, en omladdning, två länkar som inte stämmer, och 320 och 390 punkter. Det andra, `provaHandstorlek`: en docka vars händer ligger mellan profilerna, jobbets svar skrivs i databasen, den närmaste storleken är vald, och valet når servern. De väntar på `data-docka`, aldrig på jobbet, för dealerworkern kan vila i 15 sekunder. Dockorna görs i kod av provdockan. Jobbet prövas i dealerworkern, och rutterna i `uppladdningen.test.ts`.
 - **Riggens rad** läggs in vid varje start, av `startprogram/riggen.ts`. Utan den går ingen docka att ta emot.
 - **Personerna på steg 1** prövas med `startat/studion/personerna.ts`, i ett fall på omkring 4 sekunder: dubbelklick, texten, samtycket, omladdning och 320 punkter. Fallet ska ligga efter det som går igenom stegen, för det kräver att ingen person finns.
 - **Raderingen av en person** prövas med `startat/studion/raderingen.ts`, i fallet efter: rutan och dubbelklick på *Radera för gott*, fel namn på ett annat kort medan det väntar, omladdning, 320 punkter och *Raderad*. Personerna gör den själv. Fallet tar omkring 4 sekunder, och upp till 20 när dealerworkern hinner vila. Vad som raderas, och vem som får, prövas i `uppladdningen.test.ts` och i dealerworkern.
 - **En ny filmdealer** prövas med `startat/studion/filmdealern.ts`, i fallet efter raderingen, på omkring 8 sekunder: med bara tangentbordet från steg 1 till listan i steg 4, ett tomt namn, dubbelt Enter, omladdning, 320 och 390 punkter. Stegen väntar på text och val, aldrig på scenen i steg 4. Fallet lämnar en filmdealer efter sig. Vem som får spara, och vad som sparas, prövas i `uppladdningen.test.ts`.
 - **Kartan på steg 3** prövas med `startat/studion/kartan.ts`, i ett fall under tio sekunder. Det väntar på attributen `data-stadium`, `data-ruta` och `data-vald`, aldrig på en tid, och nämner inget antal ur listan. Vad kartan räknar prövas i `ytor/studio`.
 - **Att spela på kartan** prövas med `startat/studion/spela-pa-kartan.ts`, i ett fall under tio sekunder direkt efter kartans: inget hämtas före trycket, ett klipp och sedan tre i följd, en rörelse som ger 404, och 320 punkter. Det väntar på `data-varv` och läser `data-spelade` i samma stund, aldrig på en tid: utan grafikkort går en rörelse flera gånger långsammare. Bildernas klocka går fyra gånger fortare i just det fallet, och det säger därför inget om dockans fart. Konsolen läses före steget med 404.
+- **Att spara en scen** prövas med `startat/studion/scenerna.ts`, i det sista fallet av `gra-studion.test.ts`: med tangentbordet från steg 4 till *Dina scener* och tillbaka, omladdningen, *Ångra*, *Lägg undan*, krocken i två flikar och 390 punkter. Stegen håller inne 3D-koden och väntar bara på text och val. Fallet lämnar en sparad scen efter sig. Vem som får spara, och vad som sparas, prövas i `scenrutterna.test.ts` bredvid.
 - **Studions rutter för filer** prövas i `startat/studion/uppladdningen.test.ts`: rutternas egna filer mot en riktig databas och fillagret, utan webb och Chrome. Där står grinden för filer med en person, samtycket, slutanropet och vem som får hämta. Stegen för en egen docka, beviset och knytningen står i `startat/studion/mottagningen.ts`. En ny rutt för filer prövas där, med ett avtryck av tabellerna före och efter varje nej. De är inte med i provet av varje rutt mot sju konton, som bara läser webbens.
 - **Studions rutt för klippvalen** prövas i `startat/studion/klippvalen.test.ts`, på samma sätt: vem som får spara, de tre slagen, omförsöket, varje nej och kropparna med fel form.
 - **Studions tagningsplan** prövas i `startat/studion/tagningsplanen.test.ts`, på samma sätt: vem som ser den, rätt dealers klipp och direktiv, och samma svar för ett okänt id, en docka och en pensionerad dealer.
+- **Ladda upp en tagning** prövas med `startat/studion/tagningen.ts`, i ett fall på omkring 8 sekunder efter tagningsplanens: med bara tangentbordet från steg 3, en trasig film som stoppas innan något skickas, en film som laddas upp och köas med svaren på skärmen, en tagning som provet lägger in, remsan, och 1280 och 390 punkter. Dealerworkern tar jobbet när den vaknar, ibland mitt i stegen, och då faller det, för filmen har inga bilder. Stegen kräver därför aldrig att jobbet står i kö. Jobbet prövas i `startat/film` och i dealerworkern, och rutten i `uppladdningen.test.ts`.
 - **Studions övriga steg** klickas igenom i dator- och telefonbredd. Får ett steg en knapp eller ett fält som gör något: ta bort steget ur kravet i `provaSidan`, och pröva knappen.
 - **Dubbel textstorlek och tvingade färger** prövas på studions sidor och `/chef`. Skärmbilder tagna med Playwright visar inte tvingade färger rätt: läs de uträknade färgerna i stället.
 - **Bolagets och chefens sidor** prövas med `startat/sidan/bolagen.ts`. `provaSidan` där kräver att sidan bara har de knappar och fält som provet räknar upp. Får en sida en knapp eller ett fält till: lägg till det i listan, och pröva den.
 - **Nytt spel** prövas med `startat/sidan/nytt-spel.ts`, i ett fall under tio sekunder som ligger efter bolagets team: med bara tangentbordet från *Era spel* till *Publicera*, och sedan beskedet, kortet hos bolaget och kortet i lobbyn. Provbolaget har ett spel mer efteråt.
 - **Ändra spel, Pausa och Öppna** prövas med `startat/sidan/andra-spel.ts`, i fallet efter *Nytt spel* och på spelet därifrån: nytt namn och ny gräns på samma adress, frågan före pausen, lobbyn och bordet utan konto i varje läge, och *Öppna* med tangentbordet. Spelet heter *Lördagsspelet* och är öppet efteråt. Vad pausen gör med en runda prövas i `prov/hand`.
+- **Driftraden och Kontrollera kortleken** prövas med `startat/sidan/kortleken.ts`, i fallet efter *Ändra spel*, på under tio sekunder. Provet lägger in två kortlekar i Kvällsbordet direkt i databasen, utan att någon spelar: en som används nu, och en som är slut med ett trasigt bevis. Svaret ska vara *Kortleken stämmer inte*, från den riktiga spelservern. Kvällsbordet har dem kvar efteråt, och en kortlek går aldrig att ta bort. Vem som når bordet prövas i `bolagsgrans.test.ts`, och en spelserver som är borta eller äldre i `ytor/webb/delar/prov/spelservern.test.ts`.
 - **Chefens sida Konton** prövas med `startat/sidan/konton.ts`, i ett kort fall före stängningen: sökningen, startkrediten, *Spärra*, *Öppna* och *Personal*, i 390 och 1280 punkter. Spelaren är `spelare-prov`, som har ett fast id (`SPELAREN` i `startprogram/matris.ts`). Lämna kontot öppet.
 - **Chefens kontroll** prövas med `startat/sidan/kontrollen.ts`: pausa, öppna och ta bort ett spel, stänga och öppna bolaget, byta dess namn, och journalen. Fallet ligger sist av dem som använder Provbolaget, för det tar bort Nattbordet för gott och ger bolaget ett nytt namn. Lägg nya fall som behöver båda spelen före det. Att ta bort ett bolag prövas i `bolagsskrivning.test.ts`.
+- **Glömt lösenordet** prövas med `startat/sidan/glomt.ts`, i fallet före stängningen, på omkring nio sekunder: hela vägen med bara tangentbordet, återvägen till lobbyn, koden borta ur adressen och aldrig med i en begäran, två tryck och två samtidiga val som ger ett byte, samma svar för ett känt och ett okänt namn till taket, och sessionerna. Det väntar på text och på `breven`, aldrig på en tid. Det byter lösenordet på bolagets konto och tar slut på kontots tre begäranden: lägg varje nytt fall som loggar in före det. Länken, koden och lösenorden får aldrig stå i ett fel, så jämför antal.
 - **Rutterna som ändrar ett bolag, en spelare eller personalen** prövas för sig i `startat/sidan/bolagsskrivning.test.ts`: rutternas egna filer mot en riktig databas, utan webb och Chrome. Provet jämför ett avtryck av tabellerna före och efter varje nej. En ny sådan rutt får en rad i `VAGAR` och en kropp i `KROPPAR` där. `bolagsgrans.test.ts` gör samma sak med sidornas läsningar, också chefens konton: ett bolag får samma nej för sin egen spelare, en annans och en som inte finns.
 - **Spelservern och kanalen** prövas med `startat/sidan/spelet.ts`: utan inloggning, med en spelare hos Provbolaget och med ett annat bolags bord. Jämför aldrig hela hälsan, läs `klar`: den får nya fält. Slutar den vara `klar` efter `laggUtSpelen` är det borden i `startprogram/spelen.ts` som ska rättas.
-- **Bordet** prövas med `startat/sidan/bordet.ts` och `medspelaren.ts`, i fem fall efter `laggUtSpelen`. Bordets rad i `sidor.ts` är därför inte med i det stora provet av varje sida, men prövas med samma `vantadSida`. Medspelarens runda går på riktig klocka, omkring 15 sekunder. Ett kort eller en summa före sin tid fäller alltid. För sent prövas bara som att det kommer. En åskådare tar plats mitt i rundan med tangentbordet, och pekar efteråt på samma punkt gång på gång (`sammaPunkt`) i 1280 och 390 punkter: markerna får inte flytta sig, och ett tryck för mycket på *Ångra* får inte träffa något.
+- **Bordet** prövas med `startat/sidan/bordet.ts` och `medspelaren.ts`, i fall efter `laggUtSpelen` i båda spelarens filer. Bordets rad i `sidor.ts` är därför inte med i det stora provet av varje sida, men prövas med samma `vantadSida`. Medspelarens runda går på riktig klocka, omkring 15 sekunder. Ett kort eller en summa före sin tid fäller alltid. För sent prövas bara som att det kommer. En åskådare tar plats mitt i rundan med tangentbordet, och pekar efteråt på samma punkt gång på gång (`sammaPunkt`) i 1280 och 390 punkter: markerna får inte flytta sig, och ett tryck för mycket på *Ångra* får inte träffa något.
 - **En hel hand** prövas med `startat/sidan/handen.ts`: två spelare i samma runda, från inloggningen till lobbyn, en med tryck i 390 punkter och en med bara tangentbordet. Fallet tar omkring 40 sekunder och ska hållas under 45: lägg ett nytt påstående i det, inte en runda till. Skon är lagd, så varje kort och utfall är känt. `styrNatet` bryter nätet på riktigt: utan nät låter Chrome en öppen anslutning stå kvar och vara tyst, så provet bryter den i båda ändar.
 - **Lämna bordet** ligger under *Mer*: öppna det först, och ta sedan `iMer(sida, 'Lämna bordet')`. Dialogen stängs när ett nytt insatsfönster öppnar, 4 sekunder efter resultatet, så vänta in fönstret före. Mer finns också för den som bara tittar. Vänta därför på raden med `harLamnat`, aldrig på att knapparna försvinner.
 - **Hela spelet** prövas med `startat/sidan/hela-spelet.ts`, i ett fall på 6 till 9 sekunder: sidoinsatserna under *Fler val*, *Rensa*, *Mer* och pausfrågan mot det riktiga bordet, sedan delade händer och försäkring. De två sista är ramar som provet skriver på väg till sidan, för en riktig giv tar minst 14,7 sekunder: de prövar bara hur vyn ser ut och vart fokus går. Reglerna och pengarna prövas i `prov/hand`. Varje vy mäts i 320, 390, 860 och 1280 punkter, med vanlig och dubbel text, och med tvingade färger.
 - **Skon läggs** med `laggSko` när medspelaren har satsat och innan den säger *Redo*. Korten står i den ordning de dras.
 - **Stängningen** prövas på det egna: fördelaren, webbens, studions och spelserverns process, kanalens port, databasen och mapparna. Räkna aldrig mappar eller portar som andra startprogram på datorn delar.
-- **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i samma fil. Lägg ett nytt påstående i stegen, inte ett fall till.
-- **Bolagets rapport och chefens översikt** prövas med `startat/sidan/rapporten.ts`, sist i `spelaren.test.ts` före stängningen: talen räknas ur `play.settlements` för händerna som filen redan har spelat, och ska stå lika hos bolaget, i översikten och på chefens sida för bolaget. Fallet tar omkring 6 sekunder. Spelar ett nytt fall vid ett annat spelbord eller bolag: ändra `avraknat` där. Vem som når rapporten prövas i `bolagsgrans.test.ts`.
+- **Spelarens egna sidor** prövas med `startat/sidan/spelaren.ts`, med kontot `hand.telefon` som vann i provet av en hel hand. Fallet ska därför ligga efter det provet, i `spelarens-rundor.test.ts`. Lägg ett nytt påstående i stegen, inte ett fall till.
+- **Bolagets rapport och chefens översikt** prövas med `startat/sidan/rapporten.ts`, sist i `spelarens-rundor.test.ts`: talen räknas ur `play.settlements` för händerna som filen redan har spelat, och ska stå lika hos bolaget, i översikten och på chefens sida för bolaget. Fallet tar omkring 6 sekunder. Spelar ett nytt fall vid ett annat spelbord eller bolag: ändra `avraknat` där. Vem som når rapporten prövas i `bolagsgrans.test.ts`.
 - **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
 - **Ångra efter en omladdning** prövas med `startat/sidan/angra.ts`, i ett fall på några sekunder: insats, *Rensa*, ny sida och *Ångra* vid det riktiga bordet, med ett eget konto som sedan lämnar. Tappade svar, en omstart och två spelare prövas i `prov/hand`.
 - **Dealern vid bordet** prövas med `startat/sidan/dealern.ts`, i ett fall på omkring 12 sekunder på en dator med mycket annat igång, varav 4–5 är utläggningen av *Dealerbordet*. Utan dealerns fil blir bordet platt (`data-scen="platt"`) och går att spela vid. Efter en omladdning mitt i given har scenens lista (`data-scenkort`) sidans egna kort. Listan är räknad ur planen och säger inte vad som är ritat: titta själv när rörelserna ändras. Dealerns kort och den stora handen ska gå att läsa i 390 och 1280 punkter (`lasbara`). Given är ramar som provet skriver, med minuter mellan korten, så att inget nytt kommer medan provet läser. Vänta på `data-scen`, aldrig på en tid. Att en rörelse aldrig ändrar pengar prövas i `prov/hand`.
@@ -422,17 +448,18 @@ Fyra filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `studi
 |---|---|
 | `klick-bordet-1` | `node verktyg/prov.ts prov/klick/startat/bordet --del 1/2` |
 | `klick-bordet-2` | `node verktyg/prov.ts prov/klick/startat/bordet --del 2/2` |
-| `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/4` |
-| `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/4` |
-| `klick-sidan-3` | `node verktyg/prov.ts prov/klick/startat/sidan --del 3/4` |
-| `klick-sidan-4` | `node verktyg/prov.ts prov/klick/startat/sidan --del 4/4` |
+| `klick-sidan-1` | `node verktyg/prov.ts prov/klick/startat/sidan --del 1/5` |
+| `klick-sidan-2` | `node verktyg/prov.ts prov/klick/startat/sidan --del 2/5` |
+| `klick-sidan-3` | `node verktyg/prov.ts prov/klick/startat/sidan --del 3/5` |
+| `klick-sidan-4` | `node verktyg/prov.ts prov/klick/startat/sidan --del 4/5` |
+| `klick-sidan-5` | `node verktyg/prov.ts prov/klick/startat/sidan --del 5/5` |
 | `klick-studion-1` | `node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts` |
-| `klick-studion-2` | `node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts prov/klick/startat/studion/klippvalen.test.ts prov/klick/startat/studion/tagningsplanen.test.ts prov/klick/startat/studion/uppladdningen.test.ts` |
+| `klick-studion-2` | `node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts prov/klick/startat/studion/klippvalen.test.ts prov/klick/startat/studion/scenrutterna.test.ts prov/klick/startat/studion/tagningsplanen.test.ts prov/klick/startat/studion/uppladdningen.test.ts` |
 | `klick-film` | `node verktyg/prov.ts prov/klick/startat/film` |
 
 Ett klickjobb körs bara när ändringen ligger i något som dess prov når, se *Vad som körs när* i [verktyg](../../verktyg/LAS-MIG.md). Ett överhoppat jobb är alltså inte ett fel, och loggen för jobbet `plan` säger varför ett jobb kördes. Når ett prov kod på ett nytt sätt: skriv hela sökvägen i en sträng, så att planen ser den.
 
-De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla som planen har med. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `bordet/` eller `sidan/` hamnar i ett av jobben av sig själv. De två filerna i `sidan/` som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb: `spelaren` i `klick-sidan-4` och `start` i `klick-sidan-1`. Lägg ingen ny fil mellan dem. En ny fil före dem i listan flyttar båda: se då efter att ingen hamnar hos `scenlistan.test.ts`, som också är lång. Studions två jobb räknar i stället upp sina filer, för med `--del` hade `studion` och `gra-studion` hamnat i samma jobb. En ny provfil i `studion/` skrivs in i `klick-studion-2`, som har mest luft, på två ställen: `JOBB` i `verktyg/ciplan.ts` och `ci.yml`. Glöms den blir `verktyg/ci.test.ts` rött. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
+De körs på GitHubs maskin, i den Chrome som redan finns där. `klick-film` behöver ingen Chrome: det installerar FFmpeg ur Ubuntus eget paket, i den version som står i `ci.yml`. Finns inte just den versionen längre blir steget *Installera FFmpeg* rött: byt den då i både `ci.yml` och `verktyg/ci.test.ts`. Vart och ett får ta 5 minuter, och checken `CI` kräver alla som planen har med. `--del 1/n` väljer var n:te fil ur den sorterade listan, så en ny provfil i `bordet/` eller `sidan/` hamnar i ett av jobben av sig själv. De tre filerna i `sidan/` som startar allt står bredvid varandra i listan och hamnar därför aldrig i samma jobb: `spelaren` i `klick-sidan-3`, `spelarens-rundor` i `klick-sidan-4` och `start` i `klick-sidan-5`. `scenlistan.test.ts`, som också är lång, står precis före dem. Lägg ingen ny fil mellan de fyra. En ny fil före dem flyttar alla lika mycket. Studions två jobb räknar i stället upp sina filer, för med `--del` hade `studion` och `gra-studion` hamnat i samma jobb. En ny provfil i `studion/` skrivs in i `klick-studion-2`, som har mest luft, på två ställen: `JOBB` i `verktyg/ciplan.ts` och `ci.yml`. Glöms den blir `verktyg/ci.test.ts` rött. Resten av paketet körs i jobbet `kod`. Chrome startas utan sandlåda, eftersom Ubuntu 24.04 kan neka den. Proven öppnar bara våra egna sidor på den egna datorn.
 
 När ett jobb är rött:
 
@@ -446,10 +473,11 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 
 Budgeten är högst 30 sekunder för ett flöde och 200 för vart och ett av jobben `klick-studion-1` och `klick-studion-2`. `verktyg/ci.test.ts` räknar ihop raderna för varje jobb och blir rött när ett fall i jobbets startfil saknar rad där, när ett flöde är för långt och när summan inte får plats. Dela då filen och jobbet, höj aldrig talen. Budgeten prövas aldrig mot klockan, så en långsam maskin fäller inget. Det som stoppar en körning som hänger är körarens 4 minuter och jobbets 5.
 
-Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1 januari 2027. Kartans spelning fanns i två av dem och tagningsplanen i en. Att klicka ett kort och spela en hel hand kom senare: den tiden är den längsta av två. Allt gick då i en enda fil, i samma jobb som provsidans scener. Jobbet tog 120 till 161 sekunder i de tre, och 146 till 199 i åtta senare.
+Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1 januari 2027. Kartans spelning fanns i två av dem och tagningsplanen i en. Att klicka ett kort och spela en hel hand kom senare: den tiden är den längsta av två. Allt gick då i en enda fil, i samma jobb som provsidans scener. Jobbet tog 120 till 161 sekunder i de tre, och 146 till 199 i åtta senare. Att ladda upp en tagning är mätt två gånger, på den egna datorn: tiden är den längsta av dem. De två fallen om en färdig docka är mätta en gång, på den egna datorn. De var först ett, och det tog 25,3 och 29,8 sekunder. Uppladdningen av en egen docka går sedan dess genom rutan på steg 1. Den tog 11,8 och 2,9 sekunder på den egna datorn, och raden är den längsta.
 
-- **Nära gränsen:** *den grå studion med bara tangentbordet* tog över 30 sekunder i 6 av 13 körningar i det gamla jobbet, som mest 32,6. I det egna jobbet tog det 26,6 i den första körningen, och det är talet i tabellen. Tar det mer än 30 där delas flödet, vid stället där det första fönstret stängs.
+- **Det långa flödet är delat:** *den grå studion med bara tangentbordet* var ett fall och tog som mest 39,6 sekunder, den 1 januari. Det är nu två, och de tog 19,6 och 17,4 sekunder i den första körningen i CI. Delningen ligger före *Nästa: Lägg ut*. Där det första fönstret stängs hade den första delen blivit omkring 31 sekunder.
 - **De två jobben är mätta en gång,** i den första körningen i CI efter delningen: provsteget tog 86 sekunder i `klick-studion-1` och 71 i `klick-studion-2`, och hela jobben 107 och 88. Raderna är det längsta av den körningen och de äldre. Hämtningen och starten räknas i båda, med samma tal: i körningen tog de 17 och 20 sekunder i det första jobbet och 14 och 27 i det andra.
+- **Mätta en gång i CI efter delningen:** de två första fallen i `klick-studion-2`, 19,6 och 17,4 sekunder. Provsteget tog då 84 sekunder. De andra fem, utom den egna dockan, är det längsta i CI till och med den 1 januari, då provsteget tog 110 sekunder.
 - **De andra filerna** i `klick-studion-2` går samtidigt och tar under 10 sekunder var, utöver sin databas. De räknas inte.
 
 #### `klick-studion-1`
@@ -468,7 +496,9 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | steg 3: summan är stadiernas, en ruta väljs med bara tangentbordet, ett hål säger varför, och ett bolag ser inget | 4,4 |
 | steg 3: det valda klippet och dess grannar spelas med dockan, inget hämtas före trycket, och en rörelse som saknas stör inte kartan | 9,6 |
 | tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter | 2,6 |
-| steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, står stilla bakom bordet också efter en omladdning, och den valda handstorleken når servern | 25,3 |
+| steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en mening, en som duger köas, och en tagning visar sina bilder och snitt | 8,7 |
+| steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, och hon står stilla bakom bordet också efter en omladdning | 15,0 |
+| steg 1 och 2: känns händerna inte igen är den närmaste handstorleken vald, och valet når servern | 6,9 |
 | utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404 | 2,8 |
 | når studion inte sin databas kan den som bara har studion logga ut på felsidan | 3,3 |
 
@@ -478,13 +508,44 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 |---|---:|
 | Hämtningen och `npm ci` | 20 |
 | Starten med bygget, och stängningen | 36 |
-| den grå studion med bara tangentbordet: valen byter bild och adress, och länken ger ett annat konto samma scen | 26,6 |
-| egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den | 6,5 |
+| den grå studion med bara tangentbordet: varje val byter bild och adress, och ett okänt id ger det vanliga | 19,6 |
+| valen i den grå studion ligger kvar efter nästa steg och en omladdning, och länken ger ett annat konto samma scen, också på en telefon | 17,4 |
+| egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den | 6,9 |
 | en egen docka laddas upp genom webben och studion, går att hämta i delar, och nekas utan rätten eller med en person | 11,8 |
-| den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen | 0,2 |
-| steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämtas före trycket, en rörelse som saknas stör inte sidan, och en hel hand går klart | 14,0 |
+| den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen | 0,3 |
+| steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämtas före trycket, en rörelse som saknas stör inte sidan, och en hel hand går klart | 14,6 |
+| spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter | 8,7 |
 
 **Ett nytt fall** får en rad hos sitt jobb, med namnet som det står i provet. Sekunderna står efter namnet i jobbets logg. Kör första gången på den egna datorn och rätta raden efter CI.
+
+### Uppmätt tid för sidan
+
+Sikta på högst 150 sekunder i provsteget. Köraren stannar vid 240, och taket höjs aldrig. Inget prov räknar de här raderna, så räkna själv innan du lägger till ett fall: fallens summa och 56 sekunder för hämtningen, starten med bygget och stängningen, som i tabellerna för studion.
+
+Spelarens två filer var en till och med den 1 januari 2027. Provsteget tog då 206 sekunder i en av körningarna, och jobbet 228.
+
+| Jobb | Provfiler | Fall i startfilen | Fallens summa | Provsteget |
+|---|---|---:|---:|---:|
+| `klick-sidan-1` | `bolagsgrans`, `provsida`, `uppgifterna` | – | – | 30 |
+| `klick-sidan-2` | `bolagsskrivning`, `scenlistan`, `webblasare` | – | – | 119 |
+| `klick-sidan-3` | `jamfor`, **`spelaren`** | 21 | 76 | 70 |
+| `klick-sidan-4` | `masken`, **`spelarens-rundor`** | 4 | 78 | 107 |
+| `klick-sidan-5` | `paketfilmen`, **`start`** | 27 | – | 148 |
+
+De långa fallen hos spelaren:
+
+| Fall | Fil | Sekunder |
+|---|---|---:|
+| två spelare och en hel hand | `spelarens-rundor` | 39,9 |
+| en runda som en annan spelare spelar | `spelarens-rundor` | 34,4 |
+| bakgrunden och bordet byts under Mer | `spelaren` | 14,7 |
+| utan dealerns fil är bordet platt | `spelaren` | 10,4 |
+| lobbyn från startsidan till Ditt val | `spelaren` | 9,1 |
+| filmens fyra fall i `masken`, som går samtidigt | `masken` | 18,2, 15,1, 9,5 och 4,9 |
+
+- **Mätt i CI:** provsteget i de fem jobben, en gång, i den första körningen efter delningen den 1 januari 2027. Hela jobben tog 49, 143, 85, 124 och 167 sekunder. Fallens tider är de längsta av den körningen och den förra.
+- **`klick-sidan-5` ligger vid siktet.** Nästa fall i `start.test.ts` ska räknas först, och filen delas som spelarens när den går över.
+- **På den egna datorn,** med mycket annat igång, tog `spelaren` 171 sekunder och `spelarens-rundor` 124, med allt.
 
 ## Var saker ligger
 
@@ -518,9 +579,9 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | `medspelaren.ts` | En annan spelare vid spelbordet, som kommando och till provet. Se avsnittet Spela en hand |
 | `webblasare.ts` | Startar Chrome, öppnar fönster och samlar felen ur konsolen |
 | `startat/bordet/` | Webbläsarproven av scenerna Bordet, Korten, Dealern och En hand |
-| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och `start.test.ts` och `spelaren.test.ts`, som startar allt |
+| `startat/sidan/` | Webbläsarproven av provsidan och scenlistan, och `start.test.ts`, `spelaren.test.ts` och `spelarens-rundor.test.ts`, som startar allt |
 | `startat/studion/` | Studion genom den startade webben, i `studion.test.ts` och `gra-studion.test.ts`, och proven av studions rutter mot en databas |
-| `startat/sidan/allt.ts` | Det som de fyra startfilerna har gemensamt: starten, kontona, anropen, fönstren och vad som ska vara borta efteråt |
+| `startat/sidan/allt.ts` | Det som de fem startfilerna har gemensamt: starten, kontona, anropen, fönstren och vad som ska vara borta efteråt |
 | `startat/sidan/lobbyn.ts` | `loggaInSpelaren` loggar in en spelare i Chrome och `brister` mäter sidan |
 | `startat/sidan/spelet.ts` | Ett handslag, en anslutning och bordets id, till proven av spelservern och kanalen |
 | `startat/sidan/bordet.ts` | Lägger skon, noterar när varje kort och summa kommer på sidan, och mäter rutorna |
@@ -529,6 +590,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | `startat/sidan/bolagen.ts` | Stegen på bolagets och chefens sidor, och `provaSidan`: knappar, fokus, telefonbredd och tvingade färger |
 | `startat/sidan/nytt-spel.ts` | Stegen i *Nytt spel*: valen som följer dealern, ett tomt namn, frågan om osparat, och beskedet och kortet efteråt |
 | `startat/sidan/andra-spel.ts` | Stegen i *Ändra spel*, *Pausa* och *Öppna*: beskedet, kortet, lobbyn och bordets adress efter varje steg |
+| `startat/sidan/kortleken.ts` | Stegen för driftraden och *Kontrollera kortleken*, hos chefen och bolaget, och nejet till ett annat bolag |
 | `startat/sidan/konton.ts` | Stegen på chefens sida Konton |
 | `startat/sidan/kontrollen.ts` | Stegen för chefens kontroll: ett spel, bolaget och journalen |
 | `startat/sidan/gra-studio.ts` | Hjälpen till provet av den grå studion: väljer, och läser vad ytan visar |
@@ -540,16 +602,18 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | `startat/studion/klicka-kort.ts` | Stegen på att klicka ett kort i den grå studion: tre kort med tangentbordet, en rörelse som saknas, och 390 och 320 punkter |
 | `startat/studion/hel-hand.ts` | Stegen på en hel hand i den grå studion, efter `klicka-kort.ts` |
 | `startat/studion/planen.ts` | Stegen på studions tagningsplan: länken, byte av dealer, direktiven, priset och 390 punkter |
+| `startat/studion/scenerna.ts` | Stegen för att spara en scen: steg 4, *Dina scener* och krocken i två flikar |
+| `startat/studion/tagningen.ts` | Stegen för att ladda upp en tagning, och tagningen som provet lägger in |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/sidan/dealern.ts` | Stegen till provet av dealern vid bordet, och given som provet skriver |
 | `startat/sidan/utseendet.ts` | Stegen till provet av spelarens val av bakgrund och bord |
-| `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
+| `startat/film/` | Proven av `film/ffmpeg.ts` och `film/tagningen.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
 **Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/`, `startat/studion/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.
 
-**Bara fyra filer startar allt,** `start.test.ts`, `spelaren.test.ts`, `studion.test.ts` och `gra-studion.test.ts`. En start tar omkring 50 sekunder i CI, med bygget och stängningen, så ett prov som behöver den startade webben är ett fall i en av dem, och dess hjälp ligger i en fil bredvid. Vilken av dem står i [Provet av hela webben](#provet-av-hela-webben).
+**Bara fem filer startar allt,** `start.test.ts`, `spelaren.test.ts`, `spelarens-rundor.test.ts`, `studion.test.ts` och `gra-studion.test.ts`. En start tar omkring 50 sekunder i CI, med bygget och stängningen, så ett prov som behöver den startade webben är ett fall i en av dem, och dess hjälp ligger i en fil bredvid. Vilken av dem står i [Provet av hela webben](#provet-av-hela-webben).
 
 **En ny scen** är en rad i `sida/lista.ts`, en rad i `sida/start.ts` och en egen fil. `startat/sidan/scenlistan.test.ts` öppnar varje scen och val i listan. Den kräver också att `stang()` lämnar tillbaka allt, så att `minne()` blir noll, och att scenen går att starta igen.
 

@@ -46,7 +46,8 @@ const trasigDocka = (): Buffer => medNoder((nod) => {
 
 /** En docka vars händer inte känns igen: steg 1 säger var storleken väljs, den närmaste är vald på steg 2, och valet når servern. */
 export async function provaHandstorlek(sida: Page, adress: string, databas: { migrator: string; ca: string }): Promise<void> {
-  await sida.setViewportSize({ width: 1280, height: 844 });
+  // Som i provaTaEmot: lyssningen på filväljaren ska vara på före trycket.
+  sida.on('filechooser', () => {});
   await sida.goto(`${adress}${INPUTSTEGET}`);
   const innehall = sida.getByRole('main');
   await innehall.getByRole('button', { name: 'Ta emot en docka' }).click();

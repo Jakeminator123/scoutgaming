@@ -68,7 +68,7 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 4. Sista varvet svarar `klar`. Då är namnen tömda, varje spel i `studio.person_games` har ett nytt namn och en ny adress, och `klart` körs **sist i samma transaktion**. Är svaret inte `klar` där ska jobbet kasta, så att inget sparas.
 
 - **Alla spel byts, hos alla bolag.** Det gäller spel som visar eller har visat personen, och spel som bara använder en annan version av samma scen: de kan ha fått scenens namn, som ofta är personens. De står i rutan med `visas` falskt. Databasen avgör vilka när jobbet körs, så jobbet bär inget (`payload` är `{}`), och ett spel som läggs ut efter trycket byts också.
-- **Rutan och raderingen hittar spelen genom samma vy**, `studio.person_games` (`068`). Räkna aldrig fram spelen på ett annat sätt.
+- **Rutan och raderingen hittar spelen genom samma vy**, `studio.person_games` (`071`, först i `068`). Räkna aldrig fram spelen på ett annat sätt.
 - **De gamla adresserna raderas men spärras inte.** Ett bolag kan skriva in samma adress eller namn för hand igen.
 - **Svaret från `lasRaderingsspel` bär andra bolags spelnamn**, och i dem kan personens namn stå. Det är bara för Scouts utvecklare med rätten `person.radera`, som rutten prövar. Skriv det aldrig i en logg, ett kvitto eller ett svar till ett bolag. `raderingsfoljd` bär därför bara antal.
 - **Spelen står inte i kvittot.** Annars kan ett bolag som lägger ut ett spel hålla upp raderingen.

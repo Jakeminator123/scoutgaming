@@ -15,11 +15,12 @@ import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
+import { provaTagningen, provaTagningensGrans } from './tagningen.ts';
 import { provaHandstorlek, provaTaEmot } from './ta-emot.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4540, 4545, 4550, 4555, 4560];
-const { igang, adress, scout, bolagets, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt } = await startaProvet({ port: PORTAR });
+const { igang, adress, scout, bolagets, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt, pool } = await startaProvet({ port: PORTAR });
 const { databas } = igang;
 
 test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress som inte finns ger 404', async () => {
@@ -65,7 +66,7 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     await provaSidan(STUDION);
     const forsta = await innehall.innerText();
     assert.match(forsta, /Skapa dealer[^]*Input[^]*Docka[^]*Studion[^]*Rörelser[^]*Grå studio[^]*Lägg ut/);
-    await innehall.getByRole('link', { name: /^Börja/ }).click();
+    await innehall.getByRole('link', { name: 'Skapa dealer', exact: true }).click();
     const rubriker: string[] = [];
     for (const [plats, steg] of STEGEN.entries()) {
       await provaSidan(`${STUDION}/${steg}`);
@@ -208,12 +209,31 @@ test('tagningsplanen: från studions första sida, byte till filmdealern visar d
   assert.deepEqual(riktiga(fel), []);
 });
 
-test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, står stilla bakom bordet också efter en omladdning, och den valda handstorleken når servern', async (t) => {
+test('steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en mening, en som duger köas, och en tagning visar sina bilder och snitt', async (t) => {
+  await laggInFilmdealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  const vag = await provaTagningen(sida, adress, pool, scout.namn);
+  await provaTagningensGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord), vag);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, och hon står stilla bakom bordet också efter en omladdning', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaTaEmot(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1 och 2: känns händerna inte igen är den närmaste handstorleken vald, och valet når servern', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
   await provaHandstorlek(sida, adress, databas);
   assert.deepEqual(riktiga(fel), []);
 });

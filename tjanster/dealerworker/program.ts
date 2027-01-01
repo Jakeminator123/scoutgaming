@@ -13,8 +13,8 @@ import { lasMiljo, Startfel } from './miljo.ts';
 import { skapaSlinga, type Slinga } from './slinga.ts';
 import type { Jobbkoder, Loggkod, Mappar, Offentligt, Stadlager } from './typer.ts';
 
-/** Filerna i schema/ som dealerworkern bygger på: grunden, uppladdningarna, beställningen, personen och raderingens spel. */
-const SCHEMA = [1, 31, 61, 62, 68];
+/** Filerna i schema/ som dealerworkern bygger på: grunden, uppladdningarna, beställningen, personen, raderingens spel, tagningarna och raderingens utkast. */
+const SCHEMA = [1, 31, 61, 62, 68, 69, 71];
 /** Databasens värd så som provaAdress ger den, alltså ::1 utan hakar. */
 const EGEN_DATOR = new Set(['localhost', '127.0.0.1', '::1']);
 /** Leasen är 300 s och tiden kommer från datorn. En klocka som går mer fel än så här kan ta ett jobb från en annan. */
@@ -34,7 +34,7 @@ export function kravKlocka(databasens: Date, fore: Date, efter: Date): void {
   }
 }
 
-async function provaDatabasen(db: Databaspool): Promise<void> {
+export async function provaDatabasen(db: Databaspool): Promise<void> {
   try {
     await kravRoll(db, 'dealerworker');
     await kravSchema(db, SCHEMA);
@@ -75,7 +75,7 @@ async function oppnaLagren(filmapp: string, mapp: string): Promise<{ privat: Omv
 }
 
 /** Bara texter som är skrivna här eller i grund/databas visas. Alla andra fel kan bära en sökväg eller en adress. */
-const skalet = (fel: unknown): { kod: Loggkod; text: string } =>
+export const skalet = (fel: unknown): { kod: Loggkod; text: string } =>
   fel instanceof Startfel || fel instanceof Lagringsfel
     ? { kod: fel.kod, text: fel.message === fel.kod ? `Databasen svarade ${fel.kod}.` : fel.message }
     : { kod: 'okant', text: 'Ett okänt fel.' };
@@ -119,8 +119,11 @@ export async function korDealerworker({ jobbkoder, miljo }: { jobbkoder: Jobbkod
       mappar = await oppnaMappar(mapp);
       lagren = await oppnaLagren(filmapp, mapp);
     } catch (fel) {
+      if (fel instanceof Startfel) throw fel;
+      // Den lokala filklienten nekar i produktionen, och något annat lager har arbetaren inte än.
+      if (fel instanceof FilFel && fel.kod === 'nekad') throw new Startfel('lagring', 'Den lokala filklienten körs inte i produktionen, och dealerworkern har inget annat lager än.');
       // Diskens eget fel bär sökvägen.
-      throw fel instanceof Startfel ? fel : new Startfel('lagring', 'DEALERWORKER_MAPP eller DEALERWORKER_FILMAPP går inte att skriva i.');
+      throw new Startfel('lagring', 'DEALERWORKER_MAPP eller DEALERWORKER_FILMAPP går inte att skriva i.');
     }
     if (skal) return;
     const { stada: stadlager, ...forsokens } = lagren;

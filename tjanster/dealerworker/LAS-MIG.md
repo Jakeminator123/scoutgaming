@@ -1,8 +1,8 @@
 # Dealerworkern
 
-Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har två dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` av dess prov, och `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger.
+Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har tre dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` och `./film/tagningen` av dess prov, och `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger.
 
-Det finns fyra jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), och `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka). I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
+Det finns fem jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), och `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka). I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
@@ -16,6 +16,7 @@ Det finns fyra jobbkoder: `radera-person`, se [Raderingen av en person](#raderin
 | `typer.ts` | Typerna, och listorna över loggens händelser och koder |
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/radera-person.ts` | Raderar en person: tar filerna, väntar in resten och tömmer namnen |
+| `jobb/las-tagning.ts` | Gör en uppladdad film till en tagning med stillbilder och det första snittet |
 | `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna och sparar en version |
 | `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version |
 | `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
@@ -30,6 +31,12 @@ Det finns fyra jobbkoder: `radera-person`, se [Raderingen av en person](#raderin
 | `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na, `rad.ts` raderna som skrivs ut och `lagret.ts` filerna i det publika lagret |
 | `steg.ts` | Startar ett program: ren miljö, tidsgräns, avbrott och data genom rör |
 | `film/ffmpeg.ts` | Läser en films uppgifter och rutor med FFmpeg, och skriver en film av rutor |
+| `film/tagningen.ts` | Det som `las-tagning` läser ur filmen: takten, storleken, det gröna, stillbilderna och snittet. Utan kö och databas |
+| `far-rullas-ut.ts` | Kommandot före bytet till en ny version, se [Utrullningen](#utrullningen) |
+| `Dockerfile`, `Dockerfile.dockerignore` | Avbilden, och det som aldrig följer med i bygget, se [Containern](#containern) |
+| `prov/avbild.ts` | CI-jobbet `dealerworker`: bygger avbilden, läser den, startar den och mäter minnet |
+| `prov/tung-docka.ts`, `prov/minne.ts` | Minnesprovet: en påhittad tung docka, och mätningen av dess lätta varianter |
+| `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
 
 ## Starta
 
@@ -71,7 +78,7 @@ En gång per dygn, när kön är tom, tar dealerworkern bort filer ur lagret. De
 
 - **Bara två sorter tas:** filer som är begärda bort, och uppladdningar som aldrig fick en rad. Listorna kommer ur [grund/filer](../../grund/filer/LAS-MIG.md#ta-bort-en-fil). Städningen listar aldrig lagret, så en fil som ingen har begärt bort kan inte komma med.
 - **En låst scen skyddas där filen begärs bort,** inte här. Lägg aldrig till en egen väg in i listan.
-- **Ett dygn efter att tillståndet gick ut, tidigast.** En uppladdning som började i tid kan bli klar efteråt. Databasens klocka avgör det. Datorns klocka styr bara hur ofta det städas.
+- **Ett dygn efter att tillståndet gick ut, tidigast.** En uppladdning som började i tid kan bli klar efteråt. En fil utan tillstånd, som en stillbild ur en tagning, väntar ett dygn från begäran: jobbet som skrev raden kan lägga upp filen först efteråt, på en annan dator, och inget jobb får pågå så länge. Databasens klocka avgör det. Datorns klocka styr bara hur ofta det städas.
 - **En fil per varv i slingan.** Ett jobb som köas under städningen väntar högst på en fil.
 - **Tidpunkten står i filen `stadad` i `DEALERWORKER_MAPP`** och skrivs före den första filen, så en omstart städar inte igen. Går den inte att skriva städas inget det dygnet. Är den trasig städas det.
 - **Ett fel på en fil räknas,** och nästa fil tas. Den som föll tas nästa dygn, liksom resten efter ett stopp.
@@ -88,8 +95,9 @@ Studion köar `radera-person`, och databasen säger vad som är kvar. Ett förs�
 3. En publik fil markeras som borta först när dess adress nekar. En delad cache kan ha den kvar en stund.
 4. `korRadering` igen. Är något kvar sparas antalen i framsteget, och jobbet lämnas tillbaka i högst 10 s, eller tills nästa fil kan tas. Annars är det klart.
 
-- **Det enda jobbet som ändrar rader utanför `las` och `spara`.** Det väntar på annat mellan stegen, så stegen kan inte dela transaktion. Varje steg är sparat för sig och går att göra om. `las` ställer frågan en sista gång, i samma transaktion som avslutet, och får samma svar.
+- **Jobbet skriver utanför `las` och `spara`.** Det väntar på annat mellan stegen, så stegen kan inte dela transaktion. Varje steg är sparat för sig och går att göra om. `las` ställer frågan en sista gång, i samma transaktion som avslutet, och får samma svar.
 - **Väntan räknas inte som ett försök.** Den kan ta drygt en timme efter den senaste uppladdningen: ett tillstånd gäller en kvart, och en sändning som började i tid kan bli klar efteråt (`SENASTE_SANDNINGEN`). Togs filen tidigare kunde den komma tillbaka utan att någon letade efter den. Jobbet väntar också på jobb som pågår och på mappar som inte är tömda, på vilken dator som helst.
+- **En fil utan tillstånd tas i varje varv så länge ett annat av personens jobb pågår** eller har kvar sin mapp. Det jobbet kan ha skrivit filens rad och lägga upp filen först efter att den togs. Raden markeras därför i det första varvet utan sådana jobb, när filen är tagen en sista gång. Tills dess räknas den i `filer`.
 - **Framsteget är** `{ steg: 'vantar', tal: { filer, tillstand, kop, jobb, mappar } }`.
 - **Tiderna för tillstånden är databasens,** och kön jämför med datorns. Därför räknas väntan om till en stund från nu.
 - **En fil som faller stoppar inte de andra.** Felet kommer efter den sista, och nästa försök tar resten.
@@ -97,6 +105,24 @@ Studion köar `radera-person`, och databasen säger vad som är kvar. Ett förs�
 - **Hämtas bara mot en databas på den egna datorn,** av samma skäl som städningen. `adressenNekar` svarar därför bara att filen är borta ur den lokala mappen.
 
 **När lagret i molnet kopplas in** ska `adressenNekar` fråga den publika adressen på nätet, och städningen ska göra detsamma. Annars kan den markera en persons publika fil som borta medan adressen ännu ger den.
+
+## Läsningen av en tagning
+
+Studion köar `las-tagning` för en film som är uppladdad. Uppgiften är `Tagningsjobb` i [innehall/filmklipp](../../innehall/filmklipp/LAS-MIG.md), och målet bär dealern.
+
+1. Är filmen redan en tagning är jobbet klart, utan att något läses eller skrivs. Hör tagningen till en annan dealer blir det `underlag`.
+2. Filmen ska vara en MP4 eller MOV av slaget `filmklipp` i det privata lagret, med samma person som jobbet. Har den en person ska grinden vara öppen. Sedan hämtas den till jobbets mapp.
+3. `lasTagningsfilm` prövar filmen med samma regler som webbläsaren och läser rutorna en enda gång, 640 punkter breda.
+4. Bilderna får sina rader och laddas upp, 25 i taget. Personens ja prövas om före varje omgång.
+5. `las` prövar personens ja en sista gång. `spara` skriver tagningen, pekarna på bilderna och snittet.
+
+- **Bildernas rader skrivs före `las` och `spara`, i egna korta transaktioner.** En fil får inte laddas upp inne i en transaktion, och utan rad hade en bild av ett ansikte kunnat ligga kvar utan att raderingen av personen såg den. Skriv aldrig något annat där. Lägg aldrig upp en fil före dess rad.
+- **Ett försök till ger inga nya filer.** Bildens id räknas ur filmen, rutan och innehållet, så samma rad och fil används igen. En fil som redan är uppe läses om och jämförs.
+- **Faller jobbet för gott står bilderna kvar** i registret och lagret utan tagning. Nästa jobb för samma film använder dem. Har dealern en person tar raderingen av henne dem också.
+- **Koderna:** `underlag` är en film som inte duger, är borta eller redan är någon annans tagning. `samtycke` är en stängd grind, ett ja som saknas och en film som inte är dealerns persons. Skärmen gör meningen.
+- **Framsteget är** `{ steg, tal }` med stegen `hamtar`, `laser` och `sparar`. Bara `sparar` har tal: `klara` och `alla`, i bilder.
+- **Går följden inte ihop sparas tagningen utan snitt.** Det är inget fel: snittet görs då för hand.
+- Lokalt får dealerworkern aldrig `PERSONFILER_OPPNA` av `prov/klick/start.ts`, så en film av en person ger `samtycke` där.
 
 ## Ta emot en docka
 
@@ -120,11 +146,74 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
 - Rörelserna bakas inte för en mottagen docka än. `oppenBakning` i `innehall/dockor` ger numret när det görs.
 
+## Containern
+
+```
+docker build --file tjanster/dealerworker/Dockerfile .
+```
+
+Kontexten är repots rot. Avbilden har Node, FFmpeg, koden och dess beroenden. Blender och Python finns inte i den än.
+
+- **Basen är `node:24.22.3-trixie-slim`, låst med avtryck.** Spelserverns `bookworm` duger inte: där är FFmpeg 5.1, och flaggorna i `film/ffmpeg.ts` är provade i 6.1 och 9.0. Trixie har 7.1. Node ska vara samma version som `engines` i rotens `package.json`.
+- **FFmpeg är låst två gånger:** versionen `7:7.1.5-0+deb13u1`, och datumet 2026-12-25 i Debians arkiv `snapshot.debian.org`. Den vanliga källan tar bort en version när nästa kommer, och då hade samma commit inte gått att bygga igen.
+- **Byt versionen och datumet tillsammans.** Välj en dag då arkivet har den nya versionen i trixie, och ändra båda i samma `RUN`. Jobbet i CI provar resten.
+- **Varje paket som `package.json` drar in, i alla led, har två `COPY`:** en för dess `package.json` före `npm ci`, och en för koden efter. Får dealerworkern, eller ett paket den drar in, ett nytt syskon ska det ha båda. `prov/avbild.test.ts` säger vilken rad som saknas.
+- **Ignorefilen ligger bredvid,** och Docker läser den i stället för rotens. Rotens utelämnar `innehall`, som behövs här. En ny rad i rotens ska också in här. Hemligheter, Git, prov och `node_modules` följer aldrig med.
+- **Inget `ARG`.** En värd kan ge sina miljövariabler som byggargument, och då hade en hemlighet kunnat fastna i avbilden.
+- **Ingen öppen port.** Programmet frågar databasen, och ingen ringer till det.
+- **Koden ägs av root, och processen kör som `node`.** Den kan läsa koden men inte ändra den.
+- **`/data` är platsen för disken** och ägs av `node`. `DEALERWORKER_MAPP` och `DEALERWORKER_FILMAPP` väljs där, till exempel `/data/arbete` och `/data/filer`. De har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
+- **Tjänsten startar inte i molnet än.** Avbilden säger `NODE_ENV=production`, och där nekar den lokala filklienten: starten slutar med `start_nekad` och koden `lagring`. Arbetaren behöver först en klient mot samma lager som studion laddar upp till. Jobbet i CI startar därför tjänsten med `NODE_ENV=development`. Kommandot före bytet rör inga filer och går som det är.
+
+**Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
+
+1. Bygger avbilden.
+2. Läser den: inte root, koden går inte att ändra, rätt Node, ingen port, inga okända variabler och precis Gits filer utan prov.
+3. Skriver och läser en film med FFmpeg, utan nät, och jämför versionen med den låsta.
+4. Startar en provdatabas, kör kommandot före bytet, startar tjänsten och stoppar den. Båda ska sluta med 0.
+5. Gör den tunga dockan och mäter två lätta varianter av den, med 2 GB minne och en kärna. Raden `Minnesprov:` i loggen har talen. Jobbet blir rött bara om mätningen dör eller tar över 240 s.
+
+Proven ligger aldrig i avbilden. De monteras in när de ska köras där.
+
+**Minnesprovet utan container,** från repots rot. Då är minnet inte begränsat:
+
+```
+node tjanster/dealerworker/prov/tung-docka.ts <fil.glb utanför repot>
+node tjanster/dealerworker/prov/minne.ts <samma fil>
+```
+
+## Utrullningen
+
+Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens tre variabler. Det frågar kön om bytet får ske, skriver inget i databasen och behöver ingen disk. Svaret är en rad utan id:n och adresser.
+
+| Slutkod | Betyder |
+|---|---|
+| 0 | Ja. Inget betalt jobb pågår eller väntar |
+| 2 | Nej. Ett betalt jobb pågår eller väntar, och raden säger vilket. Försök igen senare, eller avbryt det som väntar |
+| 1 | Det gick inte att fråga: en variabel saknas, rollen, schemat eller klockan är fel, eller databasen svarar inte |
+
+- **Allt utom 0 stoppar bytet.** Miljön, rollen, schemat och klockan prövas först, med samma kod som i starten. En version som inte kan starta får därför aldrig ett ja.
+- **Ett kostnadsfritt jobb hindrar inte.** Den gamla arbetaren lämnar tillbaka det när den stoppas, och den nya kör om det.
+- **Ett betalt jobb vars livstecken har tystnat** ger nej tills en arbetare går nästa varv. Då stängs det som misslyckat, när leasen har gått ut, och svaret blir ja. Går ingen arbetare alls står det kvar: starta den gamla versionen igen.
+- **Svaret gäller bara när det ges.** Den gamla arbetaren hämtar jobb tills den stoppas och kan ta ett betalt efter svaret. Köpen är avstängda, så det kan inte hända än. Innan de öppnas behövs ett sätt att sluta hämta jobb först.
+
+**På Render. Inget av det här är provat, och tjänsten finns inte: den kräver ägarens ja.**
+
+| Inställning | Värde |
+|---|---|
+| Typ | Bakgrundstjänst, en instans, med `tjanster/dealerworker/Dockerfile` och repots rot som kontext |
+| Utrullning | För hand, aldrig av sig själv vid en merge |
+| Kommando före bytet | `node far-rullas-ut.ts` |
+| Disk | På `/data`, med de två mapparna i den |
+| Tid från stopp till avslut | Minst 120 s. Ett stopp får ta 105 s, se [Reglerna](#reglerna) |
+
+Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs troligen utan disken, och det gör inget.
+
 ## Lägga till en jobbkod
 
 1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
 2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. För `radera-person` är det en `Jobbkod<Raderingslager>`. Bara typer i listan hämtas.
-3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Det finns två undantag: `radera-person`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person`, bildernas rader i `las-tagning`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.
@@ -263,4 +352,4 @@ Alla program startas med `korProgram`, `textUr` eller `raderUr` i `steg.ts`, ald
 - **Kommer det färre rutor kastar strömmen,** innan mottagaren är klar. Skriv därför alltid resultatet inne i `gor`.
 - **Bara MP4, MOV, MKV och WebM från disken.** En spellista nekas, vad den än heter.
 - **`skrivFilm` ger filen dess namn sist.** Finns filen är den hel.
-- **Flaggorna ska finnas i både FFmpeg 6.1 och 9.0.** CI har 6.1.1. Proven ligger i `prov/klick/startat/film` och kräver `ffmpeg` och `ffprobe` på datorn. Kontrollen av jämn takt provas utan dem i `film/ffmpeg.test.ts`.
+- **Flaggorna ska finnas i både FFmpeg 6.1 och 9.0.** CI har 6.1.1. Proven ligger i `prov/klick/startat/film` och kräver `ffmpeg` och `ffprobe` på datorn. Kontrollen av jämn takt provas utan dem i `film/ffmpeg.test.ts`, och jobbet runt `lasTagningsfilm` i `jobb/las-tagning.test.ts`.

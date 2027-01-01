@@ -61,12 +61,17 @@ Alla tre sidorna läser samma tre variabler med samma värden.
 | Slag | Metod | Exakt väg | Signerad |
 |---|---|---|---|
 | `kommando` | `POST` | `/api/shared-room/<uuid>/command` | Ja |
-| `skobevis` | `GET` | `/api/shared-room/<uuid>/skobevis?sko=<uuid>` | Ja |
+| `skobevis` | `GET` | `/api/shared-room/<uuid>/skobevis` eller `/api/shared-room/<uuid>/skobevis?sko=<uuid>` | Ja |
+| `bolagsbevis` | `GET` | `/api/shared-room/<uuid>/bolagsbevis` eller `/api/shared-room/<uuid>/bolagsbevis?sko=<uuid>` | Ja |
 | `anslutning` | `GET` | `/shared-room/<uuid>` | Ja |
 | `halsa` | `GET` | `/halsa` | Nej |
 | `version` | `GET`, `HEAD` | `/version` | Nej |
 
 Strängen jämförs som den kom, utan avkodning. `<uuid>` är små hexsiffror, oavsett version.
+
+`skobevis` är chefens väg och `bolagsbevis` bolagets. Utan fråga gäller svaret bara listan över bordets skor.
+
+**En äldre spelserver svarar 421 med tom kropp** på `skobevis` utan fråga och på `bolagsbevis`. Den som läser svaret prövar statusen före tolken, och säger att det inte gick att läsa.
 
 ## Signera: webben och kanalen
 
@@ -90,8 +95,8 @@ const huvuden = signera(inkomnaHuvuden, ingress);
 | 1 | `host` är spelserverns värd | 421 |
 | 2 | `/halsa` och `/version`: rätt metod, och ingen uppgradering på `/version`. Klart här | 405 vid fel metod, 421 vid uppgradering |
 | 3 | Hemligheten i konstant tid, sedan resten av signaturen | 421 |
-| 4 | Vägen är en av de tre signerade | 405 när bara metoden är fel, annars 421 |
-| 5 | `kommando` och `skobevis`: ingen uppgradering, och inget av `host`, `origin`, `cookie`, `content-length`, `x-scout-*` eller `x-forwarded-*` två gånger | 421 |
+| 4 | Vägen är en av de sex signerade | 405 när bara metoden är fel, annars 421 |
+| 5 | `kommando`, `skobevis` och `bolagsbevis`: ingen uppgradering, och inget av `host`, `origin`, `cookie`, `content-length`, `x-scout-*` eller `x-forwarded-*` två gånger | 421 |
 | 6 | `anslutning`: inget huvud två gånger, `upgrade: websocket`, `origin` är den publika adressen, kaka på 1 till 16 384 tecken, och varken `authorization`, `x-worker-id` eller `sec-websocket-protocol` | 421 |
 
 Ett osignerat anrop får 421 både för en väg som finns och för en som inte finns.

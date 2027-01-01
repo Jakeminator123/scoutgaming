@@ -40,7 +40,7 @@ test('bara steg 2, 3 och 4 får det som 3D behöver, och frågan i adressen änd
     assert.equal(vidare(kor(vag), 'content-security-policy')?.includes("'wasm-unsafe-eval'"), true, vag);
   }
   const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio'].includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
-  assert.equal(andra.length, 7);
+  assert.equal(andra.length, 9);
   for (const vag of andra) assert.doesNotMatch(regel(vag), /wasm-unsafe-eval|blob:/, vag);
 });
 

@@ -1,0 +1,89 @@
+import type { Tx } from '@scout/grund-databas';
+import { lasFilmdealrar } from '@scout/innehall-dockor/lagring';
+import type { Scenpost } from '@scout/innehall-scener/format';
+import { lasScenposter } from '@scout/innehall-scener/lagring';
+import { Bildkort, Lankknapp, Sektion, Sida, Tomt, type Ton } from '@scout/visning-utseende';
+import { Film } from '@scout/visning-utseende/ikoner';
+import type { Metadata } from 'next';
+import { Skal } from '../../../../delar/skal.tsx';
+import { Utkastbild } from '../../../../delar/utkastbild.tsx';
+import { lasFiler } from '../../../../filer.ts';
+import { skyddadSida } from '../../../../sida.ts';
+import { scener as ord } from '../../../../texter/scener.ts';
+import { byggUtbud, type Utbud } from '../../../../utbud.ts';
+import { Beskedet, LaggUndan } from './lagg-undan.tsx';
+import { nyScenlank, type Scenkort, scenkort } from './scenkort.ts';
+
+export const metadata: Metadata = { title: ord.rubrik };
+
+type Uppgifter = { poster: readonly Scenpost[]; utbud: Utbud };
+
+const las = async (tx: Tx): Promise<Uppgifter> => ({
+  poster: await lasScenposter(tx),
+  utbud: byggUtbud(lasFiler().rum, await lasFilmdealrar(tx)),
+});
+
+export default skyddadSida<Uppgifter>('/bibliotek/scener', ({ aktor, data: { poster, utbud } }) => {
+  const framme = poster.filter(({ undanlagd }) => !undanlagd);
+  const undan = poster.filter(({ undanlagd }) => undanlagd);
+  return (
+    <Skal aktor={aktor} aktuellt="scener">
+      <Sida
+        rubrik={ord.rubrik}
+        ingress={ord.ingress}
+        atgarder={<Lankknapp href={nyScenlank(utbud)} slag="primar">{ord.ny}</Lankknapp>}
+        className="gap-8 py-6 sm:py-10"
+      >
+        <Beskedet undanlagda={undan.length}>
+          {framme.length === 0 ? (
+            <Tomt rubrik={ord.tomt} ikon={<Film aria-hidden />}>{ord.tomtRad}</Tomt>
+          ) : (
+            <section>
+              <h2 className="sr-only">{ord.framme}</h2>
+              <Korten namn={ord.framme} poster={framme} utbud={utbud} />
+            </section>
+          )}
+          {undan.length === 0 ? null : (
+            <Sektion rubrik={ord.undanlagda} rad={ord.undanlagdaRad}>
+              <Korten namn={ord.undanlagda} poster={undan} utbud={utbud} />
+            </Sektion>
+          )}
+        </Beskedet>
+      </Sida>
+    </Skal>
+  );
+}, las);
+
+const TON: Readonly<Record<Scenkort['lage'], Ton>> = { utkast: 'neutral', utlagd: 'godkant', andrad: 'accent', ofullstandig: 'varning' };
+
+function Korten({ namn: listan, poster, utbud }: { namn: string; poster: readonly Scenpost[]; utbud: Utbud }) {
+  return (
+    <ul aria-label={listan} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {poster.map((post) => {
+        const { id, namn, lage, brister, utkast, lank, utlagd } = scenkort(post, utbud);
+        return (
+          // Texten överst och knapparna nederst, så att korten i samma rad linjerar.
+          <li key={id} className="min-w-0 [&>article>div]:content-between">
+            <Bildkort
+              bild={<Utkastbild utkast={utkast} utbud={utbud} />}
+              rubrik={namn}
+              rad={brister.length === 0 ? undefined : brister.map((brist) => ord.brister[brist]).join(' ')}
+              lage={{ ord: ord.lagen[lage], ton: TON[lage] }}
+              atgard={
+                <div className="flex w-full flex-wrap gap-2">
+                  <Lankknapp href={lank}>
+                    <span>
+                      {ord.oppna}
+                      <span className="sr-only"> {namn}</span>
+                    </span>
+                  </Lankknapp>
+                  <LaggUndan id={id} namn={namn} undanlagd={post.undanlagd} utlagd={utlagd} />
+                </div>
+              }
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

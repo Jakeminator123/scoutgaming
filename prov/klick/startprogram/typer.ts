@@ -1,4 +1,5 @@
 // Typerna mellan startprogrammets delar.
+import type { Brevlada } from './brevladan.ts';
 import type { LokalaFiler } from './filerna.ts';
 
 export type Provkonto = { namn: string; losenord: string; /** Vem kontot är, som det skrivs ut: "Scout, chef och utvecklare". */ vad: string };
@@ -62,6 +63,8 @@ export type Startat = {
   dealerworker: Dealerworker;
   spelserver: Spelserver;
   kanal: Kanal;
+  /** Länkarna som webben hade mejlat, i ordning. De skrivs aldrig ut av ett prov. */
+  breven: Brevlada['breven'];
   /** Blir klar när webben, studion, spelservern, dealerworkern eller databasen har avslutats. */
   slut: Promise<void>;
   stang(): Promise<void>;

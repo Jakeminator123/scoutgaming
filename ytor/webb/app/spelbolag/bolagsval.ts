@@ -16,6 +16,9 @@ export const EGET = 'eget';
 /** Ändra spel. spel är spelets adress, aldrig ett id. */
 export const speletsSida = (slug: string, spel: string): string => `${bolagetsAdress(slug)}/spel/${spel}`;
 
+/** Kontrollera kortleken för ett spel. */
+export const kortlekensSida = (slug: string, spel: string): string => `${speletsSida(slug, spel)}/kortleken`;
+
 /** Era spel med beskedet om spelet som just sparades. */
 export const sparatAdress = (slug: string, spel: string): string => `${bolagetsAdress(slug)}?${new URLSearchParams({ sparat: spel })}`;
 

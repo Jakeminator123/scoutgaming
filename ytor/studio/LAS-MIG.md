@@ -13,7 +13,9 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
+| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och rutten. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
+| `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de fyra rutterna. Se *Spara scenen* |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
 | `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer: kontraktet med webbläsaren och rutten. Se *Steg 1, Input* |
@@ -22,6 +24,9 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
+| `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
+| `senaste.ts` | Vilka scener som står under *Nyaste scenerna*. Ren kod |
+| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener* och i krocken |
 | `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/jobbrad.tsx`, `delar/jobblage.ts`, `texter/jobb.ts` | Raden som visar ett jobb medan det pågår. `jobblage.ts` frågar servern, utan React. Se *Visa ett jobb* |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
@@ -42,6 +47,17 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - Det tredje argumentet läser sidans uppgifter, i samma läsning som prövar behörigheten. Säg deras typ: `skyddadSida<Mina>(…)`.
 - Vanliga länkar inom studion skrivs med `studioadress('/2-docka')`, och länkar till webben som de är: `/chef`. Next lägger själv till `/studio` i `Link` och `redirect()`.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`.
+
+## Första sidan och menyn
+
+`/studio` har ett stort kort per avdelning, som leder till avdelningens första steg, och under dem *Nyaste scenerna*.
+
+- **Nyaste scenerna** är de tre översta ur `lasScenposter` som inte är undanlagda. Ordningen är när scenen skapades, så orden lovar aldrig det senast sparade, och ingen *Fortsätt* är fylld. En äldre scen som nyss ändrades nås med *Visa alla i Dina scener*. *Senaste arbetet* kan den heta när `Scenpost` säger när scenen sparades. Kortet och länken räknas av samma `scenkort` som i *Dina scener*, och *Fortsätt* är samma länk som *Öppna*. Utan scener står en mening där.
+- **Scenerna läses i sidans tredje argument,** alltså i samma läsning som prövar rätten.
+- **Tagningsplanen** nås med en knapp i kortet *Studion*. Den ligger ovanpå kortets länk.
+- **Menyn** står i sidhuvudet på varje sida: *Skapa dealer*, *Studion* och *Dina scener*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
+- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, eller `'scener'` för *Dina scener*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
+- **Länkarna i menyn bär inga val.** Steg 4 minns valen och scenen i fliken.
 
 ## Steg 1, Input
 
@@ -180,7 +196,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 
 ## Tagningsplanen
 
-`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står på studions första sida.
+`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står i kortet *Studion* på första sidan.
 
 **Inget går att köpa här.** Sidan har ingen knapp, inget fält och ingen rutt, och når varken köpen eller en leverantör. `prov/tagningsplansidan.test.ts` fäller den annars.
 
@@ -198,9 +214,30 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Räkningen** står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md): vad som behövs, hur det läggs i tagningar och priset.
 - **Bilder och omtagningar är inte med i priset,** och sidan säger det.
 
+## Ladda upp en tagning
+
+`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och bilder ur den med snitten märkta. Länken dit står överst i steg 3. Här går det inte att flytta ett snitt, kapa eller radera.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/tagningar`, med `Tagningsfraga` | `innehall.skriva` | Köar jobbet `las-tagning` för en film som redan är uppe. Svarar med `jobb`, eller `tagning` när filmen redan är läst. Samma fråga igen ger samma svar |
+
+| Fil i `app/(studion)/3-rorelser/tagning/` | Innehåll |
+|---|---|
+| `page.tsx` | Väljer på servern vad som visas: dealern, förloppet, tagningen eller uppladdningen |
+| `ladda-upp.tsx`, `inlasning.ts` | Frågorna och uppladdningen. `inlasning.ts` prövar filmen före uppladdningen och frågar rutten, utan React |
+| `foljden-val.tsx`, `foljden.ts` | Vad dealern gör, i ordning. `foljden.ts` räknar vad som går att välja, utan React |
+| `forloppet.tsx` | Jobbet medan filmen läses, och vad filmen ska uppfylla när den inte duger |
+| `oppnad.tsx` | Tagningen. Remsan rullar i sin egen ram, också med piltangenterna |
+
+- **Adressen bär allt:** `?dealer=<id>`, och `jobb` eller `tagning`. Sidan går att ladda om medan filmen läses. Bara id:n, aldrig ett namn.
+- **En dealer som är en verklig person** får ett besked i stället för uppladdningen när grinden är stängd eller personens ja saknas.
+- **Följden är frivillig.** Utan den, eller när rörelserna inte går ihop, sparas tagningen utan snitt och sidan säger det.
+- **Webbläsarens prov är en hjälp.** Jobbet i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md) prövar filmen igen, och är det som gäller.
+
 ## Steg 4, Grå studio
 
-Bordet i 3D med vald bakgrund, bord, sko och slask. Dealern är dockan, som delar en hel hand eller det kort man trycker på, eller egna filmklipp. Inget sparas: valen står i adressen, så en skickad länk ger samma scen.
+Bordet i 3D med vald bakgrund, bord, sko och slask. Dealern är dockan, som delar en hel hand eller det kort man trycker på, eller egna filmklipp. Valen står i adressen, så en skickad länk ger samma scen. Överst får scenen ett namn och sparas, se *Spara scenen*.
 
 `?dealer=docka&bakgrund=venedig&bord=vinrod&sko=klar&slask=klar`
 
@@ -215,7 +252,9 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | Fil | Plats |
 |---|---|
 | `gra-studio.tsx` | Håller valen, skriver adressen och sätter ihop platserna. På en smal skärm följer scenen med överst, med *Spela en hel hand* direkt under, och det andra i dess spalt står efter valen |
-| `minnet.ts` | De senaste valen i fliken |
+| `minnet.ts`, `scenminnet.ts` | De senaste valen i fliken, och vilken sparad scen de hör till |
+| `spara.tsx`, `krock.tsx` | Raden överst: namnet, *Spara*, *Ångra* och *Dina scener*. Krocken visas under den |
+| `sparforsok.ts`, `utkast.ts` | Försöket att spara, och regeln för krocken. Utan React |
 | `scen.tsx` | Scenen. 3D-koden hämtas först när sidan visas, och scenen stängs när sidan lämnas. *Dator*, *Telefon* och *Enkel* startar om den och följer inte med i länken |
 | `valj.tsx`, `lagg-till.tsx` | Dealer, bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
 | `kopiera.tsx`, `kopiera.ts` | *Kopiera länken*. Saknas urklippet eller säger det nej visas länken i ett fält. Det prövas i `kopiera.ts`, utan webbläsare |
@@ -276,6 +315,44 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **Ett filnamn kan bära ett personnamn.** Det visas bara i raden, aldrig i adressen, i konsolen eller i ett fel. Ett fel är en kod i `Klippfel`, med sina ord i `texter/film.ts`.
 - **Minnet:** ett utbyte, *Ta bort*, *Docka* och en stängd sida släpper filmen. Filen hålls bara av `egna-klipp.ts` och, medan den visas, av scenen.
 
+## Spara scenen
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/scener`, med `{ id, namn, utkast }` | `innehall.skriva` | En ny scen. Webbläsaren gör id:t, och samma fråga igen ger samma scen |
+| `PUT /api/scener/[scen]`, med `{ namn, utkast, revision }` | `innehall.skriva` | Sparar ändringen, om `revision` är den senaste sparningen |
+| `GET /api/scener/[scen]/sparad` | `innehall.lasa` | Det sparade. Steg 4 hämtar det när adressen pekar på en scen |
+| `POST /api/scener/[scen]/lage`, med `{ undanlagd }` | `innehall.skriva` | *Lägg undan* och *Ta tillbaka*. Revisionen ändras inte |
+
+- **Svaret** bär scenen som den är sparad, utom `lage`, som svarar med läget. Ett nej bär bara en kod. Undantaget är 409 `krock`, som också bär det sparade, så att skärmen kan visa båda.
+- **Nej:** 409 `krock` och `personens_namn`, 404 `saknas`, och 422 `ogiltigt` för en kropp med fel form och för en dealer som inte går att välja. Reglerna står i [scener](../../innehall/scener/LAS-MIG.md).
+- **Scenen i adressen** är `scen=<id>.<revision>`, efter valen. Revisionen är sparningen som valen bygger på, så att en omladdad gammal flik får krocken och inte skriver över det nya. Val utan `scen` är en ny scen. Namnet står aldrig i adressen.
+- **`scen` läses bara i webbläsaren** och står därför inte i sidans rad i `sidor.ts`.
+- **Samma innehåll är aldrig en krock.** Då skrivs inget, och revisionen står still.
+- **Bara utkastet ändras här.** Det som är låst eller utlagt rörs inte. Ett nytt namn på en låst scen syns bara i studion tills scenen läggs ut. Att lägga ut en scen kommer med steg 5.
+
+### Dina scener
+
+`/bibliotek/scener` har ett kort per scen, den nyaste först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i menyn på varje sida, och i steg 4.
+
+| Fil i `app/(studion)/bibliotek/scener/` | Innehåll |
+|---|---|
+| `page.tsx` | Läser scenerna och ritar korten på servern |
+| `scenkort.ts` | Läget på kortet, vad som saknas, valen som bilden ritas ur och länkarna. Ren kod |
+| `lagg-undan.tsx`, `lagesbyte.ts` | *Lägg undan* och *Ta tillbaka*, och raden som säger vad som hände. `lagesbyte.ts` är frågan, utan React |
+
+| Läge | När |
+|---|---|
+| *Ofullständig* | Går före de andra. Något i utkastet går inte att välja längre, eller *Film* är valt utan filmdealer. Kortet säger vad |
+| *Utkast* | Inget bolag har scenen |
+| *Utlagd* | Minst ett bolag har den |
+| *Ändrad sedan sist* | Utlagd, och valen eller namnet är ändrade efteråt |
+
+- **De tre sista läses ur databasen** med `lasScenposter`. *Ofullständig* räknas här, med samma prövning som steg 4 gör av adressen.
+- **En scen som låstes utanför studion** har inget utkast. Bilden och länken räknas ur den låsta versionen, på namnet, och det som inte hittas blir förvalet. Den är aldrig *Ofullständig*.
+- **En utlagd scen frågar före *Lägg undan*.** Bolagen kan inte välja den i nya spel, och spel som visar den fortsätter.
+- **Nästa slag i biblioteket** får en egen mapp bredvid `scener` och en rad i `sidor.ts`.
+
 ## Ladda upp en fil
 
 Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som tar emot en fil, och vet inget om lagret.
@@ -287,7 +364,8 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 | `POST /api/filer/[tillstand]/klar`, med `{}` eller `Klarfraga` | `innehall.skriva` | Läser hela filen, räknar avtrycket och registrerar den. Först då är den klar. Samma fråga igen ger samma fil. Med ett bevis sparas också personens ja, i samma transaktion |
 | `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en rörelse, ett filmklipp eller en persons fil, också i delar |
 
-- **På en sida:** `<Filmottagning slag rubrik personer onKlar />` i en fil med `'use client'`, se `1-input/bevis.tsx`. `onKlar` ropas en gång, efter serverns ja. Med tom lista i `personer` går bara *Nej* att skicka. Resten är frivilligt: knappens ord, en given person, en egen kontroll av filen, det som ritas före knappen och ett stopp vid trycket. Typen `Eget` i filen säger vad var och en gör. På ett steg som inte är byggt läggs den som barn till `Stegsida`, och hamnar före *Förra* och *Nästa*.
+- **På en sida:** `<Filmottagning slag rubrik personer onKlar />` i en fil med `'use client'`, se `1-input/bevis.tsx`. `onKlar` ropas en gång, efter serverns ja. Med tom lista i `personer` går bara *Nej* att skicka. På ett steg som inte är byggt läggs den som barn till `Stegsida`, och hamnar före *Förra* och *Nästa*.
+- **Resten är frivilligt.** `sort` byter ut orden om filens sort, på en sida som tar emot färre än slaget. `prova(fil)` ger en mening som stoppar filen före uppladdningen, eller `null`. Den kan i stället ge `{ nekad, svar }`: då ritas svaret i rutan, också när filen duger. `person` är id:t på den som filen hör till: då ställs frågan aldrig. `knapp` och `utanPerson` byter ord, `mer` ritas före knappen, och `fore` kan stoppa trycket. `textversion` följer bara med ett bevis.
 - **Slag och typer** står i `TILLATNA` i `filrutter.ts`: en rad per slag, med tak 250 MB. Ett nytt slag är en ny rad. Ska det gå att hämta läggs det också i `SLAPPS_UT` i `app/api/filregler.ts`.
 - **En fil som inte får lämnas ut** ger alltid samma `saknas`: okänt id, fel form, fel slag, begärd bort, utanför det privata lagret, eller en person som inte är aktiv. Den som saknar rätten får sitt nej innan filen slås upp.
 - **Personens läge läses ur filens id,** med `lasFilensPersonlage` i `innehall/personer/lagring`. Den ser också en fil utan eget märke, som står i personens underlag, är beviset eller hör till dealern. När raderingen har börjat ger en sådan fil samma `saknas`.
