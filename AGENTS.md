@@ -38,7 +38,8 @@ Tills etapp 8 gäller också [protokollet](nystart/PROTOKOLL.md) och [målbilden
 - I nuläget tas bara PR:er emot som är öppnade och pushade från ägarens konto.
 - En merge till `main` rullar ut webben och realtidskanalen av sig själv.
 - En ny databasfil som ligger på `main` kör ledaren i produktens databas utan att fråga, och säger till efteråt. En fil som tar bort data kräver ägarens ja.
-- All annan utrullning, radering och ändring i molnet kräver ägarens ja.
+- Det som hör till arbetet gör ledaren i molnet utan att fråga, och säger till efteråt: inställningar, utrullningar av det som ligger på `main`, och prov mot det som är utrullat.
+- Ägarens ja krävs för radering i molnet, för köp, för riktiga utgående mejl, för filer med en verklig person och för en ny resurs som kostar pengar.
 
 ## Code Review Rules
 
