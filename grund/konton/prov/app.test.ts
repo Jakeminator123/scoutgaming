@@ -148,6 +148,8 @@ test('en felaktig inställning stoppar starten', () => {
   ]) {
     assert.throws(start({ ursprung }), /Ursprunget/, ursprung);
   }
+  assert.doesNotThrow(start({ annanVard: true }));
+  for (const annanVard of [false, 'ja', 1, null]) assert.throws(start({ annanVard } as unknown as Partial<Appval>), /annanVard/, String(annanVard));
   const lank = { vag: '/valj', sok: ['t'] };
   for (const vag of ['/a', '/a/[b]', '/[a]/[b]', '/a-b_c.d~e/[f]', '/', '/a/[spelId]']) assert.doesNotThrow(start({ sidor: [lank, { vag, sok: [] }] }), vag);
   for (const vag of ['', 'a', '/a/', '//a', '/a//b', '/a b', '/å', '/%61', '/a?b', '/a#b', '/[a', '/a]', '/x[a]', '/[a]x', '/[]', '/[...a]', '/[[a]]', '/[a]/[a]', '/..', '/a/./b']) {
