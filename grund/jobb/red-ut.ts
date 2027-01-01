@@ -10,17 +10,24 @@ import type { Hamtat, Jobb, Koder, Koplage, Koputfall } from './typer.ts';
 /** Databasens största tal i credits_charged. */
 const STORST = 2_147_483_647;
 
-/** Låser köpets jobb, som den som skickar gör, och läser sedan köpet i en egen fråga. saknas när köpet inte är öppet. */
-async function lasOppet(tx: Tx, kopId: string, jobbId: string): Promise<{ uppgift: string | null; pagar: boolean }> {
+type Last = { readonly lage: Koplage; readonly uppgift: string | null; readonly debiterat: number | null; readonly pagar: boolean };
+
+/** Låser köpets jobb, som den som skickar gör, och läser sedan köpet i en egen fråga, så att den ser det som sparades under väntan. */
+async function lasLast(tx: Tx, kopId: string, jobbId: string): Promise<Last> {
   await tx.query('SELECT FROM studio.jobs j WHERE j.id = $1 FOR UPDATE', [jobbId]);
-  const { rows: [kop] } = await tx.query<{ uppgift: string | null; pagar: boolean }>(
-    `SELECT p.provider_task_id AS uppgift, j.finished_at IS NULL AS pagar FROM studio.purchases p JOIN studio.jobs j ON j.id = p.job_id
-     WHERE p.id = $1 AND p.state IN ('submitted', 'unknown')`,
+  const { rows: [kop] } = await tx.query<Last>(
+    `SELECT p.state AS lage, p.provider_task_id AS uppgift, p.credits_charged AS debiterat, j.finished_at IS NULL AS pagar
+     FROM studio.purchases p JOIN studio.jobs j ON j.id = p.job_id WHERE p.id = $1`,
     [kopId],
   );
   if (!kop) throw new JobbFel('saknas');
   return kop;
 }
+function kravOppet(kop: Last): Last {
+  if (kop.lage !== 'submitted' && kop.lage !== 'unknown') throw new JobbFel('saknas');
+  return kop;
+}
+const lasOppet = async (tx: Tx, kopId: string, jobbId: string): Promise<Last> => kravOppet(await lasLast(tx, kopId, jobbId));
 
 /**
  * Köar jobbet red-ut-kop, eller ger tillbaka det som redan väntar. hamta frågar leverantören efter resultatet och kräver ett
@@ -53,16 +60,18 @@ export async function redUt(
   });
 }
 
-/** Läget och krediterna som utfallet ger. Kastar när utfallet inte går ihop med köpet. */
-function avgor(utfall: Koputfall, uppgift: string | null, sagtAldrig: boolean): [Koplage, number] {
+/** Läget och krediterna som utfallet ger. null är ett okänt belopp. Kastar när utfallet inte går ihop med köpet. */
+function avgor(utfall: Koputfall, uppgift: string | null, sagtAldrig: boolean): [Koplage, number | null] {
   if (utfall.lage === 'aldrig_skickat') {
     if (uppgift !== null || !sagtAldrig) throw new JobbFel('felformad', { falt: 'utfall' });
     return ['failed', 0];
   }
   // Databasen räknar ett misslyckat köp utan nummer som aldrig skickat. Då hade raderingen av personen inte bett leverantören om något.
   if (uppgift === null) throw new JobbFel('felformad', { falt: 'uppgift' });
+  // Bara ett misslyckat köp får sakna belopp. Ett utelämnat är ett fel i jobbets kod och inte ett okänt belopp.
   const { krediter } = utfall;
-  if (!Number.isSafeInteger(krediter) || krediter < 0 || krediter > STORST) throw new JobbFel('felformad', { falt: 'krediter' });
+  if (krediter === null && utfall.lage === 'misslyckat') return ['failed', null];
+  if (krediter === null || !Number.isSafeInteger(krediter) || krediter < 0 || krediter > STORST) throw new JobbFel('felformad', { falt: 'krediter' });
   return [utfall.lage === 'lyckat' ? 'succeeded' : 'failed', krediter];
 }
 
@@ -71,6 +80,10 @@ function avgor(utfall: Koputfall, uppgift: string | null, sagtAldrig: boolean): 
  * eller efter klart, och för ett red-ut-kop som pågår och gäller just det köpet. red-ut-kop anropar den därför före klart.
  * lyckat och misslyckat kräver leverantörens nummer. aldrig_skickat kräver att det saknas, och att en människa har sagt det
  * genom redUt. Ett köp som inte är öppet, eller som jobbet inte gäller, ger saknas.
+ *
+ * Samma misslyckade avslut en gång till ger samma svar och skriver inget, för svaret på det första kan ha försvunnit. Den
+ * första sluttiden står kvar, så dygnet i taket börjar inte om. Ett lyckat en gång till ger saknas: filernas rader sparas
+ * ihop med det, och de får inte sparas två gånger.
  */
 export async function avslutaKop(
   tx: Tx,
@@ -88,7 +101,10 @@ export async function avslutaKop(
   const reder = jobb.typ === 'red-ut-kop' && jobb.payload.kop === kopId;
   if (!rad || (rad.jobbId !== hamtat.id && !reder)) throw new JobbFel('saknas');
   if (reder && !jobb.pagar) throw new JobbFel('forlorat');
-  const { uppgift } = await lasOppet(tx, kopId, rad.jobbId);
+  const kop = await lasLast(tx, kopId, rad.jobbId);
+  // Utan nummer är ett misslyckat köp aldrig skickat, och det är ett annat utfall.
+  if (kop.lage === 'failed' && kop.uppgift !== null && utfall.lage === 'misslyckat' && utfall.krediter === kop.debiterat) return;
+  const { uppgift } = kravOppet(kop);
   const [lage, krediter] = avgor(utfall, uppgift, reder && jobb.payload.hamta === false);
   await tx.query('UPDATE studio.purchases SET state = $2, credits_charged = $3, finished_at = $4 WHERE id = $1', [kopId, lage, krediter, nu]);
 }
