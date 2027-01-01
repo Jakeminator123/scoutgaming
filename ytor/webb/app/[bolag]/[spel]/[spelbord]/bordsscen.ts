@@ -1,14 +1,15 @@
 // Scenen bakom bordet, med adresser som webbläsaren når. Bordet går att spela utan den, så inget här får fälla sidan.
-import type { Spelscen } from '@scout/innehall-scener/format';
+import { lasScenklipp } from '@scout/innehall-filmklipp/lagring';
 import { lasPublikScen } from '@scout/innehall-scener/lagring';
+import type { Scenpaket } from '@scout/spel-blackjack-klient/scenpaket';
 import { lasKalla } from '../../../../delar/las.ts';
 import { type Lager, lasLager } from '../../../../delar/lager.ts';
-import type { Bordsstart } from './bordsstart.ts';
+import type { Scenval } from './bordsstart.ts';
 
 /** Så länge väntar sidan på scenen. Sedan ritas den med platt bord. */
 const GRANS_MS = 2_000;
 
-type Oppen = Extract<Bordsstart, { lage: 'oppen' }>;
+const PLATT: Pick<Scenpaket, 'scen' | 'klipp'> = { scen: null, klipp: [] };
 export type Val = { lager?: Lager | null; las?: typeof lasKalla; gransMs?: number };
 
 /** Svaret, eller null när läsningen faller eller tar längre tid än gränsen. Kastar aldrig. namn är källans ord i loggen. */
@@ -29,15 +30,21 @@ export async function inomGransen<T>(namn: string, gransMs: number, las: () => P
 }
 
 /**
- * null: platt bord. Utan lager görs ingen fråga. Anropa den i sidans rita, aldrig i dess egen läsning: där hade ett fel fällt
- * hela sidan. `scen` kommer ur lasBordsstart, som har prövat spelaren.
+ * Scenen och filmdealerns klipp, lästa tillsammans. `scen` är null för ett platt bord: utan lager, då ingen fråga görs, när scenen
+ * inte går att visa och när en filmdealer inte har ett enda klipp kvar. Svaret är null när läsningen faller eller dröjer: då vet
+ * ingen hur bordet ska se ut. Anropas genom lasScenpaket.
  */
 export async function lasBordsscen(
-  { sceneId, version, val }: Omit<Oppen['scen'], 'bolagId'>,
+  { sceneId, version, val }: Pick<Scenval, 'sceneId' | 'version' | 'val'>,
   { lager = lasLager(), las = lasKalla, gransMs = GRANS_MS }: Val = {},
-): Promise<Spelscen | null> {
-  if (!lager) return null;
-  const svar = await inomGransen('Scenen', gransMs, () =>
-    las('Scenen', async (tx) => ({ scen: await lasPublikScen(tx, sceneId, version, lager.adress, val) })));
-  return svar?.scen ?? null;
+): Promise<Pick<Scenpaket, 'scen' | 'klipp'> | null> {
+  if (!lager) return PLATT;
+  return inomGransen('Scenen', gransMs, () => las('Scenen', async (tx) => {
+    const scen = await lasPublikScen(tx, sceneId, version, lager.adress, val);
+    if (scen?.dealer.slag !== 'film') return { scen, klipp: [] };
+    // Scenens låsta version av filmdealern, aldrig hennes senaste.
+    const { filmdealer, version: filmversion } = scen.dealer;
+    const klipp = await lasScenklipp(tx, { sceneId, version, filmdealer, filmversion }, lager.adress);
+    return klipp.length > 0 ? { scen, klipp } : PLATT;
+  }));
 }

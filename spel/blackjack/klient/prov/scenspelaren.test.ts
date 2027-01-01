@@ -7,17 +7,17 @@ import { type Scenlage, type Scenspelarval, type Scenyta, skapaScenspelare } fro
 import { korttider } from '../klocka.ts';
 import { lugn, oppnat } from './oppnat.ts';
 import { bildensKort, DELNINGEN, ordnade, type Ram, RUNDAN, spela, type Uppspelat } from './rundan.ts';
-import { bakningen, filen, las, provyta, RORELSERNA, SCENEN } from './scen.ts';
+import { bakningen, filen, type Filmsatt, FILMSCENEN, filmfilen, KLIPPEN, las, provyta, RORELSERNA, SCENEN } from './scen.ts';
 
-type Over = Partial<Scenspelarval> & { ritar?: boolean; slapar?: number; klar?: Promise<void> };
+type Over = Partial<Scenspelarval> & { ritar?: boolean; slapar?: number; klar?: Promise<void>; film?: Filmsatt };
 /** En scen vid det öppnade bordet. */
-function scenen(h: Uppspelat, { ritar = true, slapar = 0, klar = Promise.resolve(), ...over }: Over = {}) {
+function scenen(h: Uppspelat, { ritar = true, slapar = 0, klar = Promise.resolve(), film = 'hel', ...over }: Over = {}) {
   const nu = (): number => h.bord.scenen.nu();
-  const ytan = provyta(nu, { ritar, slapar, klar });
+  const ytan = provyta(nu, { ritar, slapar, klar, film, tid: h.tid });
   const lagen: Scenlage[] = [], hamtat: string[] = [];
   let falla: (orsak: string) => void = () => assert.fail('scenen är inte öppnad');
   const val: Scenspelarval = {
-    kalla: h.bord.scenen, scen: SCENEN, telefon: false, lugn: false, tid: h.tid, synlig: () => true,
+    kalla: h.bord.scenen, scen: SCENEN, klipp: [], telefon: false, lugn: false, tid: h.tid, synlig: () => true,
     async oppna(fel) { falla = fel; return ytan.yta; },
     hamta: async (adress) => filen(adress), ...over, vidLage: (lage) => { if (lagen.at(-1) !== lage) lagen.push(lage); },
   };
@@ -41,7 +41,7 @@ const SAMLAS_IN = 14_000;
 const FORE_MS: Readonly<Record<string, number>> = { 'P4H1C3 8♠': 310 };
 const utskrivna = (kort: readonly Parameters<typeof ordnade>[0][number][]): string[] => ordnade(kort).map(({ id: namn, motiv }) => `${namn} ${motiv ? motiv.r + motiv.s : 'baksidan'}`);
 /** Spelar rundan med scenen och prövar att bordet är orört, och att scenens kort är bordets så länge den syns. */
-async function samma(bygg: (h: Uppspelat) => Over, slut: Scenlage, vid?: (nu: number, scen: Scen) => void, trangt: typeof FORE_MS = {}): Promise<Scen> {
+async function samma(bygg: (h: Uppspelat) => Over, slut: Scenlage, vid?: (nu: number, scen: Scen) => void, trangt: typeof FORE_MS | 'exakt' = {}): Promise<Scen> {
   let scen: Scen | null = null;
   const senast: string[][] = [], forst = new Map<string, number>();
   const med = await spela(async (h) => {
@@ -55,6 +55,8 @@ async function samma(bygg: (h: Uppspelat) => Over, slut: Scenlage, vid?: (nu: nu
     assert.deepEqual([...spelare.ligger()].sort(), id(bild()), `${nu} ms`);
     // Det som är ritat, också vilken sida som är upp, och inte bara planens lista.
     const pa = utskrivna(bild()), ritat = utskrivna(ligger());
+    // På film lägger klockan korten, så där skiljer det inte en enda bild.
+    if (trangt === 'exakt') return nu < SAMLAS_IN ? assert.deepEqual(ritat, pa, `${nu} ms`) : undefined;
     senast.push(pa);
     const kravs = senast.at(-1 - SLAPP_MS / 10) ?? [];
     assert.deepEqual(kravs.filter((ett) => pa.includes(ett) && !ritat.includes(ett)), [], `${nu} ms: kortet ligger på bordet men inte i scenen`);
@@ -295,7 +297,7 @@ test('de packade filerna läses med den riktiga läsaren, telefonen får sin lä
   let framme = (): void => {};
   const klar = new Promise<void>((gor) => { framme = gor; });
   const spelare = skapaScenspelare({
-    kalla: h.bord.scenen, scen: SCENEN, telefon: true, lugn: false, tid: h.tid, synlig: () => true,
+    kalla: h.bord.scenen, scen: SCENEN, klipp: [], telefon: true, lugn: false, tid: h.tid, synlig: () => true,
     oppna: async () => ({ ...yta, docka: (val) => { dockor.push(val.fil, val.vila!.huvud.handling); return yta.docka(val); } }),
     hamta: async (adress) => packade.get(adress)!, vidLage: () => framme(),
   });
@@ -304,4 +306,111 @@ test('de packade filerna läses med den riktiga läsaren, telefonen får sin lä
   assert.deepEqual([spelare.lage(), dockor], ['dealer', ['lilla-dockan', 'vila']]);
   spelare.stang();
   h.bord.stang();
+});
+
+/** Ett bord med en dealer på film. */
+const PA_FILM: Over = { scen: FILMSCENEN, klipp: KLIPPEN, hamta: async (adress) => filmfilen(adress) };
+/** När varje kort kom och försvann, i scenspelarens egen lista. */
+function foljden(): { tider: string[]; vid: (nu: number, scen: Scen) => void } {
+  const tider: string[] = [];
+  let fore = '';
+  return { tider, vid(nu, { spelare }) { const nytt = [...spelare.ligger()].sort().join(' '); if (nytt !== fore) tider.push(`${nu} ${fore = nytt}`); } };
+}
+
+test('samma händelser med platt bord, docka och film ger samma kort på samma tider, också när filmen är bildlös, hänger eller kastar', async () => {
+  const docka = foljden();
+  await samma(() => ({}), 'dealer', docka.vid);
+  assert.ok(docka.tider.length === 6, docka.tider.join('\n'));
+  for (const film of ['hel', 'bildlos', 'hanger', 'kastar'] as const) {
+    const filmens = foljden();
+    // Mot det platta bordet prövas varje kort i bilden var tionde ms, och allt som bordet visar och skickar.
+    const { filmat, bilder } = await samma(() => ({ ...PA_FILM, film }), 'dealer', filmens.vid, 'exakt');
+    assert.deepEqual(filmens.tider, docka.tider, film);
+    if (film !== 'hel') continue;
+    const spelade = filmat.slice(1).flatMap(({ led }) => led.map(({ film: fil }) => fil));
+    assert.deepEqual(spelade.filter((fil) => fil.startsWith('film-ge-kort')), ['film-ge-kort-4-1-1', 'film-ge-kort-4-1-2', 'film-ge-kort-1', 'film-ge-kort-2', 'film-ge-kort-4-1-3']);
+    assert.ok(bilder.some(({ film: fil, ihanden }) => fil === 'film-ge-kort-1' && ihanden));
+  }
+  // Trasiga spår och filer som inte finns tar bara bort handen.
+  for (const hamta of [async (adress: string) => filen(adress.startsWith('spar-') ? '{"form":1}' : adress), async (adress: string) => { if (adress !== 'film-vila') throw new Error('404'); return filen(adress); }]) {
+    const filmens = foljden();
+    const { filmat } = await samma(() => ({ ...PA_FILM, hamta }), 'dealer', filmens.vid, 'exakt');
+    assert.deepEqual([filmens.tider, filmat.flatMap(({ led }) => led).filter(({ film }) => film.startsWith('film-ge-kort'))], [docka.tider, []]);
+  }
+});
+
+test('en film som hänger: kortet läggs på sin tid utan hand, nästa klipp blir första bilden, och utan en enda film är bordet platt', async () => {
+  const hanger = (fil: RegExp): Over => ({ ...PA_FILM, hamta: (adress) => (fil.test(adress) ? new Promise(() => {}) : Promise.resolve(filmfilen(adress))) });
+  const { filmat, hamtat } = await samma(() => hanger(/^film-ge-kort-(3|4-1-1)$/), 'dealer', undefined, 'exakt');
+  const spelade = filmat.flatMap(({ led }) => led.map(({ film }) => film));
+  assert.ok(!spelade.includes('film-ge-kort-4-1-1') && spelade.includes('film-ge-kort-4-1-2'), spelade.join(' '));
+  assert.ok(hamtat.filter((adress) => adress === 'film-ge-kort-4-1-1').length <= 3);
+
+  const h = oppnat(() => assert.fail('inget kommando ska skickas'));
+  const utanVila = scenen(h, hanger(/^film-vila$/));
+  h.lage(RUNDAN[0]![1]);
+  await h.gaLugnt(9_900);
+  assert.deepEqual([utanVila.spelare.lage(), utanVila.hamtat], ['hamtar', ['film-vila']]);
+  await h.gaLugnt(200);
+  assert.deepEqual([utanVila.spelare.lage(), utanVila.filmat[0]!.led.map(({ film }) => film)], ['dealer', ['film-till-skon']]);
+  utanVila.spelare.stang();
+
+  const utan = scenen(h, hanger(/./));
+  await h.gaLugnt(29_990);
+  assert.equal(utan.spelare.lage(), 'hamtar');
+  await h.gaLugnt(20);
+  assert.deepEqual([utan.lagen, utan.stangd(), utan.brott], [['platt'], true, []]);
+  h.bord.stang();
+  assert.equal(h.timrar.size, 0);
+  // En film utan ett enda klipp öppnas aldrig.
+  await samma(() => ({ ...PA_FILM, klipp: [], oppna: () => assert.fail('3D-koden ska inte läsas') }), 'platt');
+});
+
+test('en flik i bakgrunden mitt i given: korten som har gått ligger när den visas igen, och nästa hela klipp spelas', async () => {
+  const [kort1, kort2, kort3] = korttider(RUNDAN[1]![2]!).map(({ syns }) => syns) as [number, number, number];
+  let synlig = true;
+  const sedda: (string | undefined)[] = [];
+  const { filmat, lagt } = await samma(() => ({ ...PA_FILM, synlig: () => synlig }), 'dealer', (nu, { spelare, bilder }) => {
+    const syns = (): void => void sedda.push(`${bilder.at(-1)?.film} ${bilder.at(-1)?.ruta}`);
+    if (nu === kort1 - 100 - (kort1 % 10)) {
+      syns();
+      synlig = false;
+    }
+    // Kort 2 har precis lagts, och klippet till kort 3 har inte börjat.
+    if (nu !== kort2 + 10 - (kort2 % 10)) return;
+    syns();
+    synlig = true;
+    spelare.synsIgen();
+  }, 'exakt');
+  // Fliken gömdes mitt i klippet till kort 1. När den visas igen står hon på klippets sista ruta, inte mitt i rörelsen.
+  const [fore, efter] = sedda.map((en) => Number(en?.split(' ')[1]));
+  assert.ok(sedda.every((en) => en?.startsWith('film-ge-kort-4-1-1 ')) && fore! > 0 && fore! < 11, sedda.join());
+  assert.equal(efter, 19);
+  const igen = filmat.find(({ vid }) => vid > kort2)!;
+  // Klippet till kort 3 börjar så att släpprutan, 11 rutor in, infaller när kortet ska ligga.
+  const tredje = igen.led.find(({ film }) => film === 'film-ge-kort-1')!;
+  assert.ok(Math.abs(tredje.vid - (kort3 - (11 * 1000) / 30)) < 1, `${tredje.vid}`);
+  assert.ok(igen.led.every(({ vid, film }) => vid >= igen.vid + 300 && !film.startsWith('film-ge-kort-4')), JSON.stringify(igen));
+  assert.ok(lagt.length > 0);
+});
+
+test('mindre rörelse på film: bara första bilden hämtas, hon står still och korten läggs, och minnet rymmer 24 filmer', async () => {
+  const { filmat, hamtat } = await samma(() => ({ ...PA_FILM, lugn: true }), 'dealer', undefined, 'exakt');
+  assert.deepEqual([filmat.length, hamtat], [1, ['film-vila']]);
+
+  // Trettio varianter av vilan. De som planen behöver ligger kvar fast alla inte får plats.
+  const extra = Array.from({ length: 30 }, (_, i) => ({ ...KLIPPEN[0]!, val: 'variant' as const, hurOfta: 'ibland' as const, film: `film-extra-${i}` }));
+  const h = oppnat(() => assert.fail('inget kommando ska skickas'));
+  const scen = scenen(h, { ...PA_FILM, klipp: [...extra, ...KLIPPEN] });
+  await h.gaLugnt(100);
+  assert.deepEqual([scen.hamtat[0], scen.hamtat.filter((adress) => adress.startsWith('film-')).length], ['film-vila', 25]);
+  const [, lage, plan] = RUNDAN[1]!;
+  h.lage(lage, plan);
+  await h.gaLugnt(6_000);
+  assert.deepEqual([scen.brott, scen.filmat.length, id(scen.ligger())], [[], 2, id(scen.bild())]);
+  const planens = scen.filmat[1]!.led.map(({ film }) => film);
+  assert.deepEqual([planens.length > 4, await scen.iMinnet(planens), await scen.iMinnet([...extra, ...KLIPPEN].map(({ film }) => film))], [true, planens.length, 24]);
+  scen.spelare.stang();
+  h.bord.stang();
+  assert.deepEqual([h.timrar.size, scen.brott, scen.stangd()], [0, [], true]);
 });

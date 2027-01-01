@@ -20,6 +20,9 @@ export const SLAG: readonly Slag[] = Object.freeze([
 /** 1 GiB. Samma tal som spärren på studio.upload_permits.bytes. */
 export const STORSTA_FIL = 1_073_741_824;
 
+/** Dit webbläsaren skickar filen. Det är inte lagrets egen värd. */
+export const UPPLADDNINGSADRESS = 'https://vercel.com/api/blob/';
+
 /** Innehållstyp till filslut. SVG kan bära skript och står aldrig här. */
 export const FILTYPER: Readonly<Record<string, string>> = Object.freeze({
   'image/png': 'png',

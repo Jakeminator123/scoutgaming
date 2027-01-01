@@ -2,7 +2,7 @@
 // databasen har för studio.film_clips.
 import { arPost, id, provaPost, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
 import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKvalitet, RUTOR, tomt } from './falt.ts';
-import type { Filmklipp } from './format.ts';
+import type { Filmklipp, Scenklipp } from './format.ts';
 
 /** Så många makroblock om 16 gånger 16 punkter måste en telefon klara i en bild. Större filmer kan bli svarta där. */
 const FLEST_MAKROBLOCK = 8704;
@@ -10,6 +10,7 @@ const FLEST_MAKROBLOCK = 8704;
 const tal: Prov = (v) => (Number.isFinite(v) ? null : 'ska vara ett tal');
 const langd: Prov = (v) => (Number.isFinite(v) && (v as number) > 0 ? null : 'ska vara ett tal över 0');
 
+const GENOMSKINLIGHET: Falt = { genomskinlighet: ['genomskinligheten', nagot('gron', 'mask')] };
 const KLIPP: Falt = {
   id: ['id', id],
   dealer: ['dealerns id', id],
@@ -18,7 +19,7 @@ const KLIPP: Falt = {
   ...FILMEN,
   handbyte: ['handbytets ruta', tomt(heltal(0))],
   slappruta: ['släpprutan', tomt(heltal(0))],
-  genomskinlighet: ['genomskinligheten', nagot('gron', 'mask')],
+  ...GENOMSKINLIGHET,
   generation: ['generationen', text(40)],
   rattighet: ['rättigheten', nagot('unclear', 'cleared', 'blocked')],
   granskning: ['granskningen', nagot('pending', 'approved', 'rejected')],
@@ -59,6 +60,13 @@ export function provaKlipp(v: unknown): readonly string[] {
   return brister.length > 0 ? brister : provaSamband(v as unknown as Filmklipp);
 }
 
+/** Det i ett sparat klipp som databasen inte har någon regel för: bildens storlek, utsnittet och genomskinligheten. */
+export const provaBilden = ({ bild, utsnitt, genomskinlighet }: Readonly<Record<'bild' | 'utsnitt' | 'genomskinlighet', unknown>>): readonly string[] => [
+  ...provaPost(bild, 'Bilden', BILD),
+  ...provaPost(utsnitt, 'Utsnittet', UTSNITT),
+  ...provaPost({ genomskinlighet }, 'Klippet', GENOMSKINLIGHET),
+];
+
 /** Array.from fyller hål i en lista med undefined, så att de också prövas. */
 const arRad = (v: unknown, langden: number, prov: (x: unknown) => boolean): boolean =>
   Array.isArray(v) && v.length === langden && Array.from(v).every(prov);
@@ -69,7 +77,8 @@ const DRAG = (rutor: number, nr: number): Falt => ({
   rutor: ['rutorna', (v) => (arRad(v, rutor, arHorn) ? null : `ska vara ${rutor}, med fyra hörn eller null i varje`)],
 });
 
-function provaSpar(v: unknown, klipp: Filmklipp): readonly string[] {
+/** Spåret till just klippet: samma takt, ett nummer per kort i ordning och en plats för varje ruta. */
+export function provaKortspar(v: unknown, klipp: Pick<Scenklipp, 'rutor' | 'bilderPerSekund'>): readonly string[] {
   if (!arPost(v)) return provaPost(v, 'Kortspåret', {});
   const { drag, ...resten } = v;
   return [
@@ -90,7 +99,7 @@ export function provaUppgiftsfil(v: unknown): readonly string[] {
   const brister = [...provaPost(resten, 'Uppgiftsfilen', {}), ...provaKlipp(klipp)];
   if (spar === undefined) brister.push('Uppgiftsfilen: kortspåret saknas. Skriv null om det inte finns.');
   if (brister.length > 0 || spar === null) return brister;
-  return provaSpar(spar, klipp as Filmklipp);
+  return provaKortspar(spar, klipp as Filmklipp);
 }
 
 /** Om filmen är större än en telefon måste klara. Masken ligger under bilden, så med mask räknas dubbla höjden. */
