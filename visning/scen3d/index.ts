@@ -19,8 +19,11 @@ import { skapaStudio } from './studio.ts';
 import { skapaTillbehor } from './tillbehor.ts';
 import {
   type Bordsbild,
+  type Bordsdel,
   type Docka,
   type Dockval,
+  type Egetbord,
+  type Egetbordsval,
   type Film,
   type Filmval,
   type Gronmatt,
@@ -61,6 +64,9 @@ export type {
   Modell,
   Modellval,
   Narbild,
+  Bordsplats,
+  Egetbord,
+  Egetbordsval,
 } from './typer.ts';
 export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
@@ -176,25 +182,38 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   let dockan: Docka | null = null;
   /** Dockans förlopp, för posen. Den som har dockan når den inte. */
   let dockans: Dockspelare | null = null;
-  /** Räknas upp för varje ny docka, så att en som laddas långsamt inte ersätter en senare. */
-  let dockvarv = 0;
   /** Den egna modellen som provas. Den och dockan står aldrig framme samtidigt. */
   let modellen: Modell | null = null;
-  /** Laddar en docka eller en modell. Har scenen stängts, eller har någon valt en annan, släpps den igen och löftet nekas. */
-  const hamtaDealer = async <T extends Scendel>(avbryt: AbortSignal | undefined, ladda: (stopp: AbortSignal) => Promise<T>): Promise<T> => {
-    const varv = ++dockvarv;
-    const avbruten = (): Error => new Error('Dealern avbröts innan den var klar.');
-    let figur: T;
-    try {
-      figur = await ladda(avbryt ? AbortSignal.any([stangning.signal, avbryt]) : stangning.signal);
-    } catch (fel) {
-      throw avbryt?.aborted ? avbruten() : fel;
-    }
-    if (stangd || varv !== dockvarv || avbryt?.aborted) {
-      figur.slapp();
-      throw stangd ? new Error('Scenen stängdes innan dockan var klar.') : avbryt?.aborted ? avbruten() : new Error('En annan docka ställdes fram.');
-    }
-    return figur;
+  /**
+   * Laddar en del som bara finns en gång i scenen. Har scenen stängts, eller har någon valt en annan, släpps den igen och löftet nekas.
+   * Valen räknas, så att en del som laddas långsamt inte ersätter en senare.
+   */
+  const skapaHamtning = (avbruten: string, ersatt: string) => {
+    let varv = 0;
+    return async <T extends Scendel>(avbryt: AbortSignal | undefined, ladda: (stopp: AbortSignal) => Promise<T>): Promise<T> => {
+      const mitt = ++varv;
+      let del: T;
+      try {
+        del = await ladda(avbryt ? AbortSignal.any([stangning.signal, avbryt]) : stangning.signal);
+      } catch (fel) {
+        throw avbryt?.aborted ? new Error(avbruten) : fel;
+      }
+      if (stangd || mitt !== varv || avbryt?.aborted) {
+        del.slapp();
+        throw new Error(stangd ? 'Scenen stängdes innan allt var hämtat.' : avbryt?.aborted ? avbruten : ersatt);
+      }
+      return del;
+    };
+  };
+  const hamtaDealer = skapaHamtning('Dealern avbröts innan den var klar.', 'En annan docka ställdes fram.');
+  const hamtaBord = skapaHamtning('Bordet avbröts innan det var klart.', 'Ett annat bord ställdes fram.');
+  /** Spelarens sida når aldrig det som läser en egen fil, och hämtar det därför aldrig. */
+  const ingenKod = (fel: unknown): never => {
+    throw new Error('Det som visar filen gick inte att hämta. Ladda om sidan och försök igen.', { cause: fel });
+  };
+  const ritaOm = (): void => {
+    grund.nySkugga();
+    grund.rita();
   };
   const stallFram = async ({ fil, vila, avbryt }: Dockval): Promise<Docka> => {
     const figur = await hamtaDealer(avbryt, (stopp) => laddaDocka(grund.scen, fil, stopp));
@@ -266,16 +285,9 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
 
   const stallModell = async ({ fil, spela, avbryt }: Modellval): Promise<Modell> => {
     const figur = await hamtaDealer(avbryt, async (stopp) => {
-      // Spelarens sida når aldrig hit, och hämtar därför aldrig filen.
-      const { laddaModell } = await import('./egen-modell.ts').catch((fel: unknown) => {
-        throw new Error('Det som visar filen gick inte att hämta. Ladda om sidan och försök igen.', { cause: fel });
-      });
+      const { laddaModell } = await import('./egen-modell.ts').catch(ingenKod);
       return laddaModell(grund.scen, fil, stopp);
     });
-    const ritaOm = (): void => {
-      grund.nySkugga();
-      grund.rita();
-    };
     const rorSig = spela && figur.rorelser > 0;
     try {
       // Från den första rutan, så att grundläget aldrig syns först.
@@ -318,6 +330,40 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     // En modell som står stilla ritar inga nya bilder.
     if (rorSig) nasta = webb.requestAnimationFrame(slinga);
     return denna;
+  };
+
+  /** Det egna bordet som provas. Det vanliga är då dolt, och färgas ändå, så att det stämmer när det kommer tillbaka. */
+  let egetBordet: Bordsdel | null = null;
+  const stallBord = async ({ fil, plats, avbryt }: Egetbordsval): Promise<Egetbord> => {
+    const nytt = await hamtaBord(avbryt, async (stopp) => {
+      const { laddaEgetBord } = await import('./eget-bord.ts').catch(ingenKod);
+      return laddaEgetBord(grund.scen, fil, plats, bord, stopp);
+    });
+    const forra = egetBordet ?? bordet!;
+    try {
+      // Bordet kan ha bytts medan filen lästes.
+      nytt.byt(bord);
+      nytt.visa(true);
+      forra.visa(false);
+      ritaOm();
+    } catch (fel) {
+      nytt.slapp();
+      forra.visa(true);
+      ritaOm();
+      throw new Error('Filen går inte att visa.', { cause: fel });
+    }
+    egetBordet?.slapp();
+    egetBordet = nytt;
+    return {
+      fargas: nytt.fargas,
+      stang() {
+        if (egetBordet !== nytt) return;
+        egetBordet = null;
+        nytt.slapp();
+        bordet?.visa(true);
+        ritaOm();
+      },
+    };
   };
 
   let filmen: Film | null = null;
@@ -411,6 +457,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       if (stangd) return;
       bord = nytt;
       bordet?.byt(nytt);
+      egetBordet?.byt(nytt);
       grund.rita();
     },
     bytBakgrund(visning, bild) {
@@ -458,6 +505,10 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       if (stangd || !bordet) throw new Error('Dealern kan inte ställas fram förrän bordet är klart.');
       return stallModell(modellval);
     },
+    async egetBord(bordsval) {
+      if (stangd || !bordet) throw new Error('Ett eget bord går inte att visa förrän bordet är klart.');
+      return stallBord(bordsval);
+    },
     ritning: grund.ritning,
     bytTillbehor(nya) {
       if (stangd) return;
@@ -488,6 +539,8 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       filmen?.stang();
       dockan?.stang();
       modellen?.stang();
+      egetBordet?.slapp();
+      egetBordet = null;
       stangd = true;
       lyssnare.clear();
       // Den som stänger väntar inte längre på bordet, så nekandet ska inte bli ett fel som ingen fångar.
