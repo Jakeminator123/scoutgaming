@@ -257,6 +257,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 | `--godkann-dockan` | Godkänner dockan i kontots namn. **Skriv den först när någon har tittat på henne** |
 | `--film` | Filmens mapp, som `prov/klick/filma-dockan.ts` har gjort av samma docka. Utan den läggs varken filmdealern eller hennes scen in, och svaret säger inget om dem |
 | `--godkann-filmen` | Godkänner filmerna i kontots namn. **Skriv den först när någon har sett dem** |
+| `--bord` | Bordets 3D-fil, eller mappen som `latt-bord.ts` skrev `bord.glb` i. Utan den läggs bara borden utan fil in, och svaret säger inget om filen |
 | `SCOUT_STUDIO_ADRESS` | Databasens adress med rollen `studio`. Skrivs aldrig ut |
 | `NODE_EXTRA_CA_CERTS` | Databasens certifikat. Node läser den själv |
 | `SCOUT_RUMSBILDER` | Reserv för `--bilder`. Läses inte med `--vard` |
@@ -266,7 +267,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Kör det hur många gånger som helst.** Id:na är fasta. En fil som är borta eller trasig skrivs på nytt. En borttagen bild kommer aldrig tillbaka.
 - **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
 - **Riggen och dealern** står i `dealern.ts`. Riggens fil är ledlistan i repot, så bara dess rad skrivs. Dealern är ett utkast tills dockan är godkänd, och har studion bytt dess namn står det kvar. En ny ledlista ger en rigg till.
-- **De tre scenerna med dockan** står i `dockscener.ts`: Takvåningen med Casinogrön, Brasrummet med Vinröd och Akvariet med Nattblå. De läggs in sist och pekar fast på dealerns version 1, bakning 1 och version 1 av schemat standard-1. En ny docka eller ett nytt schema får en ny scenversion i listan, aldrig ett ändrat nummer.
+- **De tre scenerna med dockan** står i `dockscener.ts`: Takvåningen med Casinogrön, Brasrummet med Vinröd och Akvariet med Nattblå. De läggs in sist och pekar fast på dealerns version 1, bakning 1 och version 1 av schemat standard-1. En ny docka eller ett nytt schema får en ny scenversion i listan, aldrig ett ändrat nummer. Version 2 är upptagen: den är samma scen med bordets 3D-fil.
 - **En scen väntar** tills rummet är inlagt, dockan är godkänd och bakad och schemat finns. Raden säger vad som fattas, och inget låses. Resten av startinnehållet läggs in ändå.
 - En bild måste ha samma avtryck som i `innehall/bakgrunder/rummen.ts`. Annars gäller inte källan och licensen.
 - Filen skrivs före raden. Är rummet bredare än 2048 punkter görs också en bild för telefonen.
@@ -293,6 +294,16 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Allt väntar** tills dockans rörelser och schemat finns, och scenen väntar tills filmerna är godkända.
 - **Scenen går inte att lägga ut än.** `provaScen` nekar varje film, och den går bara att se i studion. Dealern blir kvar som utkast, för statusen ägs av `innehall/dockor`.
 
+### Bordet med 3D-fil
+
+`bordsfilen.ts` läser filen efter `--bord`. Utan en sådan fil ser spelaren ett platt bord.
+
+- **Filen prövas innan något skrivs,** med samma kontroll som `latt-bord.ts`: måtten, materialen och högst 1,5 MB. En fil som inte duger stoppar kommandot med en mening.
+- **Ett bord som är sparat ändras aldrig.** De fyra borden utan fil står kvar, och filen ger fyra nya rader med samma namn och färger. Radens id räknas ur bordet och filens id. En ny fil ger alltså fyra rader till.
+- **De tre scenerna med dockan får version 2,** lika med version 1 utom bordet. Ett nytt spel får den senaste versionen. Ett spel som redan visar version 1 fortsätter med den.
+- **Har scenen redan en annan version 2,** från studion eller med en annan fil, står den kvar och raden säger det. Lägg då ut scenen från studion.
+- **Startbordet och Filmscenen får inte filen.** Demokommandot lägger ut Startbordets version 1, och det nekas när det finns en nyare. Filmscenen går inte att lägga ut än.
+
 ### En databas som redan finns
 
 Mot molnet kör bara ledaren det, efter ägarens ja.
@@ -301,8 +312,8 @@ Mot molnet kör bara ledaren det, efter ägarens ja.
 node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id> --lager <det publika lagrets värd> --bilder <mapp> --docka <mapp> --film <mapp>
 ```
 
-- **Utan `--lager`** läggs bara det in som inte har någon fil i ett lager: borden, skon, slasken, de fasta bakgrunderna, riggen, dealern och startscenen, i en transaktion. Faller något läggs inget in. Så läggs startscenen in där demokommandot ska köras. `--bilder`, `--docka` och `--film` nekas, och dockan och de tre scenerna väntar.
-- **Med `--lager`** läggs också rummen, dockan, de tre scenerna och filmdealern in. Varje fil läses på sin publika adress och jämförs med den i mappen innan raden skrivs. Saknas den, eller är den en annan, säger raden att den inte finns i lagret än, och ingen rad i databasen pekar på den.
+- **Utan `--lager`** läggs bara det in som inte har någon fil i ett lager: borden, skon, slasken, de fasta bakgrunderna, riggen, dealern och startscenen, i en transaktion. Faller något läggs inget in. Så läggs startscenen in där demokommandot ska köras. `--bilder`, `--docka`, `--film` och `--bord` nekas, och dockan och de tre scenerna väntar.
+- **Med `--lager`** läggs också rummen, borden med 3D-fil, dockan, de tre scenerna och filmdealern in. Varje fil läses på sin publika adress och jämförs med den på datorn innan raden skrivs. Saknas den, eller är den en annan, säger raden att den inte finns i lagret än, och ingen rad i databasen pekar på den.
 - **Kommandot laddar aldrig upp något** och behöver ingen nyckel till lagret.
 - **Målet anges två gånger.** `--vard` och `--databas` ska vara exakt de i adressen, och databasen ska själv svara samma namn och rollen `studio`. Annars blir det nej innan något skrivs. Målet är den första raden i svaret.
 - `--filer` nekas. En värd som inte är den egna datorn kräver `sslmode=verify-full`.
@@ -316,6 +327,8 @@ node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn>
 5. Kör mot databasen som redan finns, med `--lager`, samma två mappar och `--godkann-dockan`. Stanna på samma dator: telefonens bild blir inte alltid likadan med en annan version av bildverktyget.
 
 Ska filmdealern med görs hennes mapp mellan steg 2 och 3, se [Filma dockan](#filma-dockan). Steg 3 och 5 får då också `--film` och `--godkann-filmen`, med samma mapp. Filma inte om däremellan.
+
+Ska bordets 3D-fil med görs den före steg 3, se [Bordets fil](#bordets-fil). Steg 3 och 5 får då också `--bord`, med samma fil. Det går också att göra efteråt, i en databas som redan har allt annat: kör steg 3 till 5 igen, med `--bord` som enda val efter `--filer` och `--lager`. I steg 4 är det då bara filen under `bord/` som laddas upp, som `model/gltf-binary`.
 
 ## Filma dockan
 
