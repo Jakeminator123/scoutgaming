@@ -154,7 +154,7 @@ test('valen i den grå studion ligger kvar efter nästa steg och en omladdning, 
   assert.ok(scenen.y >= 0 && scenen.height > 250, `Scenen börjar på ${scenen.y} och är ${scenen.height} hög`);
   assert.ok(valt.y >= scenen.y + scenen.height && valt.y + valt.height <= 844, `Valet är på ${valt.y}, och scenen slutar på ${scenen.y + scenen.height}`);
   // Visa som, Kopiera länken och resten står efter valen där, och Tab går dit i samma ordning.
-  for (const namn of ['Fler val', 'Visa mer']) {
+  for (const namn of ['Prova eget bord', 'Fler val', 'Visa mer']) {
     await annan.keyboard.press('Tab');
     while (await annan.evaluate("document.activeElement.type === 'radio'")) await annan.keyboard.press('Tab');
     assert.equal(await annan.evaluate("document.activeElement.textContent"), namn);
