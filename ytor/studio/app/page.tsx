@@ -6,7 +6,7 @@ import { PilHoger } from '@scout/visning-utseende/ikoner';
 import { Skal } from '../delar/skal.tsx';
 import { Utkastbild } from '../delar/utkastbild.tsx';
 import { lasFiler } from '../filer.ts';
-import { senasteArbetet } from '../senaste.ts';
+import { senasteArbetet, type Senastkort } from '../senaste.ts';
 import { skyddadSida } from '../sida.ts';
 import { avdelningar, studioadress } from '../steg.ts';
 import { scener as scenord } from '../texter/scener.ts';
@@ -15,14 +15,14 @@ import { tagningsplan } from '../texter/tagningsplan.ts';
 import { byggUtbud, type Utbud } from '../utbud.ts';
 import type { Scenkort } from './(studion)/bibliotek/scener/scenkort.ts';
 
-type Uppgifter = { utbud: Utbud; senaste: readonly Scenkort[] };
+type Uppgifter = { utbud: Utbud; senaste: readonly Senastkort[]; nu: Date };
 
 const las = async (tx: Tx): Promise<Uppgifter> => {
   const utbud = byggUtbud(lasFiler().rum, await lasFilmdealrar(tx));
-  return { utbud, senaste: senasteArbetet(await lasScenposter(tx), utbud) };
+  return { utbud, senaste: senasteArbetet(await lasScenposter(tx), utbud), nu: new Date() };
 };
 
-export default skyddadSida<Uppgifter>('/', ({ aktor, data: { utbud, senaste } }) => (
+export default skyddadSida<Uppgifter>('/', ({ aktor, data: { utbud, senaste, nu } }) => (
   <Skal aktor={aktor}>
     <Sida rubrik={studio.rubrik}>
       <div className="grid gap-4 md:grid-cols-2 md:gap-6">
@@ -52,7 +52,7 @@ export default skyddadSida<Uppgifter>('/', ({ aktor, data: { utbud, senaste } })
       <Sektion rubrik={studio.senaste.rubrik} rad={senaste.length === 0 ? studio.senaste.tomt : studio.senaste.rad}>
         {senaste.length === 0 ? null : (
           <>
-            <Senaste korten={senaste} utbud={utbud} />
+            <Senaste korten={senaste} utbud={utbud} nu={nu} />
             <Lankknapp href={studioadress('/bibliotek/scener')} className="mt-5 wrap-anywhere">
               {studio.senaste.alla}
             </Lankknapp>
@@ -65,17 +65,17 @@ export default skyddadSida<Uppgifter>('/', ({ aktor, data: { utbud, senaste } })
 
 const TON: Readonly<Record<Scenkort['lage'], Ton>> = { utkast: 'neutral', utlagd: 'godkant', andrad: 'accent', ofullstandig: 'varning' };
 
-/** Samma kort som i Dina scener, med Fortsätt i stället för Öppna. Ingen är fylld: sidan vet inte vilken scen som sparades sist. */
-function Senaste({ korten, utbud }: { korten: readonly Scenkort[]; utbud: Utbud }) {
+/** Samma kort som i Dina scener, med dagen den sparades och Fortsätt i stället för Öppna. */
+function Senaste({ korten, utbud, nu }: { korten: readonly Senastkort[]; utbud: Utbud; nu: Date }) {
   return (
     <ul aria-label={studio.senaste.rubrik} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {korten.map(({ id, namn, lage, brister, utkast, lank }) => (
+      {korten.map(({ id, namn, lage, brister, utkast, lank, sparad }) => (
         // Texten överst och knappen nederst, så att korten i samma rad linjerar.
         <li key={id} className="min-w-0 [&>article>div]:content-between">
           <Bildkort
             bild={<Utkastbild utkast={utkast} utbud={utbud} />}
             rubrik={namn}
-            rad={brister.length === 0 ? undefined : brister.map((brist) => scenord.brister[brist]).join(' ')}
+            rad={[studio.senaste.sparad(sparad, nu), ...brister.map((brist) => scenord.brister[brist])].join(' ')}
             lage={{ ord: scenord.lagen[lage], ton: TON[lage] }}
             atgard={
               <Lankknapp href={lank}>

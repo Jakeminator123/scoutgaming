@@ -1,4 +1,4 @@
-// De nyaste scenerna på studions första sida: vilka som visas, ordningen, orden och vart Fortsätt leder.
+// Senaste arbetet på studions första sida: vilka scener som visas, ordningen, dagen de sparades och vart Fortsätt leder.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BORDEN } from '@scout/innehall-bord/filtar';
@@ -18,9 +18,9 @@ const utbud: Utbud = {
   slaskar: SLASKAR,
 };
 const id = (nr: number): string => `00000000-0000-4000-8000-00000000000${nr}`;
-const post = (nr: number, undanlagd = false): Scenpost => ({
+const post = (nr: number, undanlagd = false, sparad = '2027-01-01T12:00:00Z'): Scenpost => ({
   id: id(nr), namn: `Provscen ${nr}`, utkast: { dealer: 'docka', bakgrund: 'gron', bord: 'vinrod', sko: 'klar', slask: 'klar' },
-  revision: nr + 1, lage: 'utkast', undanlagd, sparad: new Date('2027-01-01T12:00:00Z'), last: null,
+  revision: nr + 1, lage: 'utkast', undanlagd, sparad: new Date(sparad), last: null,
 });
 const visade = (poster: readonly Scenpost[]): string[] => senasteArbetet(poster, utbud).map((kort) => kort.id);
 
@@ -30,9 +30,24 @@ test('de tre första visas i dörrens ordning, och en undanlagd scen tar ingen p
   assert.deepEqual(visade([post(2), post(1)]), [id(2), id(1)]);
 });
 
-test('orden lovar inte det senast sparade, för ordningen är när scenen skapades', () => {
-  for (const ord of Object.values(studio.senaste)) assert.doesNotMatch(ord, /senast|sparade/i);
-  assert.match(studio.senaste.rad, /skapade/);
+test('sidan sorterar inte om det som dörren har ordnat, och varje kort bär sin egen tid', () => {
+  // Tiderna går emot ordningen med flit: då syns en egen sortering, vilket håll den än har.
+  const tider = ['2026-12-30T12:00:00.000Z', '2027-01-01T12:00:00.000Z', '2026-12-31T12:00:00.000Z'];
+  const korten = senasteArbetet(tider.map((tid, nr) => post(nr + 1, false, tid)), utbud);
+  assert.deepEqual(korten.map((kort) => [kort.id, kort.sparad.toISOString()]), tider.map((tid, nr) => [id(nr + 1), tid]));
+});
+
+test('kortet säger i dag, i går eller datumet, efter dagen i Sverige', () => {
+  const orden = (sparad: string, nu: string): string => studio.senaste.sparad(new Date(sparad), new Date(nu));
+  // Halv ett på natten i Sverige är det fortfarande i går i UTC.
+  const natt = '2026-12-31T23:30:00Z';
+  assert.equal(orden('2026-12-31T23:05:00Z', natt), 'Sparad i dag.');
+  assert.equal(orden('2026-12-31T22:55:00Z', natt), 'Sparad i går.');
+  assert.equal(orden('2026-12-30T22:55:00Z', natt), 'Sparad den 30 december 2026.');
+  // Databasens klocka går en minut före, över midnatt.
+  assert.equal(orden('2026-12-31T23:00:30Z', '2026-12-31T22:59:30Z'), 'Sparad i dag.');
+  // Dygnet då klockan ställs om har 25 timmar.
+  assert.equal(orden('2026-10-24T22:10:00Z', '2026-10-26T22:50:00Z'), 'Sparad i går.');
 });
 
 test('utan scener, och när alla är undanlagda, finns inga kort', () => {
