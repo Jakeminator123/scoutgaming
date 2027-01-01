@@ -27,7 +27,7 @@ Här ligger bara det som CI, hooken, en leverans eller en utrullning startar. Ve
 | `databas-1` till `databas-4` | `node prov/databas/kor.ts --del 1/4` och så vidare: var fjärde provfil i varje jobb | Ja, som en hel körning utan `--del` |
 | `klick-bordet-1` och `klick-bordet-2` | Webbläsarproven av bordet och korten, i maskinens egen Chrome, varannan fil i varje jobb | Nej, det kräver Chrome på datorn |
 | `klick-sidan-1` till `klick-sidan-5` | Resten av webbläsarproven, och starten, spelarens väg och rundorna vid bordet genom den startade webben, var femte fil i varje jobb | Nej, det kräver Chrome på datorn |
-| `klick-studion-1` och `klick-studion-2` | Studion i Chrome. Den grå studion och proven av studions rutter mot en databas går i det andra. Filerna räknas upp i jobben | Nej, det kräver Chrome på datorn |
+| `klick-studion-1` till `klick-studion-3` | Studion i Chrome. Den grå studion och proven av studions rutter mot en databas går i det andra, och dockan, rörelserna och filmen i det tredje. Filerna räknas upp i jobben | Nej, det kräver Chrome på datorn |
 | `klick-film` | Filmproven. Installerar först FFmpeg i låst version | Nej, det kräver FFmpeg på datorn |
 | `spelserver` | `node verktyg/avbild.ts`: bygger spelserverns avbild och startar den, i maskinens egen docker | Nej, det kräver docker på datorn |
 | `dealerworker` | `node tjanster/dealerworker/prov/avbild.ts`: bygger [dealerworkerns](../tjanster/dealerworker/LAS-MIG.md) avbild, provar FFmpeg i den, startar den och mäter minnet för en tung docka | Nej, det kräver docker på datorn |

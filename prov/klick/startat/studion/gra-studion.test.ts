@@ -1,15 +1,14 @@
-// Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas, en hel hand med dockan, och att spara en scen och lägga ut den. Att ladda upp och ta emot en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
-// Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns ingen
-// person och ingen filmdealer: handen med film står också där. Lösenorden finns bara i minnet, och inget fel får visa dem.
+// Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, ett nekat konto, ett kort som klickas, en hel
+// hand med dockan, och att spara en scen och lägga ut den: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// Här finns ingen person och ingen filmdealer: egna filmklipp, handen med film och en egen docka står i dealern.test.ts. Resten av
+// studion står i studion.test.ts. Var och en startar sitt eget. Var ett nytt fall läggs står i prov/klick/LAS-MIG.md. Lösenorden
+// finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
-import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { STUDION } from '../../startprogram/matris.ts';
 import type { OppenSida } from '../../webblasare.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
@@ -18,13 +17,11 @@ import { brister } from '../sidan/lobbyn.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
-import { INPUTSTEGET } from './personerna.ts';
 import { provaScenerna } from './scenerna.ts';
-import { DOCKSTEGET, gronDocka, provaTaEmot } from './ta-emot.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4565, 4570, 4575, 4580, 4585];
-const { igang, adress, scout, skicka, kakaFor, oppna, fonster, framme, pool } = await startaProvet({ port: PORTAR });
+const { igang, adress, scout, kakaFor, oppna, fonster, framme, pool } = await startaProvet({ port: PORTAR });
 
 /** Fönstret med valen som det första fallet gjorde. Fallet efter fortsätter i det, för fliken minns valen, och stänger det. */
 let gjort: { fonstret: OppenSida; bakgrund: string; valda: Record<string, string>; bild: readonly number[] } | undefined;
@@ -165,83 +162,6 @@ test('valen i den grå studion ligger kvar efter nästa steg och en omladdning, 
   await stangAnnan();
 });
 
-test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await sida.goto(`${adress}${GRA_STUDION}`);
-  await vantaPaScenen(sida, FASTA[0].id);
-  const rutan = sida.getByRole('heading', { name: 'Prova egna filmklipp' });
-  assert.equal(await rutan.count(), 0);
-  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
-  await rutan.waitFor();
-  await sida.waitForURL((nu) => nu.searchParams.get('dealer') === 'film');
-
-  await sida.locator('input[type="file"]').setInputFiles({ name: 'P4C1 anteckning.mp4', mimeType: 'video/mp4', buffer: Buffer.from('ingen film') });
-  const raden = sida.getByRole('list', { name: 'Dina klipp' }).getByRole('listitem');
-  // Hela meningen: filnamnet syns redan medan filen läses, och då saknas knappen Spela också.
-  await raden.filter({ hasText: 'Filen är inte en film i formatet MP4.' }).waitFor();
-  assert.match(await raden.innerText(), /P4C1 anteckning\.mp4/);
-  assert.equal(await raden.getByRole('button', { name: /^Spela/ }).count(), 0);
-  await sida.setViewportSize({ width: 320, height: 700 });
-  assert.deepEqual(await brister(sida), []);
-  assert.ok(!sida.url().includes('anteckning'));
-
-  await sida.getByRole('radio', { name: 'Docka', exact: true }).check();
-  assert.equal(await rutan.count(), 0);
-  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
-  await rutan.waitFor();
-  assert.equal(await raden.count(), 0);
-  assert.deepEqual(riktiga(fel), []);
-});
-
-test('en egen docka laddas upp genom webben och studion, går att hämta i delar, och nekas utan rätten eller med en person', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await sida.goto(`${adress}${INPUTSTEGET}`);
-  await sida.getByRole('button', { name: 'Ta emot en docka' }).click();
-  const rutan = sida.getByRole('dialog');
-  await rutan.getByLabel('Namn').fill('Provdocka B');
-  const innehall = gronDocka();
-  await rutan.locator('input[type="file"]').setInputFiles({ name: 'pahittad.glb', mimeType: '', buffer: innehall });
-  await rutan.getByText('Filen klarade kontrollen.').waitFor();
-  const taEmot = rutan.getByRole('button', { name: 'Ta emot', exact: true });
-  // Ja är förvalt, och ingen person finns att välja.
-  assert.ok(await taEmot.isDisabled());
-  await rutan.getByRole('radio', { name: 'Nej', exact: true }).check();
-  await taEmot.click();
-  // Servern har sagt ja till filen och till dockan, och filens id står i adressen.
-  await sida.waitForURL((nu) => nu.pathname === DOCKSTEGET);
-  const fil = new URL(sida.url()).searchParams.get('fil');
-  await sida.getByRole('heading', { name: 'Provdocka B' }).waitFor();
-  assert.deepEqual(riktiga(fel), []);
-
-  const filen = `${adress}${STUDION}/api/fil/${fil}`;
-  const cookie = await kakaFor(extra('developer'), scout.losenord);
-  const del = await fetch(filen, { headers: { cookie, range: 'bytes=0-3' } });
-  assert.deepEqual([del.status, del.headers.get('content-range'), await del.text()], [206, `bytes 0-3/${innehall.length}`, 'glTF']);
-  assert.match(del.headers.get('content-security-policy') ?? '', /^default-src 'none'[^,]*sandbox$/);
-  assert.equal((await fetch(filen)).status, 401);
-  assert.equal((await fetch(filen, { headers: { cookie: await kakaFor(extra('chief'), scout.losenord) } })).status, 403);
-
-  // Värden skrivs om på vägen till studion, men aldrig ursprunget. Grinden för personer är stängd när ingen har öppnat den.
-  const fraga = { slag: 'dockor', person: null, sha256: createHash('sha256').update(innehall).digest('hex'), bytes: innehall.length, typ: 'model/gltf-binary' };
-  const begar = async (kropp: object, huvuden: Record<string, string> = {}): Promise<[number, Record<string, unknown>]> => {
-    const svaret = await skicka(`${STUDION}/api/filer/tillstand`, kropp, { cookie, ...huvuden });
-    return [svaret.status, (await svaret.json()) as Record<string, unknown>];
-  };
-  const [ja, tillstand] = await begar(fraga);
-  assert.equal(ja, 200);
-  assert.ok(String(tillstand.adress).startsWith(`${adress}${LAGERVAG}/dockor/`));
-  for (const [kropp, huvuden] of [[{ ...fraga, person: randomUUID() }, {}], [fraga, { origin: 'https://annan.example' }]] as const) {
-    const [nej, { kod }] = await begar(kropp, huvuden);
-    assert.deepEqual([nej, kod], [403, 'nekad']);
-  }
-});
-
 test('den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen', async () => {
   const cookie = await kakaFor(extra('chief'), scout.losenord);
   for (const fraga of ['', `?bakgrund=${RUMMEN[0]!.id}`, '?bakgrund=finns-inte', '?bord=a&bord=b&utm_source=chatt']) {
@@ -272,15 +192,6 @@ test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaScenerna(sida, adress);
-  assert.deepEqual(riktiga(fel), []);
-});
-
-test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, och hon står stilla bakom bordet också efter en omladdning', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await provaTaEmot(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });
 
