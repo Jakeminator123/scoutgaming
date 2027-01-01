@@ -216,7 +216,7 @@ function Valen(
   const laggUt = async () => {
     setFel(null);
     setSkickar(true);
-    const utfall = await forsok(svar.scen, valda, ta);
+    const utfall = await forsok(svar, valda, ta);
     if (utfall.lage === 'pagar') return;
     setSkickar(false);
     if (utfall.lage === 'fel') return setFel(utfall.fel);

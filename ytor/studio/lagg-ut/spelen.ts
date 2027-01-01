@@ -7,7 +7,7 @@ import {
 } from '@scout/grund-publicering';
 import { lasBordsformer } from '@scout/innehall-scener/lagring';
 import { provaRegler } from '@scout/spel-blackjack/spelbord/spelversion';
-import type { Bolagsrad, Spelrad } from '../scenrutter.ts';
+import type { Bolagsrad, Laggutfraga, Spelrad } from '../scenrutter.ts';
 
 const LANGSTA_SPELNAMN = 100;
 
@@ -25,16 +25,19 @@ export async function lasDeValda(tx: Tx, valda: readonly string[], medSpel: read
   });
 }
 
-async function harScenen(tx: Tx, aktor: ScoutAktor, bolagId: string, sceneId: string): Promise<boolean> {
-  return (await lasTilldelade(tx, aktor, bolagId)).some((en) => en.sceneId === sceneId && en.aterkallad === null);
+/** Om bolaget har scenen nu, och annars när den togs bort. Null är ett bolag som aldrig har haft den. */
+async function lasTilldelningen(tx: Tx, aktor: ScoutAktor, bolagId: string, sceneId: string): Promise<{ har: boolean; aterkallad: string | null }> {
+  const raden = (await lasTilldelade(tx, aktor, bolagId)).find((en) => en.sceneId === sceneId);
+  return { har: raden?.aterkallad === null, aterkallad: raden?.aterkallad?.toISOString() ?? null };
 }
 
 /** Bolagen som rutor i steg 5, för en läsande transaktion. Scout går att välja tills Scout har ett spel med scenen. */
 export async function lasBolagsraderna(tx: Tx, aktor: ScoutAktor, sceneId: string, spelen: readonly SpelMedScen[]): Promise<Bolagsrad[]> {
   const rader: Bolagsrad[] = [];
   for (const { id, namn, hus: scout, lage } of await lasBolagen(tx, aktor)) {
-    const har = scout ? spelen.some(({ bolag }) => bolag.id === id) : await harScenen(tx, aktor, id, sceneId);
-    rader.push({ id, namn, scout, lage: har ? 'har' : lage === 'active' ? 'valbart' : 'avstangt' });
+    const tilldelad = await lasTilldelningen(tx, aktor, id, sceneId);
+    const har = scout ? spelen.some(({ bolag }) => bolag.id === id) : tilldelad.har;
+    rader.push({ id, namn, scout, lage: har ? 'har' : lage === 'active' ? 'valbart' : 'avstangt', aterkallad: tilldelad.aterkallad });
   }
   return rader;
 }
@@ -66,13 +69,13 @@ export type Utlagt = { readonly spel: Spelrad[]; readonly scoutspel: string | nu
  * saknar ett. Har ett bolag fått ett spel med scenen sedan låsen togs nekar foljScenen med inaktuell.
  *
  * Anropas efter dealerns lås, för här låses kontot. Samma nyckel en gång till ger samma svar och skriver inget, också när scenen
- * har återkallats eller Scouts spel tagits bort sedan dess. Nyckeln står bara på spelens versioner: gav trycket bara bolag scenen
- * prövas det som nytt, och ett bolag som har blivit av med den får den igen.
+ * har återkallats eller Scouts spel tagits bort sedan dess. Nyckeln står bara på spelens versioner. Gav trycket bara bolag scenen
+ * avgör `aterkallade`, det som sidan visade: har scenen tagits bort från ett valt bolag sedan dess blir svaret ogiltigt.
  */
 export async function laggPaSpelen(tx: Tx, aktor: ScoutAktor, val: {
-  scenprov: Scenprov; namn: string; valda: readonly Bolag[]; nyckel: string;
+  scenprov: Scenprov; namn: string; valda: readonly Bolag[]; aterkallade: Laggutfraga['aterkallade']; nyckel: string;
 }): Promise<Utlagt> {
-  const { scenprov, namn, valda, nyckel: requestId } = val;
+  const { scenprov, namn, valda, aterkallade, nyckel: requestId } = val;
   const { sceneId } = scenprov;
   const spelen = await lasSpelMedScen(tx, aktor, sceneId);
   // Först, för här syns det om trycket redan har gått igenom. Då är tilldelningen och Scouts spel också gjorda.
@@ -80,7 +83,13 @@ export async function laggPaSpelen(tx: Tx, aktor: ScoutAktor, val: {
   const attGora = upprepad ? [] : valda;
 
   const operatorIds: string[] = [];
-  for (const { id } of attGora) if (!(await harScenen(tx, aktor, id, sceneId))) operatorIds.push(id);
+  for (const { id } of attGora) {
+    const { har, aterkallad } = await lasTilldelningen(tx, aktor, id, sceneId);
+    if (har) continue;
+    // Togs bort efter att sidan lästes, kanske efter att samma tryck redan hade gett den.
+    if (aterkallad !== (aterkallade[id] ?? null)) throw new KontoFel('ogiltigt');
+    operatorIds.push(id);
+  }
   if (operatorIds.length > 0) await tilldelaScen(tx, aktor, { operatorIds, sceneId, requestId });
 
   const scout = attGora.find(({ hus }) => hus);
