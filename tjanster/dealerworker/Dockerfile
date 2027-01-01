@@ -18,12 +18,29 @@ RUN rm -f /etc/apt/sources.list.d/* \
     libegl1 libgl1 libgles2 libglib2.0-0t64 libsm6 libx11-6 libxext6 libxfixes3 libxi6 libxkbcommon0 libxrender1 \
   && rm -rf /var/lib/apt/lists/*
 
-# Blender, från den officiella källan. Avtrycket står i källans egen lista. Versionen och avtrycket byts tillsammans.
-RUN curl --silent --show-error --fail --location --proto '=https' --retry 5 --retry-all-errors --output /tmp/blender.tar.xz https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz \
-  && echo 'dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05  /tmp/blender.tar.xz' | sha256sum --check --strict \
-  && mkdir /opt/blender \
-  && tar --extract --xz --file /tmp/blender.tar.xz --directory /opt/blender --strip-components=1 --no-same-owner \
-  && rm /tmp/blender.tar.xz
+# Blender, ur den första källan som ger en hel fil med rätt avtryck. Den officiella står först, men den nekar byggmaskiner i
+# molnet (403). Resten står i Blenders egen lista över speglar. Avtrycket är låset, inte källan: det kommer ur den officiella
+# källans lista, och inget packas upp utan att det har prövats. Versionen byts i alla källor tillsammans med avtrycket.
+# En källa som inte svarar, eller ger under 1 MB i sekunden, lämnas efter omkring en halv minut. Duger ingen stannar bygget.
+RUN for kalla in \
+    https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz \
+    https://mirror.clarkson.edu/blender/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz \
+    https://ftp.nluug.nl/graphics/blender/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz \
+    https://mirrors.ocf.berkeley.edu/blender/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz \
+  ; do \
+    echo "Hämtar $kalla"; \
+    curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --speed-limit 1000000 --speed-time 15 --max-time 120 --retry 2 --retry-all-errors --retry-max-time 30 --output /tmp/blender.tar.xz "$kalla" \
+    && echo 'dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05  /tmp/blender.tar.xz' | sha256sum --check --strict \
+    && { \
+      mkdir /opt/blender \
+      && tar --extract --xz --file /tmp/blender.tar.xz --directory /opt/blender --strip-components=1 --no-same-owner \
+      && rm /tmp/blender.tar.xz; \
+      exit $?; \
+    }; \
+    rm -f /tmp/blender.tar.xz; \
+  done; \
+  echo 'Ingen av källorna gav Blender med rätt avtryck.' >&2; \
+  exit 1
 
 # Två Pythonmiljöer, en låsfil var med avtryck per paket: mätningen och bygget kräver olika versioner av samma paket.
 # Ett paket som saknas i listan eller har ett annat avtryck stoppar bygget, och inget byggs ur källkod.

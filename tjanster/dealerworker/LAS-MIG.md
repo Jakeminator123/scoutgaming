@@ -213,11 +213,12 @@ De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. 
 
 | Vad | Plats i avbilden | Version | Källa | Lås | Licens |
 |---|---|---|---|---|---|
-| Blender | `/opt/blender/blender` | 5.3.0, Linux x64 | `download.blender.org` | sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` | GPL 3 eller senare |
+| Blender | `/opt/blender/blender` | 5.3.0, Linux x64 | `download.blender.org`, annars en av tre speglar | sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` | GPL 3 eller senare |
 | Python | `/usr/bin/python3.13` | 3.13.5, `python3.13-venv=3.13.5-2+deb13u5` | Debians arkiv, samma datum som FFmpeg | Version och datum | PSF |
 | Mätningen av bilder och film | `/opt/python/matning/bin/python` | mediapipe 1.2.2, numpy 2.5.4, opencv-contrib-python 5.0.0.93, pillow 13.0.0, och 15 paket som mediapipe drar in | PyPI | sha256 per paket i `python/matning.txt` | Apache 2.0, BSD, MIT-CMU. certifi har MPL 2.0 |
 | Bygget av kropp och skelett | `/opt/python/rigg/bin/python` | numpy 2.4.4, scipy 1.17.1, opencv-python 4.13.0.92, pillow 12.1.1 | PyPI | sha256 per paket i `python/rigg.txt` | BSD, Apache 2.0, MIT-CMU |
 
+- **Blender har flera källor,** för den officiella nekar byggmaskiner i molnet: den svarade 403 i CI:s första körning. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
 - **Blenders licens gäller programmet.** Det startas som ett eget program och byggs aldrig in i vår kod. Licenstexterna ligger i `/opt/blender/license`. OpenCV-paketen bär egna kopior av FFmpeg (LGPL 2.1) och Qt 5 (LGPL 3).
 - **Miljöerna är två** för att mätningen och bygget kräver olika versioner av numpy, pillow och OpenCV, och båda OpenCV-paketen lägger modulen `cv2`. Blender har dessutom en egen Python med eget numpy. Den rörs inte, och inget installeras i den.
 - **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
@@ -237,7 +238,7 @@ De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. 
 
 Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöver därför en egen början på raden, som `SVAR `.
 
-**Byta Blender:** ta adressen till den nya versionen och avtrycket ur källans lista `blender-<version>.sha256` i samma mapp. Byt båda i samma `RUN`. Kedjan kräver 5.3, och en annan serie ska också ändras i `prov/avbild.test.ts`.
+**Byta Blender:** ta adressen till den nya versionen och avtrycket ur källans lista `blender-<version>.sha256` i samma mapp. Byt avtrycket och sökvägen i alla källor tillsammans, i samma `RUN`, och se att speglarna har filen. Kedjan kräver 5.3, och en annan serie ska också ändras i `prov/avbild.test.ts`.
 
 **Byta ett Pythonpaket:**
 
