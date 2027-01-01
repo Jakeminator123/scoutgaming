@@ -52,7 +52,7 @@ test('ledets klipp är kortets: samma handling och mål, det som spelades först
 
 /** Klippens filer i given av handen på plats 2, när handen går utan det bortvalda, och korten som servern gav. */
 function given(rader: readonly Klipprad[]) {
-  const bort = bortvalda(rader);
+  const bort = bortvalda(rader, HANDENS);
   const { bord, steg } = valjRorelser({ ...provhand({ id: 'dealerns-blackjack', steg: 1, startAt: 1_000_000 }), rader: HANDENS.filter(({ fil }) => !bort.has(fil)), ligger: [] });
   return { filer: steg.flatMap(({ klipp }) => klipp?.fil ?? []), korten: [bord, steg.flatMap(({ lagger, tar }) => (lagger || tar.length > 0 ? [{ lagger, tar }] : []))] };
 }
@@ -71,9 +71,22 @@ test('ett val byter inte handens underlag: ett eget klipp utan fil ersätter int
 
 test('det bortvalda följer det sparade: bara den rörelsen uteblir, korten är desamma, och ett nytt val tar tillbaka den', () => {
   const bortvald = LISTANS.map((rad) => (rad === GIVEN ? { ...rad, val: 'bortvald' as const } : rad));
-  assert.deepEqual([...bortvalda(bortvald)], [GIVEN.fil]);
-  assert.deepEqual([...bortvalda(LISTANS)], []);
+  assert.deepEqual([...bortvalda(bortvald, HANDENS)], [GIVEN.fil]);
+  assert.deepEqual([...bortvalda(LISTANS, HANDENS)], []);
   const [fore, utan] = [given(LISTANS), given(bortvald)];
   assert.ok(!utan.filer.includes(GIVEN.fil!));
   assert.deepEqual(utan.korten, fore.korten);
+});
+
+test('har dealern bara den hela given till ett kort och väljer bort den, tar handen ingen av listans andra vägar dit', () => {
+  const inlagda = LISTANS.filter(({ kort: { handling, fran, till } }) => handling !== 'ge-kort' || (fran === SKON && till === SKON));
+  const med = (val: Klipprad['val'], ...egna: readonly Klipprad[]) => given([...inlagda.map((rad) => (rad === GIVEN ? { ...rad, val } : rad)), ...egna]);
+  const tillKortet = ({ filer }: ReturnType<typeof given>) => filer.filter((fil) => fil.startsWith('ge-kort.p2.h1.k2.'));
+  const fore = med('forval');
+  assert.deepEqual(tillKortet(fore), [GIVEN.fil]);
+  for (const utan of [med('bortvald'), med('bortvald', EGET)]) {
+    assert.deepEqual(tillKortet(utan), []);
+    assert.deepEqual(utan.korten, fore.korten);
+  }
+  assert.deepEqual(med('variant'), fore);
 });

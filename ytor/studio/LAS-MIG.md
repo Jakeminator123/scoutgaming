@@ -381,7 +381,7 @@ Dealern delar en av spelets tolv färdiga provhänder till slutet: dockan, eller
 - **Stega, Halv fart och Ljud** gäller bara i fliken. De sparas inte och följer inte med i länken.
 - **Valen under Rundan är kartans,** med samma `Klippval`, och sparas på dealern. Ett nytt klipp godkänns på kartan, dit en länk går. Är dealern inte inlagd finns inga val, och en mening säger varför.
   - **Ett val gäller nästa hand.** `gra-studio.tsx` behåller filmerna och raderna som sidan öppnades med, så att omläsningen efter ett val aldrig river handen eller stänger raden. Bara valen byts.
-  - **En bortvald rörelse** spelas inte av dockan, och kortet läggs ändå. Ett eget klipp utan fil ersätter inte listans: den spelas tills den själv väljs bort, och raden säger det.
+  - **En bortvald rörelse** spelas inte av dockan, och kortet läggs ändå. Har dealern ingen annan rörelse till kortet tar handen inte heller någon av listans andra vägar dit. Ett eget klipp utan fil ersätter inte listans: den spelas tills den själv väljs bort, och raden säger det.
   - **Med en filmdealer** ändrar valen inte handen här. Den delas ur dealerns senast godkända version.
 - **Ljudet** är av från start och räknas fram i webbläsaren. Det finns ingen ljudfil.
 - **Med en filmdealer** är handen densamma: samma steg från servern, samma val av rörelser och samma kort. Bara `filmhanden.ts` skiljer.

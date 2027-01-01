@@ -31,11 +31,16 @@ export function ledkorten(led: Uppgift, spelat: Pick<Handrad, 'fran' | 'till'> |
 }
 
 /**
- * Filerna på dockans rörelser som är bortvalda. Ett eget klipp utan fil har inget att visa, så det ersätter inte listans rörelse: den
- * spelas tills den själv väljs bort.
+ * Filerna i `listans` som handen går utan: dockans rörelser som är bortvalda. Ett eget klipp utan fil har inget att visa, så det
+ * ersätter inte listans rörelse: den spelas tills den själv väljs bort. Är varje rörelse som dealern har till kortet bortvald går
+ * handen också utan listans andra vägar dit. Annars hade den bytt till en som hon inte har.
  */
-export const bortvalda = (rader: readonly Klipprad[]): ReadonlySet<string> =>
-  new Set(rader.flatMap(({ fil, val }) => (fil !== null && val === 'bortvald' ? [fil] : [])));
+export function bortvalda(rader: readonly Klipprad[], listans: readonly Handrad[]): ReadonlySet<string> {
+  const spelbara = rader.filter(({ fil }) => fil !== null);
+  const bort = spelbara.filter(({ val }) => val === 'bortvald');
+  const utan = bort.map(({ kort }) => passar(kort)).filter((hit) => spelbara.every(({ kort, val }) => val === 'bortvald' || !hit(kort)));
+  return new Set([...bort.flatMap(({ fil }) => fil ?? []), ...listans.filter((rad) => utan.some((hit) => hit(rad))).map(({ fil }) => fil)]);
+}
 
 /** Förvalet går inte att spela här, så handen tar listans rörelse så länge. */
 export const spelarListans = (rader: readonly Klipprad[]): boolean =>

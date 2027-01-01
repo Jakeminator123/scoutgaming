@@ -91,7 +91,7 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
   const filmrad = useMemo(() => film && filmrader(film.klipp), [film]);
   const karta = dealernsKarta(kartor, val.dealer);
   // Det sparade gäller nästa hand. En filmdealers klipp ändras först när en ny version är låst.
-  const handval: Handval = { ...egna, bort: bortvalda(film ? [] : karta?.rader ?? []) };
+  const handval: Handval = { ...egna, bort: bortvalda(film ? [] : karta?.rader ?? [], rader) };
   const dockan = useDockan({ uppspelare, dockfiler, vald: dockaVald, film, rader, val: handval });
   const nagonHarFilm = utbud.filmdealrar.some(({ id }) => dealernsFilm(filmer, id));
   const utanDealer = dockaVald || film ? null : val.dealer !== 'film' ? ord.handenUtanKlipp : nagonHarFilm ? ord.handenValjFilmdealer : ord.handenFilm;
