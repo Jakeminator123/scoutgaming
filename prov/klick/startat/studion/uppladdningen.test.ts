@@ -1,5 +1,5 @@
 // Studions rutter för filer, personer, dealrar, jobb och provrundan, mot en riktig databas och fillagret på den egna datorn:
-// node --test prov/klick/startat/sidan/uppladdningen.test.ts
+// node --test prov/klick/startat/studion/uppladdningen.test.ts
 // Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken
 // webben, studion eller Chrome startas. Personerna och dealrarna är påhittade, och filerna är några byte som görs här.
 import assert from 'node:assert/strict';

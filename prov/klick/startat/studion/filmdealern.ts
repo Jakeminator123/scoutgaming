@@ -2,8 +2,8 @@
 // prov. Stegen väntar på text och val, aldrig på scenen i steg 4.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
-import { GRA_STUDION, tabbaTill, valdI, valen } from './gra-studio.ts';
-import { brister } from './lobbyn.ts';
+import { GRA_STUDION, tabbaTill, valdI, valen } from '../sidan/gra-studio.ts';
+import { brister } from '../sidan/lobbyn.ts';
 import { INPUTSTEGET } from './personerna.ts';
 
 /** Aldrig en verklig persons namn. */

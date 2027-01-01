@@ -1,7 +1,7 @@
 // Raderingen av en person på studions steg 1, till studion.test.ts: rutan, namnet, förloppet och kortet efteråt. Inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
-import { brister } from './lobbyn.ts';
+import { brister } from '../sidan/lobbyn.ts';
 import { INPUTSTEGET } from './personerna.ts';
 
 /** Aldrig en verklig persons namn. Den ena raderas, och den andra finns kvar efteråt. */

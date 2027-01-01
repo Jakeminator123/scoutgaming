@@ -1,5 +1,5 @@
 // Riggen, dealern och listan över filmdealrar mot databasen. innehall/dockor och innehall/rigg får inte ha prov med en databas, så
-// proven ligger här, hos den som lägger in startinnehållet. Studions rutt provas i prov/klick/startat/sidan/uppladdningen.test.ts.
+// proven ligger här, hos den som lägger in startinnehållet. Studions rutt provas i prov/klick/startat/studion/uppladdningen.test.ts.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import { type Databaspool, SakertFel, transaktion } from '@scout/grund-databas';

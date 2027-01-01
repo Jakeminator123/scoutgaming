@@ -1,5 +1,5 @@
 // Hela startprogrammet, inloggningen, och bolagets och chefens sidor: node verktyg/prov.ts prov/klick/startat/sidan
-// Studion står i studion.test.ts och spelarens väg i spelaren.test.ts, som startar var sitt eget. Startar en fjärde fil allt:
+// Studion står i två filer i ../studion och spelarens väg i spelaren.test.ts. Var och en startar sitt eget. Startar en fil till allt:
 // läs avsnittet Provet av hela webben i LAS-MIG.md. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';

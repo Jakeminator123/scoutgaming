@@ -1,4 +1,4 @@
-// Hjälp till provet av varje adress mot varje slags konto. Bara proven i startat/sidan/ läser filen.
+// Hjälp till provet av varje adress mot varje slags konto. Bara proven i startat/sidan/ och startat/studion/ läser filen.
 // Vad som väntas räknas ur sidlistan och rollerna, så att en ny rad i sidor.ts, i webben eller i studion,
 // prövas av sig själv.
 import { readdirSync } from 'node:fs';
