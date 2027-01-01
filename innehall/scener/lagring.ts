@@ -582,7 +582,7 @@ export async function skapaUtkast(
   // Skapar någon annan samma scen just nu väntar satsen på den, och läsningen nedan ser hela raden.
   const [nya] = hinder ? [] : await fraga<Utkastrad>(
     tx,
-    `INSERT INTO studio.scenes (id, label, draft, created_by, created_at) VALUES ($1, $2, $3::jsonb, $4, $5)
+    `INSERT INTO studio.scenes (id, label, draft, created_by, created_at, saved_at) VALUES ($1, $2, $3::jsonb, $4, $5, now())
     ON CONFLICT (id) DO NOTHING RETURNING ${UTKASTET}`,
     [sceneId, namn, JSON.stringify(utkast), skapadAv, nu],
   );
@@ -600,6 +600,8 @@ export async function skapaUtkast(
  *
  * Samma innehåll som det sparade ger `oforandrat`, också med en gammal revision: då är det samma tryck en gång till. Annat innehåll
  * med fel revision ger `krock` med det sparade. I båda fallen skrivs inget. En okänd eller raderad scen ger saknas.
+ *
+ * `saved_at` är alltid databasens klocka, som i kolumnens förval, så att alla scener ordnas efter samma.
  */
 export async function sparaUtkast(
   tx: Tx, val: { sceneId: string; namn: string; utkast: Scenutkast; expectedRevision: number; nu: Date },
@@ -616,7 +618,7 @@ export async function sparaUtkast(
   if (hinder) throw hinder;
   const [rad] = await fraga<Utkastrad>(
     tx,
-    `UPDATE studio.scenes SET label = CASE WHEN v.last THEN label ELSE $2::text END, revision = revision + 1,
+    `UPDATE studio.scenes SET label = CASE WHEN v.last THEN label ELSE $2::text END, revision = revision + 1, saved_at = now(),
       draft = $3::jsonb || CASE WHEN draft ? 'utlagt' THEN jsonb_build_object('utlagt', draft -> 'utlagt') ELSE '{}' END
         || CASE WHEN v.last AND label <> $2::text THEN jsonb_build_object('namn', $2::text) ELSE '{}' END
     FROM (SELECT EXISTS (SELECT FROM studio.scene_versions s WHERE s.scene_id = $1) AS last) v
@@ -627,12 +629,12 @@ export async function sparaUtkast(
 }
 
 /**
- * Studions scener, den nyaste först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. Namnen är bara för Scouts
+ * Studions scener, den senast sparade först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. Namnen är bara för Scouts
  * egna sidor. Rollen webb nekas.
  */
 export async function lasScenposter(db: Las, sceneIds?: readonly string[]): Promise<readonly Scenpost[]> {
   const { rows } = await db.query<Postrad>(
-    `SELECT ${UTKASTET}, status = 'retired' AS undanlagd,
+    `SELECT ${UTKASTET}, status = 'retired' AS undanlagd, saved_at AS sparad,
       EXISTS (SELECT FROM publish.operator_scenes o WHERE o.scene_id = n.id AND o.revoked_at IS NULL) AS tilldelad,
       (SELECT jsonb_build_object('slag', s.dealer_kind, 'dealer', s.film_dealer_id, 'bord', t.label, 'bakgrund', b.label)
         FROM studio.scene_versions s
@@ -640,7 +642,7 @@ export async function lasScenposter(db: Las, sceneIds?: readonly string[]): Prom
         JOIN studio.backgrounds b ON b.id = s.background_id
         WHERE s.scene_id = n.id ORDER BY s.version DESC LIMIT 1) AS last
     FROM studio.scenes n WHERE n.erased_at IS NULL AND ($1::uuid[] IS NULL OR n.id = ANY ($1::uuid[]))
-    ORDER BY n.created_at DESC, n.id`,
+    ORDER BY n.saved_at DESC, n.id`,
     [sceneIds ?? null],
   );
   return rows.map(scenpostUr);
@@ -648,7 +650,7 @@ export async function lasScenposter(db: Las, sceneIds?: readonly string[]): Prom
 
 /**
  * Lägger undan scenen eller tar tillbaka den. En undanlagd scen går inte att välja för ett bolag i ett nytt spel, och ett spel som
- * visar den fortsätter. Revisionen ändras inte, så den som har scenen öppen får ingen krock.
+ * visar den fortsätter. Revisionen ändras inte, så den som har scenen öppen får ingen krock. `saved_at` ändras inte heller: det är ingen sparning.
  */
 export async function sattScenlage(tx: Tx, { sceneId, undanlagd }: { sceneId: string; undanlagd: boolean }): Promise<'sparat' | 'oforandrat'> {
   if (!UUID.test(sceneId)) throw new SakertFel('saknas', 404);
