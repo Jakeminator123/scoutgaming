@@ -7,7 +7,10 @@ import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1'
 import { tolkaRad } from '@scout/innehall-rorelsescheman/lasbar-rad';
 import { HANDLINGAR, type Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { kartan as texten, rutnamn } from '../../../../texter/kartan.ts';
-import { byggKarta, halskal, handerMedHal, iUrvalet, laget, nivaer, raden, rutnatet, STADIER, summan, summera, type Ruta, type Urval } from '../karta.ts';
+import type { Klipprad } from '../../../../klippvalsrutter.ts';
+import {
+  arNytt, byggKarta, halskal, handerMedHal, iUrvalet, type Kartrad, laget, nivaer, raden, rutnatet, STADIER, summan, summera, type Ruta, type Urval,
+} from '../karta.ts';
 
 const TAKT = { bilderPerSekund: 25, metod: 'rorelse' } as const;
 const KRAVS: Urval = { bara: 'kravs', hogstaNiva: null };
@@ -120,6 +123,41 @@ test('bara bortvalda klipp räknas inte som finns, och en nivå gör det som lig
   // Nivån stryker aldrig en ruta, och det parkerade går inte att välja som nivå.
   assert.deepEqual(iUrvalet(KARTAN, ettan), iUrvalet(KARTAN, ALLT));
   assert.deepEqual(nivaer(KARTAN), [1, 2]);
+});
+
+/** Kort 1 till dealern, med det som dealern säger om varje klipp. */
+const DEALERNS = { handling: 'ge-kort', mal: { kort: 1 }, fran: 'A2.3', till: 'A2.3' } as const;
+const medVal = (...klippen: readonly Partial<Klipprad>[]): Ruta => hitta(byggKarta(klippen.map((falt, nr): Kartrad => {
+  const val = falt.val ?? 'bortvald';
+  const dess: Klipprad = {
+    klipp: { slag: 'rorelse', id: `rorelse-${nr}`, version: 1 }, kort: DEALERNS, namn: `Klipp ${nr + 1}`, granskning: 'godkand', listans: null, valt: true,
+    revision: null, fil: null, ...falt, val,
+  };
+  return { ...rad('ge-kort', DEALERNS.mal, { val }), rad: dess, bilderPerSekund: 50 };
+}), TAKT), 'ge-kort.k1');
+
+test('klipp utan förval är inte bortvalda: en variant ensam, ett ogranskat och ett utan val säger utan-forval', () => {
+  const bortvalt = { val: 'bortvald', granskning: 'underkand' } as const;
+  const [ogranskat, oprovat] = [{ granskning: 'ny', valt: false }, { valt: false }] as const;
+  for (const klippen of [[{ val: 'variant' }], [ogranskat], [oprovat], [bortvalt, ogranskat], [bortvalt, { val: 'variant' }]] as const) {
+    const ruta = medVal(...klippen);
+    assert.deepEqual([halskal(ruta, KRAVS), laget(ruta, KRAVS)], ['utan-forval', 'saknas'], JSON.stringify(klippen));
+  }
+  // Ett underkänt filmklipp som ingen hann välja är också ett nej.
+  for (const klippen of [[bortvalt], [bortvalt, {}], [{ granskning: 'underkand', valt: false }]] as const) {
+    assert.deepEqual([halskal(medVal(...klippen), KRAVS), laget(medVal(...klippen), KRAVS)], ['bortvald', 'bortvald'], JSON.stringify(klippen));
+  }
+  assert.equal(halskal(medVal(ogranskat, { val: 'forval' }), KRAVS), null);
+  // Förvalet på en högre nivå går före: klippet finns, bara inte i urvalet.
+  const hogre = byggKarta([rad('ge-kort', { kort: 1 }, { niva: 2 }), rad('ge-kort', { kort: 1 }, { val: 'variant' })], TAKT);
+  assert.equal(halskal(hitta(hogre, 'ge-kort.k1'), { ...KRAVS, hogstaNiva: 1 }), 'hogre-niva');
+});
+
+test('ett inlagt klipp bär dealerns rad och sin egen takt, och ett ur listan bär ingen', () => {
+  const [forval, nytt] = medVal({ granskning: 'ny', valt: false }, { val: 'forval', revision: 3 }).vagar[0]!.klipp;
+  assert.deepEqual([forval!.rad?.namn, forval!.rad?.revision, forval!.ms, arNytt(forval!)], ['Klipp 2', 3, 1000, false]);
+  assert.deepEqual([nytt!.rad?.namn, arNytt(nytt!)], ['Klipp 1', true]);
+  assert.ok(KARTAN.every((ruta) => ruta.vagar.every((vag) => vag.klipp.every((klipp) => !('rad' in klipp) && !arNytt(klipp)))));
 });
 
 test('rutnätet: platserna och dealern sist, tomt för kort 1 i en ny hand, och resten bredvid', () => {

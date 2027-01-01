@@ -1,58 +1,76 @@
 'use client';
 
-import { Knapp, Marke } from '@scout/visning-utseende';
+import { Knapp, Lankknapp, Marke } from '@scout/visning-utseende';
 import { PilNer } from '@scout/visning-utseende/ikoner';
 import { useId, useState } from 'react';
+import { farValjas } from '../../../delar/klippforsok.ts';
+import { Klippval } from '../../../delar/klippval.tsx';
+import type { Dealerkarta } from '../../../klippvalsrutter.ts';
+import { studioadress } from '../../../steg.ts';
 import { graStudio as ord, ledtext, vagtext } from '../../../texter/gra-studio.ts';
 import { rutnamn } from '../../../texter/kartan.ts';
-import type { Handlage, Handled, Handrad, Handval } from './handtyper.ts';
+import type { Handlage, Handled, Handrad } from './handtyper.ts';
 import { vagnamn } from './kortval.ts';
+import { ledkorten, type Ledkort, passar, spelarListans } from './ledklipp.ts';
 
 /** Så många rader visas innan man ber om alla. Ett fullt bord har många fler. */
 const NYASTE = 6;
 
-/** Samma handling och samma mål som i valet: ett fält som saknas är inte samma sak som hand 1. */
-const passar = ({ handling, mal }: Handled) => (rad: Handrad): boolean =>
-  rad.handling === handling && (['plats', 'hand', 'kort', 'riktning'] as const).every((falt) => rad.mal[falt] === mal[falt]);
+type Dealerns = {
+  /** Raderna som handen valde bland. */
+  rader: readonly Handrad[];
+  /** Dealerns sparade val. Null när hon inte är inlagd, och då finns inget att spara på. */
+  karta: Dealerkarta | null;
+  /** Sant när en filmdealer delar korten. */
+  medFilm: boolean;
+};
 
-type Bortval = { rader: readonly Handrad[]; bort: Handval['bort']; onBort: (bort: Handval['bort']) => void };
-/** Sant när en filmdealer delar korten. */
-type Film = { medFilm: boolean };
+/** Kortets namn, och vilket av ledets kort som spelades. */
+const Kortnamn = ({ led, fran, till, anvandes }: { led: Handled; fran: string; till: string; anvandes: boolean }) => (
+  <p className="flex min-w-0 flex-wrap items-center gap-2 text-base wrap-break-word">
+    {vagtext(vagnamn(led, { fran, till }))}
+    {anvandes ? <Marke>{ord.anvandes}</Marke> : null}
+  </p>
+);
 
-/** Rörelserna som passar ledet. Ett bortval gäller nästa gång och bara i fliken. */
-function Rorelserna({ led, rader, bort, onBort }: Bortval & { led: Handled }) {
-  const valbara = rader.filter(passar(led));
-  if (valbara.length === 0) return <p className="text-base text-svag">{ord.ingenRorelse}</p>;
-  const byt = (fil: string): void => {
-    const nya = new Set(bort);
-    if (!nya.delete(fil)) nya.add(fil);
-    onBort(nya);
-  };
+/** Kortets klipp med de tre valen. Ett klipp som inte är godkänt godkänns på kartan, där det också går att se vad det är. */
+function Kortets({ dealerId, rader }: { dealerId: string; rader: Ledkort['rader'] }) {
+  if (rader.length === 0) return <p className="text-base text-svag">{ord.kortetInteInlagt}</p>;
   return (
     <>
-      <ul className="flex flex-col gap-2">
-        {valbara.map(({ fil, fran, till }) => {
-          const namn = vagtext(vagnamn(led, { fran: fran.namn, till: till.namn }));
-          const atgard = bort.has(fil) ? ord.taMed : ord.valjBort;
-          return (
-            <li key={fil} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="flex min-w-0 flex-wrap items-center gap-2 text-base wrap-break-word">
-                <span className={bort.has(fil) ? 'text-svag line-through' : undefined}>{namn}</span>
-                {fil === led.fil ? <Marke>{ord.anvandes}</Marke> : null}
-              </span>
-              <Knapp aria-label={`${atgard}: ${namn}`} onClick={() => byt(fil)}>
-                {atgard}
-              </Knapp>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="text-sm text-svag">{ord.bortRad}</p>
+      <Klippval dealerId={dealerId} rader={rader} />
+      {rader.every(farValjas) ? null : (
+        <Lankknapp className="self-start" href={`${studioadress('/3-rorelser')}?${new URLSearchParams({ dealer: dealerId })}`}>{ord.godkannPaKartan}</Lankknapp>
+      )}
+      {spelarListans(rader) ? <p className="text-base text-svag">{ord.spelarListans}</p> : null}
     </>
   );
 }
 
-function Ledrad({ led, medFilm, oppen, onOppna, onFokus, ...bortval }: Bortval & Film & { led: Handled; oppen: boolean; onOppna: () => void; onFokus: () => void }) {
+/** Ledets klipp. Valet sparas på dealern, samma som på kartan, och ändrar aldrig handen som redan spelas. */
+function Klippen({ led, rader, karta, medFilm }: Dealerns & { led: Handled }) {
+  const spelat = rader.find(({ fil }) => fil === led.fil);
+  const korten = ledkorten(led, spelat, karta?.rader ?? []);
+  const medVal = korten.some((kort) => kort.rader.length > 0);
+  const underst = karta === null ? ord.inteInlagd : medVal ? (medFilm ? ord.valetFilm : ord.valetGaller) : ord.ledetInteInlagt;
+  return (
+    <>
+      {korten.length > 0 ? (
+        <ul className="flex flex-col gap-4">
+          {korten.map((kort) => (
+            <li key={`${kort.fran} ${kort.till}`} className="flex min-w-0 flex-col gap-2">
+              <Kortnamn led={led} fran={kort.fran} till={kort.till} anvandes={spelat?.fran.namn === kort.fran && spelat.till.namn === kort.till} />
+              {karta && medVal ? <Kortets dealerId={karta.dealer.id} rader={kort.rader} /> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="text-base text-svag">{medVal || rader.some(passar(led)) ? underst : ord.ingenRorelse}</p>
+    </>
+  );
+}
+
+function Ledrad({ led, oppen, onOppna, onFokus, ...dealerns }: Dealerns & { led: Handled; oppen: boolean; onOppna: () => void; onFokus: () => void }) {
   const id = useId();
   return (
     <li className="rounded-lg border border-linje bg-yta">
@@ -66,13 +84,13 @@ function Ledrad({ led, medFilm, oppen, onOppna, onFokus, ...bortval }: Bortval &
       >
         <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-4 wrap-break-word">
           <span>{rutnamn(led)}</span>
-          <span className="text-svag">{ledtext(led, medFilm)}</span>
+          <span className="text-svag">{ledtext(led, dealerns.medFilm)}</span>
         </span>
         <PilNer aria-hidden className={`size-4 shrink-0 text-svag ${oppen ? 'rotate-180' : ''}`} />
       </button>
       {oppen ? (
         <div id={id} className="flex flex-col gap-3 border-t border-linje p-3">
-          <Rorelserna led={led} {...bortval} />
+          <Klippen led={led} {...dealerns} />
         </div>
       ) : null}
     </li>
@@ -80,7 +98,7 @@ function Ledrad({ led, medFilm, oppen, onOppna, onFokus, ...bortval }: Bortval &
 }
 
 /** Rundan led för led, det nyaste överst, och sist hur det gick på varje plats. Utfallet är serverns, aldrig ett belopp. */
-export function Rundan({ lage: { led, utfall }, ...bortval }: Bortval & Film & { lage: Handlage }) {
+export function Rundan({ lage: { led, utfall }, ...dealerns }: Dealerns & { lage: Handlage }) {
   const [alla, setAlla] = useState(false);
   /** Ledets nummer från rundans början, så att raden är densamma när nya kommer överst. */
   const [oppen, setOppen] = useState<number | null>(null);
@@ -102,7 +120,7 @@ export function Rundan({ lage: { led, utfall }, ...bortval }: Bortval & Film & {
               oppen={nr === oppen}
               onOppna={() => setOppen(nr === oppen ? null : nr)}
               onFokus={() => setSenast(nr)}
-              {...bortval}
+              {...dealerns}
             />
           ))}
         </ol>

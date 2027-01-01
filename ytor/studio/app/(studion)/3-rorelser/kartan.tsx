@@ -18,13 +18,21 @@ import { UtanRuta } from './utan-ruta.tsx';
 /** Samma gräns som lg i klasserna: från den ligger klippkortet bredvid kartan. */
 const liggerBredvid = () => matchMedia('(min-width: 64rem)').matches;
 
-/** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara läsning. */
-export function Kartan({ rutor, utanRuta, spelas, medSpar }: Kartunderlag & { spelas: Spelunderlag | null; medSpar: readonly string[] }) {
+type Val = Kartunderlag & {
+  spelas: Spelunderlag | null; medSpar: readonly string[];
+  /** Dealern vars klipp kartan visar. Null är standardlistan, utan något att välja. */
+  dealerId: string | null;
+};
+
+/** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara valen på ett klipp sparas. */
+export function Kartan({ rutor, utanRuta, spelas, medSpar, dealerId }: Val) {
   const [stadium, setStadium] = useState<Stadium>('giv');
   const [urval, setUrval] = useState<Urval>({ bara: 'kravs', hogstaNiva: null });
   const [baraSaknas, setBaraSaknas] = useState(false);
   const [onskadHand, setHand] = useState(1);
   const [valdId, setVald] = useState<string | null>(null);
+  /** Rutan som någon har ändrat något i. Den står kvar fast Bara det som saknas hade dolt den. */
+  const [rord, setRord] = useState<string | null>(null);
   const kartan = useRef<HTMLDivElement>(null);
   const klippkortet = useRef<HTMLDivElement>(null);
 
@@ -34,7 +42,7 @@ export function Kartan({ rutor, utanRuta, spelas, medSpar }: Kartunderlag & { sp
   const hand = hander.includes(onskadHand) ? onskadHand : (hander[0] ?? 1);
 
   // Det som finns döljs först i det färdiga nätet, så att varje ruta står kvar på sin plats.
-  const syns = (ruta: Ruta) => !baraSaknas || laget(ruta, urval) !== 'finns';
+  const syns = (ruta: Ruta) => !baraSaknas || ruta.id === rord || laget(ruta, urval) !== 'finns';
   const { nat: helaNatet, resten: allaOvriga } = rutnatet(iStadiet, stadium, hand);
   const maskat = helaNatet && { ...helaNatet, rader: helaNatet.rader.map((rad) => ({ ...rad, rutor: rad.rutor.map((ruta) => (ruta && syns(ruta) ? ruta : null)) })) };
   const nat = rutorna(maskat).length > 0 ? maskat : null;
@@ -49,6 +57,7 @@ export function Kartan({ rutor, utanRuta, spelas, medSpar }: Kartunderlag & { sp
   };
   const valj = (id: string) => {
     setVald(id);
+    if (id !== rord) setRord(null);
     // Nästa bildruta: då har klippkortet sitt nya innehåll.
     if (!liggerBredvid()) requestAnimationFrame(() => rulla(klippkortet.current, 'start'));
   };
@@ -60,7 +69,10 @@ export function Kartan({ rutor, utanRuta, spelas, medSpar }: Kartunderlag & { sp
   return (
     <>
       <Rundan rutor={rutor} urval={urval} valt={stadium} onByt={setStadium} />
-      <Filtren urval={urval} nivaer={nivaer(rutor)} baraSaknas={baraSaknas} onUrval={setUrval} onBaraSaknas={setBaraSaknas} />
+      <Filtren urval={urval} nivaer={nivaer(rutor)} baraSaknas={baraSaknas} onUrval={setUrval} onBaraSaknas={(bara) => {
+        setBaraSaknas(bara);
+        setRord(null);
+      }} />
       {/* Klippkortet blir bredare medan Justera är öppet, så att det går att sikta. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10 lg:has-data-justera:grid-cols-[minmax(0,1fr)_34rem]">
         <div ref={kartan} className="min-w-0">
@@ -87,7 +99,10 @@ export function Kartan({ rutor, utanRuta, spelas, medSpar }: Kartunderlag & { sp
             </div>
           </Sektion>
         </div>
-        <Hogerruta ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} medSpar={medSpar} onTillKartan={tillKartan} />
+        <Hogerruta
+          ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} medSpar={medSpar} dealerId={dealerId}
+          onTillKartan={tillKartan} onRor={() => setRord(valdId)}
+        />
       </div>
       <UtanRuta filmer={utanRuta} />
     </>

@@ -2,8 +2,8 @@
 
 import { Segment } from '@scout/visning-utseende';
 import { useState } from 'react';
-import { graStudio as ord, rorelseSaknas } from '../../../texter/gra-studio.ts';
-import { kartan, rutnamn } from '../../../texter/kartan.ts';
+import { graStudio as ord, rorelseSaknas, spelasInte } from '../../../texter/gra-studio.ts';
+import { kartan } from '../../../texter/kartan.ts';
 import type { Spellage } from '../3-rorelser/dockscen.ts';
 import type { Vald } from '../3-rorelser/grannar.ts';
 import { type Ruta, rutnatet, rutorna } from '../3-rorelser/karta.ts';
@@ -11,7 +11,8 @@ import { Forklaring } from '../3-rorelser/ruta.tsx';
 import { Rutnat } from '../3-rorelser/rutnat.tsx';
 import { Rutrad } from '../3-rorelser/rutrad.tsx';
 import type { Dockhallare } from './dockhallaren.ts';
-import { forvaldVag, HANDERNA, URVALET } from './kortval.ts';
+import { HANDERNA, type Tryck, trycket, URVALET } from './kortval.ts';
+import { spelarListans } from './ledklipp.ts';
 import { Vagval } from './vagval.tsx';
 
 const VAL = HANDERNA.map((nr) => ({ varde: String(nr), namn: ord.hand(nr) }));
@@ -42,8 +43,8 @@ type Val = {
 /** Tryck på en ruta, och dockan delar just det kortet på bordet som redan visas. Bara läsning. */
 export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDockfiler, hinder }: Val) {
   const [hand, setHand] = useState('1');
-  /** Rutan man tryckte på senast. Utan väg finns ingen rörelse, och då spelades inget. */
-  const [tryckt, setTryckt] = useState<{ readonly ruta: Ruta; readonly vag: Vald['vag'] | null } | null>(null);
+  /** Rutan man tryckte på senast. Utan väg spelades inget, och skälet säger varför. */
+  const [tryckt, setTryckt] = useState<({ readonly ruta: Ruta } & Tryck) | null>(null);
 
   const { nat } = rutnatet(rutor, 'giv', Number(hand));
   const ovriga = rutor.filter(({ handling }) => handling !== 'ge-kort');
@@ -52,19 +53,27 @@ export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDoc
   const vald = iNatet || ovriga.some(({ id }) => id === tryckt?.ruta.id) ? tryckt : null;
 
   const spelaVagen = (den: Vald): void => {
-    setTryckt(den);
+    setTryckt({ ruta: den.ruta, vag: den.vag, skal: null });
     spela?.([den]);
   };
   const valj = (id: string): void => {
     const ruta = rutor.find((en) => en.id === id);
     if (!ruta) return;
-    const vag = forvaldVag(ruta);
-    if (vag) spelaVagen({ ruta, vag });
-    else setTryckt({ ruta, vag });
+    const gav = trycket(ruta);
+    if (gav.vag) spelaVagen({ ruta, vag: gav.vag });
+    else setTryckt({ ruta, ...gav });
   };
 
   const gar = dockaVald && hinder === null;
-  const raderna = !gar || !vald ? [] : !vald.vag ? [ord.finnsInteAn(rutnamn(vald.ruta))] : !harDockfiler ? [ord.dockanInteHar] : spela ? gick(lage, { ruta: vald.ruta, vag: vald.vag }) : [ord.bordetInteFramme];
+  const detSomHande = (): readonly string[] => {
+    if (!gar || !vald) return [];
+    if (!vald.vag) return [spelasInte(vald.ruta, vald.skal)];
+    if (!harDockfiler) return [ord.dockanInteHar];
+    if (!spela) return [ord.bordetInteFramme];
+    const listans = spelarListans(vald.vag.klipp.flatMap(({ rad }) => rad ?? []));
+    return [...gick(lage, { ruta: vald.ruta, vag: vald.vag }), ...(listans ? [ord.spelarListans] : [])];
+  };
+  const raderna = detSomHande();
   const vagval = vald?.vag ? <Vagval vald={{ ruta: vald.ruta, vag: vald.vag }} onSpela={spela && spelaVagen} /> : null;
   return (
     // isolate: på en smal skärm följer scenen med överst, och tabellens rubriker ska gå under den.

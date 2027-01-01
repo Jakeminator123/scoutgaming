@@ -3,15 +3,20 @@
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
 import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
-import { halskal, iUrvalet, type Ruta, type Urval, type Vag } from './karta.ts';
+import { dealernsVagar, halskal, harRorelse, iUrvalet, type Ruta, type Urval, type Vag } from './karta.ts';
 
-export type Vald = { readonly ruta: Ruta; readonly vag: Vag };
+/** `fil` är filen på klippet som ska spelas. Utan den tar `planera` i leden.ts filen på klippet som vägen visar. */
+export type Vald = { readonly ruta: Ruta; readonly vag: Vag; readonly fil?: string | null };
 
 /** Den första vägen som gör att rutan finns. Är rutan ett hål visas den första som har klipp, och utan klipp ingen. */
 export const forstaVagen = (ruta: Ruta, urval: Urval): Vag | null => spelbara(ruta, urval)[0] ?? ruta.vagar[0] ?? null;
 
-/** Vägarna som har ett förval inom nivån. */
-const spelbara = (ruta: Ruta, urval: Urval): readonly Vag[] => ruta.vagar.filter((vag) => halskal({ ...ruta, vagar: [vag] }, urval) === null);
+/**
+ * Vägarna som har ett förval inom nivån. Har dealern klipp på rutan är det bara hennes: en väg för sig vet inte att rutan har andra,
+ * så listans förval hade annars räknats också när hon har valt bort sitt.
+ */
+const spelbara = (ruta: Ruta, urval: Urval): readonly Vag[] =>
+  dealernsVagar(ruta.vagar).filter((vag) => halskal({ ...ruta, vagar: [vag] }, urval) === null);
 
 /** Tal för tal: det första som skiljer avgör. */
 type Nyckel = readonly number[];
@@ -64,7 +69,9 @@ const sammaMal = (a: Klippmal, b: Klippmal): boolean => a.plats === b.plats && (
 export function grannarna(rutor: readonly Ruta[], vald: Vald, urval: Urval): { readonly fore: Vald | null; readonly efter: Vald | null } {
   const { ruta: { handling, mal }, vag: { fran, till } } = vald;
   const har = nyckeln(vald);
-  const alla = (bland: readonly Ruta[]): readonly Vald[] => bland.flatMap((ruta) => spelbara(ruta, urval).map((vag) => ({ ruta, vag })));
+  // Ett förval utan rörelse har inget att visa. Utan filtret hade `planera` tagit ett bortvalt klipp på samma väg.
+  const alla = (bland: readonly Ruta[]): readonly Vald[] =>
+    bland.flatMap((ruta) => spelbara(ruta, urval).filter(harRorelse).map((vag) => ({ ruta, vag })));
   const hela = alla(iUrvalet(rutor, urval).filter((ruta) => !KORTETS_DELAR.has(ruta.handling)));
   // Hemvägen krävs aldrig, men hör till kortet. Därför söks delarna bland alla rutor, också när bara det som krävs är valt.
   const delen = (sokt: Handling, moter: (vag: Vag) => boolean): Vald | undefined =>

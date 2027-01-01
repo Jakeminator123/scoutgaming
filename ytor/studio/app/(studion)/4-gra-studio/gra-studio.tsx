@@ -4,6 +4,7 @@ import type { Dealerklipp } from '@scout/innehall-filmklipp/lagring';
 import type { Niva, Uppspelare } from '@scout/visning-scen3d';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Dealerkarta } from '../../../klippvalsrutter.ts';
 import { filmdealernDelar, graStudio as ord, saknadtext } from '../../../texter/gra-studio.ts';
 import type { Utbud } from '../../../utbud.ts';
 import { harVal, lasValen, type Scenval, skrivValen } from '../../../valen.ts';
@@ -12,6 +13,7 @@ import { useDockan } from './dockhallaren.ts';
 import { type Egenlage, skapaEgenDocka } from './egen-docka.ts';
 import { type Filmunderlag, filmrader } from './filmhanden.ts';
 import { Korten } from './korten.tsx';
+import { bortvalda, dealernsKarta } from './ledklipp.ts';
 import type { Handrad, Handval, Provhandval } from './handtyper.ts';
 import { Kopiera } from './kopiera.tsx';
 import { minns, senastValda } from './minnet.ts';
@@ -53,12 +55,14 @@ type Sidans = {
   saknas: readonly Saknadgrupp[];
   /** Raderna som valet av rörelser läser. */
   rader: readonly Handrad[];
+  /** Varje inlagd dealers klipp, med valen som är sparade nu. */
+  kartor: readonly Dealerkarta[];
   /** Serverns färdiga händer. Den första är vald från början. */
   hander: readonly Provhandval[];
 };
 
 /** Inget av det här sparas eller följer med i länken. */
-const HANDVAL: Handval = { stega: false, halvFart: false, ljud: false, bort: new Set() };
+const HANDVAL: Omit<Handval, 'bort'> = { stega: false, halvFart: false, ljud: false };
 
 /** Provhanden med kort till alla sju platser. Den visar flest av en filmdealers kort. */
 const FULLT_BORD = 'fullt-bord';
@@ -77,7 +81,10 @@ function useTakten(svar: Egenlage['svar'], ror: boolean): number | null {
 }
 
 /** Steg 4: scenen och platserna runt den. Valen bor här och i adressen. Fliken minns dem bara till nästa besök. */
-export function GraStudio({ utbud, bordsfil, dockfiler, filmer, rutor, saknas, rader, hander }: Sidans) {
+export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFilmer, rutor, saknas, rader: nyaRader, kartor, hander }: Sidans) {
+  // Ett sparat val läser om sidan, och då är varje objekt ett nytt. Scenen och handen byggs om när deras byts, så de första gäller så
+  // länge sidan är öppen. Bara valen i kartor följer med.
+  const [{ utbud, filmer, rader }] = useState({ utbud: nyttUtbud, filmer: nyaFilmer, rader: nyaRader });
   const fraga = useSearchParams();
   // Adressen läses en gång. Sedan är det valen här som skriver den.
   const [{ val, okant }, setLage] = useState(() => lasValen(fraga, utbud));
@@ -86,13 +93,16 @@ export function GraStudio({ utbud, bordsfil, dockfiler, filmer, rutor, saknas, r
   /** Scenen, från det att den är klar tills den stängs. En ny nivå är en ny scen. */
   const [uppspelare, setUppspelare] = useState<Uppspelare | null>(null);
   const dockaVald = val.dealer === 'docka';
-  const [handval, setHandval] = useState(HANDVAL);
+  const [egna, setEgna] = useState(HANDVAL);
   const [hand, setHand] = useState(hander[0]!);
   // Ett nytt objekt är en ny dealer för den som håller i handen.
   const film = useMemo(() => dealernsFilm(filmer, val.dealer), [filmer, val.dealer]);
   const filmrad = useMemo(() => film && filmrader(film.klipp), [film]);
-  const [egna] = useState(() => skapaEgenDocka({ dockfiler }));
-  const egen = useSyncExternalStore(egna.vidAndring, egna.lage, egna.lage);
+  const karta = dealernsKarta(kartor, val.dealer);
+  // Det sparade gäller nästa hand. En filmdealers klipp ändras först när en ny version är låst.
+  const handval: Handval = { ...egna, bort: bortvalda(film ? [] : karta?.rader ?? [], rader) };
+  const [egendocka] = useState(() => skapaEgenDocka({ dockfiler }));
+  const egen = useSyncExternalStore(egendocka.vidAndring, egendocka.lage, egendocka.lage);
   /** En egen docka står framme men kan inte dela. Då går varken handen eller korten att spela, och den vanliga dockan tas bort. */
   const egenStilla = dockaVald && egen.framme && egen.docka === null;
   const dockan = useDockan({ uppspelare, dockfiler, vald: dockaVald && !egenStilla, egen: egen.docka, film, rader, val: handval });
@@ -101,18 +111,18 @@ export function GraStudio({ utbud, bordsfil, dockfiler, filmer, rutor, saknas, r
   const nagonHarFilm = utbud.filmdealrar.some(({ id }) => dealernsFilm(filmer, id));
   const utanDealer = egenStilla ? ord.handenEgenDocka : dockaVald || film ? null : val.dealer !== 'film' ? ord.handenUtanKlipp : nagonHarFilm ? ord.handenValjFilmdealer : ord.handenFilm;
   const handens = { hallare: dockan.hand, hander, hand, medFilm: film !== null };
-  const bytHandval = (nytt: Partial<Handval>) => setHandval({ ...handval, ...nytt });
+  const bytHandval = (nytt: Partial<typeof HANDVAL>) => setEgna({ ...egna, ...nytt });
   // Utan bordet finns ingen plats att visa dockan på.
   const harDockfiler = dockfiler !== null && bordsfil !== null;
   // Servern vet inte bredden och svarar som för en bred skärm.
   const bred = useSyncExternalStore(foljBredden, () => window.matchMedia(BRED).matches, () => true);
 
-  useEffect(() => egna.vidScen(uppspelare), [egna, uppspelare]);
+  useEffect(() => egendocka.vidScen(uppspelare), [egendocka, uppspelare]);
   // Film, en lämnad sida och Ta bort släpper filen. Den står aldrig i adressen, i minnet eller i en sparad scen.
   useEffect(() => {
-    if (!dockaVald) egna.taBort();
-  }, [egna, dockaVald]);
-  useEffect(() => () => egna.taBort(), [egna]);
+    if (!dockaVald) egendocka.taBort();
+  }, [egendocka, dockaVald]);
+  useEffect(() => () => egendocka.taBort(), [egendocka]);
 
   /** Filen är vald men har inte fått sitt svar än. En ny nivå ställer fram samma docka igen, och då börjar ingen hand. */
   const nyFil = useRef(false);
@@ -185,14 +195,14 @@ export function GraStudio({ utbud, bordsfil, dockfiler, filmer, rutor, saknas, r
                 harScen={uppspelare !== null}
                 onValj={(fil) => {
                   nyFil.current = true;
-                  void egna.valj(fil);
+                  void egendocka.valj(fil);
                 }}
                 onAvbryt={() => {
                   // Det förra svaret gäller igen, och är ingen ny docka.
                   nyFil.current = false;
-                  egna.avbryt();
+                  egendocka.avbryt();
                 }}
-                onTaBort={egna.taBort}
+                onTaBort={egendocka.taBort}
               />
             }
             // En film i taget på scenen: de egna klippen visas inte när dealern har sina.
@@ -208,8 +218,7 @@ export function GraStudio({ utbud, bordsfil, dockfiler, filmer, rutor, saknas, r
                   lage={dockan.hand.lage}
                   medFilm={film !== null}
                   rader={filmrad ?? rader}
-                  bort={handval.bort}
-                  onBort={(bort) => bytHandval({ bort })}
+                  karta={karta}
                 />
               </>
             ) : null}
