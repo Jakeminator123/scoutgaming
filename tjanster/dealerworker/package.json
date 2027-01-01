@@ -6,7 +6,8 @@
   "exports": {
     "./film/ffmpeg": "./film/ffmpeg.ts",
     "./jobb/dockan": "./jobb/startinnehall/dockan.ts",
-    "./film/tagningen": "./film/tagningen.ts"
+    "./film/tagningen": "./film/tagningen.ts",
+    "./filma": "./filma/index.ts"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",
