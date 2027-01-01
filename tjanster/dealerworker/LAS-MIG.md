@@ -21,7 +21,7 @@ Det finns åtta jobbkoder: `radera-person`, se [Raderingen av en person](#raderi
 | `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna, bakar rörelseprovet och sparar en version |
 | `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version med sitt eget rörelseprov |
 | `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
-| `jobb/baka-rorelser.ts` | Räknar ut en dockas rörelser, en i taget. Nya sparas var och en, och de som görs om byts i ett steg |
+| `jobb/baka-rorelser.ts` | Räknar ut en dockas rörelser, en i taget: listans, och dealerns egna när de är valda. Nya sparas var och en, och de som görs om byts i ett steg |
 | `jobb/sparkalla.ts` | Var jobben som bakar rörelser hämtar spåren: mappen på den egna datorn, annars det privata lagret |
 | `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de fyra har gemensamt: dealerns person, rörelseprovet, versionen, filerna och vilket stopp ett nej blir |
 | `jobb/provets-rorelser.ts` | Rörelseprovets rader i schemat, och rörelsernas id i databasen |
@@ -206,9 +206,9 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 
 ## Rörelserna görs klara
 
-Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften och målet står i [`bakjobb.ts`](../../innehall/dockor/bakjobb.ts) i innehall/dockor: `dealer`, `version` och `rorelser`, som är tom för hela listan. Målet är `dealer/<id>/version/<nr>`, så en version har ett enda jobb åt gången.
+Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften och målet står i [`bakjobb.ts`](../../innehall/dockor/bakjobb.ts) i innehall/dockor: `dealer`, `version` och `rorelser`, som är tom för hela listan. Annars är det valda id:n ur listan eller bland dealerns egna. Målet är `dealer/<id>/version/<nr>`, så en version har ett enda jobb åt gången.
 
-1. Listan är den senaste låsta versionen av `standard-1` i databasen. *Lägg ut* lägger dealerns egna val över samma lista. En rörelse som bara dealern har står inte i den och görs inte här. Dockans tunga fil läses ur lagret, med versionens handprofil.
+1. Listan är den senaste låsta versionen av `standard-1` i databasen. *Lägg ut* lägger dealerns egna val över samma lista. En rörelse som bara dealern har står inte i den och görs bara när den är vald, se [Dealerns egna](#dealerns-egna-rörelser). Dockans tunga fil läses ur lagret, med versionens handprofil.
 2. Det som ska göras är rörelserna som saknas i den högsta bakningen, eller vars rad har andra mått eller en äldre kod.
 3. En rörelse i taget: räkna ut, pröva avbrottet, spara filen. Rörelsen görs av `provenUr` i `gor-docka.ts`, som startinnehållet också använder.
 4. En rörelse som saknades får sin rad direkt. De som görs om får sina rader i ett enda steg sist.
@@ -222,8 +222,20 @@ Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften 
 - **Spåren** läses ur mappen i `DEALERWORKER_RORELSEPAKET`, hela paketet en gång, eller ur det privata lagret, en rörelses klipp i taget. Saknas mappen eller har paketet fel form blir det `underlag`.
 - **En rörelse som inte går att göra stoppar inte de andra,** till exempel när handen går under filten eller ett av dess klipp saknas i lagret. Den räknas i `gickInte`. Går ingen av dem blir det `underlag`. Svarar inte lagret görs jobbet om.
 - **Framsteget är** `{ steg, tal }`: `bakar` med `klara` och `alla`, och sist `klar` som också har `gickInte`. Det som var klart från början räknas i `klara`.
-- **Koderna:** `underlag` är också en docka utan tung fil, en docka vars ögon eller mun inte rör sig, en underkänd version och en dealer som är tagen ur bruk. `samtycke` är ett ja som saknas eller en stängd grind. `okant` är en uppgift med fel form eller en rörelse utanför listan.
+- **Koderna:** `underlag` är också en docka utan tung fil, en docka vars ögon eller mun inte rör sig, en underkänd version och en dealer som är tagen ur bruk. `samtycke` är ett ja som saknas eller en stängd grind. `okant` är en uppgift med fel form, eller en vald rörelse som varken står i listan eller är dealerns egen.
 - Filerna är privata, av slaget `rorelser`, och bär personens märke.
+
+### Dealerns egna rörelser
+
+Ett valt id utanför listan slås upp med `lasEgna` i innehall/rorelser, med jobbets dealer som villkor.
+
+- **En annan dealers rörelse, ett okänt id och en vars fil är begärd bort ger samma svar,** `okant`, innan någon fil är läst eller skriven. Ett hål utan rörelse startar därför aldrig en bakning.
+- **Ett tomt val är listan,** aldrig de egna. De som redan är bakade följer med i nästa nummer som alla andra rader.
+- **Filen** läses ur det privata lagret med `lasPost` och `lasInnehall`, och prövas av `lasEgenfil`. Den ska bära jobbets person. Storleken prövas på raden mot `STORSTA_EGENFIL`, före hämtningen.
+- **Nyckeln i den bakade filen räknas ur den egna filens avtryck.** Två kort ur samma film har samma handling och ankare, och hade annars fått samma nyckel. Raden sparas på databasens id. Slå aldrig upp en rörelse på nyckeln.
+- **En egen fil som är trasig, för stor eller borta ur lagret** räknas i `gickInte`, som ett klipp som saknas. Svarar inte lagret görs jobbet om.
+- **Paketets spår öppnas inte** när bara egna rörelser ska göras.
+- Proven ligger i `jobb/egna-rorelser.test.ts`.
 
 ## Containern
 

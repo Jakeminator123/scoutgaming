@@ -6,7 +6,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 |---|---|
 | `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna, `RORELSEPROVET` och `DOCKDELAR`, `provaDealer` och `provaDockfil`, som säger vad som är fel på en dockas 3D-fil. Får läsas av webbläsaren |
 | `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, `lattaVarianter` bara de två lätta filerna, `skapaDockbakare` ger bakaren som mottagningen och jobbet `baka-rorelser` delar, och `bakaRorelser` gör rörelseprovets filer med den. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
-| `bakjobb.ts` | Dörren `./bakjobb`: uppgiften (`lasBakjobb`), målet (`bakmal`) och stegen för jobbet `baka-rorelser`. Får läsas av webbläsaren |
+| `bakjobb.ts` | Dörren `./bakjobb`: uppgiften (`lasBakjobb`), målet (`bakmal`) och stegen för jobbet `baka-rorelser`. De valda id:na är listans eller dealerns egna rörelser. Får läsas av webbläsaren |
 | `byggformat.ts` | Dörren `./byggformat`: dockbyggets källor, steg och filslag, `provaByggfil` och `gallandeFil`. Får läsas av webbläsaren |
 | `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. `taEmotDockversion` körs av rollen `dealerworker`. Sedan dockbyggets dörrar, se [Dockbygget](#dockbygget), [en rörelse i taget](#en-rörelse-i-taget), bibliotekets, se [Ta ur listan och radera](#ta-ur-listan-och-radera), och sist granskningens, se [Granska och godkänn](#granska-och-godkänn). Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
@@ -56,6 +56,7 @@ Jobbet `baka-rorelser` sparar en ny rörelse när den är klar, och alla som gö
 | `lasRorelselage` | För skärmen: vad som är klart, vad som saknas, om det går att göra och det senaste jobbet. Listan är ett argument, för mappen får inte läsa `innehall/rorelsescheman` |
 
 - **Ett nytt nummer bär med sig det gamla.** Pekar en scen på den högsta bakningen, eller har den redan en annan rad för en av rörelserna, skrivs nästa nummer med de nya och kopior av alla andra rader. En rörelse försvinner därför aldrig innan den har en ersättare. Skicka alla som görs om i samma anrop, annars blir det ett nummer för var och en.
+- **En rörelse som bara dealern har sparas på samma sätt.** `laggTillBakad` tar emot den med databasens id, och den följer med i nästa nummer som de andra. Att den är dealerns egen prövar jobbet, och databasen nekar en annan persons.
 - **Dealerns lås tas ensamt,** så två som sparar samtidigt ger ett nummer och en rad.
 - **En fil som är begärd bort räknas som saknad** och kopieras aldrig.
 - En underkänd version och en dealer ur bruk ger `inaktuell`. En person som raderas ger `ogiltigt`. Personens ja prövar den som anropar.
