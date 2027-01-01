@@ -135,7 +135,7 @@ test('har någon annan sparat blir det krock med det sparade, och inget skrivs',
   assert.deepEqual(await allt(pool), fore);
 });
 
-test('namnet som väntar blir scenens, utlagt är det som låstes, och revisionen står kvar', async (t) => {
+test('namnet som väntar blir scenens, utlagt är det som låstes, och revisionen och tiden för sparningen står kvar', async (t) => {
   const { pool, studio } = await medUtkast(t);
   const scenen = async () => {
     const { label, draft, revision } = await raden(pool, 'studio.scenes', `id = '${SCEN}'`);
@@ -146,9 +146,16 @@ test('namnet som väntar blir scenens, utlagt är det som låstes, och revisione
   // Bara namnet är nytt. Då är versionen densamma.
   await spara(studio, 1, VALEN, 'Nytt namn');
   assert.deepEqual(await scenen(), { label: 'Provscen', draft: { ...VALEN, utlagt: VALEN, namn: 'Nytt namn' }, revision: 2 });
+  // Att lägga ut är ingen sparning, varken en ny version eller ett namn. Tiden ligger långt tillbaka, så att en som flyttas syns.
+  const gammal = new Date('2020-01-01T12:00:00Z');
+  const sparad = async () => (await raden(pool, 'studio.scenes', `id = '${SCEN}'`)).saved_at;
+  await pool.query('UPDATE studio.scenes SET saved_at = $2 WHERE id = $1', [SCEN, gammal]);
   const namnbytet = await utlagd(studio, 2);
   assert.deepEqual([namnbytet.utfall, namnbytet.nyttNamn, (await utlagd(studio, 2)).nyttNamn], ['oforandrad', true, false]);
   assert.deepEqual(await scenen(), { label: 'Nytt namn', draft: { ...VALEN, utlagt: VALEN }, revision: 2 });
+  await nyDocka(pool, 2010, 3);
+  assert.equal((await utlagd(studio, 2)).utfall, 'ny');
+  assert.deepEqual(await sparad(), gammal);
 
   // En person som lades till efter sparningen heter som scenen.
   await laggIn(pool, 'studio.persons', { id: nyttId(2101), slug: 'person-2101', label: 'nytt  NAMN', created_by: ID.konton.scout });

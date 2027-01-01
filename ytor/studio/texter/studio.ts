@@ -3,8 +3,6 @@ import type { Avdelning, Stegid } from '../steg.ts';
 
 type Stegtext = {
   namn: string;
-  /** Raden under namnet på studions första sida. */
-  rad: string;
   ingress: string;
   /** Det som steget består av, med tips i ordning. Det går inte att trycka på. */
   delar: readonly { namn: string; rad: string; tips?: readonly string[] }[];
@@ -20,7 +18,6 @@ type Stegtext = {
 const steg: Readonly<Record<Stegid, Stegtext>> = {
   '1-input': {
     namn: 'Input',
-    rad: 'Lägg till en person och läs texten',
     ingress: 'Här börjar en dealer. Ska den likna en verklig person måste personen säga ja först.',
     delar: [
       { namn: 'Personer', rad: 'Ett kort för varje person, som säger vad som saknas.' },
@@ -34,7 +31,6 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   },
   '2-docka': {
     namn: 'Docka',
-    rad: 'Titta på dockan och godkänn den',
     ingress: 'Här ska du titta noga på dockan innan den får röra sig.',
     delar: [
       { namn: 'Ansikte', rad: 'Formen stämmer från alla håll.' },
@@ -50,7 +46,6 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   },
   '3-rorelser': {
     namn: 'Rörelser',
-    rad: 'Se vad dealern kan och vad som saknas',
     ingress: 'Här ser du allt som dealern kan göra i en runda, och vad som saknas.',
     delar: [
       { namn: 'Rundan', rad: 'Från vila till avslut, ett stadium i taget.' },
@@ -65,7 +60,6 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   },
   '4-gra-studio': {
     namn: 'Grå studio',
-    rad: 'Sätt ihop dealer, bord och bakgrund',
     ingress: 'Välj bakgrund och bord och se scenen direkt. Spela sedan en hel hand.',
     delar: [
       { namn: 'Dealer', rad: 'Dockan från steg 2, med rörelserna från steg 3.' },
@@ -80,7 +74,6 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   },
   '5-lagg-ut': {
     namn: 'Lägg ut',
-    rad: 'Välj vilka bolag som får scenen',
     ingress: 'Välj vilka bolag som ska få scenen. Innan du trycker ser du vilka spel som byter.',
     delar: [
       { namn: 'Scout', rad: 'Är förvalt. Spelet öppnas direkt.' },
@@ -95,19 +88,31 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   },
 };
 
+/** Avdelningarna på studions första sida. rad säger i en mening vad man gör där. */
 const avdelningar: Readonly<Record<Avdelning, { namn: string; rad: string }>> = {
-  'skapa-dealer': { namn: 'Skapa dealer', rad: 'Hur ser dealern ut?' },
-  studion: { namn: 'Studion', rad: 'Vad kan dealern göra, och var?' },
+  'skapa-dealer': { namn: 'Skapa dealer', rad: 'Gör en dealer, från en person eller en film.' },
+  studion: { namn: 'Studion', rad: 'Se vad dealern kan, sätt ihop scenen och lägg ut den till bolagen.' },
 };
+
+const lista = new Intl.ListFormat('sv-SE', { type: 'conjunction' });
 
 export const studio = {
   titel: 'Studion',
   tillChefen: 'Till chefens sidor',
   meny: 'Studions steg',
   rubrik: 'Från underlag till färdig scen',
-  ingress: 'Först gör du en dealer. Sedan får dealern rörelser och ett rum. Den färdiga scenen lägger du ut till bolagen.',
-  borja: 'Börja med steg 1',
   avdelningar,
+  /** Stegen i en avdelning: Steg 1 och 2: Input och Docka. */
+  stegen: (stegen: readonly { id: Stegid; nr: number }[]): string =>
+    `Steg ${stegen[0]!.nr} ${stegen.length > 2 ? 'till' : 'och'} ${stegen.at(-1)!.nr}: ${lista.format(stegen.map(({ id }) => steg[id].namn))}`,
+  /** Scenerna står i den ordning de skapades. Databasen vet inte när de sparades, så orden får aldrig lova det. */
+  senaste: {
+    rubrik: 'Nyaste scenerna',
+    rad: 'De som du skapade sist. En äldre scen som du har ändrat finns i Dina scener.',
+    tomt: 'Inga scener att visa. När du sparar en i Grå studio står den här.',
+    fortsatt: 'Fortsätt',
+    alla: 'Visa alla i Dina scener',
+  },
   steg,
 
   // Samma rubriker i alla steg.

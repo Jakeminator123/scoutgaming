@@ -93,7 +93,8 @@ Bordet är ren kod. Det når databasen bara genom portarna i [`grund/spelbord`](
 - **Visningen kan inte nå rundan.** Koordinatorn sparar vyn före och efter, och anropar aldrig `presentationEvents`.
 - **`handNr` ges när handen skapas.** Vid en delning behåller den första handen sitt nummer, och den nya får platsens nästa lediga.
 - **En yta firar aldrig på `outcome`.** En försäkrad, förlorad hand är `win` när dealern har blackjack. Läs `insats` och `ater`.
-- **Skobeviset har en känd gräns till steg 8:** det läser högst 10 000 rader ur kedjan, för alla bord tillsammans. En runda ger omkring 13 rader med en plats och 40 med sju (skattning). Över gränsen svarar en stängd sko `incomplete` med `audit_incomplete`.
+- **En sko prövas mot sitt eget stycke av kedjan,** från trycket som startade dess första runda till och med den betalda starten som stängde den. Hur lång kedjan är spelar ingen roll. Stycket måste vara obrutet och ha raderna som öppnade och stängde skon, annars är svaret `incomplete`. En ändrad rad i stycket ger `failed`.
+- **Skobeviset har en känd gräns till steg 8:** stycket är högst 10 000 rader, med alla bords rader under skons tid. Uppmätt ger en runda 13–14 rader med en plats och 37–64 med sju, och en hel sko omkring 440–880. Står en sko öppen länge medan andra bord spelar mycket kan stycket bli längre, och då svarar just den skon `incomplete` med `audit_incomplete`.
 - `prov/bordshjalp.ts` ger proven ett bord med fast slump och en klocka som provet ställer: `nyttBord()` i minnet och `bordMot(lager)` mot vilket lager som helst.
 - `prov/databashjalp.ts` ger proven ett utlagt spel i databasen, genom publiceringens egen kod, och prövar böckerna efter varje prov. Paketets prov körs därför av `prov/databas/kor.ts`.
 - `prov/klusterhjalp.ts` ger proven en egen databasserver som går att starta om, och bordet i en process (`prov/bordsprocess.ts`) som går att döda när insatsen är dragen, mitt i avräkningen eller efter commit.

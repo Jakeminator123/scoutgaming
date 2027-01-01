@@ -60,18 +60,19 @@ export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
 
   // Steg 4: ett namn och en annan färg bakom bordet, och Spara.
   const spara = innehall.getByRole('button', { name: 'Spara', exact: true });
-  await sida.goto(`${adress}${GRA_STUDION}?bakgrund=${FASTA[0].id}`);
+  // 3D-filerna hålls inne för alltid. Begärs de före load kommer load aldrig, så inget steg här väntar på den.
+  await sida.goto(`${adress}${GRA_STUDION}?bakgrund=${FASTA[0].id}`, { waitUntil: 'domcontentloaded' });
   await aktiv(spara);
   await tabbaTill(sida, innehall.getByLabel('Scenens namn'), 'Scenens namn');
   await sida.keyboard.type(NAMN);
   await tryck(valdI(sida, 'Välj bakgrund'), 'Bakgrunderna', 'ArrowDown');
-  await sida.waitForURL((nu) => nu.searchParams.get('bakgrund') === FASTA[1]!.id);
+  await sida.waitForURL((nu) => nu.searchParams.get('bakgrund') === FASTA[1]!.id, { waitUntil: 'commit' });
   await tryck(spara, 'Spara');
   await innehall.getByText('Sparat', { exact: true }).waitFor();
 
   // Steg 5 känner scenen ur fliken. Scout är förvalt, och ett bolag till väljs med mellanslag.
   await tryck(innehall.getByRole('link', { name: 'Nästa: Lägg ut' }), 'Nästa: Lägg ut');
-  await sida.waitForURL(`${adress}${STEG_5}`);
+  await sida.waitForURL(`${adress}${STEG_5}`, { waitUntil: 'commit' });
   await innehall.getByRole('heading', { level: 2, name: NAMN, exact: true }).waitFor();
   const bolaget = (namn: string): Locator => innehall.getByRole('checkbox', { name: namn, exact: true });
   assert.ok(await bolaget('Scout').isChecked());
@@ -105,7 +106,7 @@ export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
 
   // Spelet är öppet i Scouts lobby. Scenens namn stod aldrig i en adress från studion.
   await tryck(innehall.getByRole('link', { name: 'Till Scouts lobby', exact: true }), 'Till Scouts lobby');
-  await sida.waitForURL(`${adress}${SCOUTS_LOBBY}`);
+  await sida.waitForURL(`${adress}${SCOUTS_LOBBY}`, { waitUntil: 'commit' });
   await sida.getByRole('main').getByText(NAMN, { exact: true }).first().waitFor();
   assert.deepEqual(adresser.filter((en) => en.includes('Provscen')), []);
 }

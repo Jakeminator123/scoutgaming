@@ -1,6 +1,6 @@
 // Vad kedjan säger om hur skon stängdes, oberoende av beviset självt. Ren kod.
 // Ett avtryck av beviset räcker inte: antalet boxar i stängningen måste stämma med den betalda starten som utlöste bytet.
-import { type Kedjerad, verifyChain } from '@scout/grund-spelbord/portar';
+import { GENESIS, type Kedjerad, verifyChain } from '@scout/grund-spelbord/portar';
 import { SHOE_RESERVE_POLICY } from '../karna/sko.ts';
 import type { Stangningsbevis } from '../karna/skobevis.ts';
 
@@ -23,6 +23,28 @@ export function innehall(rad: Pick<Kedjerad, 'payload'>): Record<string, unknown
 export const stangningar = (rader: readonly Kedjerad[], skoId: string): readonly Kedjerad[] =>
   rader.filter((rad) => rad.type === 'shoe.closed' && innehall(rad)?.shoeId === skoId);
 
+/**
+ * Håller hasharna genom stycket? Det räknas om från hashen som första raden säger ligger före. Bara kedjans rad 1 börjar från
+ * GENESIS, och ingen annan rad får säga att den gör det.
+ */
+export function stycketHaller(rader: readonly Kedjerad[]): boolean {
+  const [forsta] = rader;
+  return verifyChain(rader, !forsta || forsta.seq === 1 ? GENESIS : forsta.previousHash).ok;
+}
+
+/**
+ * Bär stycket hela skons liv? Börjar det vid kedjans rad 1 saknas inget före det. Annars ska det ha raderna som öppnade och
+ * stängde skon, och orsaken till var och en av skons rader. Skons id läses ur texten som hashas, aldrig ur en kolumn.
+ */
+export function tackerLivet(rader: readonly Kedjerad[], bordId: string, skoId: string): boolean {
+  const [forsta] = rader;
+  if (!forsta) return false;
+  if (forsta.seq === 1) return true;
+  const egna = rader.filter((rad) => rad.room === bordId && innehall(rad)?.shoeId === skoId);
+  return ['shoe.opened', 'shoe.closed'].every((type) => egna.some((rad) => rad.type === type))
+    && egna.every((rad) => rad.parent === null || rad.parent >= forsta.seq);
+}
+
 /** Startar raden en runda: den sista klar-tryckningen, eller klockan som stänger fönstret. */
 export const arUtlosare = (rad: Kedjerad): boolean =>
   rad.type === 'player.ready' || (rad.type === 'table.tick' && innehall(rad)?.kind === 'window.close');
@@ -37,15 +59,15 @@ const belopp = (insatser: readonly Insatsrad[]): string => JSON.stringify(insats
 const arLedgerId = (varde: unknown): boolean => (typeof varde === 'string' && varde.length > 0) || arNummer(varde);
 
 /**
- * complete: raderna är hela kedjan. Annars blir svaret incomplete, liksom när en rad saknas. Rader som säger emot varandra
- * ger failed. Läser rundan efter stängningen, så svaret finns först när hela skobytet är skrivet.
+ * complete: raderna är hela stycket där skon levde. Annars blir svaret incomplete, liksom när en rad saknas. Rader som säger
+ * emot varandra ger failed. Läser rundan efter stängningen, så svaret finns först när hela skobytet är skrivet.
  */
 export function shoeClosingEvidence(
   rader: readonly Kedjerad[], bordId: string, skoId: string, { complete }: { complete: boolean },
 ): Stangningsbevis {
   const saknas: Stangningsbevis = { status: 'incomplete' };
   const ogiltig: Stangningsbevis = { status: 'failed' };
-  if (!verifyChain(rader).ok) return ogiltig;
+  if (!stycketHaller(rader)) return ogiltig;
   if (!complete) return saknas;
 
   const stangda = stangningar(rader, skoId);

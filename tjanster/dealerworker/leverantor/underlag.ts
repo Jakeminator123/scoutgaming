@@ -1,15 +1,12 @@
 // Filerna som följer med ett köp, lästa ur det privata lagret innan köpet görs. Här prövas filen. Vems den är prövar skicka.ts.
-import { type Fil, FilFel, type FilFelKod, lasFil } from '@scout/grund-filer';
+import { type Fil, lasFil } from '@scout/grund-filer';
+import { somUnderlag } from '../felkod.ts';
 import { type Jobbkod, Jobbstopp } from '../typer.ts';
 import type { Underlagsfil } from './typer.ts';
 
 const TYPER: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/webp', 'video/mp4']);
 /** 50 MB för alla filer tillsammans. De ligger i minnet på en gång. */
 const STORST = 50 * 1024 * 1024;
-
-/** Felen som säger något om filen. Resten säger att lagret inte svarar eller att jobbet ska sluta, och går ut som de är. */
-const FILENS: ReadonlySet<FilFelKod> = new Set<FilFelKod>(['felformad', 'saknas', 'inaktuell', 'for_stor', 'fel_typ', 'ogiltigt']);
-const somStopp = (fel: unknown): unknown => (fel instanceof FilFel && FILENS.has(fel.kod) ? new Jobbstopp('underlag') : fel);
 
 /** Alla filerna prövas innan den första läses. En fil som inte duger ger Jobbstopp underlag, och då är inget köp gjort. */
 export async function lasUnderlag(
@@ -29,6 +26,6 @@ export async function lasUnderlag(
     }
     return lasta;
   } catch (fel) {
-    throw somStopp(fel);
+    throw somUnderlag(fel);
   }
 }

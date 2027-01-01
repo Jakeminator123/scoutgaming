@@ -152,12 +152,13 @@ function dockbrister({ docka }: Scenunderlag): readonly string[] {
   ];
 }
 
+/** Det som hindrar att en scen med en filmdealer läggs ut. */
 export const FILMBRIST = 'En scen med en filmad dealer går inte att lägga ut än.';
 
-/** Det som gäller dealerns slag. En film går att visa, men täckningen i klippen prövas inte än, så den nekas alltid. */
+/** Det som gäller dealerns slag. Filmens klipp prövas när scenen låses, av `frysFilm`. */
 const DEALERBRISTER: Readonly<Record<Dealerslag, (underlag: Scenunderlag) => readonly string[]>> = {
   docka: dockbrister,
-  film: () => [FILMBRIST],
+  film: () => [],
   stillbild: () => [],
 };
 
@@ -202,7 +203,8 @@ function tackningsbrister(docka: Scenunderlag['docka'], handlingar: readonly str
  * aldrig ur en begäran. En version som har fått en nyare nekas, så att den som väntade på dealerns lås väljer om.
  *
  * `krav.handlingar` är det som dockan måste kunna, till varje plats och kort. En stillbild har inga rörelser, så där läses det
- * inte. En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas.
+ * inte. En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas. En film går att låsa och visa, men
+ * täckningen i klippen prövas inte än, så den går aldrig att lägga ut.
  *
  * `krav.tider` läses inte. En yta prövar scenen som rollen webb, och den får inte läsa hur fort en rörelses rutor går. Tiderna
  * prövas i stället när schemat låses, av rollen studio.
@@ -213,6 +215,7 @@ export function provaScen(
 ): Scenprov & { readonly brister: readonly string[] } {
   const { sceneId, version: sceneVersion, slag: dealer, rattighet, bordsform, valtBordsform, docka, nyare } = underlag;
   const brister = [
+    ...(dealer === 'film' ? ['En scen med en filmad dealer går inte att lägga ut än.'] : []),
     ...scenbrister(underlag),
     ...(dealer === 'docka' ? tackningsbrister(docka, krav.handlingar) : []),
     ...(nyare === null ? [] : ['Scenen har fått en nyare version. Välj den igen.']),

@@ -27,7 +27,7 @@ export default skyddadSida<Uppgifter>('/bibliotek/scener', ({ aktor, data: { pos
   const framme = poster.filter(({ undanlagd }) => !undanlagd);
   const undan = poster.filter(({ undanlagd }) => undanlagd);
   return (
-    <Skal aktor={aktor} aktuellt={4}>
+    <Skal aktor={aktor} aktuellt="scener">
       <Sida
         rubrik={ord.rubrik}
         ingress={ord.ingress}
