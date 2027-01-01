@@ -8,11 +8,11 @@ import { lasBordForSpel } from '@scout/grund-spelbord/uppslag';
 import type { Scenbyte } from '@scout/innehall-scener/format';
 import { VAGHUVUD } from '../../../../texter/sprak.ts';
 
-/** Bara oppen bär bordets id. `scen` pekar ut scenen med bolagets val, och stannar på servern. */
+/** Bara oppen bär bordets id. `scen` pekar ut scenen med spelets bolag och bolagets val, och stannar på servern. */
 export type Bordsstart =
   | {
     lage: 'oppen'; bordId: string; spelareId: string; spel: Speltyp; sprak: 'sv' | 'en';
-    scen: { sceneId: string; version: number; val: Scenbyte };
+    scen: { bolagId: string; sceneId: string; version: number; val: Scenbyte };
   }
   | { lage: 'finns_inte' }
   | { lage: 'nekad'; skal: 'konto' | 'spelare_stangd' };
@@ -82,7 +82,7 @@ export async function lasBordsstart(tx: Tx, aktor: SpelarAktor, vag: string, kal
   const { spel, sprak, sceneId, sceneVersion, backgroundId, tableDesignId } = start;
   return {
     lage: 'oppen', bordId: bord.bordId, spelareId: konto.id, spel, sprak,
-    scen: { sceneId, version: sceneVersion, val: { bakgrund: backgroundId, bord: tableDesignId } },
+    scen: { bolagId: start.operatorId, sceneId, version: sceneVersion, val: { bakgrund: backgroundId, bord: tableDesignId } },
   };
 }
 

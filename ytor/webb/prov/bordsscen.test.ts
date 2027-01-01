@@ -87,12 +87,16 @@ test('en läsning som hänger ger null vid gränsen, och det som kommer efteråt
   await setImmediate();
 });
 
-test('sidan läser scenen i rita, och skickar bara själva scenen till webbläsaren', () => {
+test('sidan läser scenen och listan i rita, och skickar bara dem till webbläsaren', () => {
   const sidan = readFileSync(join(import.meta.dirname, '../app/[bolag]/[spel]/[spelbord]/page.tsx'), 'utf8');
   // data finns bara i rita, efter prövningen av spelaren. I sidans egen läsning hade ett fel fällt hela sidan.
-  assert.deepEqual(sidan.match(/^.*(?:lasBordsscen\(|data\.scen\b).*$/gm), ['    const scen = await lasBordsscen(data.scen);']);
+  assert.deepEqual(sidan.match(/^.*(?:lasBordsscen\(|lasBordsval\(|data\.scen\b|bolagId).*$/gm), [
+    '    const scen = await lasBordsscen(data.scen);',
+    '    const utseende = await lasBordsval(data.scen.bolagId, scen);',
+  ]);
   const [, varden = ''] = /<Bordet\s([^>]*)\/>/.exec(sidan) ?? [];
-  assert.deepEqual(varden.match(/\w+(?==)/g), ['spel', 'bordId', 'spelareId', 'sprak', 'scen', 'vagar']);
+  assert.deepEqual(varden.match(/\w+(?==)/g), ['spel', 'bordId', 'spelareId', 'sprak', 'scen', 'utseende', 'vagar']);
   assert.match(varden, /\bscen=\{scen\}/);
+  assert.match(varden, /\butseende=\{utseende\}/);
   assert.doesNotMatch(varden, /\.\.\.|=\{data\}/);
 });

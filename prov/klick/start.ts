@@ -20,6 +20,7 @@ import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/for
 import { startaKanalen } from './startprogram/kanalen.ts';
 import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
+import { geRumsscener } from './startprogram/rumsscener.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
 import { startaSpelservern } from './startprogram/spelservern.ts';
 import { personerTasEmot, startaStudion } from './startprogram/studion.ts';
@@ -207,6 +208,13 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
   try {
     console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
     const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal });
+    // Inte i startaAllt: proven räknar Provbolagets scener.
+    try {
+      if (medSpel) await geRumsscener(igang, { slug: PROVBOLAG.slug });
+    } catch (fel) {
+      await stang().catch((orsak: unknown) => console.error(orsak));
+      throw fel;
+    }
     console.log(besked(igang, medSpel));
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);

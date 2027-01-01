@@ -59,8 +59,9 @@ const kastar = (fel: Error) => async (): Promise<never> => {
 };
 
 test('bolagets spelare och Scouts får bordet, med spelets språk, sitt eget id och scenen som bolaget valde', async () => {
-  // Scenens version är inte spelets, och bolagets eget bord är inte valt: då gäller scenens.
-  const scen = { sceneId: SCENEN, version: 7, val: { bakgrund: RUMMET, bord: null } };
+  // Scenens version är inte spelets, och bolagets eget bord är inte valt: då gäller scenens. Bolaget är spelets, också för
+  // Scouts spelare, så att listan över bakgrunder och bord aldrig blir ett annat bolags.
+  const scen = { bolagId: BOLAGET, sceneId: SCENEN, version: 7, val: { bakgrund: RUMMET, bord: null } };
   const oppen = { lage: 'oppen', bordId: BORDET, spelareId: SPELAREN, spel: 'blackjack', sprak: 'en', scen };
   assert.deepEqual(await start(), oppen);
   assert.deepEqual(await start(spelare({ bolagId: HUSET })), oppen);
