@@ -1,11 +1,13 @@
-// Riggen och dealern mot databasen. Proven ligger hos den enda som anropar skapaDealer och sparaRigg.
+// Riggen, dealern och listan över filmdealrar mot databasen. innehall/dockor och innehall/rigg får inte ha prov med en databas, så
+// proven ligger här, hos den som lägger in startinnehållet. Studions rutt provas i prov/klick/startat/sidan/uppladdningen.test.ts.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import { type Databaspool, SakertFel, transaktion } from '@scout/grund-databas';
-import { skapaDealer } from '@scout/innehall-dockor/lagring';
+import { lasFilmdealrar, skapaDealer } from '@scout/innehall-dockor/lagring';
 import { LEDLISTA, RIGGNAMN } from '@scout/innehall-rigg/format';
 import { sparaRigg } from '@scout/innehall-rigg/lagring';
 import { nyPglite } from '@scout/prov-databas';
+import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { DEALERN, RIGG } from './startinnehall/dealern.ts';
 
 type Nydealer = Parameters<typeof skapaDealer>[1];
@@ -24,7 +26,7 @@ async function start(t: TestContext) {
   const { pool, som } = await nyPglite(t);
   const dealer = (ny: Nydealer, roll: 'studio' | 'webb' | 'dealerworker' = 'studio') => transaktion(som(roll), (tx) => skapaDealer(tx, ny));
   const rigg = (ny = RIGG, roll: 'studio' | 'webb' | 'dealerworker' = 'studio') => transaktion(som(roll), (tx) => sparaRigg(tx, ny));
-  return { pool, studio: som('studio'), dealer, rigg };
+  return { pool, som, studio: som('studio'), dealer, rigg };
 }
 
 const dealrarna = async (pool: Databaspool) =>
@@ -124,4 +126,34 @@ test('bara rollen studio lägger in en dealer och en rigg', async (t) => {
     await assert.rejects(rigg(RIGG, roll), nekad, `riggen som ${roll}`);
   }
   assert.deepEqual([await antal(pool, 'dealers'), await antal(pool, 'rigs'), await antal(pool, 'assets')], [0, 0, 0]);
+});
+
+test('listan har bara filmdealrarna som går att välja, den nyaste först, och webben når den inte', async (t) => {
+  const { pool, som, studio } = await start(t);
+  // Fixturen har två dockor.
+  await laggInFixtur(pool);
+  assert.deepEqual(await lasFilmdealrar(studio), []);
+  const [aktiv, raderas, raderad] = [nyttId(3101), nyttId(3102), nyttId(3103)];
+  for (const id of [aktiv, raderas, raderad]) {
+    await pool.query("INSERT INTO studio.persons (id, slug, label, created_by) VALUES ($1, $2, 'Provperson', $3)", [id, `person-${id}`, ID.konton.scout]);
+  }
+  const rader: [nr: number, slag: 'docka' | 'film', status: string, person: string | null, timme: number][] = [
+    [3201, 'film', 'draft', null, 1], [3202, 'film', 'ready', null, 3], [3203, 'film', 'draft', aktiv, 2],
+    // Samma tid: då avgör id:t.
+    [3205, 'film', 'draft', null, 4], [3204, 'film', 'draft', null, 4],
+    // Aldrig med, fast de är nyast.
+    [3206, 'docka', 'draft', null, 5], [3207, 'film', 'retired', null, 5], [3208, 'film', 'draft', raderas, 5], [3209, 'film', 'draft', raderad, 5],
+  ];
+  for (const [nr, slag, status, person, timme] of rader) {
+    await pool.query(
+      'INSERT INTO studio.dealers (id, slug, label, kind, status, person_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [nyttId(nr), `dealer-${nr}`, `Provdealer ${nr}`, slag, status, person, `2026-12-31T0${timme}:00:00Z`],
+    );
+  }
+  const med = (...nummer: number[]) => nummer.map((nr) => ({ id: nyttId(nr), namn: `Provdealer ${nr}` }));
+  assert.deepEqual(await lasFilmdealrar(studio), med(3208, 3209, 3204, 3205, 3202, 3203, 3201), 'innan raderingen har börjat');
+  await pool.query("UPDATE studio.persons SET status = 'erasing' WHERE id = ANY ($1)", [[raderas, raderad]]);
+  await pool.query("UPDATE studio.persons SET status = 'erased', erased_at = now(), label = 'Raderad person' WHERE id = $1", [raderad]);
+  assert.deepEqual(await lasFilmdealrar(studio), med(3204, 3205, 3202, 3203, 3201));
+  await assert.rejects(lasFilmdealrar(som('webb')), { code: '42501' });
 });

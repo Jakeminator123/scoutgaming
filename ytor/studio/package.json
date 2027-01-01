@@ -28,6 +28,9 @@
     "@scout/grund-filer": "0.0.0",
     "@scout/innehall-personer": "0.0.0",
     "@scout/grund-jobb": "0.0.0",
-    "@scout/innehall-rorelsescheman": "0.0.0"
+    "@scout/innehall-rorelser": "0.0.0",
+    "@scout/innehall-rorelsescheman": "0.0.0",
+    "@scout/innehall-dockor": "0.0.0",
+    "@scout/spel-blackjack": "0.0.0"
   }
 }

@@ -1,10 +1,12 @@
 // Ett öppnat bord med en påhittad anslutning, ett nät, en klocka och en nummerlapp som provet styr.
+import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
 import { oppnaBordet } from '../uppstart.ts';
 import { BORD, JAG } from './lage.ts';
 
-/** Läget som kanalen skickar det. */
-export const ramtext = (lage: Bordslage): string => JSON.stringify({ type: 'shared-room-state', roomId: BORD, snapshot: lage, presentation: null });
+/** Läget som kanalen skickar det. Är en presentation med säger läget dess nummer. */
+export const ramtext = (lage: Bordslage, presentation: Presentation | null = null): string =>
+  JSON.stringify({ type: 'shared-room-state', roomId: BORD, snapshot: { ...lage, presentationVer: presentation?.ver ?? lage.presentationVer }, presentation });
 export const nummer = (nr: number): string => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
 /** Några varv i händelseslingan, så att allt som inte väntar på en timer hinner bli klart. */
 export const lugn = async (): Promise<void> => { for (let i = 0; i < 3; i++) await new Promise((klar) => { setImmediate(klar); }); };
@@ -58,5 +60,5 @@ export function oppnat(svara: (nr: number, anrop: Anrop) => Response | Promise<R
     nu = till;
   }
   const hand = (slag: string, handelse: unknown): void => kontakter.at(-1)!.hand.get(slag)!(handelse);
-  return { bord, kontakter, timrar, natet, anrop, ga, gaLugnt, hand, lage: (lage: Bordslage) => hand('message', { data: ramtext(lage) }), antalNummer: () => nummerNr };
+  return { bord, kontakter, timrar, natet, anrop, ga, gaLugnt, hand, lage: (lage: Bordslage, presentation?: Presentation) => hand('message', { data: ramtext(lage, presentation) }), antalNummer: () => nummerNr };
 }

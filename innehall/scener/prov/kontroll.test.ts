@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
-import type { Bordsscen, Dockrorelse, Scendealer, Scenunderlag } from '../format.ts';
-import { provaBordsscen, provaScen, scenbrister } from '../kontroll.ts';
+import type { Bordsscen, Dockrorelse, Scendealer, Scenrorelse, Scenunderlag, Spelscen } from '../format.ts';
+import { provaBordsscen, provaScen, provaSpelscen, scenbrister } from '../kontroll.ts';
 
 const FORM = 'halvcirkel-1';
 const DOCKA: Scendealer = { slag: 'docka', docka: 'docka-1', version: 3, riggversion: 'rigg-2', fil: '/filer/docka-1.glb' };
@@ -103,6 +103,36 @@ test('brister i flera delar kommer med samtidigt, och annat än en post kastar i
     'Bakgrunden: färgen ska skrivas som #1a7f4b.',
   ]);
   for (const v of [undefined, null, 'scen', 1, [SCEN]]) assert.deepEqual(provaBordsscen(v), ['Scenen saknas eller har fel form.']);
+});
+
+const KORTET: Scenrorelse = {
+  handling: 'ge-kort', mal: { plats: 2, hand: 1, kort: 3 }, kravs: true, fran: { namn: 'A2.3', version: '1' }, till: { namn: 'A2M', version: '2' },
+  rutor: 31, val: 'variant', hurOfta: 'ofta', slutord: 'tappa-kort', stamning: 'glad', styrs: false, fil: '/filer/kort-3.bakad',
+};
+const SPELSCEN: Spelscen = { ...SCEN, filer: { bord: '/filer/bord-1.glb', dockaTelefon: null }, rorelser: [KORTET] };
+
+test('scenen till bordet är scenen med filer och rörelser, och ett okänt fält eller en rå version nekas på varje nivå', () => {
+  assert.deepEqual(provaSpelscen(SPELSCEN), []);
+  assert.deepEqual(provaSpelscen({ ...SPELSCEN, dealer: { slag: 'stillbild' }, rorelser: [] }), []);
+  const med = (andrat: object) => provaSpelscen({ ...SPELSCEN, rorelser: [KORTET, { ...KORTET, ...andrat }] });
+  const okant = (vad: string) => [`${vad}: "id" får inte finnas här.`];
+  const fall: readonly (readonly [readonly string[], readonly string[]])[] = [
+    [provaSpelscen({ ...SPELSCEN, id: 'x' }), okant('Scenen')],
+    [provaSpelscen({ ...SPELSCEN, filer: { ...SPELSCEN.filer, id: 'x' } }), okant('Filerna')],
+    [med({ id: 'x' }), okant('Rörelse 2')],
+    [med({ mal: { id: 'x' } }), okant('Rörelse 2, målet')],
+    [med({ fran: { ...KORTET.fran, id: 'x' } }), okant('Rörelse 2, början')],
+    [provaSpelscen({ ...SPELSCEN, filer: { bord: 'blob:https://sida.example/1', dockaTelefon: null } }), ['Filerna: bordets 3D-fil saknar en adress som går att använda.']],
+    [med({ fil: null }), ['Rörelse 2: filen saknar en adress som går att använda.']],
+    // Rörelsens egen version av ankaret räknas ur innehållet och får inte nå spelaren.
+    [med({ till: { namn: 'A2M', version: 'a1b2c3' } }), ['Rörelse 2, slutet: versionen ska vara ett nummer från 1 till 9999.']],
+    [med({ till: { version: '1' } }), ['Rörelse 2, slutet: namnet saknas.']],
+    [med({ mal: { plats: 8 } }), ['Rörelse 2, målet: platsen ska vara ett heltal från 1 till 7.']],
+    [med({ val: 'bortvald' }), ['Rörelse 2: valet ska vara forval eller variant.']],
+    [provaSpelscen({ ...SPELSCEN, dealer: FILM }), ['Scenen: bara en docka har rörelser.']],
+    [provaSpelscen(SCEN), ['Filerna saknas eller har fel form.', 'Rörelserna saknas eller har fel form.']],
+  ];
+  for (const [brister, vantat] of fall) assert.deepEqual(brister, vantat);
 });
 
 const UNDERLAG: Scenunderlag = {

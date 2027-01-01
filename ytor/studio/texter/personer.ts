@@ -133,4 +133,16 @@ export const nyDealer = {
   rad: 'Fyra sätt att börja.',
   kommer: 'Kommer',
   satt,
+
+  /** Raden Filmdealer. Resten av felen är desamma som för en person. */
+  film: {
+    knapp: 'Ny filmdealer',
+    rubrik: 'Ny filmdealer',
+    namn: 'Namn',
+    hjalp: 'Namnet syns för spelarna. Skriv inte en verklig persons namn.',
+    personensNamn: 'En person i listan heter så. Skriv ett annat namn.',
+    spara: 'Spara',
+    sparad: 'Filmdealern är sparad. Den har inga klipp än.',
+    visa: 'Visa i Grå studio',
+  },
 } as const;

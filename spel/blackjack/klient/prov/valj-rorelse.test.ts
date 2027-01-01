@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FORSTA_RADERNA } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Scenrorelse } from '@scout/innehall-scener/format';
 import type { Handelse, Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Kort } from '@scout/spel-blackjack/kontrakt/lage';
 import { KORT_MED_OVERLAPP_MS, RORELSETIDER } from '@scout/spel-blackjack/kontrakt/tider';
@@ -156,4 +158,18 @@ test('insamlingen har ingen tid att hålla: varje led i sin egen fart, direkt ef
   assert.deepEqual(bord.kort, ligger);
   assert.deepEqual(steg.map(({ tidigast, fart, tar }) => [tidigast, fart, tar]), [[0, 1, []], [500, 1, ['P4H1C1', 'P4H1C2']], [1_500, 1, ['DC1']]]);
   assert.deepEqual(valjRorelser({ presentation: plan, lage: nyttLage(), rader: [], ligger }).steg.flatMap(({ tar }) => tar), ['P4H1C1', 'P4H1C2', 'DC1']);
+});
+
+test('scenens rader ger samma val som schemats, och filens adress följer med i steget', () => {
+  const rader = FORSTA_RADERNA.map(({ handling, mal, kravs, fran, till, rutor, val, hurOfta, slutord, stamning, styrs }, i): Scenrorelse => ({
+    handling, mal, kravs, fran, till, rutor, val, hurOfta, slutord, stamning, styrs, fil: `https://lager.invalid/rorelse-${i}.json`,
+  }));
+  // Klippet som sin plats i listan. Resten av steget ska vara lika.
+  const valda = <R extends Klipprad>(lista: readonly R[]) =>
+    valjRorelser({ presentation: GIVEN, lage: LAGE, rader: lista }).steg.map(({ klipp, ...steg }) => ({ ...steg, klipp: klipp && lista.indexOf(klipp) }));
+  const facit = valda(FORSTA_RADERNA);
+  assert.equal(facit.filter(({ klipp, lagger }) => klipp !== null && lagger).length, KORTEN.length);
+  assert.deepEqual(valda(rader), facit);
+  const filer = valjRorelser({ presentation: GIVEN, lage: LAGE, rader }).steg.map(({ klipp }) => klipp?.fil ?? null);
+  assert.deepEqual(filer, facit.map(({ klipp }) => (klipp === null ? null : `https://lager.invalid/rorelse-${klipp}.json`)));
 });
