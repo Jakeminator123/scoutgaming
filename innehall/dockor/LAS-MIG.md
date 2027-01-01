@@ -30,7 +30,6 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | `sparaDockversion` | En version av dockan: riggen, den tunga källan, de två lätta filerna och måtten ur bakningen (`Bakrad`). Den väntar alltid på granskning |
 | `taEmotDockversion` | Samma sak för en mottagen docka, som väljer riggen och numret själv. Samma källa, filer och mått ger samma nummer, annars det högsta plus ett. `lasDocknummer` säger vilket det blir just nu |
 | `lasDockkalla` | Den tunga filen och måtten som en version har, till att göra om de lätta filerna |
-| `oppenBakning` | Numret som nästa bakning ska sparas på: den högsta som ingen scen pekar på, annars en ny. En scens bakning är låst |
 | `sparaBakning` | En hel bakning av versionen, med alla rörelser i ett steg |
 | `godkannDockversion` | Godkänner en version som väntar, och gör dealern klar (`ready`) |
 | `dockanKlar` | Är versionen godkänd, och finns bakningen? Säger inget om filerna eller täckningen. Det prövar `provaScen` |

@@ -151,7 +151,7 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.
 - **En bild** tas emot som JPEG, PNG eller WebP och behåller sitt slag. Kopian är rätt vänd och högst 4 096 punkter, utan plats, kamera och tid. En SVG nekas, för den kan bära text och hämta annat.
 - **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
-- Rörelserna bakas inte för en mottagen docka än. `oppenBakning` i `innehall/dockor` ger numret när det görs.
+- Rörelserna bakas inte för en mottagen docka än. Numret på nästa bakning väljs av den leverans som bygger bakningen som jobb.
 
 ## Containern
 

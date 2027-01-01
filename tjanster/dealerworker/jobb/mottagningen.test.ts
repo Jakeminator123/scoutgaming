@@ -12,7 +12,7 @@ import { type BlobKlient, type Fil, filsokvag, registreraFil, skapaPrivatLager }
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { hamta, type Jobbtyp, koa, type Koder } from '@scout/grund-jobb';
 import { type Docksvar, HANDPROFILER } from '@scout/innehall-dockor/format';
-import { lasDealrarUtanPerson, lasDockor, oppenBakning, sattDealerperson, skapaDealer, sparaDockversion } from '@scout/innehall-dockor/lagring';
+import { lasDealrarUtanPerson, lasDockor, sattDealerperson, skapaDealer, sparaDockversion } from '@scout/innehall-dockor/lagring';
 import { docka } from '@scout/innehall-dockor/prov/docka';
 import { knytPerson, kravPerson, lamnaSamtycke } from '@scout/innehall-personer/lagring';
 import { nyPglite } from '@scout/prov-databas';
@@ -306,21 +306,4 @@ test('nya lätta filer ur samma källa ger en ny version, och en gång till samm
   assert.ok(forsta?.dator === gammal && andra?.dator !== gammal && andra?.telefon !== gammal, 'den sparade versionen är orörd');
   assert.deepEqual(await latta(2), klar(2));
   assert.equal((await v.versioner(UTAN)).length, 2);
-});
-
-test('nästa bakning är den högsta som ingen scen pekar på, och en ny när alla är låsta', async (t) => {
-  const v = await varld(t);
-  const { rows } = await v.admin.query<{ id: string }>("SELECT id FROM studio.dealers WHERE slug = 'dealer-1'");
-  const dealerId = rows[0]!.id;
-  const nasta = (): Promise<number> => transaktion(v.db, (tx) => oppenBakning(tx, { dealerId, version: 1 }));
-  /** En rad till, lik den som finns, med det som skiljer. */
-  const kopia = (tabell: string, vilken: string, skiljer: object) => v.admin.query(
-    `INSERT INTO studio.${tabell} SELECT (jsonb_populate_record(r, $2::jsonb)).* FROM studio.${tabell} r WHERE r.dealer_id = $1 AND ${vilken}`,
-    [dealerId, JSON.stringify(skiljer)]);
-  assert.equal(await nasta(), 2, 'fixturens scener pekar på bakning 1');
-  await kopia('motion_bakes', 'r.bake_version = 1', { bake_version: 2 });
-  assert.equal(await nasta(), 2, 'bakningen som ingen scen pekar på fylls på');
-  await kopia('scene_versions', 'r.version = 2', { version: 3, bake_version: 2 });
-  assert.equal(await nasta(), 3);
-  await assert.rejects(transaktion(v.db, (tx) => oppenBakning(tx, { dealerId, version: 9 })), { kod: 'saknas' });
 });
