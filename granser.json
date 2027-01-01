@@ -106,7 +106,9 @@
     "grund/jobb/kop.ts",
     "grund/jobb/leverantorer.ts",
     "grund/jobb/skicka.ts",
-    "grund/jobb/red-ut.ts"
+    "grund/jobb/red-ut.ts",
+    "grund/filer/blob.ts",
+    "@vercel/blob"
   ],
   "nar_aldrig": {
     "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],
