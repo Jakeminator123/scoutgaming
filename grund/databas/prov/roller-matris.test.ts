@@ -107,6 +107,14 @@ test('de hårda gränserna gäller även om SQL-filen och matrisen ändras tills
   assert.deepEqual(await vilka(SKRIVA, `${ANKARBILD} AND a.attname LIKE 'review%'`), ['studio'], 'En person granskar bilden i studion.');
   assert.deepEqual(await vilka('INSERT', ANKARBILD), ['dealerworker'], 'Bara dealerworkern lägger till en ankarbild.');
 
+  const TAGNING = "n.nspname = 'studio' AND c.relname LIKE 'film\\_take%'";
+  const SNITTET = "(n.nspname, c.relname) = ('studio', 'film_clips') AND a.attname IN ('take_id', 'cut_version', 'cut_position')";
+  assert.deepEqual(await vilka(ALLT, `${TAGNING} OR ${SNITTET}`), ['dealerworker', 'studio'],
+    'Tagningarna, stillbilderna, snitten och klippets pekare når aldrig webben eller spelservern.');
+  assert.deepEqual(await vilka('INSERT', `${TAGNING} AND c.relname <> 'film_take_cuts'`), ['dealerworker'], 'Bara dealerworkern lägger till filerna.');
+  assert.deepEqual(await vilka('UPDATE', TAGNING), ['studio'], 'En person tar bort tagningen i studion.');
+  assert.deepEqual(await vilka('UPDATE', `${TAGNING} AND a.attname NOT IN ('removed_at', 'removed_by')`), [], 'Resten är fast.');
+
   // Två funktioner som kör med ägarens rätt. Raderingen går inte att ångra: bara arbetaren får köra den, och aldrig den som
   // begär den. Den andra läser bord och rundor åt studion, som inte når play.
   const farKora = async (funktion: string): Promise<string[]> =>
