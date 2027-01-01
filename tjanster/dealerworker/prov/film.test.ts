@@ -218,7 +218,7 @@ test('leta tar bara en ensam beställning med vår referens, och ett oläsligt s
   await assert.rejects(klient.skicka(UTAN_FILER, signal, annan), NEKAR);
 });
 
-test('hamta ger läget och ett helt belopp, och det som inte går att läsa blir ett fel', async (t) => {
+test('hamta ger läget och ett helt belopp, och ett oläsligt belopp är null på ett misslyckat köp och annars ett fel', async (t) => {
   const { tjanst, klient, signal } = varld(t);
   await klient.skicka(UTAN_FILER, signal, randomUUID());
   const id = 'uppgift-1';
@@ -233,7 +233,10 @@ test('hamta ger läget och ett helt belopp, och det som inte går att läsa blir
     }
     for (const krediter of [undefined, null, '', '12', 'gratis', 12.5, -1, 2_147_483_648, Number.NaN, Infinity, true, [12], { antal: 12 }]) {
       tjanst.slutfor(id, { status, krediter });
-      await assert.rejects(klient.hamta(id, signal), NEKAR, `${status} ${String(krediter)}`);
+      const vad = `${status} ${String(krediter)}`;
+      if (lage === 'klart') await assert.rejects(klient.hamta(id, signal), NEKAR, vad);
+      // Samma svar när frågan ställs igen.
+      else for (let gang = 0; gang < 2; gang += 1) assert.deepEqual(await klient.hamta(id, signal), { lage, krediter: null }, vad);
     }
   }
   const cost = { credits: 12 };
@@ -241,15 +244,16 @@ test('hamta ger läget och ett helt belopp, och det som inte går att läsa blir
     [200, { id, status: 'EXPIRED', cost }], [200, { id, status: 'succeeded', cost }], [200, { id, status: 'constructor', cost }], [200, { id, cost }],
     [200, { id: 'uppgift-2', status: 'SUCCEEDED', cost }], [200, { status: 'SUCCEEDED', cost }], [200, { id, status: 'SUCCEEDED', cost: 12 }],
     [200, null], [200, HEMLIGT], [404, { error: HEMLIGT }], [403, { id, status: 'SUCCEEDED', cost }],
+    [200, { id: 'uppgift-2', status: 'FAILED' }], [200, { status: 'FAILED' }], [403, { id, status: 'FAILED' }],
   ];
   for (const [status, kropp] of olasliga) {
     tjanst.styr('hamta', { satt: 'svara', status, kropp });
     await assert.rejects(klient.hamta(id, signal), NEKAR, `${status} ${JSON.stringify(kropp)}`);
   }
   // Upptagen eller nere en stund: frågan får ställas igen, och det som står i svaret gäller inte.
-  for (const status of [408, 425, 429, 500, 502, 503, 504]) {
-    tjanst.styr('hamta', { satt: 'svara', status, kropp: { id, status: 'SUCCEEDED', cost } });
-    await assert.rejects(klient.hamta(id, signal), INGET_SVAR, String(status));
+  for (const status of [408, 425, 429, 500, 502, 503, 504]) for (const kropp of [{ id, status: 'SUCCEEDED', cost }, { id, status: 'FAILED', cost }, { id, status: 'FAILED' }]) {
+    tjanst.styr('hamta', { satt: 'svara', status, kropp });
+    await assert.rejects(klient.hamta(id, signal), INGET_SVAR, `${status} ${JSON.stringify(kropp)}`);
   }
   tjanst.styr('hamta', { satt: 'bryt' });
   await assert.rejects(klient.hamta(id, signal), INGET_SVAR);
