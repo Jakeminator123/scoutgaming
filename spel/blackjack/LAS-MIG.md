@@ -19,7 +19,7 @@ Reglerna för blackjack och de ord som servern och klienten delar. Formen är ge
 | `karna/runda.ts` | Handens och rundans regler | nej |
 | `karna/skobevis.ts` | Beviset för att skons ordning låstes före första kortet och inte ändrades | nej |
 | `karna/regler.ts` | `newGame`, `step` och `publicView`: kommando in, nytt läge, händelser och effekter ut | nej |
-| `spelbord/` | Bordet på servern: kommandon, klockhändelser, avräkning, spelversion och skobevis | bara genom `./spelbord` |
+| `spelbord/` | Bordet på servern: kommandon, klockhändelser, avräkning, spelversion och skobevis | bara genom `./spelbord`. `./spelbord/spelversion` är en smal dörr för den som bara ska pröva talen i en spelversion, till exempel studion, som aldrig får nå plånboken |
 | `spelbord/provhand.ts` | Tolv fasta händer med fasta kort, ett steg i taget | bara genom `./spelbord/provhand` |
 | `prov/` | Proven för alla delar | nej |
 

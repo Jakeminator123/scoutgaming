@@ -45,6 +45,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
 | `/studio/1-input` | Personerna: *Ny person* med ett påhittat namn, *Läs texten* och *Samtycket är lämnat*. Texten är ett utkast, så kortet står kvar på *Samtycke saknas*. *Radera allt om personen* tar bort personen, inom omkring 15 sekunder. *Ny filmdealer* längst ned sparar en dealer utan klipp, och *Visa i Grå studio* visar den i listan |
 | `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja, och under *Film* de filmdealrar som är skapade på steg 1. Valen står i adressen. *Spela en hel hand* låter dockan dela en hand till slutet. Under *Visa mer* väljer du hand, stegar, läser vad dockan gjorde, trycker på ett kort och läser vad som saknas |
+| `/studio/5-lagg-ut` | *Lägg ut* för scenen som du sparade i steg 4: välj bolag, läs vad som händer och tryck. Kvittot leder till Scouts lobby. Kräver `--med-spel`, annars säger sidan att dealern inte är inlagd. Ett rum som inte är inlagt är också en brist |
 | `/studio/bibliotek/scener` | *Dina scener*: de sparade scenerna med bild, namn och läge. *Öppna* går till steg 4, och *Lägg undan* flyttar kortet till *Undanlagda*. Med `--med-spel` finns utlagda scener |
 | `/studio/3-rorelser/tagningsplan` | Tagningsplanen: tagningar, direktiv, sekunder och pris. *Provdealer på film* finns med `--med-spel`. Inget går att köpa |
 | `/studio/2-docka` | Ladda upp en egen docka: dra in en 3D-fil, svara *Nej* på om en verklig person syns och tryck *Ladda upp* |
@@ -381,7 +382,7 @@ Fyra filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `studi
 | Fil | Prövar | Portar |
 |---|---|---|
 | `start.test.ts` | Hälsan, inloggningen, varje sida mot sju konton, bolagets och chefens sidor, samma bygge utan databas, och stängningen | De vanliga, från 4440 |
-| `studion.test.ts` | Studion: de fem stegen, steg 1 och 3, tagningsplanen, utloggningen på ett steg, och samma bygge utan studion eller dess databas | 4540–4564, fem i taget. De två sista fallen startar också en webb på de vanliga |
+| `studion.test.ts` | Studion: de fem stegen, steg 1, 3 och 5, tagningsplanen, utloggningen på ett steg, och samma bygge utan studion eller dess databas | 4540–4564, fem i taget. De två sista fallen startar också en webb på de vanliga |
 | `gra-studion.test.ts` | Den grå studion, steg 4: valen, egna filmklipp, ett nekat konto, ett kort som klickas, en hel hand, och att spara en scen. Också uppladdningen av en egen docka | 4565–4589, fem i taget |
 | `spelaren.test.ts` | Spelarens väg: lobbyn, registreringen och bordet | 4490–4514, fem i taget |
 
@@ -409,6 +410,7 @@ Fyra filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `studi
 - **Kartan på steg 3** prövas med `startat/studion/kartan.ts`, i ett fall under tio sekunder. Det väntar på attributen `data-stadium`, `data-ruta` och `data-vald`, aldrig på en tid, och nämner inget antal ur listan. Vad kartan räknar prövas i `ytor/studio`.
 - **Att spela på kartan** prövas med `startat/studion/spela-pa-kartan.ts`, i ett fall under tio sekunder direkt efter kartans: inget hämtas före trycket, ett klipp och sedan tre i följd, en rörelse som ger 404, och 320 punkter. Det väntar på `data-varv` och läser `data-spelade` i samma stund, aldrig på en tid: utan grafikkort går en rörelse flera gånger långsammare. Bildernas klocka går fyra gånger fortare i just det fallet, och det säger därför inget om dockans fart. Konsolen läses före steget med 404.
 - **Att spara en scen** prövas med `startat/studion/scenerna.ts`, i det sista fallet av `gra-studion.test.ts`: med tangentbordet från steg 4 till *Dina scener* och tillbaka, omladdningen, *Ångra*, *Lägg undan*, krocken i två flikar och 390 punkter. Stegen håller inne 3D-koden och väntar bara på text och val. Fallet lämnar en sparad scen efter sig. Vem som får spara, och vad som sparas, prövas i `scenrutterna.test.ts` bredvid.
+- **Att lägga ut en scen** prövas med `startat/studion/lagg-ut.ts`, i fallet efter tagningsplanen: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, dubbelt Enter, kvittot, och 390 och 320 punkter. Startinnehållet med provdockan läggs in under inloggningen. Stegen håller inne 3D-koden och väntar bara på text och val. Fallet lämnar en utlagd scen och ett öppet spel hos Scout efter sig, så ett fall som kräver en tom lobby ska ligga före. Vem som får lägga ut, och vad som skrivs, prövas i `scenrutterna.test.ts`.
 - **Studions rutter för filer** prövas i `startat/studion/uppladdningen.test.ts`: rutternas egna filer mot en riktig databas och fillagret, utan webb och Chrome. Där står grinden för filer med en person, samtycket, slutanropet och vem som får hämta. En ny rutt för filer prövas där, med ett avtryck av tabellerna före och efter varje nej. De är inte med i provet av varje rutt mot sju konton, som bara läser webbens.
 - **Studions rutt för klippvalen** prövas i `startat/studion/klippvalen.test.ts`, på samma sätt: vem som får spara, de tre slagen, omförsöket, varje nej och kropparna med fel form.
 - **Studions tagningsplan** prövas i `startat/studion/tagningsplanen.test.ts`, på samma sätt: vem som ser den, rätt dealers klipp och direktiv, och samma svar för ett okänt id, en docka och en pensionerad dealer.
@@ -471,6 +473,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 - **Nära gränsen:** *den grå studion med bara tangentbordet* tog över 30 sekunder i 6 av 13 körningar i det gamla jobbet, som mest 32,6. I det egna jobbet tog det 26,6 i den första körningen, och det är talet i tabellen. Tar det mer än 30 där delas flödet, vid stället där det första fönstret stängs.
 - **De två jobben är mätta en gång,** i den första körningen i CI efter delningen: provsteget tog 86 sekunder i `klick-studion-1` och 71 i `klick-studion-2`, och hela jobben 107 och 88. Raderna är det längsta av den körningen och de äldre. Hämtningen och starten räknas i båda, med samma tal: i körningen tog de 17 och 20 sekunder i det första jobbet och 14 och 27 i det andra.
 - **Inte mätt i CI än:** *spara scenen*. Talet är den längsta av åtta körningar på en fullt lastad egen dator (8,6 till 18,2). Rätta raden efter första körningen i CI.
+- **Inte heller mätt i CI:** *steg 5*. Raden är budgetens tak och inget uppmätt tal. På en egen dator tog fallet 8,9 till 33,3 sekunder i sju körningar, och över 30 i en av dem, när datorn var fullt lastad. Rätta raden efter första körningen i CI. Tar det mer än 30 där delas flödet vid kvittot.
 - **De andra filerna** i `klick-studion-2` går samtidigt och tar under 10 sekunder var, utöver sin databas. De räknas inte.
 
 #### `klick-studion-1`
@@ -489,6 +492,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | steg 3: summan är stadiernas, en ruta väljs med bara tangentbordet, ett hål säger varför, och ett bolag ser inget | 4,4 |
 | steg 3: det valda klippet och dess grannar spelas med dockan, inget hämtas före trycket, och en rörelse som saknas stör inte kartan | 9,6 |
 | tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter | 2,6 |
+| steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning | 30 |
 | utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404 | 2,8 |
 | når studion inte sin databas kan den som bara har studion logga ut på felsidan | 3,3 |
 
@@ -561,6 +565,8 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | `startat/studion/hel-hand.ts` | Stegen på en hel hand i den grå studion, efter `klicka-kort.ts` |
 | `startat/studion/planen.ts` | Stegen på studions tagningsplan: länken, byte av dealer, direktiven, priset och 390 punkter |
 | `startat/studion/scenerna.ts` | Stegen för att spara en scen: steg 4, *Dina scener* och krocken i två flikar |
+| `startat/studion/lagg-ut.ts` | Startinnehållet med provdockan, och stegen för att lägga ut en scen: från steg 4 till Scouts lobby |
+| `startat/studion/lagg-ut-rutterna.ts` | Stegen för förkontrollen och *Lägg ut* mot databasen, till `scenrutterna.test.ts` |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/sidan/dealern.ts` | Stegen till provet av dealern vid bordet, och given som provet skriver |

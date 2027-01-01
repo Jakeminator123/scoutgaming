@@ -1,5 +1,5 @@
-// Studion i Chrome, genom den startade webben: de fem stegen, personerna, dealern, kartan, tagningsplanen, och webben när studion
-// saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
+// Studion i Chrome, genom den startade webben: de fem stegen, personerna, dealern, kartan, tagningsplanen, Lägg ut, och webben när
+// studion saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
 // Ett nytt fall för studion läggs här, men ett för den grå studion i gra-studion.test.ts. Chefen och bolaget står i start.test.ts
 // och spelaren i spelaren.test.ts, i ../sidan. Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -11,6 +11,7 @@ import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from 
 import { provaFilmdealern } from './filmdealern.ts';
 import { GRA_STUDION } from '../sidan/gra-studio.ts';
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
+import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
@@ -18,7 +19,7 @@ import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4540, 4545, 4550, 4555, 4560];
-const { igang, adress, scout, bolagets, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt } = await startaProvet({ port: PORTAR });
+const { igang, adress, scout, bolagets, pool, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt } = await startaProvet({ port: PORTAR });
 const { databas } = igang;
 
 test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress som inte finns ger 404', async () => {
@@ -207,6 +208,20 @@ test('tagningsplanen: från studions första sida, byte till filmdealern visar d
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaTagningsplanen(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning', async (t) => {
+  const loggaIn = async () => {
+    const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+    t.after(stangFonster);
+    await fyllOchSkicka(sida, scout.namn, scout.losenord);
+    await framme(sida, '/logga-in/roll');
+    return { sida, fel };
+  };
+  // Provdockan görs i kod och kan ta längre tid än alla stegen, så den läggs in under inloggningen.
+  const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool)]);
+  await provaLaggUt(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });
 

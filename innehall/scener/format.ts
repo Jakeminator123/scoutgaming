@@ -83,8 +83,8 @@ export type Dealerscen = {
 
 /**
  * `id` är dealerns, eller scenens när den saknar dealer. `sceneId`, `version`, `form` och `forval` är den scens som bolaget fick
- * först med dealern. `scener` är alla bolagets scener med den, och `perScen` är samma scener med sina egna uppgifter, båda i den
- * ordning bolaget fick dem. Ingen av dem är prövad: `provaScen` säger om en scen får läggas ut. `bild` är stillbilden ur den
+ * senast med dealern. `scener` är alla bolagets scener med den, och `perScen` är samma scener med sina egna uppgifter, båda med
+ * den senast tilldelade först. Ingen av dem är prövad: `provaScen` säger om en scen får läggas ut. `bild` är stillbilden ur den
  * första av scenerna som har en.
  */
 export type Dealerval = Dealerscen & {

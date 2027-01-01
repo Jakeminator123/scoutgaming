@@ -81,17 +81,17 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   '5-lagg-ut': {
     namn: 'Lägg ut',
     rad: 'Välj vilka bolag som får scenen',
-    ingress: 'Här ska den färdiga scenen ut till bolagen.',
+    ingress: 'Välj vilka bolag som ska få scenen. Innan du trycker ser du vilka spel som byter.',
     delar: [
       { namn: 'Scout', rad: 'Är förvalt. Spelet öppnas direkt.' },
       { namn: 'Andra bolag', rad: 'De får scenens dealer, bakgrund och bord bland sina val.' },
-      { namn: 'Ifyllt åt dig', rad: 'Spelets namn, språk och gräns för insatsen.' },
+      { namn: 'Spelen som redan visar scenen', rad: 'De byter vid nästa runda. Bolagets egna val är kvar.' },
     ],
     gor: 'Du väljer ett eller flera bolag och trycker en gång.',
     lamnar: 'Scenen från steg 4.',
     ut: 'Ett spel hos Scout, och fler val för de andra bolagen.',
     knapp: 'Lägg ut',
-    byggs: 'Kommer senare i bygget: att lägga ut till bolagen (etapp 6).',
+    byggs: 'Kommer senare i bygget: en riktig bild av scenen (etapp 6).',
   },
 };
 
