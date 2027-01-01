@@ -977,7 +977,7 @@ test('dubbla tryck och en kollegas tryck ger ett jobb, och ett sent tryck ger ta
 });
 
 type Sidan = {
-  dealrar: readonly { id: string }[]; vald: unknown; person: unknown; jobb: { id: string; lage: string } | null;
+  dealrar: readonly { id: string }[]; vald: unknown; person: unknown; jobb: { id: string; lage: string; fraga: Tagningskropp | null } | null;
   tagningar: readonly { id: string; skapad: Date }[]; oppnad: unknown; filmer: readonly unknown[];
 };
 const { lasTagningssidan, personlaget } = await studionsFil<{
@@ -1061,6 +1061,43 @@ test('sidan visar bara den valda dealerns jobb och tagningar, och aldrig en rör
   const efter = await sidan({ dealer, tagning: fore });
   assert.deepEqual([efter.oppnad, efter.tagningar.map(({ id }) => id)], ['saknas', [tagning]]);
 });
+
+test('en film vars läsning avbröts står kvar på dealerns sida, och först när samma film är läst går dealern att knyta', () => medOppenGrind(async () => {
+  const [{ id: person }, dealer] = [await nyPerson(), await nyFilmdealer()];
+  const [avbruten, trasig, ny] = [await registrera('filmklipp', null), await registrera('filmklipp', null), await registrera('filmklipp', null)];
+  /** Sidan utan jobb i adressen, som när man har gått därifrån och kommer tillbaka. */
+  const sidans = async () => (await lasTagningssidan(studions, new URLSearchParams({ dealer }))).jobb;
+  const knytning = async (): Promise<Utfall> => svarade(await anropa(KNYT, 'POST', `dealrar/${dealer}/person`, { id: dealer }, 'scout', { person }));
+  const koad = async (kropp: Tagningskropp): Promise<string> => (await last(await las('scout', kropp))).jobb!;
+  const sluta = (id: string, lage: 'cancelled' | 'failed', fel: string) =>
+    admin.query('UPDATE studio.jobs SET status = $2, last_error = $3, finished_at = now() WHERE id = $1', [id, lage, fel]);
+
+  const val = valbaraFilmer()[0]!.id;
+  const fragan = kroppen(dealer, avbruten, { kort: false, genererad: true, foljd: [val, val] });
+  const forsta = await koad(fragan);
+  assert.equal(await sidans(), null, 'en film som läses står bara i sin egen adress');
+  await sluta(forsta, 'cancelled', 'avbruten');
+  // En ny film som läses klart, och en som inte duger, ändrar inte att den första är oläst.
+  const andra = await koad(kroppen(dealer, ny));
+  await sparad(dealer, ny);
+  await gorKlart(andra);
+  await sluta(await koad(kroppen(dealer, trasig)), 'failed', 'underlag');
+  assert.deepEqual(await knytning(), [409, 'inaktuell']);
+  const kvar = await sidans();
+  assert.deepEqual([kvar?.id, kvar?.lage, kvar?.fraga], [forsta, 'cancelled', fragan]);
+
+  const igen = await koad(kvar!.fraga!);
+  assert.notEqual(igen, forsta);
+  await sluta(igen, 'failed', 'lagring');
+  assert.deepEqual([(await sidans())?.id, await knytning()], [igen, [409, 'inaktuell']]);
+  const sist = await koad(fragan);
+  await sparad(dealer, avbruten);
+  await gorKlart(sist);
+  assert.equal(await sidans(), null);
+  assert.deepEqual(await knytning(), [200, { dealer: { id: dealer } }]);
+  const { rows } = await admin.query('SELECT DISTINCT asset_id AS fil FROM studio.person_files WHERE person_id = $1 AND asset_id = ANY ($2::uuid[])', [person, [avbruten, trasig, ny]]);
+  assert.equal(rows.length, 3, 'raderingen av personen når alla tre');
+}));
 
 // En egen docka --------------------------------------------------------------------------------------------------
 

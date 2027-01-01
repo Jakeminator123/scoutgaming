@@ -236,10 +236,11 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `page.tsx` | Väljer på servern vad som visas: dealern, förloppet, tagningen eller uppladdningen |
 | `ladda-upp.tsx`, `inlasning.ts` | Frågorna och uppladdningen. `inlasning.ts` prövar filmen före uppladdningen och frågar rutten, utan React |
 | `foljden-val.tsx`, `foljden.ts` | Vad dealern gör, i ordning. `foljden.ts` räknar vad som går att välja, utan React |
-| `forloppet.tsx` | Jobbet medan filmen läses, och vad filmen ska uppfylla när den inte duger |
+| `forloppet.tsx` | Jobbet medan filmen läses, *Försök igen* när läsningen inte gick, och vad filmen ska uppfylla när den inte duger |
 | `oppnad.tsx` | Tagningen. Remsan rullar i sin egen ram, också med piltangenterna |
 
 - **Adressen bär allt:** `?dealer=<id>`, och `jobb` eller `tagning`. Sidan går att ladda om medan filmen läses. Bara id:n, aldrig ett namn.
+- **En film som inte blev läst står kvar hos dealern,** också utan `jobb` i adressen: avbruten, eller fel av något annat än filmen. *Försök igen* läser samma fil med samma svar. En ny uppladdning är en annan fil, och så länge en film är oläst går dealern inte att knyta till en person. Gäller en dealer utan person.
 - **En dealer som är en verklig person** får ett besked i stället för uppladdningen när grinden är stängd eller personens ja saknas.
 - **Följden är frivillig.** Utan den, eller när rörelserna inte går ihop, sparas tagningen utan snitt och sidan säger det.
 - **Webbläsarens prov är en hjälp.** Jobbet i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md) prövar filmen igen, och är det som gäller.

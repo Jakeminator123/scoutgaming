@@ -23,6 +23,7 @@ import { korForsok, type Omvarld, TIDER } from '../forsok.ts';
 import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
 import { INGET_OFFENTLIGT, type Jobbfacit, jobbraden, laggInUnderlag, nyPerson } from '../prov/hjalp.ts';
+import { grinden } from '../prov/hjalp-leverantor.ts';
 import { JOBBKODER } from './index.ts';
 import { laggInDealern, RIGG } from './startinnehall/dealern.ts';
 
@@ -138,6 +139,7 @@ const klar = (version: number, tal: Record<string, number> = {}): unknown[] => [
 const nej = (steg: Docksvar, tal: Record<string, number> = {}): unknown[] => ['succeeded', { steg, tal }];
 
 test('en docka av en person ger en version som väntar, privata filer med personens märke och inget namn i dem', async (t) => {
+  grinden(t)(true);
   const v = await varld(t);
   assert.deepEqual((await lasDealrarUtanPerson(v.studio)).map(({ id }) => id).includes(MED), false, 'personen är knuten');
   const fil = await v.laggUpp(721, 'dockor', MED_NAMN, GLB, A.id);
@@ -180,6 +182,7 @@ test('utan handprofil sparas inget, och samma jobb med storleken ger versionen',
 });
 
 test('ett avbrott efter en fil, ett vid avslutet och samma docka en gång till ger en version och inga dubbla filer', async (t) => {
+  grinden(t)(true);
   const v = await varld(t);
   const fil = await v.laggUpp(724, 'dockor', MED_NAMN, GLB, A.id);
   const mal = `dealer/${MED}/fil/${fil}`;
@@ -209,6 +212,7 @@ test('ett avbrott efter en fil, ett vid avslutet och samma docka en gång till g
 // Numret räknas ut när alla filer är sparade, precis före transaktionen som sparar versionen.
 for (const [nar, filer] of [['efter den första filen', 1], ['när numret räknas ut', 2]] as const) {
   test(`ett ja som tas tillbaka ${nar} sparar ingen version`, async (t) => {
+    grinden(t)(true);
     const v = await varld(t);
     const fil = await v.laggUpp(725, 'dockor', MED_NAMN, GLB, A.id);
     const jobbId = await v.koa('ta-emot-docka', `dealer/${MED}/fil/${fil}`, { handprofil: null }, true);
@@ -219,7 +223,42 @@ for (const [nar, filer] of [['efter den första filen', 1], ['när numret räkna
   });
 }
 
+test('med stängd grind läser inget av jobben en persons fil, och stängs den mitt i sparas ingen fil till', async (t) => {
+  const oppna = grinden(t);
+  const v = await varld(t);
+  const kalla = await v.laggUpp(733, 'dockor', MED_NAMN, GLB, A.id);
+  const gammal = await v.laggUpp(734, 'dockor', Buffer.from('en äldre lätt fil'), GLB, A.id);
+  const farg = sharp({ create: { width: 8, height: 8, channels: 3, background: '#808080' } });
+  const bild = await v.laggUpp(735, 'personer', await farg.png().toBuffer(), 'image/png', A.id);
+  const rad = { hand_profile: 'man', hand_profile_version: 3, scene_height_mm: 1_700, footrest_mm: 12, profile_revision: 1, code_version: 'prov-1' };
+  await v.iStudion((tx) => sparaDockversion(tx, { dealerId: MED, version: 1, riggId: RIGG.id, kalla, dator: gammal, telefon: gammal, kallhojdMm: 1_720, rad }));
+  const jobben = {
+    'ta-emot-docka': [`dealer/${MED}/fil/${kalla}`, { handprofil: null }], 'tvatta-bild': [`person/${A.id}/fil/${bild}`, { fil: bild }],
+    'latta-varianter': [`dealer/${MED}/1`, { dealer: MED, version: 1 }],
+  } as const;
+  const kor = async (typ: keyof typeof jobben): Promise<Jobbfacit> => {
+    const [mal, payload] = jobben[typ];
+    return v.varv(await v.koa(typ, mal, payload, true));
+  };
+  const sparat = async (): Promise<number[]> => [(await v.versioner(MED)).length, (await v.nyaFiler()).length, (await v.underlag()).length];
+  const alla = Object.keys(jobben) as (keyof typeof jobben)[];
+  for (const typ of alla) {
+    const { lage, fel } = await kor(typ);
+    assert.deepEqual([lage, fel, await sparat()], ['failed', 'samtycke', [1, 0, 0]], typ);
+  }
+
+  oppna(true);
+  v.krokar.efterFil = async () => oppna(false);
+  const { lage, fel } = await kor('ta-emot-docka');
+  assert.deepEqual([lage, fel, await sparat()], ['failed', 'samtycke', [1, 1, 0]], 'stängd efter den första filen');
+  v.krokar.efterFil = async () => {};
+  // Samma jobb med öppen grind. Annars hade nejen ovan kunnat bero på något annat.
+  oppna(true);
+  for (const typ of alla) assert.partialDeepStrictEqual(await kor(typ), { lage: 'succeeded', framsteg: { steg: 'klar' } }, typ);
+});
+
 test('en fil som inte bär precis jobbets person tas aldrig emot', async (t) => {
+  grinden(t)(true);
   const v = await varld(t);
   const hennes = await v.laggUpp(731, 'dockor', MED_NAMN, GLB, A.id);
   const ingens = await v.laggUpp(732, 'dockor', docka(), GLB, null);
@@ -230,6 +269,7 @@ test('en fil som inte bär precis jobbets person tas aldrig emot', async (t) => 
 });
 
 test('en bild blir rätt vänd, högst 4 096 punkter och utan plats och kamera, och en SVG nekas', async (t) => {
+  grinden(t)(true);
   const v = await varld(t);
   const bild = await sharp({ create: { width: 5_000, height: 50, channels: 3, background: '#808080' } })
     .withExif({ IFD0: { Make: 'Provkamera' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '59/1 20/1 0/1' } })

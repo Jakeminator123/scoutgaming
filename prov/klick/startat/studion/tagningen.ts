@@ -6,8 +6,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
 import { filsokvag, registreraFil } from '@scout/grund-filer';
+import { koa } from '@scout/grund-jobb';
+import { avtryckFor, valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
 import { sparaSnitt, sparaStillbilder, sparaTagning } from '@scout/innehall-filmklipp/lagring';
 import type { Snittled } from '@scout/innehall-filmklipp/tagning';
+import { type Tagningsjobb, tagningsmal } from '@scout/innehall-filmklipp/tagningsjobb';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Locator, Page } from 'playwright-core';
 import { FILMDEALER } from '../../startprogram/filmdealern.ts';
@@ -76,6 +79,17 @@ function laggInTagningen(pool: Databaspool, av: string): Promise<string> {
   });
 }
 
+/** En film vars läsning avbröts. Jobbet köas och avbryts i samma transaktion, så att dealerworkern aldrig hinner ta det. */
+const laggInAvbruten = (pool: Databaspool, av: string): Promise<Tagningsjobb> => transaktion(pool, async (tx) => {
+  const val = valbaraFilmer().find(({ handling }) => handling === 'till-skon')!.id;
+  const jobbet = { dealer: FILMDEALER.id, fil: await nyFil(tx, 'video/mp4'), kort: true, genererad: false, foljd: avtryckFor([val])! };
+  const { jobb } = await koa(tx, {
+    typ: 'las-tagning', payload: jobbet, bestallning: null, mal: tagningsmal(jobbet), person: null, efter: null, skapadAv: av, nu: new Date(),
+  });
+  await tx.query("UPDATE studio.jobs SET status = 'cancelled', last_error = 'avbruten', finished_at = now() WHERE id = $1", [jobb.id]);
+  return jobbet;
+});
+
 /** Kräver en inloggad utvecklare, och filmdealern ur laggInFilmdealern. `pool` är databasens ägare. Ger tagningens adress. */
 export async function provaTagningen(sida: Page, adress: string, pool: Databaspool, anvandarnamn: string): Promise<string> {
   const skickat: string[] = [];
@@ -114,7 +128,9 @@ export async function provaTagningen(sida: Page, adress: string, pool: Databaspo
   // Det som sidan ritar först när dess kod är igång. Sedan svarar den på tangenterna.
   const oppnaFoljden = innehall.getByRole('button', { name: 'Säg vad dealern gör' });
   const rorelsen = innehall.getByRole('combobox', { name: 'Vad dealern gör' });
-  await sida.waitForFunction((knapp) => knapp !== null && Object.keys(knapp as object).some((namn) => namn.startsWith('__reactProps')), await oppnaFoljden.elementHandle());
+  const svarar = async (knapp: Locator): Promise<unknown> =>
+    sida.waitForFunction((en) => en !== null && Object.keys(en as object).some((namn) => namn.startsWith('__reactProps')), await knapp.elementHandle());
+  await svarar(oppnaFoljden);
   await oppna(oppnaFoljden, 'Säg vad dealern gör');
   await harFokus(rorelsen);
   await sida.keyboard.press('Enter');
@@ -161,6 +177,18 @@ export async function provaTagningen(sida: Page, adress: string, pool: Databaspo
   await felfri('förloppet');
 
   const { rows: [konto] } = await pool.query<{ id: string }>('SELECT account_id AS id FROM identity.account_logins WHERE name_key = $1', [anvandarnamn]);
+  // En läsning som avbröts står kvar hos dealern, och Försök igen köar samma film med samma svar.
+  const avbruten = await laggInAvbruten(pool, konto!.id);
+  await sida.goto(`${adress}${SIDAN}?dealer=${FILMDEALER.id}`);
+  await innehall.getByRole('heading', { name: 'Filmen lästes inte' }).waitFor();
+  const igen = innehall.getByRole('button', { name: 'Försök igen' });
+  await svarar(igen);
+  await oppna(igen, 'Försök igen');
+  await sida.waitForURL((nu) => nu.searchParams.has('jobb'));
+  await harFokus(innehall.getByRole('heading', { name: /^Filmen (?:läses|lästes inte)$/ }));
+  const { rows: omkoade } = await pool.query('SELECT payload FROM studio.jobs WHERE id = $1', [new URL(sida.url()).searchParams.get('jobb')]);
+  assert.deepEqual(omkoade, [{ payload: avbruten }]);
+
   const tagning = await laggInTagningen(pool, konto!.id);
   // Utan jobbet i adressen: när det tar slut flyttar sidan fokus, och det får inte hända mellan Tab och Enter.
   await sida.goto(`${adress}${SIDAN}?dealer=${FILMDEALER.id}`);

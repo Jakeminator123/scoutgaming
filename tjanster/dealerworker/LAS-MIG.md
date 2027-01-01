@@ -123,7 +123,7 @@ Studion köar `las-tagning` för en film som är uppladdad. Uppgiften är `Tagni
 - **Koderna:** `underlag` är en film som inte duger, är borta eller redan är någon annans tagning. `samtycke` är en stängd grind, ett ja som saknas och en film som inte är dealerns persons. Skärmen gör meningen.
 - **Framsteget är** `{ steg, tal }` med stegen `hamtar`, `laser` och `sparar`. Bara `sparar` har tal: `klara` och `alla`, i bilder.
 - **Går följden inte ihop sparas tagningen utan snitt.** Det är inget fel: snittet görs då för hand.
-- Lokalt får dealerworkern aldrig `PERSONFILER_OPPNA` av `prov/klick/start.ts`, så en film av en person ger `samtycke` där.
+- Lokalt får dealerworkern aldrig `PERSONFILER_OPPNA` av `prov/klick/start.ts`, så en film, en docka eller en bild av en person ger `samtycke` där.
 
 ## Ta emot en docka
 
@@ -140,6 +140,7 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Ett nej om filen är ett svar, aldrig ett fel.** Jobbet blir klart, och svaret är steget i dess sista framsteg (`Docksvar`). Kastar koden skickas framsteget aldrig, och skärmen hade inte fått veta varför. `Jobbstopp` är bara för lagret, personens ja och ett underlag som är borta.
 - **Talen i framsteget:** `ogonMun` och `namnBort` är 1 när det gäller. `version` är numret. `narmast` är platsen i `HANDPROFILER` och kommer bara med svaret `handstorlek`.
 - **Versionens nummer räknas ut före avslutet,** för framsteget skickas innan raden skrivs. Tar någon annan numret emellan sparas inget, och jobbet görs om.
+- **Grinden för filer med en person prövas igen,** innan jobbet läser en fil av en person och före varje ny fil. Studion prövade den när jobbet köades. Är den stängd blir det `samtycke`, som för en film.
 - **Personens ja prövas när jobbet börjar, före varje fil och i transaktionen som sparar.** Låsen tas i ordningen person, dealer, filer.
 - **Filens rad skrivs före filen, i en egen transaktion** (`sparaFil`). Bryts jobbet mitt i hittar raderingen av personen filen ändå. Id:t räknas ur innehållet och den som filen hör till, så ett omförsök ger samma fil.
 - **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.

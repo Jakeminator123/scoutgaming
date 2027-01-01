@@ -23,7 +23,7 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./tagningspris` | `prisFor` räknar priset för en tagning och `summera` lägger ihop flera, i hela tal |
 | `./tagningsjobb` | Jobbet som läser en uppladdad film: uppgiften (`lasTagningsjobb`), målet i kön (`tagningsmal`) och vad filmen måste klara (`provaTagningsfilm`), med en mening som går att visa |
 | `./stillbilder` | `valjStillbilder` säger vilka rutor i en tagning som blir bilder |
-| `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), och vägen tillbaka till listans avtryck (`avtryckFor`). Bara för servern: listan drar med sig alla avtryck |
+| `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), vägen tillbaka till listans avtryck (`avtryckFor`), och från dem till valen (`idFor`). Bara för servern: listan drar med sig alla avtryck |
 
 ## Det här gäller
 

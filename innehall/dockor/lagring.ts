@@ -98,15 +98,15 @@ export async function lasFilensDealrar(db: Las, filId: string): Promise<readonly
 }
 
 /**
- * Filerna som är inlämnade till dealern, en docka eller en film, var och en efter sitt senaste jobb. `version`: filen är en del av
+ * Filerna som är inlämnade till dealern, en docka eller en film, var och en med sitt senaste jobb. `version`: filen är en del av
  * dealern. `utanfor`: jobbet har svarat, och inget hos dealern pekar på den. Den är nekad, eller så är källan en tvättad kopia.
  * `vantar`: jobbet har inte svarat, eller väntar på en storlek. En fil som är begärd bort är inte med.
  */
-export async function lasInlamnade(db: Las, dealerId: string): Promise<readonly { fil: string; lage: 'version' | 'utanfor' | 'vantar' }[]> {
+export async function lasInlamnade(db: Las, dealerId: string): Promise<readonly { fil: string; jobb: string; lage: 'version' | 'utanfor' | 'vantar' }[]> {
   krav(arId(dealerId));
   return fraga(
     db,
-    `SELECT DISTINCT ON (j.target_key) a.id AS fil, CASE
+    `SELECT DISTINCT ON (j.target_key) a.id AS fil, j.id AS jobb, CASE
       WHEN j.status IN ('queued', 'running') THEN 'vantar'
       WHEN EXISTS (SELECT FROM studio.dealer_files f WHERE f.dealer_id = $1::uuid AND f.asset_id = a.id) THEN 'version'
       WHEN j.status = 'succeeded' AND j.progress ->> 'steg' <> 'handstorlek' THEN 'utanfor'

@@ -6,6 +6,7 @@ import { type Fil, FilFel, type FilFelKod, filsokvag, lasFil, registreraFil, typ
 import type { Hamtat } from '@scout/grund-jobb';
 import { PersonFel, type Personfelkod } from '@scout/innehall-personer/fel';
 import { kravPerson } from '@scout/innehall-personer/lagring';
+import { personfilerOppna } from '../miljo.ts';
 import { type Jobbkod, Jobbstopp } from '../typer.ts';
 
 export type Val = Parameters<Jobbkod>[0];
@@ -37,10 +38,16 @@ export function idUr({ payload, mal }: Pick<Hamtat, 'payload' | 'mal'>, ord: 'de
   return id;
 }
 
+/** Studion prövar grinden när jobbet köas. Stängs den medan jobbet väntar läses ingen fil av en person, och ingen ny sparas. */
+function kravGrinden(personId: string | null): void {
+  if (personId !== null && !personfilerOppna()) throw new Jobbstopp('samtycke');
+}
+
 /** Jobbets fil ur registret. Den ska ligga i det privata lagret, ha sitt slag och bära precis jobbets person. */
 export async function lasPost({ hamtat, db }: Val, id: string, slag: Slag): Promise<Privat> {
   const fil = await lasFil(db, id);
   if (fil.store !== 'blob' || fil.slag !== slag || fil.personId !== hamtat.personId) throw new Jobbstopp('underlag');
+  kravGrinden(hamtat.personId);
   return { ...fil, store: 'blob' };
 }
 
@@ -63,6 +70,7 @@ export async function sparaFil(
   ny: { innehall: Uint8Array; slag: 'dockor' | 'personer'; contentType: string; av: string },
 ): Promise<string> {
   const { innehall, slag, contentType, av } = ny;
+  kravGrinden(personId);
   const sha256 = createHash('sha256').update(innehall).digest('hex');
   const id = idAv([slag, av, personId, sha256]);
   const fil: Privat = { id, slag, store: 'blob', path: filsokvag(slag, id, sha256, contentType), sha256, bytes: innehall.byteLength, contentType, personId };

@@ -55,3 +55,10 @@ export function avtryckFor(ids: readonly string[], lista: Lista = LISTA): readon
   const avtryck = ids.flatMap((id) => valda.get(id)?.rad.avtryck ?? []);
   return avtryck.length === ids.length ? avtryck : null;
 }
+
+/** Id:na i samma ordning som avtrycken, alltså vägen tillbaka från `avtryckFor`. Null när en film inte längre går att välja. */
+export function idFor(avtryck: readonly string[], lista: Lista = LISTA): readonly string[] | null {
+  const idn = new Map([...valen(lista)].map(([id, { rad }]) => [rad.avtryck, id]));
+  const ids = avtryck.flatMap((ett) => idn.get(ett) ?? []);
+  return ids.length === avtryck.length ? ids : null;
+}
