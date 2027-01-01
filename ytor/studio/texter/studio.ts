@@ -55,7 +55,7 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
     lamnar: 'Inget nytt. Rörelserna som redan finns hämtas åt dig.',
     ut: 'En karta över det som finns och det som saknas.',
     knapp: 'Öppna kartan',
-    byggs: 'Kommer senare i bygget: att ändra korten på kartan (etapp 6).',
+    byggs: 'Kommer senare i bygget: att skriva vad dealern ska göra och flytta eller radera ett klipp (etapp 6).',
   },
   '4-gra-studio': {
     namn: 'Grå studio',

@@ -12,7 +12,7 @@ import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { GRA_STUDION, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
-import { provaFilmhanden } from './film-hand.ts';
+import { FILMDEALERN, provaFilmhanden } from './film-hand.ts';
 import { provaJustera } from './justera.ts';
 import { provaKartan, provaKartansGrans } from './kartan.ts';
 import { INPUTSTEGET } from './personerna.ts';
@@ -22,6 +22,7 @@ import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 import { provaStrecken, utanNekadRadering } from './strecken.ts';
 import { DOCKSTEGET, gronDocka, provaHandstorlek, provaTaEmot } from './ta-emot.ts';
 import { provaTagningen, provaTagningensGrans } from './tagningen.ts';
+import { provaFilmklippet } from './valen-pa-kartan.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4615, 4620, 4625, 4630, 4635];
@@ -196,4 +197,5 @@ test('steg 4: en hel hand med en filmdealer går klart fast filmen inte går att
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaFilmhanden(sida, igang);
+  await provaFilmklippet(sida, adress, FILMDEALERN);
 });

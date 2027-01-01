@@ -25,7 +25,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `lagerval.ts` | Läser miljön och väljer fillager: det lokala, molnets eller inget. Ren kod, så att `proxy.ts` och `lager.ts` gör samma val. Se *Lagret* |
-| `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
+| `klippvalsrutter.ts`, `app/api/klippval/`, `app/api/klipp/` | Klippvalen: kontraktet med webbläsaren, rutten och granskningen av ett filmklipp. Se *Klippvalen* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
 | `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
 | `senaste.ts` | Vilka scener som står under *Senaste arbetet*. Ren kod |
@@ -205,12 +205,12 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 
 ## Steg 3, Rörelser
 
-Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En rörelse går att justera och titta på. Bara läsning, utan rutt: inget sparas. Kartan visar rörelserna som alla dealrar delar, aldrig en dealers egna klipp.
+Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En rörelse går att justera och titta på, och inget av det sparas. Kartan är en dealers: överst väljer man dockan eller en filmdealer, och kortets klipp får *Förval*, *Variant* eller *Välj bort*, se *Klippvalen*. Utan inlagd dealer visas listan som alla delar, utan val.
 
 | Fil i `app/(studion)/3-rorelser/` | Innehåll |
 |---|---|
 | `karta.ts` | Reglerna, som ren kod: rutorna, läget, skälet till ett hål, summorna, rutnätet och den läsbara raden |
-| `underlag.ts` | Kartan ur standard-1. Bara servern, och bara `page.tsx` läser den |
+| `underlag.ts` | Kartan ur standard-1, dealrarna att välja bland, och en dealers klipp med valen (`lasDealerkarta`). Bara servern, och bara `page.tsx` i steg 3 och 4 läser den |
 | `tangenter.ts` | Vart en piltangent går i rutnätet |
 | `kartan.tsx` | Håller valen (stadium, hand, filter, ruta) och sätter ihop delarna |
 | `rundan.tsx`, `filtren.tsx` | Summan och en knapp per stadium. *Det som krävs* eller *Allt*, nivån, och *Bara det som saknas* |
@@ -219,6 +219,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `grannar.ts` | Rundans ordning, och klippet före och efter en väg. Ren kod |
 | `leden.ts` | Filens namn, korten som ligger och läggs, och var en följd delas. Ren kod |
 | `spelruta.tsx`, `dockscen.ts` | *Spela* och *Spela med grannarna*. `dockscen.ts` hämtar 3D-koden, bordet, dockan och rörelserna, utan React |
+| `hogerruta.ts` | Regeln för klippkortet, som ren kod: läget, knappen som är fylld, det bredvid och det under *Mer* |
 | `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen` och `tagningen` har var sin fil |
 | `justera.tsx`, `justerlinje.tsx`, `texter/justera.ts` | Läget *Justera*: knappen, valet *Hand* eller *Blick*, handtagen på bilden och raden med det som blev. Tidslinjen och knapparna under den |
 | `justering.ts` | Reglerna för läget, som ren kod: vilka klipp som får det, dragen, *Ångra* och när ett drag stoppas |
@@ -231,8 +232,8 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Under 1 024 px** ligger klippkortet under kartan. Fokus går dit vid ett val, och *Till kartan* går tillbaka till rutan. Tabellen rullar i sin egen ram.
 - **Klickprovet läser** `data-ruta`, `data-lage`, `data-stadium`, `data-finns`, `data-av`, `data-summan` och `data-vald`.
 - **Rundans ordning är inte rutnätets.** Dealern ger kort 1 till varje plats och sig själv, sedan kort 2. `ORDNINGEN` i `grannar.ts` har en rad per handling, och en ny handling utan rad fälls av typkontrollen.
-- **Grannen** är närmaste klipp som finns i urvalet, så hål hoppas över. Den spelas på vägen som möter det valda, annars på sin första. *Dra kort* och vägen hem är bara grannar till ett klipp som börjar eller slutar mitt i samma kort.
-- **Filens namn** räknas ur rutan och vägen: `ge-kort.p2.h1.k3.A2.3-A2.3`. Avtryck och nycklar når aldrig sidan.
+- **Grannen** är närmaste klipp som finns i urvalet, så hål hoppas över. Det gör också ett förval som inte har någon rörelse att visa. Den spelas på vägen som möter det valda, annars på sin första. Har dealern klipp på rutan gäller bara hennes vägar, så en ruta som hon har valt bort hoppas över fast listan har fler. *Dra kort* och vägen hem är bara grannar till ett klipp som börjar eller slutar mitt i samma kort.
+- **Filens namn** räknas ur rutan och vägen: `ge-kort.p2.h1.k3.A2.3-A2.3`. Ett klipp som är flyttat till ett annat kort behåller sin egen fil och sitt spår, medan korten på bordet följer det nya målet. `klippfil` i `leden.ts` svarar för alla: *Spela*, grannarna, *Justera* och *Korten* i steg 4. Avtryck och nycklar når aldrig sidan.
 - **Möts två klipp inte** delas följden i `delaDarDeInteMots`, med samma regel som dockspelaren, som annars kastar.
 - **Korten är sidans.** Valörerna är påhittade och lika varje gång, ur `spelplan.ts`, och dealerns andra kort är dolt tills det vänds.
 - **Inget 3D hämtas före första trycket,** och ett fel stannar i rutan. Kartan läser aldrig om det gick att spela. En rörelse får ta 15 sekunder och 3D-koden 30, sedan säger rutan vad som inte gick.
@@ -243,6 +244,8 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Ett låst handtag säger varför,** med en knapp till närmaste tid där det är fritt. Ett klipp under omkring en halv sekund är låst hela vägen, och då säger läget att det är för kort.
 - **Under 768 px** finns bara *Spela*, *Jämför med förut* och *Klar*. Det styrs i klasserna, inte i koden.
 - **Klickprovet av läget läser** `data-justera`, som är lägets slag, och `data-handtag`: `R`, `L` eller `blick`.
+- **En ny knapp i klippkortet** får sin plats i `hogerruta.ts`, med ett prov: högst en är fylld. Har kortet ett nytt klipp är det *Godkänn*, annars *Spela*, och ett hål har ingen. Under *Mer* ligger *Justera*, *Tagningen*, *Underkänn* för ett filmklipp som redan är godkänt, och *Andra vägar*. Regeln säger också vilket klipp *Spela* gäller: det nya som har en egen fil, annars kortets första. Har kortet flera klipp står namnet på knappen.
+- **Vägarna heter som i steg 4,** med `vagtext`, aldrig som en kod. Dealerns egna vägar står överst, och bara när det finns något att välja. De hon inte har klipp till ligger under *Mer*.
 - **En ny del i klippkortet** är en egen fil och en rad i `hogerruta.tsx`. Orden står i `texter/kartan.ts`.
 
 ## Tagningsplanen
@@ -345,7 +348,8 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `kortval.ts`, `saknas.ts` | Ren kod: rutorna som går att trycka på med vägarnas namn, och det som saknas i grupper |
 | `dockan.ts`, `dockhallaren.ts` | Dockan vid bordet som redan visas. En docka för hela sidan, för korten och för handen, med läget och varvet |
 | `spela.tsx` | *Spela en hel hand* med raden om läget, och *Handen* under *Visa mer*: vilken hand, *Stega*, *Halv fart* och *Ljud* |
-| `rundan.tsx` | *Rundan*, under *Visa mer*: vad dealern gjorde led för led, *Välj bort*, och hur det gick på varje plats. De sex nyaste leden visas, och raden man läser är kvar när nyare kommer |
+| `rundan.tsx` | *Rundan*, under *Visa mer*: vad dealern gjorde led för led, ledets klipp med de tre valen, och hur det gick på varje plats. De sex nyaste leden visas, och raden man läser är kvar när nyare kommer |
+| `ledklipp.ts` | Ren kod: dealerns klipp på ledets kort, och vilka rörelser handen går utan |
 | `handen.ts`, `ljud.ts` | Handen utan React: hämtar ett steg i taget, väljer, spelar och vaktar. Och ljudet av ett kort |
 | `filmhanden.ts` | Det som handen behöver av en filmdealer, utan React: raderna att välja ur, filmen och kortets spår, och dealern i scenen |
 | `handrader.ts`, `handtyper.ts` | Raderna som valet av rörelser läser, räknade på servern. Och typerna som delarna har gemensamt |
@@ -357,7 +361,7 @@ Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första 
 
 Rutnätet är kartans från steg 3, med samma tangenter. Bara läsning: ingen rutt, och inget sparas.
 
-- **Ett tryck blir en rörelse så här:** `forvaldVag` väljer den hela given, från skon till skon, annars rutans första väg. `leden.ts` i steg 3 gör vägen till ett filnamn och kort, och `dockscen.ts` hämtar och spelar den. `dockan.ts` ger den scenen som redan är öppen, så det finns bara en spelare.
+- **Ett tryck blir en rörelse så här:** `forvaldVag` väljer den hela given, från skon till skon, annars rutans första väg. `leden.ts` i steg 3 tar filen på klippet som vägen visar och räknar ut korten, och `dockscen.ts` hämtar och spelar den. `dockan.ts` ger den scenen som redan är öppen, så det finns bara en spelare.
 - **Vägarna** står som knappar under rutnätet: *Hel giv*, *Överlapp* (från handbyte till handbyte), och för de andra var handen börjar och slutar. Ankarnas ord står i `texter/gra-studio.ts`, och ett nytt ankare behöver en rad där.
 - **Inget hämtas före trycket.** Kommer en rörelse inte läggs kortet ändå, och raden säger vilken, med vägens namn när rutan har flera. Dockan tas bort vid *Film*, en ny nivå och en lämnad sida.
 - **Hand 3 och 4** går inte att trycka på. De står bara under *Det som saknas*.
@@ -374,7 +378,11 @@ Dealern delar en av spelets tolv färdiga provhänder till slutet: dockan, eller
 - **Valet av rörelser är spelets,** `valjRorelser` i blackjacks klient. Raderna räknas av `handrader.ts` på servern, och provhändernas namn går från `page.tsx` som egenskaper: `spelbord` når aldrig webbläsaren.
 - **Bilden avgör aldrig något.** En rörelse som saknas eller hänger, en docka som inte kommer och en stillastående bild ger samma kort på samma plats. Kortet glider då själv eller läggs direkt, och raden under *Rundan* säger vilket.
 - **Stega** stannar efter varje steg från servern. *Nästa steg* hämtar nästa, hoppar till slutet av det som spelas, och börjar handen när ingen spelas. På en hand som är slut gör den inget, men behåller fokus. *Halv fart* gäller från nästa steg.
-- **Välj bort** gäller nästa gång och bara i fliken, som *Stega*, *Halv fart* och *Ljud*. Inget av det sparas eller följer med i länken.
+- **Stega, Halv fart och Ljud** gäller bara i fliken. De sparas inte och följer inte med i länken.
+- **Valen under Rundan är kartans,** med samma `Klippval`, och sparas på dealern. Ett nytt klipp godkänns på kartan, dit en länk går. Är dealern inte inlagd finns inga val, och en mening säger varför.
+  - **Ett val gäller nästa hand.** `gra-studio.tsx` behåller filmerna och raderna som sidan öppnades med, så att omläsningen efter ett val aldrig river handen eller stänger raden. Bara valen byts.
+  - **En bortvald rörelse** spelas inte av dockan, och kortet läggs ändå. Har dealern ingen annan rörelse till kortet tar handen inte heller någon av listans andra vägar dit. Ett eget klipp utan fil ersätter inte listans: den spelas tills den själv väljs bort, och raden säger det.
+  - **Med en filmdealer** ändrar valen inte handen här. Den delas ur dealerns senast godkända version.
 - **Ljudet** är av från start och räknas fram i webbläsaren. Det finns ingen ljudfil.
 - **Med en filmdealer** är handen densamma: samma steg från servern, samma val av rörelser och samma kort. Bara `filmhanden.ts` skiljer.
   - **Klippen** är de i dealerns senaste godkända version. `page.tsx` läser dem med `lasFilmdealrarnasKlipp` ur [filmklipp](../../innehall/filmklipp/LAS-MIG.md). De går till webbläsaren bara när `FILMFILER` eller `FILVARD` finns.
@@ -565,22 +573,27 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 ## Klippvalen
 
-Ägarens val, flytt och direktiv för en dealers klipp. Skärmen, kartan i steg 3, kommer i 6.2-1.
+Ägarens val, flytt och direktiv för en dealers klipp. Kartan i steg 3 och *Rundan* i steg 4 visar valen med samma del, `delar/klippval.tsx`, så ett val i det ena syns i det andra. Försöket bakom knapparna och *Ångra* står i `delar/klippforsok.ts`, utan React, och orden i `texter/klippval.ts`. *Korten* och *Det som saknas* i steg 4 räknas ur samma karta: ett kort utan förval spelas inte där, och raden säger varför. Flytten och direktivet har ingen skärm än.
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
 | `PUT /api/klippval`, med `Klippvalsbegaran` | `innehall.skriva` | Sparar ett av tre slag: `val`, `flytt` eller `direktiv`. Svaret bär raderna som de var och som de blev |
+| `POST /api/klipp/[id]/granska`, med `Granskningsbegaran` | `innehall.skriva` | Ägarens ja eller nej till ett filmklipp. `sag` är det som stod på skärmen: har någon annan svarat något annat blir det `inaktuell`. Det som är utlagt ändras inte. En dockas rörelse har ingen egen granskning: där är valet ägarens ja |
 
 | Svar | När |
 |---|---|
 | 200 `sparat`, `oforandrat` | Raden är som begärt. `oforandrat` skrev inget |
 | 422 `passar_inte`, med `besked` | Klippet passar inte på kortet. `besked` säger varför, se `passar` i [rörelsescheman](../../innehall/rorelsescheman/LAS-MIG.md) |
-| 409 `inaktuell` | Raden har ändrats sedan den visades |
+| 409 `inaktuell` | Raden har ändrats sedan den visades, eller så har begäran `baraLedigt` och ett annat förval spelas på kortet |
 | 409 `person_raderas`, `raderad` | Dealerns person är på väg bort eller borta |
 | 404 `saknas` | Dealern, klippet eller kortet finns inte, eller klippet är en annan dealers |
 | 422 `ogiltigt`, 400 `felformad` | Ett fält har fel form, saknas eller är okänt. Kroppen är inte ett JSON-objekt |
 
-- **Rutten växlar aldrig ett val.** Den tar emot det färdiga valet, så samma begäran igen är ofarlig. Vad ett klick betyder räknar skärmen med `nyttVal`.
+- **Rutten växlar aldrig ett val.** Den tar emot det färdiga valet, så samma begäran igen är ofarlig. Skärmen växlar inte heller: samma val igen skickar inget, och *Ångra* tar tillbaka det senaste.
+- **Servern är facit.** Sidan läser om efter varje svar och visar det som är sparat, aldrig det som begärdes. Kommer inget svar alls läser den inte om: Next hade då bytt sidan mot webbläsarens felsida. En mening säger att raden kan vara gammal.
+- **Ångra finns bara när det finns något att gå tillbaka till.** Ett nytt klipp kan inte bli nytt igen, så efter *Godkänn* och *Underkänn* på det finns ingen *Ångra*. De tre valen och *Godkänn* ändrar det i stället.
+- **Ångra och Godkänn byter aldrig ett förval som någon annan har valt.** De skickar `baraLedigt`, och då är ett nyare förval en krock och står kvar. Ett *Ångra* som prövas igen efter ett tappat svar räknas som gjort när raden redan är som förut.
+- **Ett klipp utan färdig rörelse** får vara förval eller variant, och raden säger att scenen då inte går att lägga ut förrän klippet är bortvalt.
 - **Reglerna står i lagringen,** `sparaKlippval` och `sparaDirektiv`. `indata.ts` prövar bara formen, längderna och att stämningen är en av spelets (`kontrakt/onskan`), för den når spelaren.
 - **Ingen rad i journalen:** valen är utkast tills de läggs ut.
 

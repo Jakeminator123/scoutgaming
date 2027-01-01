@@ -12,7 +12,7 @@ export type Handval = {
   readonly stega: boolean;
   readonly halvFart: boolean;
   readonly ljud: boolean;
-  /** Filnamnen på rörelserna som är bortvalda. */
+  /** Filnamnen på rörelserna som handen går utan, ur `bortvalda`. */
   readonly bort: ReadonlySet<string>;
 };
 

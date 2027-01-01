@@ -75,6 +75,14 @@ test('följden delas där två bakade led har olika ankare eller olika version, 
   assert.deepEqual(delaDarDeInteMots([]), []);
 });
 
+test('ett klipp med en egen fil spelas ur den, på vägens kort', () => {
+  const given = giv(3, 2);
+  const [vagens, egen] = [planera([given]), planera([{ ...given, fil: 'ge-kort.p5.h1.k1.A2.3-A2.3' }])];
+  assert.deepEqual([vagens.led[0]!.fil, egen.led[0]!.fil], [filnamn(given), 'ge-kort.p5.h1.k1.A2.3-A2.3']);
+  assert.deepEqual(egen, { ...vagens, led: [{ ...vagens.led[0]!, fil: egen.led[0]!.fil }] });
+  assert.equal(planera([{ ...given, fil: null }]).led[0]!.fil, filnamn(given));
+});
+
 test('varje väg i standard-1 har ett eget filnamn som går att skriva i en adress, och vilan är en av dem', () => {
   const vagarna = byggKarta(STANDARD_1, { bilderPerSekund: 25, metod: 'rorelse' }).flatMap((ruta) => ruta.vagar.map((vag) => ({ ruta, vag })));
   const namnen = vagarna.map(filnamn);

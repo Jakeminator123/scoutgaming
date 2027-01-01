@@ -1,7 +1,7 @@
 // Orden på sidan för steg 4. Stegets namn och ingress står i studio.ts. Raden om det som spelas, och rutornas namn, står i kartan.ts.
 import type { Vald } from '../app/(studion)/3-rorelser/grannar.ts';
 import type { Handled, Handrad } from '../app/(studion)/4-gra-studio/handtyper.ts';
-import { vagnamn, type Vagnamn } from '../app/(studion)/4-gra-studio/kortval.ts';
+import { type Tryck, vagnamn, type Vagnamn } from '../app/(studion)/4-gra-studio/kortval.ts';
 import { gruppera, type Saknadgrupp } from '../app/(studion)/4-gra-studio/saknas.ts';
 import { kartan, rutnamn } from './kartan.ts';
 
@@ -94,7 +94,6 @@ export const graStudio = {
   valjHand: kartan.valjHand,
   hand: kartan.hand,
   valjVag: 'Välj rörelse',
-  finnsInteAn: (namn: string) => `Rörelsen finns inte än: ${namn}`,
   bordetInteFramme: 'Bordet är inte framme. Vänta tills det syns och tryck igen.',
   valjDocka: 'Välj Docka för att dela ett kort.',
   dockanInteHar: DOCKAN_INTE_HAR,
@@ -105,14 +104,19 @@ export const graStudio = {
     inget: 'Inget saknas.',
     film: 'Vad som saknas bland filmklippen visas inte här än.',
   },
-  rundan: { rubrik: 'Rundan', rad: 'Allt dealern har gjort, det nyaste överst. Tryck på en rad för att välja bort en rörelse.', tom: 'Spela en hel hand, så fylls listan på här.' },
+  rundan: { rubrik: 'Rundan', rad: 'Allt dealern har gjort, det nyaste överst. Tryck på en rad för att välja bland dess klipp.', tom: 'Spela en hel hand, så fylls listan på här.' },
   helaRundan: (antal: number) => `Visa alla ${antal} rader`,
   farreRader: 'Visa färre rader',
   ingenRorelse: 'Det finns ingen rörelse för det här än.',
   anvandes: 'Användes',
-  valjBort: 'Välj bort',
-  taMed: 'Ta med igen',
-  bortRad: 'Det gäller nästa gång du spelar, och bara här i fliken. Inget sparas.',
+  // Under ledets klipp. Orden på själva valen står i klippval.ts, för kartan har samma.
+  valetGaller: 'Valen är samma som på kartan och sparas direkt. Här gäller de nästa gång du spelar en hand.',
+  valetFilm: 'Valen är samma som på kartan och sparas direkt. Handen här ändras inte av dem än.',
+  inteInlagd: 'Dealern är inte inlagd än, så det går inte att välja bland klippen.',
+  kortetInteInlagt: 'Går inte att välja än.',
+  ledetInteInlagt: 'Klippen till det här går inte att välja än.',
+  godkannPaKartan: 'Godkänn på kartan',
+  spelarListans: 'Förvalet går inte att spela här än. Så länge spelas listans klipp.',
   utfallet: 'Så gick det',
   platsensUtfall: (plats: number, utfall: 'vinst' | 'lika' | 'forlust') => `Plats ${plats}: ${{ vinst: 'vinst', lika: 'lika', forlust: 'förlust' }[utfall]}`,
   provaDocka: { rubrik: 'Prova en egen docka', rad: 'Här ska du se om en egen docka passar vid bordet.' },
@@ -137,6 +141,17 @@ export function vagtext(namn: Vagnamn): string {
   if (namn.slag !== 'mellan') return VAGARNA[namn.slag];
   const { fran, till } = namn;
   return fran === till ? `Från ${ankaret(fran)} och tillbaka` : `Från ${ankaret(fran)} till ${ankaret(till)}`;
+}
+
+/** Varför ett tryck på en ruta inte spelade något, med samma skäl som på kartan. */
+export function spelasInte(ruta: Vald['ruta'], skal: NonNullable<Tryck['skal']>): string {
+  const namn = rutnamn(ruta);
+  switch (skal) {
+    case 'bortvald': return `Inget spelas, för alla klipp är bortvalda: ${namn}`;
+    case 'utan-forval': return `Inget spelas, för inget klipp är förval: ${namn}`;
+    case 'ofardig': return `Rörelsen är inte färdig än: ${namn}`;
+    default: return `Rörelsen finns inte än: ${namn}`;
+  }
 }
 
 /** Rörelserna som lägger ett kort. Kommer filmen inte ligger kortet där ändå. */
