@@ -34,7 +34,7 @@ export function kravKlocka(databasens: Date, fore: Date, efter: Date): void {
   }
 }
 
-async function provaDatabasen(db: Databaspool): Promise<void> {
+export async function provaDatabasen(db: Databaspool): Promise<void> {
   try {
     await kravRoll(db, 'dealerworker');
     await kravSchema(db, SCHEMA);
@@ -75,7 +75,7 @@ async function oppnaLagren(filmapp: string, mapp: string): Promise<{ privat: Omv
 }
 
 /** Bara texter som är skrivna här eller i grund/databas visas. Alla andra fel kan bära en sökväg eller en adress. */
-const skalet = (fel: unknown): { kod: Loggkod; text: string } =>
+export const skalet = (fel: unknown): { kod: Loggkod; text: string } =>
   fel instanceof Startfel || fel instanceof Lagringsfel
     ? { kod: fel.kod, text: fel.message === fel.kod ? `Databasen svarade ${fel.kod}.` : fel.message }
     : { kod: 'okant', text: 'Ett okänt fel.' };

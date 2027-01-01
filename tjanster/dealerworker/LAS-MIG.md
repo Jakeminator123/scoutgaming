@@ -26,6 +26,11 @@ Det finns en jobbkod: `radera-person`, se [Raderingen av en person](#raderingen-
 | `jobb/startinnehall/` | En fil per slag. `id.ts` ger de fasta id:na, `rad.ts` raderna som skrivs ut och `lagret.ts` filerna i det publika lagret |
 | `steg.ts` | Startar ett program: ren miljö, tidsgräns, avbrott och data genom rör |
 | `film/ffmpeg.ts` | Läser en films uppgifter och rutor med FFmpeg, och skriver en film av rutor |
+| `far-rullas-ut.ts` | Kommandot före bytet till en ny version, se [Utrullningen](#utrullningen) |
+| `Dockerfile`, `Dockerfile.dockerignore` | Avbilden, och det som aldrig följer med i bygget, se [Containern](#containern) |
+| `prov/avbild.ts` | CI-jobbet `dealerworker`: bygger avbilden, läser den, startar den och mäter minnet |
+| `prov/tung-docka.ts`, `prov/minne.ts` | Minnesprovet: en påhittad tung docka, och mätningen av dess lätta varianter |
+| `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
 
 ## Starta
 
@@ -93,6 +98,68 @@ Studion köar `radera-person`, och databasen säger vad som är kvar. Ett förs�
 - **Hämtas bara mot en databas på den egna datorn,** av samma skäl som städningen. `adressenNekar` svarar därför bara att filen är borta ur den lokala mappen.
 
 **När lagret i molnet kopplas in** ska `adressenNekar` fråga den publika adressen på nätet, och städningen ska göra detsamma. Annars kan den markera en persons publika fil som borta medan adressen ännu ger den.
+
+## Containern
+
+```
+docker build --file tjanster/dealerworker/Dockerfile .
+```
+
+Kontexten är repots rot. Avbilden har Node, FFmpeg, koden och dess beroenden. Blender och Python finns inte i den än.
+
+- **Basen är `node:24.22.3-trixie-slim`, låst med avtryck.** Spelserverns `bookworm` duger inte: där är FFmpeg 5.1, och flaggorna i `film/ffmpeg.ts` är provade i 6.1 och 9.0. Trixie har 7.1. Node ska vara samma version som `engines` i rotens `package.json`.
+- **FFmpeg är låst två gånger:** versionen `7:7.1.5-0+deb13u1`, och datumet 2026-12-25 i Debians arkiv `snapshot.debian.org`. Den vanliga källan tar bort en version när nästa kommer, och då hade samma commit inte gått att bygga igen.
+- **Byt versionen och datumet tillsammans.** Välj en dag då arkivet har den nya versionen i trixie, och ändra båda i samma `RUN`. Jobbet i CI provar resten.
+- **Varje paket som `package.json` drar in, i alla led, har två `COPY`:** en för dess `package.json` före `npm ci`, och en för koden efter. Får dealerworkern, eller ett paket den drar in, ett nytt syskon ska det ha båda. `prov/avbild.test.ts` säger vilken rad som saknas.
+- **Ignorefilen ligger bredvid,** och Docker läser den i stället för rotens. Rotens utelämnar `innehall`, som behövs här. En ny rad i rotens ska också in här. Hemligheter, Git, prov och `node_modules` följer aldrig med.
+- **Inget `ARG`.** En värd kan ge sina miljövariabler som byggargument, och då hade en hemlighet kunnat fastna i avbilden.
+- **Ingen öppen port.** Programmet frågar databasen, och ingen ringer till det.
+- **Koden ägs av root, och processen kör som `node`.** Den kan läsa koden men inte ändra den.
+- **`/data` är platsen för disken** och ägs av `node`. `DEALERWORKER_MAPP` och `DEALERWORKER_FILMAPP` väljs där, till exempel `/data/arbete` och `/data/filer`. De har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
+
+**Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
+
+1. Bygger avbilden.
+2. Läser den: inte root, koden går inte att ändra, rätt Node, ingen port, inga okända variabler och precis Gits filer utan prov.
+3. Skriver och läser en film med FFmpeg, utan nät, och jämför versionen med den låsta.
+4. Startar en provdatabas, kör kommandot före bytet, startar tjänsten och stoppar den. Båda ska sluta med 0.
+5. Gör den tunga dockan och mäter två lätta varianter av den, med 2 GB minne och en kärna. Raden `Minnesprov:` i loggen har talen. Jobbet blir rött bara om mätningen dör eller tar över 240 s.
+
+Proven ligger aldrig i avbilden. De monteras in när de ska köras där.
+
+**Minnesprovet utan container,** från repots rot. Då är minnet inte begränsat:
+
+```
+node tjanster/dealerworker/prov/tung-docka.ts <fil.glb utanför repot>
+node tjanster/dealerworker/prov/minne.ts <samma fil>
+```
+
+## Utrullningen
+
+Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens tre variabler. Det frågar kön om bytet får ske, skriver inget i databasen och behöver ingen disk. Svaret är en rad utan id:n och adresser.
+
+| Slutkod | Betyder |
+|---|---|
+| 0 | Ja. Inget betalt jobb pågår eller väntar |
+| 2 | Nej. Ett betalt jobb pågår eller väntar, och raden säger vilket. Försök igen senare, eller avbryt det som väntar |
+| 1 | Det gick inte att fråga: en variabel saknas, rollen, schemat eller klockan är fel, eller databasen svarar inte |
+
+- **Allt utom 0 stoppar bytet.** Miljön, rollen, schemat och klockan prövas först, med samma kod som i starten. En version som inte kan starta får därför aldrig ett ja.
+- **Ett kostnadsfritt jobb hindrar inte.** Den gamla arbetaren lämnar tillbaka det när den stoppas, och den nya kör om det.
+- **Ett betalt jobb vars livstecken har tystnat** ger nej tills en arbetare går nästa varv. Då stängs det som misslyckat, när leasen har gått ut, och svaret blir ja. Går ingen arbetare alls står det kvar: starta den gamla versionen igen.
+- **Svaret gäller bara när det ges.** Den gamla arbetaren hämtar jobb tills den stoppas och kan ta ett betalt efter svaret. Köpen är avstängda, så det kan inte hända än. Innan de öppnas behövs ett sätt att sluta hämta jobb först.
+
+**På Render. Inget av det här är provat, och tjänsten finns inte: den kräver ägarens ja.**
+
+| Inställning | Värde |
+|---|---|
+| Typ | Bakgrundstjänst, en instans, med `tjanster/dealerworker/Dockerfile` och repots rot som kontext |
+| Utrullning | För hand, aldrig av sig själv vid en merge |
+| Kommando före bytet | `node far-rullas-ut.ts` |
+| Disk | På `/data`, med de två mapparna i den |
+| Tid från stopp till avslut | Minst 120 s. Ett stopp får ta 105 s, se [Reglerna](#reglerna) |
+
+Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs troligen utan disken, och det gör inget.
 
 ## Lägga till en jobbkod
 
