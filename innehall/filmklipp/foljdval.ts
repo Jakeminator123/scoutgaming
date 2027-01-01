@@ -3,6 +3,8 @@
 import type { Lista, Pos, Rad } from '@scout/innehall-rorelser/paket/format';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
+import { snittForHand } from './strecken.ts';
+import type { Snitt } from './tagning.ts';
 
 export type Filmval = {
   /** Handlingen, ankarna och målet, som går att läsa. Samma film har samma id så länge den gör samma sak. */
@@ -62,3 +64,6 @@ export function idFor(avtryck: readonly string[], lista: Lista = LISTA): readonl
   const ids = avtryck.flatMap((ett) => idn.get(ett) ?? []);
   return ids.length === avtryck.length ? ids : null;
 }
+
+/** Första snittet, när ägaren säger vad dealern gör. `foljd` är avtryck ur `avtryckFor`. Null när allt inte ryms i filmen. */
+export const forstaSnittet = (foljd: readonly string[], rutor: number, lista: Lista = LISTA): Snitt | null => snittForHand(lista, foljd, rutor);

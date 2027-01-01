@@ -6,8 +6,10 @@ import type { Filmdealer } from '@scout/innehall-dockor/format';
 import { lasFilmdealrar, lasInlamnade } from '@scout/innehall-dockor/lagring';
 import { type Filmval, idFor, valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
 import {
-  lasDealerperson, lasSnitt, lasStillbilder, lasTagning, lasTagningar, lasTagningForFilm, type Stillbild, type Tagning,
+  type Klippnamn, lasDealerperson, lasSnitt, lasStillbilder, lasTagning, lasTagningar, lasTagningensKlipp, lasTagningForFilm,
+  type Stillbild, type Tagning,
 } from '@scout/innehall-filmklipp/lagring';
+import { type Ledkant, ledkanter } from '@scout/innehall-filmklipp/strecken';
 import type { Snittled } from '@scout/innehall-filmklipp/tagning';
 import { lasTagningsjobb, tagningsmal } from '@scout/innehall-filmklipp/tagningsjobb';
 import { lasPersoner } from '@scout/innehall-personer/lagring';
@@ -42,6 +44,12 @@ export type Oppnad = Tagningsrad & {
   readonly stillbilder: readonly Stillbild[];
   /** Leden i den senaste versionen av snittet. Null när ingen har sagt vad dealern gör, eller när filmen inte gick att dela efter det. */
   readonly snitt: readonly Ledrad[] | null;
+  /** Snittets version, som följer med när strecken sparas. 0 utan snitt. */
+  readonly version: number;
+  /** Det som strecken räknas ur, i samma ordning som `snitt`. Null utan snitt. */
+  readonly kanter: readonly Ledkant[] | null;
+  /** Klippen som visar tagningen. Så länge listan inte är tom går tagningen inte att radera. */
+  readonly klipp: readonly Klippnamn[];
 };
 
 /** Läsningen av en film. `fraga` är den som köade jobbet, så att samma film går att läsa igen med samma svar. Null när den är trasig. */
@@ -129,7 +137,10 @@ async function oppna(db: Las, id: string | null, dealerId: string): Promise<Tagn
   const version = await lasSnitt(db, { tagningId: id });
   const snitt = version && version.snitt.led.map(({ forsta, sista, handling, plats, hand, kort, riktning, fran, till }): Ledrad =>
     ({ forsta, sista, handling, plats, hand, kort, riktning, fran: fran.namn, till: till.namn }));
-  return { ...raden(tagning), film: tagning.original, stillbilder: await lasStillbilder(db, id), snitt };
+  return {
+    ...raden(tagning), film: tagning.original, stillbilder: await lasStillbilder(db, id), snitt,
+    version: version?.version ?? 0, kanter: version && ledkanter(version.snitt), klipp: await lasTagningensKlipp(db, { id, dealerId }),
+  };
 }
 
 /** Grinden före jaet, som i rutterna: med stängd grind spelar det ingen roll vad personen har sagt. */

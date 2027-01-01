@@ -16,6 +16,7 @@ import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
+import { provaStrecken, utanNekadRadering } from './strecken.ts';
 import { provaHandstorlek } from './ta-emot.ts';
 import { provaTagningen, provaTagningensGrans } from './tagningen.ts';
 
@@ -228,6 +229,16 @@ test('steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en
   const vag = await provaTagningen(sida, adress, pool, scout.namn);
   await provaTagningensGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord), vag);
   assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 3: ett streck flyttas, skarven spelas och flytten ligger kvar, och tagningen raderas först när inget klipp använder den', async (t) => {
+  await laggInFilmdealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaStrecken(sida, adress, pool, scout.namn, () => riktiga(fel));
+  assert.deepEqual(utanNekadRadering(riktiga(fel)), []);
 });
 
 test('steg 1 och 2: känns händerna inte igen är den närmaste handstorleken vald, och valet når servern', async (t) => {
