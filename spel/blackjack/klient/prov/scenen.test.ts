@@ -1,51 +1,12 @@
 // Scenen får läsa bordets ramar, men inget den gör når tillbaka till bordet.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
-import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
-import type { Bordet, Oppning } from '../uppstart.ts';
-import { avgjortLage, BORD, giv, korten, nyHand, nyPresentation, nyttLage, RUNDA, rundlage, vandning } from './lage.ts';
+import type { Bordet } from '../uppstart.ts';
+import { BORD, giv, nyPresentation, nyttLage, rundlage } from './lage.ts';
 import { lugn, oppnat } from './oppnat.ts';
+import { min, RUNDAN, spela } from './rundan.ts';
 
 const bygg = () => oppnat(() => assert.fail('inget kommando ska skickas'));
-const min = (valorer: Parameters<typeof korten>[0]) => nyHand(3, { cards: korten(valorer, 2) });
-const planen = (nr: number, startAt: number, endAt: number) => ({ id: `plan-${nr}`, startAt, endAt, turnAt: endAt });
-
-/** Kvittot: 20 mot dealerns 19. */
-const KVITTOT = {
-  roundId: RUNDA, insats: 2_500, ater: 5_000, hands: [{ ...min(['5', '7', '8']), done: true, result: 5_000 }], dealer: [...korten(['10'], 4), ...korten(['9'], 7)],
-};
-/** En hel runda: insatsen, given, ett kort till, dealerns tur, kvittot och insamlingen. Tiden är när ramen kommer. */
-const RUNDAN: readonly (readonly [number, Bordslage, Presentation?])[] = [
-  [0, nyttLage({ mina: [3], serverNow: 0, insatser: { 3: { main: 2_500 } } })],
-  [0, rundlage([min(['5', '7'])], { mina: [3], version: 2, serverNow: 0 }), nyPresentation([giv(2), giv(3), giv(4, null), giv(7, null, true)])],
-  [6_500, rundlage([min(['5', '7', '8'])], { mina: [3], version: 4, serverNow: 6_500, actionDeadline: null, plan: planen(2, 6_500, 9_000), runda: { phase: 'dealer' } }),
-    nyPresentation([giv(8), vandning(7)], { ver: 2, startAt: 6_500, endAt: 9_000 })],
-  [9_000, { ...avgjortLage([], { mina: [3], version: 5, serverNow: 9_000, plan: planen(2, 6_500, 9_000), me: { available: 102_500, lastSettlement: KVITTOT } }), round: null },
-    nyPresentation([{ type: 'idle' }], { ver: 3, kind: 'collect', startAt: 9_000, endAt: 9_000 })],
-  [14_000, nyttLage({ mina: [3], version: 6, serverNow: 14_000, windowId: 'fonster-2', me: { available: 102_500 } }),
-    nyPresentation([{ type: 'idle' }], { ver: 4, kind: 'window', windowId: 'fonster-2', startAt: 14_000, endAt: 14_000 })],
-];
-
-/** Allt som bordet visar genom rundan, när, och vad som skickas. Ett kort begärs vid 6 000. */
-async function spela(scen: ((bord: Bordet) => void) | null) {
-  const h = oppnat(() => Response.json({ result: { op: 'act', version: 4 }, replay: false, snapshot: { roomId: BORD } }));
-  const sett: [number, Oppning][] = [];
-  let nu = 0;
-  const ga = async (till: number): Promise<void> => { await h.gaLugnt(till - nu); nu = till; };
-  h.bord.lyssna(() => sett.push([h.bord.scenen.nu(), h.bord.las()]));
-  scen?.(h.bord);
-  for (const [vid, lage, presentation] of RUNDAN) {
-    if (vid > 6_000 && nu < 6_000) {
-      await ga(6_000);
-      h.bord.tryck({ slag: 'drag', drag: 'hit' });
-    }
-    await ga(vid);
-    h.lage(lage, presentation);
-  }
-  await ga(20_000);
-  return { sett, skickat: h.anrop.map(({ kropp }) => kropp) };
-}
 
 /** Tömmer varje lista och skriver över varje fält, hela vägen in. */
 function forstor(varde: object): void {
@@ -60,7 +21,8 @@ test('en scen som kastar, aldrig svarar, anmäler sig på nytt eller skriver i s
   const utan = await spela(null);
   assert.deepEqual([...new Set(utan.sett.map(([, { bild }]) => bild?.fas))], ['insats', 'given', 'min_tur', 'avgjord']);
   assert.ok(utan.sett.some(([, { bild }]) => bild?.rutor[3]!.hander[0]?.utfall === 'vinst' && bild.dealer.kort.length === 2));
-  assert.deepEqual([utan.skickat.length, utan.sett.at(-1)![1].bild!.saldo], [1, 102_500]);
+  // Kortet och att lämna bordet.
+  assert.deepEqual([utan.skickat.length, utan.sett.at(-1)![1].bild!.saldo], [2, 102_500]);
   const scener: Record<string, (bord: Bordet) => void> = {
     kastar: ({ scenen }) => { scenen.lyssna(() => { throw new Error('bilden är trasig'); }); },
     'svarar aldrig': ({ scenen }) => { scenen.lyssna(async () => { await new Promise(() => {}); }); },
@@ -72,7 +34,7 @@ test('en scen som kastar, aldrig svarar, anmäler sig på nytt eller skriver i s
   };
   for (const [namn, scen] of Object.entries(scener)) {
     let horda = 0;
-    const med = await spela((bord) => {
+    const med = await spela(({ bord }) => {
       scen(bord);
       bord.scenen.lyssna(() => { horda++; });
     });
