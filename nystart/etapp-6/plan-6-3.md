@@ -293,7 +293,7 @@ Alla radtal är skattade och räknar med prov.
 | 6.5-F4 | Friläggningens räkning | 5.1 PR 4b | F2, F5 | 520 |
 | 6.5-F5 | Kort ur film, räkningen | 5.1 PR 4b och F14 | F2, F4 | 520 |
 | 6.8-F1 | Databasfilen *ankarbilder*. Ändrat kontrakt | 6.3-F1, 6.4-F1 | 6.8-3 | 180 |
-| 6.8-F2 | Filmtjänstens klient och en påhittad tjänst att prova mot | 6.8-F1, 6.4-F5 | 6.8-3 | 480 |
+| 6.8-F2 (inne) | Filmtjänstens klient och en påhittad tjänst att prova mot | 6.8-F1, 6.4-F5 | 6.8-3 | 480 |
 
 ### Det som syns
 
@@ -307,7 +307,7 @@ Alla radtal är skattade och räknar med prov.
 | 6 | 6.5-5 Räkna fram fler kort | Rutnätet med alla mål, störst flytt först | 6.5-4 | 6.5-6 | 520 |
 | 7 | 6.5-6 Mjuk skarv | Ändarna tonas mot ankaret när hoppet är litet, annars nekas klippet | 6.5-3 | 6.5-4, 6.5-5 | 300 |
 | 8 | 6.8-2 Ankarbilder | Bild och docka växlar. Godkänn varje bild | 6.8-F2, 6.4-5, 6.3-2, 6.3-3 (referensbilder), ägarens ja | 6.8-3 | 560 |
-| 9 | 6.8-3 Tagningsplanen | Vilka tagningar som behövs, kortens direktiv, sekunder och pris i USD. Ingen köpknapp än | 6.5-F2, 6.7-F1 (`Prisruta`), 5.1 F15, 5.0 PR 4 | 6.5-3 och framåt | 560 |
+| 9 | 6.8-3 Tagningsplanen (inne) | Vilka tagningar som behövs, kortens direktiv, sekunder och pris i USD. Ingen köpknapp än | 6.5-F2, 6.7-F1 (`Prisruta`), 5.1 F15, 5.0 PR 4 | 6.5-3 och framåt | 560 |
 | 10 | 6.8-4 Köpet | Ja per beställning. Filmen kommer in som en tagning | 6.8-2, 6.8-3, 6.5-1, 6.4-3 (dockans film) | – | 420 |
 
 - **Längsta kedjan i delen:** 6.5-F2 → F3 → 6.5-1 → 6.5-2 → 6.5-3 → 6.5-4 → 6.5-5. Hela etappens kedjor står i `dorrar-6.md`.
@@ -316,6 +316,17 @@ Alla radtal är skattade och räknar med prov.
 - **Skarvprovet är ingen PR.** Det är den första beställningen efter 6.8-4: två tagningar som tillsammans ger första kortet till varje plats (T1 och T2 vid frysningen). Vilka de är räknas ur listan som gäller den dagen.
 - **Kan strykas utan att annat faller, i ordning:** 6.5-6, 6.5-5 (korten tonas då fram), hela 6.8 utom provet utan kostnad.
 - **Ingen film köps medan ägaren gör om rörelserna.** 6.8-3 visar priset ändå, och 6.5 behöver inget köp.
+
+**Kvar ur 6.8-F2 och 6.8-3.** Dörrarnas signaturer står i [6.8-F2:s plan](6-3/6.8-F2/plan.md), *Till ledaren*:
+
+| Vad | Behövs i |
+|---|---|
+| En dörr i `innehall/personer` som säger om en fil är samtyckets bevis. Till dess nekas varje fil av slaget `personer` hos en leverantör, också personens egna bilder | Innan en persons egna bilder skickas |
+| Två dörrar i `grund/jobb` som reder ut ett oklart köp genom att leta | 6.4-5 |
+| Två dörrar i `grund/jobb` för raderingen av ett köp | 6.8-2 |
+| Den riktiga filmtjänsten måste gå att fråga på köpets referens. Det är inte prövat | Före 6.8-2 |
+| Avgör om bara slutlig kvalitet räknas som filmat. I dag räknas också ett klipp i provkvalitet | Före 6.8-4 |
+| Priset per sekund lästes i november 2026 och läses om | Före första köpet |
 
 **Provet utan kostnad, steg för steg:** games filmar samma giv på person A:s docka i den gamla och den nya versionen, på egna datorn. Provsidan får två filmer och två spår från en lokal mapp. Inget laddas upp och inget sparas. Frågan är om handledens väg, som bär den gamla grunddockans mått, håller på en annan kropp. Säger mätningen nej rättas rörelserna före första köpet.
 
