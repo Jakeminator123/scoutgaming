@@ -94,3 +94,39 @@ export function registreringsfel(nej: Nej, sprak: Sprak): string {
   if (nej.kod === 'upptaget') return upptaget;
   return nej.kod === 'okant' || nej.kod === 'lagring' || !Object.hasOwn(kontofel[sprak], nej.kod) ? okant : feltext(nej, sprak);
 }
+
+/** Vid begäran om en ny länk. Ingen är inloggad, så nekad är adressen, inte kontot. */
+export const lanknej: Tvasprakig<{ stangt: string }> = {
+  sv: { stangt: 'Det går inte att be om en länk just nu. Försök igen om en stund.' },
+  en: { stangt: 'You cannot ask for a link right now. Try again in a while.' },
+};
+
+/** Som feltext. Svaret säger aldrig om kontot finns, så ingen mening här gör det heller. */
+export function lankfel(nej: Nej, sprak: Sprak): string {
+  return nej.kod === 'nekad' || nej.kod === 'lagring' ? lanknej[sprak].stangt : feltext(nej, sprak);
+}
+
+/**
+ * När lösenordet väljs med länken. saknas: en använd, utgången, ersatt eller påhittad länk är samma mening.
+ * okant: lösenordet kan vara bytt fast svaret eller databasens anslutning bröts, så här står aldrig att det misslyckades.
+ */
+export const losenordsnej: Tvasprakig<{ stangt: string; saknas: string; okant: string }> = {
+  sv: {
+    stangt: 'Det går inte att välja lösenord just nu. Försök igen om en stund.',
+    saknas: 'Länken gäller inte längre.',
+    okant: 'Vi fick inget tydligt svar. Lösenordet kan redan vara valt. Prova att logga in.',
+  },
+  en: {
+    stangt: 'You cannot choose a password right now. Try again in a while.',
+    saknas: 'This link is no longer valid.',
+    okant: 'We did not get a clear answer. Your password may already be chosen. Try logging in.',
+  },
+};
+
+/** Som feltext, men ingen är inloggad. lagring och en okänd kod är oklara svar. */
+export function losenordsfel(nej: Nej, sprak: Sprak): string {
+  const { stangt, saknas, okant } = losenordsnej[sprak];
+  if (nej.kod === 'nekad') return stangt;
+  if (nej.kod === 'saknas') return saknas;
+  return nej.kod === 'okant' || nej.kod === 'lagring' || !Object.hasOwn(kontofel[sprak], nej.kod) ? okant : feltext(nej, sprak);
+}

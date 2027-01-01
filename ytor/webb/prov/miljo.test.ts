@@ -1,7 +1,7 @@
 // Webben ska gå att bygga och starta utan en enda inställning, och aldrig skriva ut ett värde.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { app, klientadress, type Miljo, pool, publikAdress, saknade } from '../miljo.ts';
+import { app, klientadress, mejl, type Miljo, pool, publikAdress, saknade } from '../miljo.ts';
 import { databasadress, tomMiljo } from './miljohjalp.ts';
 
 tomMiljo();
@@ -45,6 +45,14 @@ test('adressen är den egna, annars plattformens, annars den egna datorns', () =
     [{ PORT: 'trasig' }, 'http://localhost:3000'],
   ];
   for (const [miljo, vantat] of fall) assert.equal(publikAdress(miljo), vantat, JSON.stringify(miljo));
+});
+
+test('mejlet är kopplat först när nyckeln och avsändaren finns och adressen är https, och ett trasigt värde kastar aldrig', () => {
+  const MEJL = { MEJL_NYCKEL: 'pahittad', MEJL_AVSANDARE: 'post@prov.example' };
+  const PUBLIK_ADRESS = 'https://prov.exempel.invalid';
+  assert.equal(typeof mejl({ ...MEJL, PUBLIK_ADRESS })?.skicka, 'function');
+  const utan: Miljo[] = [{}, { PUBLIK_ADRESS }, { ...MEJL, PUBLIK_ADRESS, MEJL_AVSANDARE: 'trasig' }, MEJL, { ...MEJL, PUBLIK_ADRESS: 'http://localhost:4820', INGRESS_LAGE: 'lokalt' }];
+  for (const miljo of utan) assert.equal(mejl(miljo), null, Object.keys(miljo).join());
 });
 
 test('en egenskriven x-forwarded-for ändrar aldrig besökarens adress', () => {
