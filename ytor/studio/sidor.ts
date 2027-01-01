@@ -2,7 +2,7 @@
 import { STEG, type Stegid } from './steg.ts';
 
 /** Sidans adress i studion, utan /studio. */
-export type Studiovag = '/' | `/${Stegid}` | '/3-rorelser/tagningsplan';
+export type Studiovag = '/' | `/${Stegid}` | '/3-rorelser/tagningsplan' | '/bibliotek/scener';
 type Sidrad = {
   vag: Studiovag;
   /** Frågorna som sidan läser ur adressen. sida.ts tar bort alla andra före prövningen, så att de aldrig stoppar någon. */
@@ -26,6 +26,7 @@ const EGET: Partial<Record<Stegid, Partial<Pick<Sidrad, 'sok' | 'tredimension'>>
 export const SIDOR: readonly Sidrad[] = [
   rad('/'), ...STEG.map(({ id }) => rad(`/${id}`, EGET[id])),
   rad('/3-rorelser/tagningsplan', { sok: ['dealer'] }),
+  rad('/bibliotek/scener'),
 ];
 
 /** Webbens sida för nytt lösenord. Studion har den inte och skickar inga mejl, men grund/konton kräver raden. */

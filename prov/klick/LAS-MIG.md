@@ -43,6 +43,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/studio` | Studions fem steg, bara för den som är utvecklare. Webben skickar vidare till studions egen process |
 | `/studio/1-input` | Personerna: *Ny person* med ett påhittat namn, *Läs texten* och *Samtycket är lämnat*. Texten är ett utkast, så kortet står kvar på *Samtycke saknas*. *Radera allt om personen* tar bort personen, inom omkring 15 sekunder. *Ny filmdealer* längst ned sparar en dealer utan klipp, och *Visa i Grå studio* visar den i listan |
 | `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja, och under *Film* de filmdealrar som är skapade på steg 1. Valen står i adressen |
+| `/studio/bibliotek/scener` | *Dina scener*: de sparade scenerna med bild, namn och läge. *Öppna* går till steg 4, och *Lägg undan* flyttar kortet till *Undanlagda*. Med `--med-spel` finns utlagda scener |
 | `/studio/3-rorelser/tagningsplan` | Tagningsplanen: tagningar, direktiv, sekunder och pris. *Provdealer på film* finns med `--med-spel`. Inget går att köpa |
 | `/studio/2-docka` | Ladda upp en egen docka: dra in en 3D-fil, svara *Nej* på om en verklig person syns och tryck *Ladda upp* |
 | `/studio/3-rorelser` | Kartan över klippen: rundan, given som plats gånger kort, och hålen. Tryck på en ruta och läs klippkortet. *Spela* och *Spela med grannarna* visar rörelserna med dockan |
@@ -339,7 +340,7 @@ Tre filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts` och `stu
 | Fil | Prövar | Portar |
 |---|---|---|
 | `start.test.ts` | Hälsan, inloggningen, varje sida mot sju konton, bolagets och chefens sidor, samma bygge utan databas, och stängningen | De vanliga, från 4440 |
-| `studion.test.ts` | Studion: de fem stegen, den grå studion, steg 1 till 3, utloggningen på ett steg, och samma bygge utan studion eller dess databas | 4540–4564, fem i taget. De två sista fallen startar också en webb på de vanliga |
+| `studion.test.ts` | Studion: de fem stegen, den grå studion, steg 1 till 3, utloggningen på ett steg, samma bygge utan studion eller dess databas, och att spara en scen | 4540–4564, fem i taget. De två fallen som saknar studion eller dess databas startar också en webb på de vanliga |
 | `spelaren.test.ts` | Spelarens väg: lobbyn, registreringen och bordet | 4490–4514, fem i taget |
 
 - **Ett nytt fall för studion** läggs i `studion.test.ts`, också när det börjar i chefens sidor. Ett för chefen eller bolaget läggs i `start.test.ts`, och ett för spelaren, lobbyn eller bordet i `spelaren.test.ts`. I `start.test.ts` och `spelaren.test.ts` läggs det före det sista fallet, som stänger.
@@ -363,6 +364,7 @@ Tre filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts` och `stu
 - **En ny filmdealer** prövas med `startat/studion/filmdealern.ts`, i fallet efter raderingen, på omkring 8 sekunder: med bara tangentbordet från steg 1 till listan i steg 4, ett tomt namn, dubbelt Enter, omladdning, 320 och 390 punkter. Stegen väntar på text och val, aldrig på scenen i steg 4. Fallet lämnar en filmdealer efter sig. Vem som får spara, och vad som sparas, prövas i `uppladdningen.test.ts`.
 - **Kartan på steg 3** prövas med `startat/studion/kartan.ts`, i ett fall under tio sekunder. Det väntar på attributen `data-stadium`, `data-ruta` och `data-vald`, aldrig på en tid, och nämner inget antal ur listan. Vad kartan räknar prövas i `ytor/studio`.
 - **Att spela på kartan** prövas med `startat/studion/spela-pa-kartan.ts`, i ett fall under tio sekunder direkt efter kartans: inget hämtas före trycket, ett klipp och sedan tre i följd, en rörelse som ger 404, och 320 punkter. Det väntar på `data-varv` och läser `data-spelade` i samma stund, aldrig på en tid: utan grafikkort går en rörelse flera gånger långsammare. Bildernas klocka går fyra gånger fortare i just det fallet, och det säger därför inget om dockans fart. Konsolen läses före steget med 404.
+- **Att spara en scen** prövas med `startat/studion/scenerna.ts`, i det sista fallet: med tangentbordet från steg 4 till *Dina scener* och tillbaka, omladdningen, *Ångra*, *Lägg undan*, krocken i två flikar och 390 punkter. Stegen håller inne 3D-koden och väntar bara på text och val. Fallet lämnar en sparad scen efter sig. Vem som får spara, och vad som sparas, prövas i `scenrutterna.test.ts` bredvid.
 - **Studions rutter för filer** prövas i `startat/studion/uppladdningen.test.ts`: rutternas egna filer mot en riktig databas och fillagret, utan webb och Chrome. Där står grinden för filer med en person, samtycket, slutanropet och vem som får hämta. En ny rutt för filer prövas där, med ett avtryck av tabellerna före och efter varje nej. De är inte med i provet av varje rutt mot sju konton, som bara läser webbens.
 - **Studions rutt för klippvalen** prövas i `startat/studion/klippvalen.test.ts`, på samma sätt: vem som får spara, de tre slagen, omförsöket, varje nej och kropparna med fel form.
 - **Studions tagningsplan** prövas i `startat/studion/tagningsplanen.test.ts`, på samma sätt: vem som ser den, rätt dealers klipp och direktiv, och samma svar för ett okänt id, en docka och en pensionerad dealer.
@@ -414,7 +416,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 
 Budgeten är högst 30 sekunder för ett flöde och 200 för jobbet `klick-studion`. `verktyg/ci.test.ts` räknar ihop raderna och blir rött när ett fall i `studion.test.ts` saknar rad, när ett flöde är för långt och när summan inte får plats. Dela då filen och jobbet, höj aldrig talen. Budgeten prövas aldrig mot klockan, så en långsam maskin fäller inget. Det som stoppar en körning som hänger är körarens 4 minuter och jobbets 5.
 
-Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1 januari 2027. Kartans spelning fanns i två av dem och tagningsplanen i en. Då gick filen i samma jobb som provsidans scener, och jobbet tog 120 till 161 sekunder. De andra filerna i mappen går samtidigt och tar under 10 sekunder var, utöver sin databas.
+Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1 januari 2027. Kartans spelning fanns i två av dem och tagningsplanen i en. Då gick filen i samma jobb som provsidans scener, och jobbet tog 120 till 161 sekunder. De andra filerna i mappen går samtidigt och tar under 10 sekunder var, utöver sin databas. *Spara scenen* är inte mätt i CI än: talet är den längsta av åtta körningar på en fullt lastad egen dator (8,6 till 18,2), och rättas efter CI.
 
 | Del | Sekunder |
 |---|---:|
@@ -436,6 +438,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter | 2,6 |
 | utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404 | 2,8 |
 | når studion inte sin databas kan den som bara har studion logga ut på felsidan | 3,3 |
+| spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter | 18,2 |
 
 **Ett nytt fall** får en rad med namnet som det står i provet. Sekunderna står efter namnet i jobbets logg. Kör första gången på den egna datorn och rätta raden efter CI.
 
@@ -485,6 +488,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | `startat/studion/raderingen.ts` | Stegen på samma sida när en person raderas |
 | `startat/studion/filmdealern.ts` | Stegen från *Ny filmdealer* på samma sida till listan i steg 4 |
 | `startat/studion/planen.ts` | Stegen på studions tagningsplan: länken, byte av dealer, direktiven, priset och 390 punkter |
+| `startat/studion/scenerna.ts` | Stegen för att spara en scen: steg 4, *Dina scener* och krocken i två flikar |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |

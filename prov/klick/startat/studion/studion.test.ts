@@ -21,6 +21,7 @@ import { brister } from '../sidan/lobbyn.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
+import { provaScenerna } from './scenerna.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 
 /** Egna portar, så att de två andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
@@ -484,4 +485,13 @@ test('når studion inte sin databas kan den som bara har studion logga ut på fe
   } finally {
     for (const ett of attStanga.toReversed()) await ett();
   }
+});
+
+test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaScenerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
 });
