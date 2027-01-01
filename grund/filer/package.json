@@ -11,7 +11,8 @@
     "./pekare": "./pekare.ts"
   },
   "dependencies": {
-    "@scout/grund-databas": "0.0.0"
+    "@scout/grund-databas": "0.0.0",
+    "@vercel/blob": "3.0.1"
   },
   "devDependencies": {
     "@scout/prov-databas": "0.0.0",
