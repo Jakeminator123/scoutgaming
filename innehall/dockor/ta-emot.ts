@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { type Bakrad, medDokument, skapaBakare } from '@scout/innehall-rigg/baka';
 import { forScen, loadFigure } from '@scout/innehall-rigg/figur';
 import { HANDPROFILER, LEDLISTA, MIMIK } from '@scout/innehall-rigg/format';
+import { kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
 import type { Handprofil } from './format.ts';
 import { provaDockfil } from './kontroll.ts';
 import { arForTung, lattaDocka } from './latt.ts';
@@ -13,7 +14,7 @@ export type Mottaget =
   | { readonly lage: 'handstorlek'; readonly narmast: Handprofil; readonly ogonMun: boolean }
   | {
       readonly lage: 'klar';
-      /** Källan, när den är en annan fil än den som kom: alltid med en person, och annars när en led har fått ett nummer. */
+      /** Källan, när den är en annan fil än den som kom: alltid med en person, och annars när en led har fått ett annat namn. */
       readonly tvattad: Uint8Array | null;
       readonly dator: Uint8Array;
       readonly telefon: Uint8Array;
@@ -54,10 +55,8 @@ const RIGGENS_LED = /^(?:Spine0?\d|Chest|(?:Left|Right)(?:Shoulder|ForeArmTwist\
 const LEDNAMN: ReadonlySet<string> = new Set([...LEDLISTA.leder, ...LEDLISTA.hals]);
 const FORMER: ReadonlySet<string> = new Set([...MIMIK.gemensam, ...MIMIK.personextra]);
 
-const arRiggens = (led: string): boolean => {
-  const namn = led.replace(/^mixamorig\d*[:_]?/i, '');
-  return LEDNAMN.has(namn) || FINGERTOPP.test(namn) || RIGGENS_LED.test(namn);
-};
+/** Känner riggen namnet? Prefixet som vissa program sätter framför är redan struket, av `namngeLeder`. */
+const arRiggens = (namn: string): boolean => LEDNAMN.has(namn) || FINGERTOPP.test(namn) || RIGGENS_LED.test(namn);
 
 /** Bara bokstäver och siffror, små och utan accenter. */
 const jamfort = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -74,21 +73,32 @@ function namnletare(namn: string): (text: string) => boolean {
 const NUMRERAD = /^led-\d+$/;
 
 /**
- * Ger varje led som riggen inte känner ett nummer i stället för sitt namn, också när svaret är att ingen person syns: svaret kan
- * vara fel. Ledernas namn följer med till spelaren, i de lätta filerna och i varje bakad rörelse, och de tre måste säga samma sak.
- * Därför byts namnen redan i källan. Känner riggen alla leder är filen orörd.
+ * Ger varje led det namn som spelaren får. Ledernas namn följer med dit, i de lätta filerna och i varje bakad rörelse, och de tre
+ * måste säga samma sak. Därför byts namnen redan i källan, och har alla leder rätt namn är filen orörd.
+ *
+ * En led som riggen känner får namnet ur riggens egen kopia, den som bakas: där är prefixet som vissa program sätter framför
+ * struket. En annan led får ett nummer, också när svaret är att ingen person syns: svaret kan vara fel. `bytta` är namnen som blev
+ * nummer, utan prefix.
  */
-function numreraLeder(fil: Uint8Array): { fil: Uint8Array; bytta: readonly string[] } {
+function namngeLeder(fil: Uint8Array): { fil: Uint8Array; bytta: readonly string[] } {
+  const riggens = kontrolleraLeder(fil).doc.nodes.map(({ name }) => name ?? '');
   const nya = new Map<string, string>();
+  const bytta: string[] = [];
   const ny = medDokument(fil, (dokument) => {
     const { nodes, skins } = dokument as Dokument;
-    for (const nr of new Set(skins.flatMap(({ joints }) => joints))) {
-      const nod = nodes[nr]!;
-      if (nod.name === undefined || arRiggens(nod.name) || nod.name === `led-${nr}`) continue;
-      nya.set(nod.name, `led-${nr}`);
-      nod.name = `led-${nr}`;
-    }
-    // Armbågarnas mått pekar ut sina leder med namn.
+    const leder = new Set(skins.flatMap(({ joints }) => joints));
+    nodes.forEach((nod, nr) => {
+      const utan = riggens[nr]!;
+      const kand = arRiggens(utan);
+      // Kontrollen har redan nekat två leder med samma namn. En nod utanför skelettet, som en fingertopp, byter bara till ett ledigt.
+      const byts = leder.has(nr) || (kand && riggens.indexOf(utan) === riggens.lastIndexOf(utan));
+      const namn = kand ? utan : `led-${nr}`;
+      if (!byts || nod.name === undefined || nod.name === namn) return;
+      nya.set(nod.name, namn).set(utan, namn);
+      nod.name = namn;
+      if (!kand) bytta.push(utan);
+    });
+    // Armbågarnas mått pekar ut sina leder med namn, som det står på noden eller som riggen läser det.
     const folj = (del: unknown): unknown => {
       if (typeof del === 'string') return nya.get(del) ?? del;
       if (Array.isArray(del)) return del.map(folj);
@@ -96,13 +106,13 @@ function numreraLeder(fil: Uint8Array): { fil: Uint8Array; bytta: readonly strin
     };
     for (const { extras } of skins) if (extras?.avatarElbows !== undefined) extras.avatarElbows = folj(extras.avatarElbows);
   });
-  return nya.size > 0 ? { fil: ny, bytta: [...nya.keys()] } : { fil, bytta: [] };
+  return { fil: nya.size > 0 ? ny : fil, bytta };
 }
 
 /**
  * Tar bort all fri text ur filens dokument: namn på noder som inte är leder, på nät, material, bilder, rörelser och scener,
  * upphov, program och extra uppgifter. Det som riggen läser är kvar, men bara som tal, sant eller falskt och korta koder. En form
- * som riggen inte känner får ett nummer. Lederna har redan gått genom `numreraLeder`, och `namnen` är de som den bytte.
+ * som riggen inte känner får ett nummer. Lederna har redan gått genom `namngeLeder`, och `namnen` är de som där blev nummer.
  */
 function tvatta(fil: Uint8Array, personensNamn: string, namnen: readonly string[]): { fil: Uint8Array; namnBort: boolean } {
   const harNamn = namnletare(personensNamn);
@@ -217,8 +227,8 @@ export async function taEmotDocka(
   const vald = handprofil ?? prov.profil;
   if (vald === null) return { lage: 'handstorlek', narmast: prov.narmast, ogonMun };
 
-  const numrerad = numreraLeder(fil);
-  const { fil: kalla, namnBort } = personensNamn === null ? { ...numrerad, namnBort: false } : tvatta(numrerad.fil, personensNamn, numrerad.bytta);
+  const namngiven = namngeLeder(fil);
+  const { fil: kalla, namnBort } = personensNamn === null ? { ...namngiven, namnBort: false } : tvatta(namngiven.fil, personensNamn, namngiven.bytta);
   let rad: Bakrad;
   try {
     rad = await raknaRad(kalla, vald);

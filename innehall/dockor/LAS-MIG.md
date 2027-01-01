@@ -56,11 +56,13 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | `ogon-mun` | Blick, blinkning eller käke saknas. Dockan går att titta på men inte att använda | Ja |
 
 - **Händerna mäts, på båda sidor.** Handryggen är från handleden till långfingrets knoge, ur lederna. Längden och bredden är huden längs handens riktning. Måtten räknas om till `referensMm` med dockans egen höjd. En profil passar när handrygg och längd är inom 3 mm på båda händerna. Det som filen säger om sin handprofil används aldrig.
-- **`taEmotDocka` gör allt i en ordning:** kontrollen, handstorleken, tvätten, måtten (`Bakrad`) och de två lätta filerna. Datorns bilder är högst 2048 punkter och telefonens 1024. Har dockan inga större bilder är det samma fil.
+- **`taEmotDocka` gör allt i en ordning:** kontrollen, handstorleken, ledernas namn, tvätten, måtten (`Bakrad`) och de två lätta filerna. Datorns bilder är högst 2048 punkter och telefonens 1024. Har dockan inga större bilder är det samma fil.
 - **Tvätten gäller en docka av en person** och skriver om GLB-filens dokument: alla fria namn, copyright, generator och extra uppgifter försvinner. Det som riggen läser är kvar, och bara som tal, sant eller falskt och korta koder. `namnBort` är sant när personens namn, eller en del av det på minst tre bokstäver, stod i det som togs bort.
 - **Tvätten läser inte bilderna.** Ett namn som står i en textur, eller i bildens egna uppgifter, är kvar i den tunga källan. De lätta filerna får nya bilder utan uppgifter.
-- **En led som riggen inte känner får alltid ett nummer,** `led-<nod>`, också utan person: svaret kan vara fel, och ledernas namn följer med till spelaren. Namnet byts redan i källan, för bakningen och de lätta filerna läser det därifrån.
-- **Utan person är källan filen som den kom** när riggen känner alla leder, och `tvattad` är `null`. Annan fri text i den tvättas inte, och inte heller när dockan får en person senare. Källan är privat och raderas med personen.
+- **Ledernas namn rättas i källan,** för bakningen och de lätta filerna läser dem därifrån, och scenen hittar bara en led som heter exakt lika i båda. Armbågarnas mått följer med.
+  - En led som riggen känner får riggens namn: prefixet `mixamorig:`, som vissa program sätter framför, stryks.
+  - En led som riggen inte känner får alltid ett nummer, `led-<nod>`, också utan person: svaret kan vara fel, och namnen följer med till spelaren.
+- **Utan person är källan filen som den kom** när alla leder redan har rätt namn, och `tvattad` är `null`. Annan fri text i den tvättas inte, och inte heller när dockan får en person senare. Källan är privat och raderas med personen.
 - **En nekad fil ligger kvar i det privata lagret.** `lasInlamnade` säger var varje inlämnad fil står, en docka eller en film till en filmdealer: hos dealern, utanför eller i väntan på ett svar. Rutten som knyter lägger dem som står utanför i personens underlag.
 - **`lasBildjobb` hittar bilderna som följde med dockan,** ur fältet `dealer` i jobbet `tvatta-bild`.
 - Dockan i proven görs av `prov/hjalp.ts`, som också är dörren `./prov/docka`. Bara prov får läsa den.

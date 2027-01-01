@@ -5,7 +5,7 @@ import { HANDPROFILER as HANDMATT, LEDLISTA, MIMIK } from '@scout/innehall-rigg/
 import { provdocka } from '@scout/prov-klick/provdocka';
 import { HANDPROFILER } from '../format.ts';
 import { dockfilForStor, provaDockfil, STORSTA_DOCKFIL } from '../kontroll.ts';
-import { docka, type Dokument } from './hjalp.ts';
+import { docka, type Dokument, PREFIX } from './hjalp.ts';
 
 const MAN = HANDMATT.profiler.man!;
 const med = (andra: (dok: Dokument) => void): Uint8Array<ArrayBuffer> => docka(MAN, andra);
@@ -133,9 +133,14 @@ test('varje handprofil känns igen inom 3 mm, och en hand mitt emellan ger den n
 });
 
 test('en led med ett vanligt prefix är samma led', () => {
-  const fil = med((dok) => {
-    for (const nod of dok.nodes) if (LEDLISTA.leder.includes(nod.name)) nod.name = `mixamorig:${nod.name}`;
-  });
-  assert.deepEqual(provaDockfil(fil), provaDockfil(docka()));
+  for (const prefix of PREFIX) {
+    const fil = med((dok) => {
+      for (const nod of dok.nodes) if (LEDLISTA.leder.includes(nod.name)) nod.name = prefix + nod.name;
+    });
+    assert.deepEqual(provaDockfil(fil), provaDockfil(docka()), prefix);
+    // Med och utan prefix är det två leder med samma namn, också när riggen inte kräver leden eller när den ena är en vanlig nod.
+    assert.equal(nekad(med((dok) => { noden(dok, 'LeftForeArmTwist2').name = `${prefix}LeftForeArmTwist1`; })), 'ror-sig-inte', prefix);
+    assert.equal(nekad(med((dok) => { dok.nodes.push({ name: `${prefix}LeftArm` }); })), 'ror-sig-inte', prefix);
+  }
   assert.equal(nekad(provdocka()), null);
 });

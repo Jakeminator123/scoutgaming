@@ -6,6 +6,9 @@ import { provdocka } from '@scout/prov-klick/provdocka';
 /** Filens dokument. Proven ändrar i det fritt. */
 export type Dokument = any;
 
+/** Så skriver programmen prefixet framför en leds namn. Riggen stryker alla fyra. */
+export const PREFIX = ['mixamorig:', 'mixamorig_', 'mixamorig', 'mixamorig1:'] as const;
+
 /** Provdockans egna mått i meter: höjden, handled till knoge, knoge till yttersta leden i långfingret, och huden utanför den. */
 const [HOJD, RYGG, FINGER, TOPP] = [1.72, 0.095, 0.075, 0.02];
 
