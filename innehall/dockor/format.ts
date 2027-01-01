@@ -11,3 +11,6 @@ export type Dealer = {
   /** Alla dealrar är Scouts. Därför har databasen ingen kolumn för ägaren. */
   readonly agare: 'scout';
 };
+
+/** En filmdealer i en lista att välja ur. */
+export type Filmdealer = { readonly id: string; readonly namn: string };

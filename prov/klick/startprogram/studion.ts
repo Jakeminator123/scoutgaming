@@ -1,7 +1,7 @@
 // Studion på den egna datorn: miljön som den får. Bygget och processen står i ytan.ts.
 import { dirname } from 'node:path';
 import process from 'node:process';
-import { BORDSFIL, RUMSBILDER } from './filerna.ts';
+import { BORDSFIL, DOCKFILER, RUMSBILDER } from './filerna.ts';
 import { LAGERVAG } from './fillagret.ts';
 import type { Webb } from './typer.ts';
 import { byggYtan, grundmiljo, startaYtan } from './ytan.ts';
@@ -23,7 +23,7 @@ export function studiomiljo(
     ...grundmiljo(fran),
     ...(val && {
       TEMP: mapp, TMP: mapp, TMPDIR: mapp,
-      PUBLIK_ADRESS: val.adress, STUDIO_DATABAS_URL: val.databas, NODE_EXTRA_CA_CERTS: val.cafil, BORDSFIL, RUMSBILDER,
+      PUBLIK_ADRESS: val.adress, STUDIO_DATABAS_URL: val.databas, NODE_EXTRA_CA_CERTS: val.cafil, BORDSFIL, RUMSBILDER, DOCKFILER,
       FILLAGER: `${val.adress}${LAGERVAG}`, FILLAGER_NYCKEL: val.nyckel, PERSONFILER_OPPNA: personerTasEmot(fran) ? 'ja' : '',
     }),
   };

@@ -7,6 +7,7 @@ import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
+import type { Filmdealer } from '@scout/innehall-dockor/format';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { DEALERSLAG } from './dealerslag.ts';
 
@@ -20,7 +21,9 @@ export type Bakgrundsrad = {
 };
 
 export type Utbud = {
+  /** Slagen. En enskild filmdealer står i filmdealrar. */
   readonly dealers: readonly { readonly id: string }[];
+  readonly filmdealrar: readonly Filmdealer[];
   readonly bakgrunder: readonly Bakgrundsrad[];
   readonly bord: readonly Bord[];
   readonly skor: readonly Tillbehor[];
@@ -30,8 +33,8 @@ export type Utbud = {
 /** De åtta rummen på casinos webbsida, i samma ordning. */
 const HUVUDRUM = ['malat-rum', 'takvaning', 'brasrum', 'akvarium', 'monaco-natt', 'spelhalan', 'venedig', 'dimskog'];
 
-/** `rumsbilder` är början på adressen till rummens bilder. Rummets id läggs till. */
-export function byggUtbud(rumsbilder: string | null): Utbud {
+/** `rumsbilder` är början på adressen till rummens bilder. Rummets id läggs till. `filmdealrar` är de ur databasen. */
+export function byggUtbud(rumsbilder: string | null, filmdealrar: readonly Filmdealer[] = []): Utbud {
   const plats = (id: string): number => (HUVUDRUM.includes(id) ? HUVUDRUM.indexOf(id) : HUVUDRUM.length);
   const rummen = RUMMEN.toSorted((a, b) => plats(a.id) - plats(b.id)).map(({ id, namn, visning }): Bakgrundsrad => ({
     id,
@@ -41,6 +44,7 @@ export function byggUtbud(rumsbilder: string | null): Utbud {
   }));
   return {
     dealers: DEALERSLAG,
+    filmdealrar,
     bakgrunder: [...FASTA.map(({ id, namn, visning }) => ({ id, namn, visning, huvud: true })), ...rummen],
     bord: BORDEN,
     skor: SKOR,

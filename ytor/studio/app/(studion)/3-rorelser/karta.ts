@@ -1,0 +1,198 @@
+// Kartan över klippen, räknad ur kontraktet och en lista med lägen. Ren kod som når webbläsaren, så här läses aldrig
+// paketets lista eller standard-1.
+import type { Klippmal, Klippval, Schemarad } from '@scout/innehall-rorelsescheman/format';
+import { vagen } from '@scout/innehall-rorelsescheman/kontroll';
+import { lasbarRad } from '@scout/innehall-rorelsescheman/lasbar-rad';
+import { HANDLINGAR, type Handling, type Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
+
+export type Metod = 'rorelse' | 'film';
+/** Bilderna `forsta` till `sista` i filmen, räknade från 1. `film` är filmens nummer i just det här klippet, också från 1. */
+export type Tagningsbit = { readonly film: number; readonly fran: string; readonly till: string; readonly forsta: number; readonly sista: number };
+export type Klipp = {
+  readonly id: string; readonly val: Klippval; readonly hurOfta: Schemarad['hurOfta']; readonly slutord: string | null;
+  readonly niva: Schemarad['niva']; readonly ms: number; readonly metod: Metod; readonly tagning: readonly Tagningsbit[];
+};
+/** En väg är ett klippkort. Förvalet först, sedan varianterna, sist de bortvalda. */
+export type Vag = { readonly id: string; readonly fran: string; readonly till: string; readonly klipp: readonly Klipp[] };
+/** En ruta är ett mål. */
+export type Ruta = {
+  readonly id: string; readonly stadium: Stadium; readonly handling: Handling; readonly mal: Klippmal;
+  readonly kravs: boolean; readonly vagar: readonly Vag[];
+};
+/** `hogstaNiva` betyder upp till och med. Null är alla, också det som är parkerat. */
+export type Urval = { readonly bara: 'kravs' | 'allt'; readonly hogstaNiva: number | null };
+export type Lage = 'finns' | 'bortvald' | 'saknas';
+export type Halskal = 'kravs' | 'reserv' | 'bortvald' | 'hogre-niva';
+export type Stadiesumma = { readonly stadium: Stadium; readonly finns: number; readonly av: number };
+export type Rutnat = {
+  readonly kolumner: readonly number[];
+  readonly rader: readonly { readonly plats: number | null; readonly rutor: readonly (Ruta | null)[] }[];
+};
+
+/** I rundans ordning, samma som i kontraktet. */
+export const STADIER: readonly Stadium[] = [...new Set(Object.values(HANDLINGAR).map(({ stadium }) => stadium))];
+
+const PARKERAD = 4;
+const PLATSER = [1, 2, 3, 4, 5, 6, 7];
+const KORT = [1, 2, 3, 4, 5, 6, 7];
+const NYA_HANDER = [2, 3, 4];
+const UTAN_MAL: readonly Klippmal[] = [{}];
+const VARJE_PLATS: readonly Klippmal[] = PLATSER.map((plats) => ({ plats }));
+const UT_OCH_IN: readonly Klippmal[] = PLATSER.flatMap((plats) => [{ plats, riktning: 'ut' as const }, { plats, riktning: 'in' as const }]);
+
+/**
+ * Målen som spelet kan behöva. Hål syns bara för att de står här och inte räknas ur listan. Kort 1 i en ny hand läggs av
+ * delningen. En tom rad får bara de rutor som listan har: hemvägen ingår i given.
+ */
+const MALEN: Readonly<Record<Handling, readonly Klippmal[]>> = {
+  vila: UTAN_MAL,
+  svep: UTAN_MAL,
+  'till-skon': UTAN_MAL,
+  'fran-skon': UTAN_MAL,
+  'vanta-vid-skon': UTAN_MAL,
+  'dra-kort': UTAN_MAL,
+  'ge-kort': [
+    ...PLATSER.flatMap((plats) => KORT.map((kort) => ({ plats, hand: 1, kort }))),
+    ...KORT.map((kort) => ({ kort })),
+    ...NYA_HANDER.flatMap((hand) => PLATSER.flatMap((plats) => KORT.slice(1).map((kort) => ({ plats, hand, kort })))),
+  ],
+  titta: UTAN_MAL,
+  'hand-hem': [],
+  'ratta-kort': [],
+  dela: PLATSER.flatMap((plats) => NYA_HANDER.map((hand) => ({ plats, hand }))),
+  peka: VARJE_PLATS,
+  'vand-kort': UTAN_MAL,
+  'erbjud-forsakring': UTAN_MAL,
+  forsakring: UT_OCH_IN,
+  marker: UT_OCH_IN,
+  'samla-in': [...UTAN_MAL, ...VARJE_PLATS],
+};
+
+/** Läsbart, och utan tecken som stör i ett attribut: `ge-kort.p2.h1.k3`. */
+const rutans = (handling: string, { plats, hand, kort, riktning }: Klippmal): string =>
+  [handling, plats && `p${plats}`, hand && `h${hand}`, kort && `k${kort}`, riktning].filter(Boolean).join('.');
+
+/** Efter plats, sedan hand och kort. Listan har sin egen ordning. */
+const ordna = (a: Klippmal, b: Klippmal): number =>
+  (a.plats ?? 0) - (b.plats ?? 0) || (a.hand ?? 0) - (b.hand ?? 0) || (a.kort ?? 0) - (b.kort ?? 0);
+
+const arHandling = (namn: string): namn is Handling => Object.hasOwn(HANDLINGAR, namn);
+const ORDNING: Readonly<Record<Klippval, number>> = { forval: 0, variant: 1, bortvald: 2 };
+
+function tagningen({ kedja }: Schemarad): Tagningsbit[] {
+  const filmer = [...new Set(kedja.map(({ avtryck }) => avtryck))];
+  return kedja.map(({ avtryck, start, rutor, fran, till }) =>
+    ({ film: filmer.indexOf(avtryck) + 1, fran: fran.namn, till: till.namn, forsta: start + 1, sista: start + rutor }));
+}
+
+/**
+ * Varje ruta som spelet kan behöva, och en egen ruta för varje mål i listan som inte står i tabellen, så att inget klipp
+ * försvinner. En handling som kontraktet inte har nekas: den har inget stadium att stå i.
+ */
+export function byggKarta(rader: readonly Schemarad[], { bilderPerSekund, metod }: { bilderPerSekund: number; metod: Metod }): readonly Ruta[] {
+  const okand = rader.find(({ handling }) => !arHandling(handling));
+  if (okand) throw new RangeError('En rad i listan har en handling som spelet inte har.');
+  const perRuta = Map.groupBy(rader, ({ handling, mal }) => rutans(handling, mal));
+
+  const vagarna = (id: string): Vag[] => [...Map.groupBy(perRuta.get(id) ?? [], vagen)].map(([vag, pa]) => ({
+    id: vag,
+    fran: pa[0]!.fran.namn,
+    till: pa[0]!.till.namn,
+    klipp: pa.map((rad, nr): Klipp => ({
+      id: `${vag}#${nr + 1}`, val: rad.val, hurOfta: rad.hurOfta, slutord: rad.slutord, niva: rad.niva,
+      ms: Math.round(rad.rutor * 1000 / bilderPerSekund), metod, tagning: tagningen(rad),
+    })).toSorted((a, b) => ORDNING[a.val] - ORDNING[b.val]),
+  }));
+
+  return (Object.keys(HANDLINGAR) as Handling[]).flatMap((handling) => {
+    const { stadium, kravs } = HANDLINGAR[handling];
+    const rutan = (mal: Klippmal, iTabellen: boolean): Ruta => {
+      const id = rutans(handling, mal);
+      return { id, stadium, handling, mal, kravs: iTabellen && kravs && (mal.hand ?? 1) === 1, vagar: vagarna(id) };
+    };
+    const tabellen = MALEN[handling].map((mal) => rutan(mal, true));
+    const redan = new Set(tabellen.map(({ id }) => id));
+    const egna = [...perRuta].filter(([id, [rad]]) => rad!.handling === handling && !redan.has(id)).map(([, [rad]]) => rad!.mal);
+    return [...tabellen, ...egna.toSorted(ordna).map((mal) => rutan(mal, false))];
+  });
+}
+
+/** Nivån stryker aldrig en ruta. Den gör den till ett hål. */
+export const iUrvalet = (rutor: readonly Ruta[], { bara }: Urval): readonly Ruta[] => (bara === 'allt' ? rutor : rutor.filter(({ kravs }) => kravs));
+
+/** Null när rutan finns: då har den ett förval inom nivån. */
+export function halskal({ kravs, vagar }: Ruta, { hogstaNiva }: Urval): Halskal | null {
+  const klipp = vagar.flatMap((vag) => vag.klipp);
+  const inom = ({ niva }: Klipp): boolean => hogstaNiva === null || niva <= hogstaNiva;
+  const forval = klipp.filter(({ val }) => val === 'forval');
+  if (forval.some(inom)) return null;
+  if (forval.length > 0) return 'hogre-niva';
+  if (klipp.some(inom)) return 'bortvald';
+  if (klipp.length > 0) return 'hogre-niva';
+  return kravs ? 'kravs' : 'reserv';
+}
+
+export function laget(ruta: Ruta, urval: Urval): Lage {
+  const skal = halskal(ruta, urval);
+  if (skal === null) return 'finns';
+  return skal === 'bortvald' ? 'bortvald' : 'saknas';
+}
+
+/** Enda stället som räknar rutor. Alla stadier är med, också de som inte har någon ruta i urvalet. */
+export function summera(rutor: readonly Ruta[], urval: Urval): readonly Stadiesumma[] {
+  const valda = Map.groupBy(iUrvalet(rutor, urval), ({ stadium }) => stadium);
+  return STADIER.map((stadium) => {
+    const har = valda.get(stadium) ?? [];
+    return { stadium, finns: har.filter((ruta) => laget(ruta, urval) === 'finns').length, av: har.length };
+  });
+}
+
+/** Hela rundan: summan av stadierna. */
+export const summan = (summor: readonly Stadiesumma[]): { readonly finns: number; readonly av: number } =>
+  summor.reduce((hela, { finns, av }) => ({ finns: hela.finns + finns, av: hela.av + av }), { finns: 0, av: 0 });
+
+/** Nivåerna att välja bland. Det som är parkerat kommer bara med när alla nivåer är valda. */
+export const nivaer = (rutor: readonly Ruta[]): readonly number[] =>
+  [...new Set(rutor.flatMap(({ vagar }) => vagar.flatMap(({ klipp }) => klipp.map(({ niva }): number => niva))))]
+    .filter((niva) => niva < PARKERAD).toSorted((a, b) => a - b);
+
+/** Vilken handling som blir ett rutnät i sitt stadium, och vad kolumnerna räknar. */
+const NATEN: Partial<Record<Stadium, { handling: Handling; kolumn: 'kort' | 'hand' }>> = {
+  giv: { handling: 'ge-kort', kolumn: 'kort' },
+  tillbaka: { handling: 'hand-hem', kolumn: 'kort' },
+  delning: { handling: 'dela', kolumn: 'hand' },
+};
+
+/**
+ * Kort (giv, tillbaka) eller hand (delning), med dealern sist. Null när stadiet bara är en rad. `resten` är rutorna utanför
+ * nätet, men inte de andra händernas rutor. Skicka in hela urvalet: döljs rutor före anropet försvinner också deras kolumner.
+ */
+export function rutnatet(rutor: readonly Ruta[], stadium: Stadium, hand: number): { readonly nat: Rutnat | null; readonly resten: readonly Ruta[] } {
+  const iStadiet = rutor.filter((ruta) => ruta.stadium === stadium);
+  const form = NATEN[stadium];
+  if (!form) return { nat: null, resten: iStadiet };
+  const { handling, kolumn } = form;
+  const passar = ({ handling: rutansHandling, mal }: Ruta): boolean => rutansHandling === handling && mal.riktning === undefined
+    && mal[kolumn] !== undefined && (mal.plats === undefined) === (mal.hand === undefined);
+  const resten = iStadiet.filter((ruta) => !passar(ruta));
+  const iNatet = iStadiet.filter((ruta) => passar(ruta) && (kolumn === 'hand' || (ruta.mal.hand ?? hand) === hand));
+  if (iNatet.length === 0) return { nat: null, resten };
+  const kolumner = [...new Set(iNatet.map(({ mal }) => mal[kolumn]!))].toSorted((a, b) => a - b);
+  const platser = [...new Set(iNatet.map(({ mal }) => mal.plats ?? null))].toSorted((a, b) => (a ?? Infinity) - (b ?? Infinity));
+  const rader = platser.map((plats) => ({
+    plats,
+    rutor: kolumner.map((nr) => iNatet.find(({ mal }) => (mal.plats ?? null) === plats && mal[kolumn] === nr) ?? null),
+  }));
+  return { nat: { kolumner, rader }, resten };
+}
+
+/** Rutorna i nätet, utan de tomma cellerna. */
+export const rutorna = (nat: Rutnat | null): readonly Ruta[] => (nat?.rader ?? []).flatMap(({ rutor }) => rutor.flatMap((ruta) => ruta ?? []));
+
+/** Händerna som har ett hål i sitt rutnät. Bara en hand syns åt gången, så sidan måste säga vad de andra saknar. */
+export const handerMedHal = (rutor: readonly Ruta[], stadium: Stadium, hander: readonly number[], urval: Urval): readonly number[] =>
+  hander.filter((hand) => rutorna(rutnatet(rutor, stadium, hand).nat).some((ruta) => ruta.mal.hand === hand && laget(ruta, urval) !== 'finns'));
+
+/** Den läsbara raden, till exempel `GIV A2.3-P2H1C3-A2.3`, med stadiet på svenska. */
+export const raden = ({ stadium, mal }: Ruta, { fran, till }: Vag, slutord: string | null): string =>
+  lasbarRad({ stadium: stadium === 'forsakring' ? 'försäkring' : stadium, fran, till, mal, slutord });

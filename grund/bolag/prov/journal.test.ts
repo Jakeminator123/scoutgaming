@@ -49,6 +49,7 @@ const NYA: readonly (readonly [Handling, string, Readonly<Record<string, unknown
   ['dealer.retired', 'dealer', {}],
   ['dealer.removed', 'dealer', { antal: 0 }],
   ['take.removed', 'take', { dealerId: ID.spel.pausat, version: 2 }],
+  ['dealer.created', 'dealer', {}],
 ];
 /** En rad som går in: bara game.followed bär ett bolag. */
 const ny = ([handling, slag, detalj]: (typeof NYA)[number], mer: Mer = {}): Mer =>
@@ -77,7 +78,7 @@ async function allaSidor(v: Varld, aktor: Aktor, u: Partial<Urval>): Promise<Jou
 test('listan är sluten: databasen tar emot varje handling i den, och en okänd kastar', async (t) => {
   const v = await varld(t);
   const { aktor } = await v.aktor('scout');
-  assert.equal(new Set(JOURNALHANDLINGAR).size, 47);
+  assert.equal(new Set(JOURNALHANDLINGAR).size, 48);
   assert.equal(Object.isFrozen(JOURNALHANDLINGAR), true);
   await skriv(v.webb, aktor, JOURNALHANDLINGAR.map(giltig));
   assert.deepEqual((await journalen(v)).map(({ action }) => action), [...JOURNALHANDLINGAR]);
