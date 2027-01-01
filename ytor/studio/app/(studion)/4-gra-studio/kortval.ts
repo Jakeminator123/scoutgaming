@@ -28,7 +28,7 @@ export const kortrutor = (rutor: readonly Ruta[]): readonly Ruta[] =>
     vagar: ruta.vagar.map((vag) => ({ ...vag, klipp: vag.klipp.map((klipp) => ({ ...klipp, tagning: [] })) })),
   }));
 
-const arHel = ({ fran, till }: Vag): boolean => fran === SKON && till === SKON;
+const arHel = ({ fran, till }: Pick<Vag, 'fran' | 'till'>): boolean => fran === SKON && till === SKON;
 
 /** Den hela given, annars den första vägen. Null när rutan inte har någon rörelse. En bortvald hel giv går inte före. */
 export const forvaldVag = (ruta: Ruta): Vag | null =>
@@ -42,7 +42,7 @@ export type Vagnamn =
   | { readonly slag: 'hel-giv' | 'overlapp' }
   | { readonly slag: 'mellan'; readonly fran: string; readonly till: string };
 
-export function vagnamn({ handling }: Ruta, vag: Vag): Vagnamn {
+export function vagnamn({ handling }: Pick<Ruta, 'handling'>, vag: Pick<Vag, 'fran' | 'till'>): Vagnamn {
   const { fran, till } = vag;
   if (handling === 'ge-kort' && arHel(vag)) return { slag: 'hel-giv' };
   if (handling === 'ge-kort' && fran === HANDBYTET && till === HANDBYTET) return { slag: 'overlapp' };

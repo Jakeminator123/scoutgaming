@@ -32,7 +32,7 @@ const HANDELSER: Presentation['events'] = [
  * minuter kvar till nästa. Varje väntan i provet ger upp långt före det, så svaret är detsamma hur långsam datorn än är.
  */
 const [LANGD, GATT] = [1_470_000, 980_000];
-const LIGGER = ['DC1', 'P4H1C1'];
+export const LIGGER = ['DC1', 'P4H1C1'];
 
 /** Bordets ram med given i. Numren är högre än bordets egna, så att en ram från servern aldrig byter ut den. */
 function medGiven({ snapshot, ...ram }: Ram, nr: number, startAt: number): Ram {
@@ -54,7 +54,7 @@ function medGiven({ snapshot, ...ram }: Ram, nr: number, startAt: number): Ram {
 }
 
 /** Ropa före sidan öppnas. Från borja() bär varje ram till sidan given, också efter en omladdning. */
-async function styrGiven(sida: Page): Promise<{ borja(): void }> {
+export async function styrGiven(sida: Page): Promise<{ borja(): void }> {
   let startAt: number | null = null, nr = 0;
   let sista: { ram: Ram; skicka(text: string): void } | undefined;
   const text = (ram: Ram): string => JSON.stringify(startAt === null ? ram : medGiven(ram, ++nr, startAt));
@@ -75,7 +75,7 @@ async function styrGiven(sida: Page): Promise<{ borja(): void }> {
 }
 
 /** Scenens lista över kort och korten som står i sidan, lästa i samma stund och med samma namn. Listan säger inte vad som är ritat. */
-const korten = (sida: Page): Promise<{ scenen: string[]; sidans: string[] }> => sida.evaluate(() => {
+export const korten = (sida: Page): Promise<{ scenen: string[]; sidans: string[] }> => sida.evaluate(() => {
   type Del = { getAttribute(namn: string): string | null; querySelectorAll(vad: string): Iterable<Del> };
   const { document } = globalThis as unknown as { document: Del & { querySelector(vad: string): Del } };
   const namnen = (del: Del, forst: string): string[] => [...del.querySelectorAll('[data-kort]')].map((_, i) => `${forst}C${i + 1}`);
@@ -98,18 +98,21 @@ const lasbara = (sida: Page, del: string): Promise<number> => sida.evaluate((vad
   }).length;
 }, del);
 
+/** Skapar en spelare hos Provbolaget och loggar in den. Sidan står sedan på webbens egen adress. */
+export async function nySpelare(sida: Page, igang: Startat, namn: string): Promise<void> {
+  const { adress } = igang, konto = { namn, losenord: randomBytes(18).toString('base64url') };
+  const skapat = await fetch(`${adress}/api/konto/registrera?bolag=${PROVBOLAG.slug}`, {
+    method: 'POST', headers: { origin: adress, 'content-type': 'application/json' }, body: JSON.stringify(konto),
+  });
+  assert.equal(skapat.status, 200);
+  await skapat.body?.cancel();
+  await loggaInSpelaren(sida, igang, konto);
+}
+
 /** Ett eget konto och ett eget spelbord, så att inget annat prov märker något. Bordet läggs ut medan kontot loggar in. */
 export async function provaDealern({ sida, fel }: OppenSida, igang: Startat): Promise<void> {
-  const { adress } = igang, konto = { namn: 'dealerns.bord', losenord: randomBytes(18).toString('base64url') };
-  const loggaIn = async (): Promise<void> => {
-    const skapat = await fetch(`${adress}/api/konto/registrera?bolag=${PROVBOLAG.slug}`, {
-      method: 'POST', headers: { origin: adress, 'content-type': 'application/json' }, body: JSON.stringify(konto),
-    });
-    assert.equal(skapat.status, 200);
-    await skapat.body?.cancel();
-    await loggaInSpelaren(sida, igang, konto);
-  };
-  await Promise.all([laggUtDealerbordet(igang), loggaIn()]);
+  const { adress } = igang;
+  await Promise.all([laggUtDealerbordet(igang), nySpelare(sida, igang, 'dealerns.bord')]);
   await sida.setViewportSize({ width: 390, height: 844 });
   const given = await styrGiven(sida), scenen = (lage: string) => sida.locator(`[data-bord][data-scen="${lage}"]`);
 

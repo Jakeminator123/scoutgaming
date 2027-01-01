@@ -8,7 +8,8 @@
     "./spelbord": "./Spelbord.tsx",
     "./kommandon": "./kommandon.ts",
     "./valj-rorelse": "./valj-rorelse.ts",
-    "./scenspelaren": "./scenspelaren.ts"
+    "./scenspelaren": "./scenspelaren.ts",
+    "./utseendeval": "./utseendeval.ts"
   },
   "scripts": {
     "typer": "tsc"
