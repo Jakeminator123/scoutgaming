@@ -1,4 +1,4 @@
-// Stegen för Prova egen docka i den grå studion, till gra-studion.test.ts: med bara tangentbordet i 390 punkter. Dockan är provdockan, med
+// Stegen för Prova egen docka i den grå studion, till egna-filer.test.ts: med bara tangentbordet i 390 punkter. Dockan är provdockan, med
 // händer som känns igen. Stegen väntar på det som sidan skriver ut, aldrig på en tid. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
