@@ -45,6 +45,8 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'studio.backgrounds': [],
   'studio.dealer_version_checks': [],
   'studio.dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
+  'studio.doll_build_files': ['chosen_at', 'chosen_by'],
+  'studio.doll_builds': ['closed_at'],
   'studio.film_anchor_images': ['review', 'reviewed_by', 'reviewed_at'],
   'studio.film_clips': ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'],
   'studio.film_dealer_clips': [],
@@ -115,6 +117,16 @@ async function fyllResten(pool: Databaspool): Promise<void> {
   });
   await laggIn(pool, 'studio.film_take_stills', { take_id: RUNDA, dealer_id: FILMDEALER, frame: 0, asset_id: FILMFIL.referens.id });
   await laggIn(pool, 'studio.film_take_cuts', { take_id: RUNDA, dealer_id: FILMDEALER, version: 1, cuts: '{}', created_by: ID.konton.scout });
+  await pool.query(
+    `INSERT INTO studio.doll_builds (id, dealer_id, person_id, source, rig_id, hand_profile, created_by)
+     SELECT $1, v.dealer_id, d.person_id, 'surface', v.rig_id, v.hand_profile, $2
+     FROM studio.dealer_versions v JOIN studio.dealers d ON d.id = v.dealer_id ORDER BY v.dealer_id, v.version LIMIT 1`,
+    [RUNDA, ID.konton.scout],
+  );
+  await pool.query(
+    `INSERT INTO studio.doll_build_files (build_id, dealer_id, kind, asset_id) SELECT id, dealer_id, 'yta', $2 FROM studio.doll_builds WHERE id = $1`,
+    [RUNDA, FILMFIL.referens.id],
+  );
 }
 
 test('tabellerna och vyerna är precis de som granser.json ger en ägare', async (t) => {
@@ -248,6 +260,11 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   dealer_versions_reviewed_by_fkey: ALDRIG_RADERAD,
   dealer_versions_rig_id_fkey: ALDRIG_RADERAD,
   dealer_versions_source_asset_id_fkey: FILRAD,
+  doll_build_files_asset_id_fkey: FILRAD,
+  doll_build_files_build: 'doll_build_files_one_row börjar med build_id',
+  doll_build_files_chosen_by_fkey: ALDRIG_RADERAD,
+  doll_builds_created_by_fkey: ALDRIG_RADERAD,
+  doll_builds_rig_id_fkey: ALDRIG_RADERAD,
   film_anchor_images_dock_asset_id_fkey: FILRAD,
   film_anchor_images_image_asset_id_fkey: FILRAD,
   film_anchor_images_motion_version: 'rörelseversioner är fasta',

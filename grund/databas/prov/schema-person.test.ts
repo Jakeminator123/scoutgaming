@@ -85,6 +85,14 @@ const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) 
   [p.dealer, JSON.stringify({ version: nr }), 'a'.repeat(64)]),
   dealer_versions: (f, p, nr) => kopiera(f, 'studio.dealer_versions', `r.dealer_id = '${p.dealer}' AND r.version = 1`, { version: nr }),
   dealers: (f, p, nr) => laggIn(f, 'studio.dealers', { id: p.id(nr), slug: `${p.slug}-${nr}`, label: 'Ny', person_id: p.person }),
+  // Filen är en av personens privata filer som bygget inte har. En ny fil hade nekats av sin egen spärr.
+  doll_build_files: (f, p, nr) => f.query(`
+    INSERT INTO studio.doll_build_files SELECT (jsonb_populate_record(r, jsonb_build_object('id', $2::text, 'asset_id', ledig.id))).*
+    FROM studio.doll_build_files r CROSS JOIN LATERAL (
+      SELECT a.id FROM studio.assets a WHERE a.person_id = $1 AND a.store = 'blob'
+        AND NOT EXISTS (SELECT FROM studio.doll_build_files b WHERE b.asset_id = a.id) ORDER BY a.id LIMIT 1) AS ledig
+    WHERE r.id = $3`, [p.person, p.id(nr), p.byggrad.vy]),
+  doll_builds: (f, p, nr) => kopiera(f, 'studio.doll_builds', `r.id = '${p.dockbygge}'`, { id: p.id(nr) }),
   // Jobbet är utan person, så det är tabellens egen spärr som nekar.
   film_anchor_images: async (f, p, nr) => {
     await jobb(f, 0, { id: p.id(nr) });
@@ -712,8 +720,8 @@ async function dealrarnas(fragare: Fragare, p: Person): Promise<Record<string, s
 }
 const DELAR = {
   docka: [
-    'bake bakadEgen', 'bake bakadKort', 'bake bakadVila', 'dealer_desktop dator', 'dealer_mobile telefon', 'dealer_source docka', 'motion egen',
-    'motion_reference egenReferens', 'still stillbild',
+    'bake bakadEgen', 'bake bakadKort', 'bake bakadVila', 'build_file byggvy', 'build_file byggyta', 'build_file matning', 'dealer_desktop dator',
+    'dealer_mobile telefon', 'dealer_source docka', 'motion egen', 'motion_reference egenReferens', 'still stillbild',
   ],
   film: [
     'anchor_dock dockruta', 'anchor_image ankarbild', 'card_track spar', 'film film', 'film_original tagning', 'film_processed bearbetad',

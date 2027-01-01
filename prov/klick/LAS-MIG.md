@@ -448,8 +448,9 @@ Budgeten är högst 30 sekunder för ett flöde och 200 för vart och ett av job
 
 Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1 januari 2027. Kartans spelning fanns i två av dem och tagningsplanen i en. Att klicka ett kort och spela en hel hand kom senare: den tiden är den längsta av två. Allt gick då i en enda fil, i samma jobb som provsidans scener. Jobbet tog 120 till 161 sekunder i de tre, och 146 till 199 i åtta senare.
 
-- **Nära gränsen:** *den grå studion med bara tangentbordet* tog 20,7 till 31,8 sekunder i de åtta senare körningarna, alltså över 30 i två av dem. Tar det mer än 30 också i det egna jobbet delas flödet.
-- **Inte mätt än:** de två jobben. Hämtningen och starten räknas i båda, med samma tal. Rätta raderna efter första körningen i CI. *Spara scenen* är inte heller mätt i CI: talet är den längsta av åtta körningar på en fullt lastad egen dator (8,6 till 18,2).
+- **Nära gränsen:** *den grå studion med bara tangentbordet* tog över 30 sekunder i 6 av 13 körningar i det gamla jobbet, som mest 32,6. I det egna jobbet tog det 26,6 i den första körningen, och det är talet i tabellen. Tar det mer än 30 där delas flödet, vid stället där det första fönstret stängs.
+- **De två jobben är mätta en gång,** i den första körningen i CI efter delningen: provsteget tog 86 sekunder i `klick-studion-1` och 71 i `klick-studion-2`, och hela jobben 107 och 88. Raderna är det längsta av den körningen och de äldre. Hämtningen och starten räknas i båda, med samma tal: i körningen tog de 17 och 20 sekunder i det första jobbet och 14 och 27 i det andra.
+- **Inte mätt i CI än:** *spara scenen*. Talet är den längsta av åtta körningar på en fullt lastad egen dator (8,6 till 18,2). Rätta raden efter första körningen i CI.
 - **De andra filerna** i `klick-studion-2` går samtidigt och tar under 10 sekunder var, utöver sin databas. De räknas inte.
 
 #### `klick-studion-1`
@@ -459,7 +460,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 | Hämtningen och `npm ci` | 20 |
 | Starten med bygget, och stängningen | 36 |
 | studions svar har en enda säkerhetsregel, sparas aldrig, och en adress som inte finns ger 404 | 0,6 |
-| från rollvalet genom studions fem steg, till chefens sidor och tillbaka, och ut, i dator- och telefonbredd | 22,0 |
+| från rollvalet genom studions fem steg, till chefens sidor och tillbaka, och ut, i dator- och telefonbredd | 25,2 |
 | studion ryms med dubbel textstorlek på en telefon, och knapparna syns med tvingade färger | 6,1 |
 | utloggad på ett av studions steg: ett vidareskick till inloggningen, och ett tillbaka till steget | 6,2 |
 | steg 1: Ny person med dubbelklick ger ett kort, texten går att läsa och säga ja till, och namnet står aldrig i en adress | 2,7 |
@@ -477,7 +478,7 @@ Sekunderna är den längsta tiden i tre körningar i CI på `main`, natten mot 1
 |---|---:|
 | Hämtningen och `npm ci` | 20 |
 | Starten med bygget, och stängningen | 36 |
-| den grå studion med bara tangentbordet: valen byter bild och adress, och länken ger ett annat konto samma scen | 29,7 |
+| den grå studion med bara tangentbordet: valen byter bild och adress, och länken ger ett annat konto samma scen | 26,6 |
 | egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den | 6,5 |
 | en egen docka laddas upp genom webben och studion, går att hämta i delar, och nekas utan rätten eller med en person | 2,3 |
 | den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen | 0,2 |
