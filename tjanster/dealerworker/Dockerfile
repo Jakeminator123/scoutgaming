@@ -99,7 +99,9 @@ RUN mkdir /data && chown node:node /data
 # Bara den här. En värd kan ge sina miljövariabler som byggargument, så ett ARG kunde baka in en hemlighet i avbilden.
 ENV NODE_ENV=production
 
-# Koden ägs av root, och processen kör som node: den kan läsa koden men inte ändra den. Tjänsten har ingen port.
-USER node
+# Koden ägs av root, och programmet kör som node: det kan läsa koden men inte ändra den. Tjänsten har ingen port.
+# Ingen USER här: värden monterar disken ägd av root, så som-node.sh börjar som root, ger arbetsmappen till node och kör
+# sedan kommandot som node.
 WORKDIR /app/tjanster/dealerworker
+ENTRYPOINT ["/bin/sh", "/app/tjanster/dealerworker/som-node.sh"]
 CMD ["node", "start.ts"]
