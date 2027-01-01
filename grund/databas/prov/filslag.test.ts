@@ -1,6 +1,7 @@
 // Spärren i schema/067-dealerns-filslag.sql: en dealer pekar aldrig på en delad fil, så raderingen av en person missar ingen.
-// Ankarbilderna har samma regel i 065, med egna utlösare, och tagningarna har 067:s utlösare genom 069. Kolumnerna läses ur
-// databasens katalog. En ny kolumn prövas av sig själv, och en ny tabell gör provet rött tills den har en rad i TABELLER.
+// Ankarbilderna har samma regel i 065, med egna utlösare. Tagningarna och dockbyggena har 067:s utlösare genom 069 och 070.
+// Kolumnerna läses ur databasens katalog. En ny kolumn prövas av sig själv, och en ny tabell gör provet rött tills den har en rad
+// i TABELLER.
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { installera, lasSchemafiler, planera } from '@scout/grund-databas/installera';
@@ -42,6 +43,7 @@ const TABELLER: Readonly<Record<string, Filtabell>> = {
   'studio.film_takes': {
     urval: `r.id = '${A.tagning}'`, ny: (nr) => ({ id: A.id(nr) }), dealer: 'r.dealer_id', roll: 'dealerworker', privat: true, egen: 'original_asset_id',
   },
+  'studio.doll_build_files': { urval: `r.id = '${A.byggrad.vy}'`, ny: (nr) => ({ id: A.id(nr) }), dealer: 'r.dealer_id', roll: 'dealerworker', privat: true },
   'studio.film_take_stills': { urval: `r.take_id = '${A.tagning}'`, ny: (nr) => ({ frame: nr }), dealer: 'r.dealer_id', roll: 'dealerworker', privat: true },
 };
 /** Scenens egna filer. Stolen är delad, och stillbilden är undantagen med flit. */
@@ -126,7 +128,7 @@ test('varje filkolumn hos en dealer nekar en delad fil, för varje roll som skri
     }
   }
   assert.ok(provade.includes('dealerworker: studio.film_clips.film_asset_id') && provade.includes('studio: studio.motion_versions.reference_asset_id'));
-  assert.equal(provade.length, 25, 'Studion skriver i elva kolumner och dealerworkern i fjorton.');
+  assert.equal(provade.length, 27, 'Studion skriver i tolv kolumner och dealerworkern i femton.');
 });
 
 test('paketets rörelse och scenens stillbild får vara en delad fil, men aldrig en docka', async (t) => {
@@ -178,16 +180,15 @@ test('filen stannar när en dealer redan pekar på en delad fil, med tabellens n
   const migrator = som('migrator');
   const filer = await lasSchemafiler();
   const spar = filer.find(({ version }) => version === 67)!;
-  const tagningar = filer.find(({ version }) => version === 69)!;
-  // Bara tabellerna som filen själv vaktar. Ankarbilderna har sina spärrar i 065, och tagningarna kommer i 069.
-  const senare = ['studio.film_takes', 'studio.film_take_stills'];
+  // Bara tabellerna som filen själv vaktar. Ankarbilderna har sina spärrar i 065, tagningarna kommer i 069 och dockbyggena i 070.
+  const senare = ['studio.film_takes', 'studio.film_take_stills', 'studio.doll_build_files'];
   const vaktade = [...spar.sql.matchAll(/CREATE TRIGGER dealer_file_kind BEFORE INSERT ON (\S+)/g)].map((traff) => traff[1]!);
   assert.deepEqual(vaktade.toSorted(), Object.keys(TABELLER).filter((tabell) => ![...senare, 'studio.film_anchor_images'].includes(tabell)).sort());
   const { mal } = await planera(migrator);
   const kor = (dessa = filer) => installera(migrator, { mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // 069 använder funktionerna i 067 och går inte in utan dem. Filerna sparas var för sig, och sist faller rättigheterna: de nämner
-  // tagningarna.
-  await assert.rejects(kor(filer.filter((ett) => ett !== spar && ett !== tagningar)), /Rättigheterna föll \(42P01\): relation "studio\.film_take/);
+  // 069 och 070 använder funktionerna i 067 och går inte in utan dem. Filerna sparas var för sig, och sist faller rättigheterna:
+  // de nämner tagningarna.
+  await assert.rejects(kor(filer.filter((ett) => ett !== spar && ![69, 70].includes(ett.version))), /Rättigheterna föll \(42P01\): relation "studio\.film_take/);
   await laggInFixtur(pool);
   await laggInPersoner(pool, { tagningar: false });
   const delade = await Promise.all(DELADE.map(async ([slag, store], nr) => {
