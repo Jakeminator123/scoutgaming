@@ -21,7 +21,7 @@ const KORT: Spartid = { granser: { satsMs: 1_000, lasMs: 1_000, vilaMs: 1_000 },
 const LANGST_FORE_MS = 30_000;
 
 /** Samma tecken som i databasens andra id:n. Numret är inte vårt, så ett med något annat sparas aldrig. */
-const UPPGIFT = /^[A-Za-z0-9._:-]{1,200}$/;
+export const UPPGIFT = /^[A-Za-z0-9._:-]{1,200}$/;
 
 export type Skickat = { readonly lage: 'skickat'; readonly uppgift: string } | { readonly lage: 'nekat' | 'oklart' };
 
