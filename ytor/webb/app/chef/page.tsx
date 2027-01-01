@@ -1,13 +1,14 @@
 import { type Roll, vyerFor } from '@scout/grund-konton/regler';
 import { Kort, Lankknapp, Listrad, Marke, Nyckeltal, Sektion, Sida, Tomt } from '@scout/visning-utseende';
 import { antal, belopp } from '@scout/visning-utseende/belopp';
-import { PilHoger } from '@scout/visning-utseende/ikoner';
+import { Klarikon, PilHoger, Varningsikon } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
 import { Forandring } from '../../delar/forandring.tsx';
 import { lasKalla } from '../../delar/las.ts';
 import { menyFor } from '../../delar/meny.ts';
 import { lasVal } from '../../delar/rapport.ts';
 import { Skal } from '../../delar/skal.tsx';
+import { spelservernSvarar } from '../../delar/spelservern.ts';
 import { Valvaxel } from '../../delar/valutavaxel.tsx';
 import { skyddadSida } from '../../sida.ts';
 import { studionsAdress } from '../../studion.ts';
@@ -26,13 +27,15 @@ const tillStudion = (roll: Roll) =>
 
 export default skyddadSida('/chef', async ({ aktor, sok }) => {
   // Var för sig: går pengarna inte att läsa står Väntar kvar, och tvärtom.
-  const [pengarna, vantande] = await Promise.all([
+  const [svarar, pengarna, vantande] = await Promise.all([
+    spelservernSvarar(),
     lasKalla('Översiktens pengar', (tx) => lasOversikten(tx, aktor, { val: lasVal(sok), nu: new Date() })),
     lasKalla('Det som väntar', (tx) => lasVantar(tx, aktor)),
   ]);
   return (
     <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef')} hoger={tillStudion(aktor.roll)}>
       <Sida rubrik={oversikt.rubrik} ingress={rapportord.demo}>
+        <Driften svarar={svarar} vid={new Date()} />
         {pengarna === null ? <Olast /> : <Pengarna oversikten={pengarna} />}
         <Vantelista rader={vantande} />
       </Sida>
@@ -41,6 +44,20 @@ export default skyddadSida('/chef', async ({ aktor, sok }) => {
 });
 
 const FAKTARUTNAT = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-x-6 gap-y-3';
+
+const KLOCKAN = new Intl.DateTimeFormat('sv-SE', { timeStyle: 'short', timeZone: 'Europe/Stockholm' });
+
+function Driften({ svarar, vid }: { svarar: boolean; vid: Date }) {
+  const { driften } = oversikt;
+  const Ikon = svarar ? Klarikon : Varningsikon;
+  return (
+    <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-base">
+      <Ikon aria-hidden className={`size-5 shrink-0 ${svarar ? 'text-godkant' : 'text-fel'}`} />
+      <span className="font-medium">{svarar ? driften.svarar : driften.tyst}</span>
+      <span className="text-svag">{driften.kontrollerat(KLOCKAN.format(vid).replace(':', '.'))}</span>
+    </p>
+  );
+}
 
 /** Pengarna gick inte att läsa. Då visas inget tal alls, varken 0 eller ett streck. */
 const Olast = () => (
