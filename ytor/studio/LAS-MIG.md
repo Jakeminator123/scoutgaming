@@ -382,8 +382,11 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `handen.ts`, `ljud.ts` | Handen utan React: hämtar ett steg i taget, väljer, spelar och vaktar. Och ljudet av ett kort |
 | `filmhanden.ts` | Det som handen behöver av en filmdealer, utan React: raderna att välja ur, filmen och kortets spår, och dealern i scenen |
 | `handrader.ts`, `handtyper.ts` | Raderna som valet av rörelser läser, räknade på servern. Och typerna som delarna har gemensamt |
-| `prova-docka.tsx` | Rutan för en egen docka, under valet *Docka*: knappen, beskedet, det som saknas och *Mer om filen*. Läget kommer utifrån |
-| `egen-docka.ts`, `filprovet.ts`, `arbetaren.ts` | Den egna dockan utan React: storleken, provet i en webbarbetare, scenen, avbrott och ett nytt val |
+| `prova-docka.tsx`, `prova-bord.tsx` | Rutorna för en egen docka, under valet *Docka*, och ett eget bord, under *Bord*: vad beskedet säger. Läget kommer utifrån |
+| `filruta.tsx` | Det som rutorna har gemensamt: knapparna, fokus och ytan som läses upp |
+| `egen-fil.ts` | En egen fil utan React: storleken, tiden, avbrott, ett nytt val och en ny scen |
+| `filprovet.ts`, `arbetaren.ts`, `bordsarbetaren.ts` | Provet i en webbarbetare, en för dockan och en för bordet. Den första filen startar dem, håller tiden och stoppar dem |
+| `egen-docka.ts`, `eget-bord.ts` | Hur dockan och bordet ställs i scenen, och svaret |
 | `takt.ts` | Bilder per sekund som scenen ritar, mätt medan något rör sig. På *Enkel* ritar scenen högst 30, och `GLESAST` här ska vara samma tal som i `visning/scen3d/index.ts` |
 
 Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första trycket på *Spela en hel hand* eller ett kort, och raden där säger om något som en runda kräver saknas. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Har dealern klipp delar hon en hel hand med dem. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
@@ -407,6 +410,23 @@ Utvecklaren väljer en 3D-fil på sin dator och ser dockan vid bordet med ett av
 - **Filnamnet** kan bära ett personnamn. Det visas bara i rutan, aldrig i ett fel, en adress eller konsolen.
 - **Klickprovet läser** `data-egen` (beskedet, tomt utan svar), `data-framme` (`egen` eller `vanlig`) och `data-laser`. De skrivs i samma rendering.
 - **Varje besked** ritas utan webbläsare i `4-gra-studio/prov/prova-docka.test.ts`, med `rita` ur `prov/rita.ts`.
+
+### Prova eget bord
+
+Under *Bord* väljer utvecklaren en 3D-fil för bordet och ser korten delas på det. Samma regler som för dockan: filen läses bara i fliken, högst 96 MB, inget sparas, och det förra bordet står kvar tills det nya är framme.
+
+| Besked | När | I scenen |
+|---|---|---|
+| *Korten ligger rätt på bordet* | Ytan finns under alla kort, ringar, skon och slasken, på höjden 0 | Bordet ligger som i filen |
+| *Korten hamnar fel på bordet* | Fel storlek, ställe eller höjd, för litet eller ojämnt. Varje skäl har måttet ur filen | Bordet visas ändå, flyttat så att det syns |
+| *Filen går inte att öppna* | Som för dockan | Det förra bordet står kvar |
+
+- **Filen prövas och mäts bara i arbetaren,** `bordsarbetaren.ts`, aldrig på sidan. `provaEgenDocka` säger om den går att öppna, och bara dess nej används: det som en docka saknar betyder inget för ett bord. Sedan mäter `matBord` ur [scenen](../../visning/scen3d/LAS-MIG.md#det-egna-bordet). Allt ryms i samma 20 sekunder, och *Avbryt* eller ett nytt val stänger arbetaren mitt i mätningen.
+- **Korten ligger alltid på samma platser,** och handen räknas av servern som förut. Det är bordet som flyttas i bilden, aldrig korten.
+- **Inget sparas.** Filen står inte i adressen, i flikens minne eller i en sparad scen. *Ta bort bordet* och en lämnad sida släpper den. En ny nivå ställer fram samma bord igen, utan att mäta om det.
+- **Skälen** kommer ur `provaBordsmatt` i [bordet](../../innehall/bord/LAS-MIG.md), och orden står i `egetBord` och `bordsbristen` i `texter/gra-studio.ts`.
+- **Klickprovet läser** `data-eget-bord` (beskedet, tomt utan svar), `data-bordet` (`eget` eller `vanligt`) och `data-laser`.
+- **En egen sko eller slask** går inte att prova än.
 
 ### Klicka ett kort
 

@@ -1,8 +1,9 @@
 // Prövar en fil i en webbarbetare. En räkning där går att stoppa, och det går inte på sidans egen tråd. Därför räknas filen aldrig här.
-import type { Egenprov } from '@scout/innehall-dockor/format';
+import type { Egenprov, Oppningsskal } from '@scout/innehall-dockor/format';
 import type { Bakning } from '@scout/innehall-rigg/bakfil';
+import type { Bordsstallning } from '@scout/visning-scen3d/bordsmatning';
 
-/** Så länge får filen läsas och prövas, också mot rörelserna, i ms. */
+/** Så länge får filen läsas och prövas, också mot rörelserna och korten på bordet, i ms. */
 export const PROVETS_TID = 20_000;
 
 /** Tiden tog slut, eller arbetaren gick inte att använda. */
@@ -21,6 +22,15 @@ export type Filsvar =
 
 /** Nekas aldrig. Efter ett avbrott betyder svaret inget. `hamtaVilan` körs högst en gång. */
 export type Filprov = (fil: Blob, avbrott: AbortSignal, hamtaVilan: () => Promise<Bakning | null>) => Promise<Filsvar>;
+
+/** `innehall` är filen som den kom, och `stallning` var bordet ska stå och om korten hamnar rätt på det. */
+export type Bordsfilsvar =
+  | Stoppad
+  | { readonly skal: Oppningsskal | 'gar-inte-att-visa' }
+  | { readonly innehall: ArrayBuffer; readonly stallning: Bordsstallning };
+
+/** Som `Filprov`, för ett bord. */
+export type Bordsfilprov = (fil: Blob, avbrott: AbortSignal) => Promise<Bordsfilsvar>;
 
 /** Kör `gor` efter så många ms. Svaret avbryter. */
 export type Efter = (ms: number, gor: () => void) => () => void;
@@ -71,3 +81,7 @@ type Provval = { starta?: () => Worker; efter?: Efter };
 export const skapaFilprov = (
   { starta = () => new Worker(new URL('./arbetaren.ts', import.meta.url), { type: 'module' }), efter = efterKlockan }: Provval = {},
 ): Filprov => (fil, avbrott, hamtaVilan) => iArbetare<Filsvar>({ starta, efter }, fil, avbrott, hamtaVilan);
+
+export const skapaBordsfilprov = (
+  { starta = () => new Worker(new URL('./bordsarbetaren.ts', import.meta.url), { type: 'module' }), efter = efterKlockan }: Provval = {},
+): Bordsfilprov => (fil, avbrott) => iArbetare<Bordsfilsvar>({ starta, efter }, fil, avbrott, async () => null);

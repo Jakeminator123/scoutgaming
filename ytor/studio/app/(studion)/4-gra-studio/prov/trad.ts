@@ -1,4 +1,4 @@
-// Kör en webbarbetare i en egen tråd i Node, till egen-docka.test.ts.
+// Kör en av webbarbetarna i en egen tråd i Node, till egen-docka.test.ts och eget-bord.test.ts.
 import { Worker as Trad } from 'node:worker_threads';
 
 /** Den riktiga arbetaren, med de två namn som webbläsaren ger den. Det som skickas kopieras som i webbläsaren. */

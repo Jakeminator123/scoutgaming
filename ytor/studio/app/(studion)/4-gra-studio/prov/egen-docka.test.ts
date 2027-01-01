@@ -401,10 +401,12 @@ test('den riktiga arbetaren prövar rörelserna mot vilan som sidan skickar', as
   assert.deepEqual(await fall({}, 'x'), ['oppnas-inte', 'trasig', null, false, 0]);
 });
 
-test('bara arbetaren läser kontrollen av en dockas fil, så att den aldrig räknas på sidan', () => {
+test('bara arbetarna läser kontrollen av en fil och mätningen av ett bord, så att de aldrig räknas på sidan', () => {
   const mappen = new URL('../', import.meta.url);
-  const lasare = readdirSync(mappen).filter((namn) => /\.tsx?$/.test(namn) && /@scout\/innehall-(?:dockor|rigg)\/kontroll'/.test(readFileSync(new URL(namn, mappen), 'utf8')));
-  assert.deepEqual(lasare, ['arbetaren.ts']);
+  const lasare = (dorren: RegExp): string[] =>
+    readdirSync(mappen).filter((namn) => /\.tsx?$/.test(namn) && dorren.test(readFileSync(new URL(namn, mappen), 'utf8').replaceAll(/^import type .*$/gm, '')));
+  assert.deepEqual(lasare(/@scout\/innehall-(?:dockor|rigg)\/kontroll'/), ['arbetaren.ts', 'bordsarbetaren.ts']);
+  assert.deepEqual(lasare(/@scout\/visning-scen3d\/bordsmatning'/), ['bordsarbetaren.ts']);
 });
 
 test('takten är bilderna per sekund, och mätningen slutar när den stoppas', () => {

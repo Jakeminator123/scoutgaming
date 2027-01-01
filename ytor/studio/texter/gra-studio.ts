@@ -1,8 +1,11 @@
 // Orden på sidan för steg 4. Stegets namn och ingress står i studio.ts. Raden om det som spelas, och rutornas namn, står i kartan.ts.
+import { BORDSBREDD, type Bordsbrist, type Bordsprov } from '@scout/innehall-bord/kontroll';
+import { MATT } from '@scout/innehall-bord/matt';
 import type { Egenbesked, Egenbrist } from '@scout/innehall-dockor/format';
 import type { Vald } from '../app/(studion)/3-rorelser/grannar.ts';
 import type { Handled, Handrad } from '../app/(studion)/4-gra-studio/handtyper.ts';
 import type { Nej } from '../app/(studion)/4-gra-studio/egen-fil.ts';
+import type { Bordssvar } from '../app/(studion)/4-gra-studio/eget-bord.ts';
 import type { Egetsvar } from '../app/(studion)/4-gra-studio/egen-docka.ts';
 import { type Tryck, vagnamn, type Vagnamn } from '../app/(studion)/4-gra-studio/kortval.ts';
 import { gruppera, type Saknadgrupp } from '../app/(studion)/4-gra-studio/saknas.ts';
@@ -291,4 +294,50 @@ export const egenDocka = {
   antal: (antal: number): string => tal(antal),
   ingenTakt: 'Mäts medan något rör sig',
   tung: 'Om dockan är för tung för en telefon visar sig först i steg 2.',
+} as const;
+
+const BORDSBESKED: Readonly<Record<Bordssvar['besked'], string>> = {
+  passar: 'Korten ligger rätt på bordet',
+  'korten-fel': 'Korten hamnar fel på bordet',
+  'oppnas-inte': BESKED['oppnas-inte'],
+};
+
+const meter = (langd: number): string => `${tal(langd, langd < 0.1 ? 3 : 2)} m`;
+const mm = (langd: number): string => `${tal(langd * 1000, langd < 0.01 ? 1 : 0)} mm`;
+
+/** Varför korten hamnar fel, med måttet ur filen och det som det ska vara. */
+export function bordsbristen(brist: Bordsbrist, { bredd, hojd }: Bordsprov): string {
+  const SKA: Readonly<Record<Bordsbrist, string>> = {
+    storlek: `Bordet är ${meter(bredd)} brett i filen. Det ska vara omkring ${tal(BORDSBREDD, 1)} m.`,
+    plats: `Bordet står på fel ställe i filen. Den raka kanten mot dealern ska ligga ${meter(-MATT.filt.bakkant)} bakom filens mittpunkt.`,
+    hojd: `Ytan ligger ${mm(Math.abs(hojd ?? 0))} för ${(hojd ?? 0) < 0 ? 'lågt' : 'högt'} i filen. Den ska ligga på höjden 0.`,
+    'for-litet': 'Bordet når inte ut till alla platser för kort, sko och slask.',
+    ojamnt: 'Ytan är inte plan under kort, sko och slask. Ta bort kort och annat som ligger löst på bordet i filen.',
+  };
+  return SKA[brist];
+}
+
+/** Rutan Prova eget bord, under Bord. */
+export const egetBord = {
+  rubrik: 'Eget bord',
+  rad: `Välj en 3D-fil på datorn, högst ${STORST} MB, och se korten på det bordet.`,
+  stannar: 'Bordet stannar på din dator. Det laddas inte upp, och det följer inte med när du sparar.',
+  valj: 'Prova eget bord',
+  vantar: 'Det vanliga bordet behöver visas innan du kan prova ett eget.',
+  laser: 'Läser bordet …',
+  avbryt: 'Avbryt',
+  taBort: 'Ta bort bordet',
+  besked: BORDSBESKED,
+  skal: {
+    ...SKAL,
+    trasig: 'Filen är trasig, för tung eller av fel sort. Spara bordet på nytt som en 3D-fil och välj den igen.',
+    packad: 'Filen är en förminskad kopia. Välj bordets ursprungliga fil.',
+    'gar-inte-att-visa': 'Bordet går inte att visa här. Spara det på nytt och välj det igen.',
+  } satisfies Readonly<Record<Nej, string>>,
+  darfor: 'Det här behöver ändras i filen:',
+  flyttat: 'I bilden är bordet flyttat eller ändrat i storlek, så att det syns. Filen är inte ändrad.',
+  fargas: 'Färgen på bordet du väljer ovanför gäller också ditt eget.',
+  egnaFarger: 'Bordet har sina egna färger. Valet ovanför ändrar dem inte.',
+  kvar: 'Det förra bordet står kvar.',
+  vanligKvar: 'Det vanliga bordet står kvar.',
 } as const;
