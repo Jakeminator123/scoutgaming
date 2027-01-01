@@ -38,6 +38,7 @@ scoutgaming/
 │  ├─ dealerworker/            Gör dockor och bakar rörelser
 │  │  ├─ jobb/                 Hämtar jobb, gör lätta dockor och bakar; TypeScript
 │  │  └─ python/               Mätning och rigg; enda platsen för Python
+│  ├─ sprites/                 Dealerns ord, röst, mun och egna klipp på en egen maskin; föreslår, avgör aldrig
 │  └─ DRIFT.md                 Alla id:n i molnet, från etapp 8
 ├─ spel/                       Bara speltyper
 │  ├─ LAS-MIG.md               Mallen för nästa speltyp
