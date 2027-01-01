@@ -61,6 +61,7 @@ const LITET: Record<string, string> = {
   'prov/klick/startat/sidan/b.test.ts': "import './hjalp.ts';\n",
   'prov/klick/startat/sidan/c.test.ts': '\n',
   'prov/klick/startat/sidan/d.test.ts': '\n',
+  'prov/klick/startat/sidan/e.test.ts': '\n',
   'prov/klick/startat/sidan/hjalp.ts': 'export const hjalp = 1;\n',
   // Studions jobb räknar upp sina filer.
   ...Object.fromEntries(Object.values(JOBB).flatMap((kommando) => kommando.match(/\S+\.test\.ts/g) ?? []).map((fil) => [fil, '\n'])),

@@ -1,7 +1,7 @@
 // Underlaget till ett skobevis, läst ur databasen som spelservern.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Databaspool } from '@scout/grund-databas';
+import type { Databaspool, Las } from '@scout/grund-databas';
 import { ID } from '@scout/prov-fixtur';
 import { chainRow, GENESIS, verifyChain } from '../kedja.ts';
 import { lasSkounderlag } from '../skounderlag.ts';
@@ -30,9 +30,10 @@ async function laggSkor(admin: Databaspool, skor: readonly Sko[]): Promise<void>
   );
 }
 
-type Handelse = { room?: string; parent?: number | null; type?: string; payload?: unknown };
-/** Skriver en hel kedja från första raden, och ger den som den ska läsas. */
-async function laggKedja(admin: Databaspool, handelser: readonly Handelse[]): Promise<Kedjerad[]> {
+/** sko är skons nummer i laggSkor. Det blir kolumnen shoe_id, som inte hör till det som läses. */
+type Handelse = { room?: string; parent?: number | null; type?: string; payload?: unknown; sko?: number };
+/** Skriver en hel kedja från första raden, och ger den som den ska läsas. Raden med numret struken skrivs aldrig. */
+async function laggKedja(admin: Databaspool, handelser: readonly Handelse[], struken?: number): Promise<Kedjerad[]> {
   let fore: string = GENESIS;
   const kedja = handelser.map(({ room = oppet, parent = null, type = 'player.ready', payload = {} }, index): Kedjerad => {
     const rad = { room, roundId: null, at: START + index, parent, type };
@@ -41,22 +42,56 @@ async function laggKedja(admin: Databaspool, handelser: readonly Handelse[]): Pr
     return { seq: index + 1, ...rad, ...klar };
   });
   await admin.query(
-    `INSERT INTO play.table_audit (table_id, seq, at_ms, parent_seq, type, payload, previous_hash, hash)
-     SELECT room, seq, at, parent, type, payload, "previousHash", hash
-     FROM json_to_recordset($1::json) AS r(room uuid, seq bigint, at bigint, parent bigint, type text, payload text, "previousHash" text, hash text)`,
-    [JSON.stringify(kedja)],
+    `INSERT INTO play.table_audit (table_id, seq, shoe_id, at_ms, parent_seq, type, payload, previous_hash, hash)
+     SELECT room, seq, sko, at, parent, type, payload, "previousHash", hash
+     FROM json_to_recordset($1::json) AS r(room uuid, seq bigint, sko uuid, at bigint, parent bigint, type text, payload text, "previousHash" text, hash text)`,
+    [JSON.stringify(kedja.flatMap((rad, index) => {
+      const nr = handelser[index]?.sko;
+      return rad.seq === struken ? [] : [{ ...rad, sko: nr === undefined ? null : id(nr) }];
+    }))],
   );
   return kedja;
 }
 
+/** Sko 1 mitt i en kedja: rad 3 till 14. Sko 2 tar över efter den, och sko 3 ligger på ett annat bord hela tiden. */
+const MITT_I: readonly Handelse[] = [
+  {},
+  { room: bOppet, type: 'shoe.opened', sko: 3 },
+  { payload: { orsak: 'den första starten' } },
+  { room: bOppet },
+  { type: 'round.started', payload: { triggerEvent: 3 } },
+  { type: 'shoe.opened', sko: 1 },
+  { type: 'engine.start', parent: 3, sko: 1 },
+  { room: bOppet, type: 'engine.start', parent: 4, sko: 3 },
+  { payload: { orsak: 'starten som stänger skon' } },
+  { type: 'round.started', payload: { triggerEvent: 9 } },
+  { type: 'shoe.closed', parent: 9, sko: 1 },
+  // Ett annat bords start efter stängningen är inte den som stängde skon.
+  { room: bOppet, type: 'engine.start', parent: 4, sko: 3 },
+  { type: 'shoe.opened', sko: 2 },
+  { type: 'engine.start', parent: 9, sko: 2 },
+  { type: 'presentation.plan', parent: 14 },
+  { type: 'engine.start', parent: 15, sko: 2 },
+  { room: bOppet },
+];
+const SKOR_MITT_I: readonly Sko[] = [{ nr: 1, stangd: START + 5_000, bevis: BEVISTEXT }, { nr: 2 }, { nr: 3, bord: bOppet }];
+
+/** Skickar frågorna vidare och sparar deras text. */
+const medhor = (db: Las, fragor: string[]): Las => ({
+  query(sql, varden) {
+    fragor.push(sql);
+    return db.query(sql, varden);
+  },
+});
+
 // Två drivrutiner tolkar json, så det här fallet körs mot båda databaserna.
 for (const [databas, uppstallning] of [['PGlite', rigga], ['PostgreSQL', riggaRiktig]] as const) {
-  test(`den valda skon, skorna och kedjan läses som de skrevs, och beviset behåller texten som hashas (${databas})`, async (t) => {
+  test(`den valda skon, skorna och stycket läses som de skrevs, och beviset behåller texten som hashas (${databas})`, async (t) => {
     const { admin, som } = await uppstallning(t);
     await laggSkor(admin, [{ nr: 1, stangd: START + 5_000, bevis: BEVISTEXT }, { nr: 2 }]);
     const kedja = await laggKedja(admin, [
       { payload: { tecken: '♥ "å"\n', b: 1, a: 2 } },
-      { parent: 1, type: 'shoe.closed', payload: { shoeId: id(1) } },
+      { parent: 1, type: 'shoe.closed', payload: { shoeId: id(1) }, sko: 1 },
     ]);
     const vald = { shoeId: id(1), room: oppet, commitment: atagande(1), openedAt: START + 1, closedAt: START + 5_000, proof: BEVIS };
     const oppen = { shoeId: id(2), room: oppet, commitment: atagande(2), openedAt: START + 2, closedAt: null, proof: null };
@@ -90,27 +125,60 @@ test('högst 50 skor kommer med, de nyaste först, och en äldre går ändå att
   assert.equal(underlag?.vald?.shoeId, id(1));
 });
 
-test('fler rader än taket ger de första 10 000 och det riktiga antalet, så att en avkortad kedja syns', async (t) => {
+test('stycket börjar vid orsaken före shoe.opened och slutar vid nästa betalda start, med alla bords rader däremellan', async (t) => {
   const { admin, som } = await rigga(t);
-  await laggSkor(admin, [{ nr: 1 }]);
-  await laggKedja(admin, Array.from({ length: 10_001 }, () => ({})));
+  await laggSkor(admin, SKOR_MITT_I);
+  const kedja = await laggKedja(admin, MITT_I);
   const underlag = await lasSkounderlag(som('spelserver'), oppet, id(1));
   assert.ok(underlag);
-  assert.deepEqual([underlag.kedja.length, underlag.kedja[0]?.seq, underlag.kedja.at(-1)?.seq, underlag.rader], [10_000, 1, 10_000, 10_001]);
-  assert.equal(verifyChain(underlag.kedja).ok, true);
+  assert.deepEqual(underlag.kedja, kedja.slice(2, 14));
+  assert.equal(underlag.rader, 12);
+  // Stycket går att räkna om för sig. Utan de andra bordens rader går det inte, så varje rad säger sitt bord.
+  assert.equal(verifyChain(underlag.kedja, underlag.kedja[0]?.previousHash).ok, true);
+  const egna = underlag.kedja.filter((rad) => rad.room === oppet);
+  assert.equal(egna.length, 9);
+  assert.equal(verifyChain(egna, egna[0]?.previousHash).ok, false);
+});
+
+test('en struken första rad syns: stycket är kortare än antalet', async (t) => {
+  const { admin, som } = await rigga(t);
+  await laggSkor(admin, SKOR_MITT_I);
+  const kedja = await laggKedja(admin, MITT_I, 3);
+  const underlag = await lasSkounderlag(som('spelserver'), oppet, id(1));
+  assert.deepEqual([underlag?.kedja, underlag?.rader], [kedja.slice(3, 14), 12]);
+});
+
+test('listan frågar aldrig efter kedjan, och en öppen sko läser ingen', async (t) => {
+  const { admin, som } = await rigga(t);
+  await laggSkor(admin, SKOR_MITT_I);
+  await laggKedja(admin, MITT_I);
+  const las = async (skoId?: string) => {
+    const fragor: string[] = [];
+    const underlag = await lasSkounderlag(medhor(som('spelserver'), fragor), oppet, skoId);
+    return { rader: underlag?.rader, lasta: underlag?.kedja.length, kedjan: fragor.map((sql) => /table_audit/i.test(sql)) };
+  };
+  assert.deepEqual(await las(), { rader: 0, lasta: 0, kedjan: [false] });
+  assert.deepEqual(await las(id(1)), { rader: 12, lasta: 12, kedjan: [true] });
+  const oppen = await las(id(2));
+  assert.deepEqual([oppen.rader, oppen.lasta], [0, 0]);
+});
+
+test('ett stycke över taket ger de första 10 000 raderna och det riktiga antalet, så att en avkortad läsning syns', async (t) => {
+  const { admin, som } = await rigga(t);
+  await laggSkor(admin, [{ nr: 1, stangd: START + 5_000, bevis: BEVISTEXT }]);
+  await laggKedja(admin, [
+    {}, { type: 'shoe.opened', sko: 1 }, ...Array.from({ length: 9_999 }, () => ({})), { type: 'shoe.closed', sko: 1 }, {},
+  ]);
+  const underlag = await lasSkounderlag(som('spelserver'), oppet, id(1));
+  assert.ok(underlag);
+  assert.deepEqual([underlag.kedja.length, underlag.kedja[0]?.seq, underlag.kedja.at(-1)?.seq, underlag.rader], [10_000, 2, 10_001, 10_001]);
 });
 
 test('ett annat bords sko följer aldrig med, och går inte att välja', async (t) => {
   const { admin, som } = await rigga(t);
   const db = som('spelserver');
   await laggSkor(admin, [{ nr: 1 }, { nr: 2, bord: bOppet, stangd: START + 5_000, bevis: BEVISTEXT }]);
-  await laggKedja(admin, [{}, { room: bOppet }, {}]);
+  await laggKedja(admin, [{ type: 'shoe.opened', sko: 1 }, { room: bOppet, type: 'shoe.closed', sko: 2 }]);
   assert.equal(await lasSkounderlag(db, oppet, id(2)), null);
-  const underlag = await lasSkounderlag(db, oppet, id(1));
-  assert.ok(underlag);
-  assert.deepEqual(underlag.skor.map((sko) => sko.room), [oppet]);
-  // Kedjan är en för alla bord till steg 8. Utan de andra bordens rader går den inte att räkna om, så varje rad säger sitt bord.
-  assert.deepEqual(underlag.kedja.map((rad) => rad.room), [oppet, bOppet, oppet]);
-  assert.equal(verifyChain(underlag.kedja).ok, true);
-  assert.equal(verifyChain(underlag.kedja.filter((rad) => rad.room === oppet)).ok, false);
+  for (const skoId of [undefined, id(1)]) assert.deepEqual((await lasSkounderlag(db, oppet, skoId))?.skor.map((sko) => sko.room), [oppet]);
 });
