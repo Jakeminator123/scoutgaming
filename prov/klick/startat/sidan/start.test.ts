@@ -118,7 +118,7 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
     for (const slag of ['ingen', 'spelare', 'admin']) assert.equal(fick[slag]?.[vag], inloggningen(vag), slag);
   }
   const studions = sidor.filter(({ vag }) => vag === STUDION || vag.startsWith(`${STUDION}/`)).map(({ vag }) => vag);
-  assert.equal(studions.length, 9);
+  assert.equal(studions.length, 10);
   for (const vag of studions) {
     for (const slag of ['admin', 'developer']) assert.equal(fick[slag]?.[vag], '200', `${slag} ${vag}`);
     assert.equal(fick.chief?.[vag], '403', `en chef når ${vag}`);
@@ -435,12 +435,12 @@ test('chefen ser de riktiga bolagen och går in på Provbolaget, och ett okänt 
   await provaOkantBolag(sida, adress);
 });
 
-test('chefen skapar ett bolag, lägger till och tar bort en scen och bjuder in, och frågan om osparat kommer först', async (t) => {
+test('chefen skapar ett bolag, tar bort en scen och bjuder in, och frågan om osparat kommer först', async (t) => {
   const { sida, fel } = await iChrome(t);
   await sida.goto(`${adress}/chef/bolag`);
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/chef/bolag');
-  await provaNyttBolag(sida, adress);
+  await provaNyttBolag(sida, adress, pool);
   // Den upptagna adressen och personen som redan var inbjuden. Chrome skriver två rader om varje nej.
   const nekade = utanSidbytet(fel);
   assert.ok(nekade.length === 4 && nekade.every((rad) => /\b409\b/.test(rad)), nekade.join('\n'));

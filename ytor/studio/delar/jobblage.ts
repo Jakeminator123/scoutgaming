@@ -42,16 +42,29 @@ function koraden({ fel, framsteg, skapad }: Jobbuppgift, nu: number | null): str
   return nu !== null && nu - Date.parse(skapad) > STRAX_MS ? ord.iKo : ord.borjar;
 }
 
-export function jobbvisning(jobb: Jobbuppgift, nu: number | null): Jobbvisning {
+/** felord är sidans egna ord för en felkod, och går före dem i texter/jobb.ts. */
+export function jobbvisning(jobb: Jobbuppgift, nu: number | null, felord: Partial<Record<Felkod, string>> = {}): Jobbvisning {
   const { lage, fel, avbryts } = jobb;
   const slut = arSlut(lage);
   if (!slut && avbryts) return { ton: 'neutral', ord: ord.avbryts, rad: null, slut, avbryt: false, igen: false };
-  const rad = lage === 'failed' ? ord.fel[fel ?? 'okant'] : lage === 'queued' ? koraden(jobb, nu) : null;
+  const kod = fel ?? 'okant';
+  const rad = lage === 'failed' ? (felord[kod] ?? ord.fel[kod]) : lage === 'queued' ? koraden(jobb, nu) : null;
   return { ton: TON[lage], ord: ord.lagen[lage], rad, slut, avbryt: !slut, igen: lage === 'failed' || lage === 'cancelled' };
 }
 
 /** Kön tömmer framsteget varje gång jobbet hämtas. Det senaste står kvar, så att raderna inte blinkar bort medan jobbet pågår. */
 export const medFramsteg = (nytt: Jobbuppgift, forra: Jobbuppgift): Jobbuppgift => ({ ...nytt, framsteg: nytt.framsteg ?? forra.framsteg });
+
+export type Matare = { klara: number; alla: number; rad: string };
+
+/**
+ * Meningen som skärmläsaren får, en per fjärdedel som är passerad. Mätaren själv läses inte upp, för då avbryter varje steg det
+ * förra. Att allt är klart sägs aldrig här: det vet servern först när jobbet är slut.
+ */
+export function fjardedel({ klara, alla }: Pick<Matare, 'klara' | 'alla'>): string | null {
+  const passerade = alla > 0 ? Math.min(Math.floor((klara * 4) / alla), 3) : 0;
+  return passerade > 0 ? ord.fjardedelar[passerade - 1]! : null;
+}
 
 // Frågorna ---------------------------------------------------------------------------------------------------------------
 

@@ -15,6 +15,12 @@ export type Docksvaret = { dealer: { id: string }; jobb: { id: string } };
 export type Knytfraga = { person: string };
 
 /**
+ * Svaret från POST /studio/api/dealrar/[id]/gor-klara, med kroppen {}. Jobbet gör alla rörelser för dockans senaste version. Två
+ * tryck ger samma jobb.
+ */
+export type Gorklarsvar = { jobb: { id: string } };
+
+/**
  * Kroppen till POST /studio/api/dockor/[id]/granska, där [id] är dealerns. version är den som sidan visar: är den inte den senaste
  * blir svaret ett nej. Samma fråga igen ändrar inget. En bock och ett beslut går inte att ta tillbaka.
  */

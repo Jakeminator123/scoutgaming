@@ -2,6 +2,7 @@
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
+import { arStamning } from '@scout/innehall-rorelsescheman/kontroll';
 import type {
   Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerscen, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenrorelse, Scenunderlag,
   Scenpost, Scenutkast, Scenval, Sparadscen, Spelscen,
@@ -143,21 +144,32 @@ export function scenUr(rad: Scenrad, adress: Filadress): Bordsscen | null {
   return provaBordsscen(scen).length === 0 ? (scen as Bordsscen) : null;
 }
 
+/** Ger varje värde ett litet nummer, samma nummer för samma värde. */
+function numrera(): (varde: string) => string {
+  const nummer = new Map<string, string>();
+  return (varde) => {
+    const nr = nummer.get(varde) ?? String(nummer.size + 1);
+    nummer.set(varde, nr);
+    return nr;
+  };
+}
+
 /**
- * Raderna som går att spela, i samma ordning. En rad utan fil, eller vars fil inte når spelaren, lämnas ute. Ankarets version är
- * räknad ur rörelsens innehåll och stannar här: ut går ett litet nummer, lika för samma namn och version.
+ * Raderna som går att spela, i samma ordning. En rad utan fil, eller vars fil inte når spelaren, lämnas ute. Det som bara ska gå
+ * att jämföra blir nummer inom scenen: ankarets version, som är räknad ur rörelsens innehåll, och slutordet, som utvecklaren
+ * skriver fritt. En stämning utanför spelets lista är också fri text, och den styr inget. Den blir null.
  */
 function rorelserUr(rader: readonly Rorelserad[], adress: Filadress): readonly Scenrorelse[] {
-  const nummer = new Map<string, string>();
-  const ankaret = ({ namn, version }: Rorelserad['fran']): Scenrorelse['fran'] => {
-    const nyckel = JSON.stringify([namn, version]);
-    const nr = nummer.get(nyckel) ?? String(nummer.size + 1);
-    nummer.set(nyckel, nr);
-    return { namn, version: nr };
-  };
+  const [ankarnummer, ordnummer] = [numrera(), numrera()];
+  const ankaret = ({ namn, version }: Rorelserad['fran']): Scenrorelse['fran'] => ({ namn, version: ankarnummer(JSON.stringify([namn, version])) });
   return rader.flatMap((rad): Scenrorelse[] => {
     const fil = rad.fil && adress(rad.fil);
-    return fil === null ? [] : [{ ...rad, fran: ankaret(rad.fran), till: ankaret(rad.till), fil }];
+    if (fil === null) return [];
+    const { slutord, stamning } = rad;
+    return [{
+      ...rad, fran: ankaret(rad.fran), till: ankaret(rad.till), slutord: slutord === null ? null : ordnummer(slutord),
+      stamning: arStamning(stamning) ? stamning : null, fil,
+    }];
   });
 }
 

@@ -1,4 +1,4 @@
-// Stegen till gra-studion.test.ts: en mottagen docka öppnas ur listan på steg 2, får sina tre bockar och blir godkänd, med bara
+// Stegen till dealern.test.ts: en mottagen docka öppnas ur listan på steg 2, får sina tre bockar och blir godkänd, med bara
 // tangentbordet. Inga egna prov. Stegen läser data-docka och data-prov på ytan och väntar aldrig ut rörelserna. Minskad rörelse är på,
 // så provet vilar tills någon trycker: att rita tre närbilder utan grafikkort medan man bockar fördubblade tiden.
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Stegen för att flytta ett streck och radera en tagning, till studion.test.ts: ett rött hopp, flytten till grönt, skarven, frågan när
+// Stegen för att flytta ett streck och radera en tagning, till dealern.test.ts: ett rött hopp, flytten till grönt, skarven, frågan när
 // sidan lämnas, sparat och omladdat, nejet med klippets namn, och raderingen. Bara tangentbordet. Inga egna prov. Filmen görs i
 // Chrome och läggs aldrig i Git.
 // Stegen väntar på text, fokus och det som sidan har mätt, aldrig på en tid.

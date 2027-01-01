@@ -21,6 +21,8 @@ export type Kollutfall = { lage: 'klar'; svar: Forkontrollsvar } | Krock | { lag
 export type Laggutfall = { lage: 'klar'; kvitto: Kvittosvar } | Nej | { lage: 'pagar' };
 
 type Val = { hamta?: typeof fetch; avbrott?: AbortSignal };
+/** Det som sidan visade när någon tryckte. */
+export type Sett = { readonly scen: Scenpekare; readonly bolag: readonly Bolagsrad[] };
 
 const KOLLTID = 30_000;
 /** Många spel kan byta på en gång. */
@@ -46,16 +48,19 @@ export async function kolla({ id, revision }: Scenpekare, val: Val = {}): Promis
 
 /**
  * Lägger ut. Varje tryck får en egen nyckel, som är kvar tills servern har gett ett svar som går att läsa: tappas det skickas samma
- * nyckel igen, och då läggs scenen ändå bara ut en gång. Ändrar man valen emellan är det ett nytt tryck.
+ * nyckel igen, och då läggs scenen ändå bara ut en gång. Ändrar man valen emellan är det ett nytt tryck. `sett` är det som sidan
+ * visar: har scenen tagits bort från ett valt bolag sedan dess svarar servern nej.
  */
 export function skapaLaggforsok({ hamta, nyNyckel = () => crypto.randomUUID() }: Pick<Val, 'hamta'> & { nyNyckel?: () => string } = {}) {
   let oavgjort: { vad: string; nyckel: string } | null = null;
-  return ettITaget(async ({ id, revision }: Scenpekare, valda: readonly string[]): Promise<Laggutfall> => {
+  return ettITaget(async (sett: Sett, valda: readonly string[]): Promise<Laggutfall> => {
+    const { id, revision } = sett.scen;
     const bolag = [...new Set(valda)].sort();
-    const vad = JSON.stringify([id, revision, bolag]);
+    const aterkallade = Object.fromEntries(sett.bolag.flatMap((ett) => (ett.aterkallad !== null && bolag.includes(ett.id) ? [[ett.id, ett.aterkallad]] : [])));
+    const vad = JSON.stringify([id, revision, bolag, aterkallade]);
     const nyckel = oavgjort?.vad === vad ? oavgjort.nyckel : nyNyckel();
     oavgjort = { vad, nyckel };
-    const svar = await fraga(id, 'lagg-ut', { nyckel, revision, bolag } satisfies Laggutfraga, lasKvittot, { ...(hamta && { hamta }), tid: LAGGTID });
+    const svar = await fraga(id, 'lagg-ut', { nyckel, revision, bolag, aterkallade } satisfies Laggutfraga, lasKvittot, { ...(hamta && { hamta }), tid: LAGGTID });
     if (svar.lage !== 'fel' || svar.fel !== 'oklart') oavgjort = null;
     return svar.lage === 'ja' ? { lage: 'klar', kvitto: svar.data } : svar;
   });
@@ -121,8 +126,8 @@ const arRader = <T>(ra: unknown, duger: (rad: Record<string, unknown>) => boolea
 const arSpel = (ra: unknown): ra is Spelrad[] =>
   arRader(ra, ({ bolag, namn, bordetByts }) => typeof bolag === 'string' && typeof namn === 'string' && typeof bordetByts === 'boolean');
 const arBolag = (ra: unknown): ra is Bolagsrad[] =>
-  arRader(ra, ({ id, namn, scout, lage }) => typeof id === 'string' && typeof namn === 'string' && typeof scout === 'boolean'
-    && (lage === 'valbart' || lage === 'har' || lage === 'avstangt'));
+  arRader(ra, ({ id, namn, scout, lage, aterkallad }) => typeof id === 'string' && typeof namn === 'string' && typeof scout === 'boolean'
+    && (lage === 'valbart' || lage === 'har' || lage === 'avstangt') && (aterkallad === null || typeof aterkallad === 'string'));
 
 /** Scenen, men bara när det är den som frågan gällde. */
 function lasScenen(ra: unknown, id: string): Sparadscen | null {

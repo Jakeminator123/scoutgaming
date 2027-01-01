@@ -1,8 +1,9 @@
-// Kroppen till rutten för klippval: exakt fälten i klippvalsrutter.ts, med databasens längder. Ett nej säger aldrig vad som
-// stod i dem. Om klippet, kortet och dealern finns avgör lagringen.
+// Kroppen till rutten för klippval: exakt fälten i klippvalsrutter.ts, med databasens längder och spelets stämningar. Ett nej
+// säger aldrig vad som stod i dem. Om klippet, kortet och dealern finns avgör lagringen.
 import { arPost, text } from '@scout/innehall-bord/kontroll';
 import type { Klippkort, Klippmal, Klippref, Klippval, Valfalt } from '@scout/innehall-rorelsescheman/format';
 import { SLUTORD } from '@scout/innehall-rorelsescheman/lasbar-rad';
+import { STAMNINGAR } from '@scout/spel-blackjack/kontrakt/onskan';
 import type { Klippvalsbegaran } from '../../../klippvalsrutter.ts';
 
 type Prov = (v: unknown) => boolean;
@@ -38,7 +39,7 @@ const RORELSE = { slag: nagotAv('rorelse'), id: arId, version: arVersion } satis
 const FILM = { slag: nagotAv('film'), id: arId } satisfies Record<keyof Extract<Klippref, { slag: 'film' }>, Prov>;
 const arKlipp: Prov = (v) => harForm(v, RORELSE) || harForm(v, FILM);
 
-const TEXTER = { beskrivning: ellerNull(arText(500)), stamning: ellerNull(arText(40)) };
+const TEXTER = { beskrivning: ellerNull(arText(500)), stamning: ellerNull(nagotAv(...STAMNINGAR)) };
 const VALFALT = {
   hurOfta: ellerNull(nagotAv<NonNullable<Valfalt['hurOfta']>>('sallan', 'ibland', 'ofta')), slutord: ellerNull((v) => typeof v === 'string' && SLUTORD.test(v)), styrs: arJaNej, ...TEXTER,
 } satisfies Record<keyof Valfalt, Prov>;

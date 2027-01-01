@@ -94,11 +94,15 @@ const { GET, HEAD } = await import('../app/api/fil/[id]/route.ts');
 
 const UTVECKLARE = kakaFor(KONTON.utvecklare);
 
+/** Bakom webben i molnet bär begäran studions egen värd, både i adressen och i huvudena. Bara origin är webbens. */
+const STUDIONS = 'https://studion-hos-varden.example';
+const STUDIONS_VARD = { host: new URL(STUDIONS).host, 'x-forwarded-host': new URL(STUDIONS).host, 'x-forwarded-proto': 'https' };
+
 /** Som Next kör en rutt: filbegaran.ts läser huvudena ur den begäran som pågår. */
-function anropa(rutt: Rutt, metod: string, vag: string, delar: Record<string, string>, kaka: string, { kropp, range }: { kropp?: object; range?: string } = {}): Promise<Response> {
-  const fraga = new Request(`${PUBLIK}/studio/api/${vag}`, {
+function anropa(rutt: Rutt, metod: string, vag: string, delar: Record<string, string>, kaka: string, { kropp, range, huvuden }: { kropp?: object; range?: string; huvuden?: Record<string, string> } = {}): Promise<Response> {
+  const fraga = new Request(`${STUDIONS}/studio/api/${vag}`, {
     method: metod,
-    headers: { cookie: kaka, ...(range && { range }), ...(kropp && { origin: PUBLIK, 'content-type': 'application/json' }) },
+    headers: { ...STUDIONS_VARD, cookie: kaka, ...(range && { range }), ...(kropp && { origin: PUBLIK, 'content-type': 'application/json' }), ...huvuden },
     ...(kropp && { body: JSON.stringify(kropp) }),
   });
   const pagar = { type: 'request', phase: 'render', headers: fraga.headers } as unknown as WorkUnitStore;
@@ -115,8 +119,9 @@ const nyttInnehall = (): Buffer => Buffer.from(`påhittad fil nummer ${++antal}`
 const lagerslag = (slag: keyof typeof TILLATNA): Slag => (slag === 'bevis' ? 'personer' : slag);
 const begar = (kaka: string, slag: keyof typeof TILLATNA, person: string | null, innehall = nyttInnehall()): Promise<Response> =>
   anropa(TILLSTAND, 'POST', 'filer/tillstand', {}, kaka, { kropp: { slag, person, sha256: avtryck(innehall), bytes: innehall.length, typ: typFor(lagerslag(slag)) } });
-const klar = (kaka: string, id: string): Promise<Response> => anropa(KLAR, 'POST', `filer/${id}/klar`, { tillstand: id }, kaka, { kropp: {} });
-const hamta = (kaka: string, id: string, val: { metod?: 'GET' | 'HEAD'; range?: string } = {}): Promise<Response> => {
+const klar = (kaka: string, id: string, huvuden?: Record<string, string>): Promise<Response> =>
+  anropa(KLAR, 'POST', `filer/${id}/klar`, { tillstand: id }, kaka, { kropp: {}, ...(huvuden && { huvuden }) });
+const hamta = (kaka: string, id: string, val: { metod?: 'GET' | 'HEAD'; range?: string; huvuden?: Record<string, string> } = {}): Promise<Response> => {
   const metod = val.metod ?? 'GET';
   return anropa({ GET, HEAD }[metod], metod, `fil/${id}`, { id }, kaka, val);
 };
@@ -127,8 +132,10 @@ const heltSvar = async (svaret: Response): Promise<string> => JSON.stringify([..
 
 type Moln = ReturnType<typeof pahittatMoln>;
 /** En fil som ligger uppe: bara med sitt tillstånd, eller klar och registrerad. */
-function uppe(moln: Moln, slag: Slag, { person = null as string | null, vem = KONTON.utvecklare, registrerad = false } = {}): { id: string; path: string; sha256: string; innehall: Buffer } {
-  const [id, innehall, content_type] = [randomUUID(), nyttInnehall(), typFor(slag)];
+function uppe(
+  moln: Moln, slag: Slag, { person = null as string | null, vem = KONTON.utvecklare, registrerad = false, typ: content_type = typFor(slag) } = {},
+): { id: string; path: string; sha256: string; innehall: Buffer } {
+  const [id, innehall] = [randomUUID(), nyttInnehall()];
   const sha256 = avtryck(innehall);
   const path = filsokvag(slag, id, sha256, content_type);
   const rad = { id, path, kind: slag, person_id: person, sha256, bytes: innehall.length, content_type };
@@ -169,6 +176,22 @@ test('en fil går hela vägen, och lämnas ut av servern hel och i delar, utan l
   }
 });
 
+test('rörelsepaketets spår och filmer ger samma svar som ett okänt id, utan att lagret tillfrågas, och en uppladdad rörelse lämnas ut', async (t) => {
+  const moln = pahittatMoln(t);
+  // Begärans nummer är nytt i varje svar.
+  const allt = async (svaret: Response) => [svaret.status, [...svaret.headers], (await svaret.text()).replace(/(?<="begaran":")[0-9a-f-]{36}/, 'nr')];
+  const paketets = ['application/json', 'video/mp4'].map((typ) => uppe(moln, 'rorelser', { registrerad: true, typ }));
+  for (const val of [{}, { metod: 'HEAD' }, { range: 'bytes=0-3' }] as const) {
+    const okant = await allt(await hamta(UTVECKLARE, randomUUID(), val));
+    assert.equal(okant[0], 404);
+    for (const { id } of paketets) assert.deepEqual(await allt(await hamta(UTVECKLARE, id, val)), okant, JSON.stringify(val));
+  }
+  assert.deepEqual(moln.anrop, []);
+  const uppladdad = uppe(moln, 'rorelser', { registrerad: true });
+  const svaret = await hamta(UTVECKLARE, uppladdad.id);
+  assert.deepEqual([svaret.status, Buffer.from(await svaret.arrayBuffer())], [200, uppladdad.innehall]);
+});
+
 test('utan konto, med ett bolags eller en spelares kaka och som Scouts chef nekar alla rutterna innan leverantören tillfrågas', async (t) => {
   const moln = pahittatMoln(t);
   const nekade: [string, string, Konto, [number, string]][] = [
@@ -194,6 +217,21 @@ test('utan konto, med ett bolags eller en spelares kaka och som Scouts chef neka
     assert.equal(svaret.status, 200);
     await svaret.arrayBuffer();
   }
+});
+
+test('en annan sajt når varken slutanropet eller filen, fast värden i begäran aldrig prövas', async (t) => {
+  const moln = pahittatMoln(t);
+  const fil = uppe(moln, 'dockor', { registrerad: true });
+  const { id } = uppe(moln, 'dockor');
+  const innan = sparat();
+  satser.length = 0;
+  const nekade: Record<string, string>[] = [{ origin: 'https://annan.example' }, { origin: STUDIONS }, { 'sec-fetch-site': 'cross-site' }, { 'next-action': 'prov' }];
+  for (const huvuden of nekade) {
+    const vad = JSON.stringify(huvuden);
+    for (const svaret of [await klar(UTVECKLARE, id, huvuden), await hamta(UTVECKLARE, fil.id, { huvuden })]) assert.deepEqual(await svarade(svaret), [403, 'nekad'], vad);
+    assert.equal((await hamta(UTVECKLARE, fil.id, { metod: 'HEAD', huvuden })).status, 403, vad);
+  }
+  assert.deepEqual([satser, moln.anrop, sparat()], [[], [], innan]);
 });
 
 test('med stängd grind nekas varje slag med en person, och varken slutanropet eller ett omförsök går förbi', async (t) => {

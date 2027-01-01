@@ -12,6 +12,7 @@ import { andra } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
 import type { Dealerrad, Forval, Kvarval, Valen } from './[bolag]/nytt/nytt.ts';
 import { EGET, sparatAdress, utlagtAdress } from './bolagsval.ts';
+import type { Forsoksminne } from './forsoksminne.ts';
 import type { NyttSpel, Spelandring } from './publicera.ts';
 
 /** scen är dealerns scen, och bakgrund och bord är id:n ur valen, eller EGET. */
@@ -41,14 +42,35 @@ export function forvalt(valen: Valen, { scen, sprak, grans }: Forval): Spelval {
 export function bytDealer(val: Spelval, till: Dealerrad, valen: Valen): Spelval {
   const fran = dealern(valen, val.scen);
   const folj = (falt: 'bakgrund' | 'bord') => (val[falt] === egetHos(fran, falt, valen) ? egetHos(till, falt, valen) : val[falt]);
+  const bord = folj('bord');
+  // Ett bord som inte visas för den nya dealern får inte vara valt utan att det syns.
+  const doljs = valen.bord.some((ett) => ett.bord.id === bord) && !borden({ ...val, scen: till.scen }, valen).some((ett) => ett.bord.id === bord);
   return {
     ...val,
     scen: till.scen,
     bakgrund: folj('bakgrund'),
-    bord: folj('bord'),
+    bord: doljs ? egetHos(till, 'bord', valen) : bord,
     namn: ['', fran.spelnamn].includes(val.namn.trim()) ? till.spelnamn : val.namn,
   };
 }
+
+/** Borden att välja bland. Är bordet bytt visas bara de som passar spelets dealer, medan den är vald. */
+export function borden({ scen }: Spelval, { bord, bytt }: Valen): Valen['bord'] {
+  return bytt?.scen === scen ? bord.filter((ett) => ett.bord.form === bytt.form) : bord;
+}
+
+/**
+ * Om raden om det sparade bordet stämmer: med en annan dealer släpps det när spelet sparas, och en dealer som måste bytas går inte
+ * att behålla.
+ */
+export const egetBordSparat = ({ scen }: Spelval, valen: Valen): boolean =>
+  valen.bytt?.scen === scen && dealern(valen, scen).kvar !== 'maste_bytas';
+
+/** Bordet bakom Dealerns egen, när sidan vet vilket det är. Rutan visar det, så att det syns vilket av borden med namn som är samma. */
+export const dealernsBord = ({ scen }: Spelval, valen: Valen): Valen['bord'][number] | undefined => {
+  const { bord } = dealern(valen, scen);
+  return valen.bord.find((ett) => ett.bord.id === bord);
+};
 
 /** Om något skulle gå förlorat. */
 export const andrat = (val: Spelval, forst: Spelval): boolean =>
@@ -81,8 +103,22 @@ export function lobbykort({ namn, sprak, grans }: Spelval, valuta: string, ljusU
   return { namn: namn.trim() || ord.lobbyn.utanNamn, adress: arSpeladress(adress) ? adress : 'spel', sprak, valuta, minMinor, maxMinor };
 }
 
-/** Skapas en gång per sida. visa ritar läget, och ga öppnar Era spel med beskedet om spelet. */
-export function skapaSpelforsok({ visa, ga, hamta }: { visa(lage: Forsokslage): void; ga(vag: string): void; hamta?: typeof fetch }): Spelforsok {
+/** Bilden på kortet, och raden om den. Lobbyn visar alltid scenens egen bild, också när bolaget har valt annat, och då säger raden det. */
+export function kortbild(val: Spelval, valen: Valen): { bild: string | null; rad: string } {
+  const dealer = dealern(valen, val.scen);
+  const { rad, medBild, egnaVal } = ord.lobbyn;
+  if (dealer.bild === null) return { bild: null, rad };
+  const egna = (['bakgrund', 'bord'] as const).every((falt) => [EGET, dealer[falt]].includes(val[falt]));
+  return { bild: dealer.bild, rad: egna ? medBild : egnaVal };
+}
+
+/**
+ * Skapas en gång per sida. visa ritar läget, och ga öppnar Era spel med beskedet om spelet. minne har det som skickades tills
+ * utfallet är känt, så att samma val efter en omladdning är samma försök.
+ */
+export function skapaSpelforsok({ visa, ga, minne, hamta }: {
+  visa(lage: Forsokslage): void; ga(vag: string): void; minne: Forsoksminne; hamta?: typeof fetch;
+}): Spelforsok {
   let inne = false;
   /** Det som skickades när svaret var oklart. Nästa försök skickar exakt det igen, så att det aldrig blir två spel. */
   let oklar: NyttSpel | null = null;
@@ -91,19 +127,25 @@ export function skapaSpelforsok({ visa, ga, hamta }: { visa(lage: Forsokslage): 
     if (inne) return;
     if (harNamnbrist(val.namn)) return visa({ ...REDO, brist: true });
 
-    const begaran = oklar ?? kropp(val, valen, crypto.randomUUID());
-    visa({ ...REDO, laddar: true, last: oklar !== null });
+    const nytt = kropp(val, valen, crypto.randomUUID());
+    const forra = oklar ?? minne.hitta(nytt);
+    const begaran = forra ?? nytt;
+    // Före anropet: sidan kan laddas om innan svaret har kommit.
+    minne.minns(begaran);
+    visa({ ...REDO, laddar: true, last: forra !== null });
     const utfall = await skicka(`/api/spelbolag/${bolag}/spel`, begaran, lasAdress, { hamta });
     if (utfall.ok) {
       // Knappen fortsätter ladda tills webbläsaren har bytt sida.
       inne = true;
+      minne.glom(begaran);
       ga(utlagtAdress(bolag, utfall.data));
       return;
     }
     const { kod } = utfall;
     // lagring är också oklart: anslutningen kan ha brutits efter att spelet sparades.
-    if (kod === 'okant' || kod === 'lagring') oklar = begaran;
-    else if (AVGJORT.has(kod)) oklar = null;
+    const oklart = kod === 'okant' || kod === 'lagring' || (forra !== null && !AVGJORT.has(kod));
+    oklar = oklart ? begaran : null;
+    if (!oklart) minne.glom(begaran);
     visa({ ...REDO, last: oklar !== null, fel: utfall });
   });
   return { publicera };
@@ -130,8 +172,11 @@ export function skapaAndringsforsok({ spel, revision, visa, ga, hamta }: {
 
 // Inre -----------------------------------------------------------------------------------------------------------
 
-/** Svaren som servern ger först när den har letat efter nyckeln, eller för en begäran som aldrig godtas. Då finns inget spel. */
-const AVGJORT: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godkand', 'ogiltigt', 'borttaget']);
+/**
+ * Svaren som servern ger först när den har letat efter nyckeln, eller för en begäran som aldrig godtas. Då finns inget spel, eller
+ * så har det fått ett annat namn sedan dess (nyckel_anvand).
+ */
+const AVGJORT: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godkand', 'ogiltigt', 'borttaget', 'nyckel_anvand']);
 
 /** Svaren som gör att Ändra spel inte längre vet vad spelet har. Ändringen kan vara sparad, eller så är sidans revision gammal. */
 const LAS_IN: ReadonlySet<string> = new Set(['okant', 'lagring', 'inaktuell']);

@@ -56,7 +56,8 @@ function rutt(
     const logga = (fel: unknown): void =>
       app.logg(loggrad(fel, { metod: begaran.method, vag: new URL(begaran.url).pathname, begaran: id }));
     try {
-      const { sok } = provaBegaran(begaran, { ursprung: app.ursprung, slag: krav.slag, sok: krav.sok, varjeVard: krav.varjeVard });
+      const { ursprung, annanVard } = app;
+      const { sok } = provaBegaran(begaran, { ursprung, annanVard, slag: krav.slag, sok: krav.sok, varjeVard: krav.varjeVard });
       const delar = Object.freeze({ ...(await sammanhang.params) });
       const klart = await arbete({ begaran, id, nu: app.nu(), sok, delar, logga });
       if (klart.status >= 500) logga(undefined);

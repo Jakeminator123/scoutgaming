@@ -1,4 +1,4 @@
-// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>] [--film <mapp>]
+// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>] [--film <mapp>] [--paket <mapp>]
 // Bygger webben och studion, startar en egen databas med två provkonton, spelservern och realtidskanalen, och öppnar allt
 // bakom en adress. Rör aldrig molnet.
 import { randomBytes } from 'node:crypto';
@@ -8,6 +8,7 @@ import process from 'node:process';
 import { lasFilmmapp } from '@scout/tjanster-dealerworker/filma';
 import { lasDockfiler } from '@scout/tjanster-dealerworker/jobb/dockan';
 import { taPort } from './provsida.ts';
+import { medBilderna } from './startprogram/bilderna.ts';
 import { brevtext, type LokaltBrev, skapaBrevlada } from './startprogram/brevladan.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
@@ -57,7 +58,7 @@ export async function oppnaWebben(
   // Före fördelaren, så att lagret stängs efter den och dess anslutningar.
   if (lager) attStanga.push(lager.stang);
   const svara = medFiler(skapaFordelare(regler, portar), filer);
-  const fordelare = await taPort(lager?.framfor(svara) ?? svara, ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta);
+  const fordelare = await taPort(lager?.framfor(medBilderna(svara, filer, lager.nyckel)) ?? svara, ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta);
   const efter = (steg: number): number | undefined => egna && fordelare.port + steg;
   // Fördelaren stänger inte förrän varje öppen anslutning är bruten.
   attStanga.push(fordelare.stang, async () => uppgradering.stang());
@@ -100,12 +101,13 @@ export async function oppnaWebben(
  * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan. Studions karta visar samma docka, också utan
  * medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen och delar vid Filmbordet. Den kräver
  * medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den skrivs länken aldrig ut,
- * och den ligger bara i breven: så hamnar den aldrig i loggen från CI.
+ * och den ligger bara i breven: så hamnar den aldrig i loggen från CI. paket är mappen med rörelsepaketet, och bara dealerworkern
+ * får veta den.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat> {
-  const { bygg = true, medSpel = false, avbryt, visaBrev, port, film, ...mappar } = val;
+  const { bygg = true, medSpel = false, avbryt, visaBrev, port, film, paket, ...mappar } = val;
   if (film !== undefined && !medSpel) throw new Error(FILM_UTAN_SPEL);
   // Före bygget: en mapp som saknas eller inte duger ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
@@ -114,6 +116,7 @@ export async function startaAllt(
   if (medSpel && dockmapp !== undefined) await lasDockfiler(dockmapp);
   const filmmapp = film === undefined ? undefined : await oppnaMapp(film, '--film');
   if (filmmapp !== undefined) await lasFilmmapp(filmmapp);
+  const paketmapp = paket === undefined ? undefined : await oppnaMapp(paket, '--paket');
   const attStanga: (() => Promise<void>)[] = [];
   let stangning: Promise<void> | undefined;
   /** I omvänd ordning. Ett steg som faller hindrar inte de andra. */
@@ -140,7 +143,7 @@ export async function startaAllt(
     // Före dealerworkern: den som tar emot en docka bakar rörelseprovet. Med spelen kommer raderna med Dealerbordet.
     await laggInRorelseprovet(databas, { filmapp: filmapp!, medRader: !medSpel });
     // Efter webben i listan, så att den stängs före fillagret som den läser.
-    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, filmapp });
+    const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, filmapp, paket: paketmapp });
     attStanga.push(dealerworker.stang);
 
     const slut = Promise.race([...ytor.map((yta) => yta.slut), spelserver.slut, databas.slut, dealerworker.slut]);
@@ -182,7 +185,7 @@ export type Flaggor = { bygg: boolean; medSpel: boolean } & Startval;
 export function lasFlaggor(alla: readonly string[]): Flaggor {
   const { ovriga: flaggor, val } = taVarden(alla);
   const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel');
-  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --film, --med-spel och --utan-bygge.`);
+  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --film, --paket, --med-spel och --utan-bygge.`);
   if (val.film !== undefined && !flaggor.includes('--med-spel')) throw new Error(FILM_UTAN_SPEL);
   return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
 }

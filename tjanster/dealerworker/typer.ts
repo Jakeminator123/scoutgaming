@@ -38,7 +38,7 @@ export type Raderingslager = Jobblager & Pick<PrivatLager, 'taBort'> & {
 /** Den publika delen av Raderingslager, som programmet öppnar en gång. */
 export type Offentligt = Pick<Raderingslager, 'publikt' | 'adressenNekar'>;
 
-/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. Undantagen är radera-person, och filernas rader i las-tagning, kopa-vyer och kopa-yta, se LAS-MIG.md. */
+/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. Undantagen är radera-person, baka-rorelser som sparar rörelserna medan det går, och filernas rader i las-tagning, kopa-vyer och kopa-yta, se LAS-MIG.md. */
 export type Jobbkod<Lager extends Jobblager = Jobblager> = (val: {
   readonly hamtat: Hamtat;
   readonly db: Databaspool;
@@ -104,6 +104,8 @@ export type Stadlager = {
 export const HANDELSER = [
   /** Bara i produktionen, före startad: båda lagren i molnet är öppnade och prövade. */
   'lagren_provade',
+  /** Bara i produktionen, efter lagren_provade: registret har för få filer för att visa att det privata lagret är rätt. Starten går vidare. */
+  'lagret_obekraftat',
   'startad',
   /** Starten gick inte. kod säger varför. */
   'start_nekad',

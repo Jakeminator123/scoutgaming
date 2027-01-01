@@ -1,5 +1,5 @@
 // Steg 2 som sidan ritas av servern, med en påhittad databas som bara kan de frågor som sidan ställer. Frågorna mot en riktig databas
-// prövas i prov/klick/startat/studion/uppladdningen.test.ts, och det som händer i webbläsaren i gra-studion.test.ts.
+// prövas i prov/klick/startat/studion/uppladdningen.test.ts, och det som händer i webbläsaren i dealern.test.ts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Rad, Tx } from '@scout/grund-databas';
@@ -48,15 +48,17 @@ function databasen(jobben: readonly Jobb[], { kvar = true, granskat = {} }: Lagr
     [/^SELECT d\.id, d\.label AS namn, .* WHERE d\.kind = 'docka'/, () => [version ? { ...KLAR, review } : { ...KLAR, version: null, review: null, telefon: null, fil: FIL }]],
     // lasGranskning: att dockan får visas, den senaste versionen, provets rörelser och bockarna.
     [/^SELECT FROM studio\.dealers d /, ([dealer]) => (dealer === DOCKA ? [{}] : [])],
-    [/^SELECT version, review, .* FROM studio\.dealer_versions /, () => (version ? [{ version: 1, review, ...svarat }] : [])],
+    [/^SELECT v\.version, v\.review, .* AS stel FROM studio\.dealer_versions v /, () => (version ? [{ version: 1, review, ...svarat, stel: false }] : [])],
     [/^SELECT DISTINCT ON \(p\.nr\) p\.nr, k\.asset_id AS fil /, () => (bakad ? PROVET.map(({ fil }, nr) => ({ nr, fil })) : [])],
-    [/^SELECT part AS del, .* FROM studio\.dealer_version_checks /, () => bockar.map((del) => ({ del, av: KONTO, nar: NAR }))],
+    [/^SELECT d\.del, .* JOIN studio\.dealer_version_checks c /, () => bockar.map((del) => ({ del, av: KONTO, nar: NAR }))],
     [/^SELECT DISTINCT ON \(target_key\) .* WHERE kind = 'tvatta-bild'/, ([dealer]) =>
       (dealer === DOCKA ? jobben.filter(({ typ }) => typ === 'tvatta-bild').map((ett) => ({ fil: filen(ett), jobb: ett.id })) : [])],
     // Det senaste jobbet för varje fil, i filernas ordning och inte i tidens.
     [/^SELECT DISTINCT ON \(j\.target_key\) a\.id AS fil, j\.id AS jobb, /, () => [...new Map(
       jobben.filter(({ typ }) => kvar && typ === 'ta-emot-docka').map((ett) => [ett.mal, { fil: filen(ett), jobb: ett.id, lage: 'utanfor' }]),
     ).values()].toSorted((ett, annat) => ett.fil.localeCompare(annat.fil))],
+    // Kortet Rörelserna prövas i rorelserna.test.ts. Här är listan inte inlagd, och då får sidan inte fråga mer om dem.
+    [/ FROM studio\.motion_schedule_items WHERE schedule_id = \$1 /, () => []],
     [/ FROM studio\.jobs j WHERE j\.id = \$1 /, ([ett]) => jobben.filter((en) => en.id === ett)],
     [/ FROM studio\.jobs j WHERE j\.kind = \$1 AND j\.target_key = \$2 /, ([typ, mal]) => jobben.filter((en) => en.typ === typ && en.mal === mal)],
   ];

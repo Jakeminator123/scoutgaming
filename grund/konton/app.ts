@@ -64,10 +64,13 @@ export function skapaApp(val: Appval): App {
   if (!lanksida || lanksida.vag.includes('[') || lanksida.sok.join() !== LANKFRAGA) {
     throw new Error(`lankvag ska vara en av sidorna, utan platshållare och med just sökfrågan ${LANKFRAGA}.`);
   }
+  const { annanVard } = val;
+  if (annanVard !== undefined && annanVard !== true) throw new Error('annanVard är true eller utelämnas.');
   const { klocka = () => new Date(), logg = (rad: string) => console.error(rad) } = val;
   const app: App = Object.freeze({ ursprung: val.ursprung });
   inrar.set(app, Object.freeze({
     ursprung: val.ursprung,
+    annanVard: annanVard === true,
     mejl: val.mejl,
     sidor,
     pool: latPool(val.pool),

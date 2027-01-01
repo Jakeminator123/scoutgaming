@@ -12,7 +12,8 @@ Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till 
 
 ## Regler
 
-- **Varje rutt, och varje sida som går genom `provaSida`, svarar bara på appens egen adress.** Enda undantaget är en öppen läsande rutt med valet `varjeVard`, som svarar på varje värd. Det är till för hälsan: rutten läser ingen kaka och svarar aldrig med något hemligt. `skyddad()` och skrivande rutter tar aldrig valet.
+- **Varje rutt, och varje sida som går genom `provaSida`, svarar bara på appens egen adress,** med två undantag. Det ena är en öppen läsande rutt med valet `varjeVard`, som svarar på varje värd. Det är till för hälsan: rutten läser ingen kaka och svarar aldrig med något hemligt. `skyddad()` och skrivande rutter tar aldrig valet.
+- **Det andra är valet `annanVard` i `skapaApp`, för en app som körs på en annan värd än den nås genom.** Bara studion har det: webben skickar dit. Plattformen bygger då begäran ur appens egen värd, så i en rutt prövas varken begärans adress, `host` eller `x-forwarded-*`. `origin` prövas mot appens adress, och `sec-fetch-site`, `next-action`, vägen, sökfrågorna, sessionen och rätten prövas som i varje annan app.
 - **Rutten väljer ytan, inte kakan.** En rutt läser bara sin egen ytas kaka. För Scout säger den också vy och rätt.
 - **En aktör kommer bara ur en session.** Ingen bygger en aktör för hand, och en kropp bär aldrig aktör, roll eller session.
 - **En skrivning läser om aktören.** `skyddad()` öppnar transaktionen, och domänens funktion anropar `lasOmAktor()` efter sina egna lås. Glöms det rullas allt tillbaka och svaret är 503.

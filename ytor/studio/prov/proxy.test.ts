@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { csp } from '@scout/visning-utseende/csp';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
 import { NextRequest } from 'next/server.js';
 import konfiguration from '../next.config.ts';
@@ -14,6 +15,10 @@ import { MOLNMILJO } from './pahittat-moln.ts';
 tomMiljo();
 
 const STUDION = 'https://studion.example.test';
+/** Sidorna som ritar i 3D. */
+const I_3D = ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/5-lagg-ut'];
+/** Listsidorna med scenernas stillbilder. De ritar inget i 3D. */
+const MED_BILDER = ['/studio', '/studio/bibliotek/scener', '/studio/bibliotek/dealrar'];
 const nextConfig = { basePath: konfiguration.basePath! };
 
 const kor = (vag: string, headers: Record<string, string> = {}): Headers =>
@@ -33,35 +38,51 @@ test('varje svar har en ny nonce, samma på begäran och svaret', () => {
   assert.match(regel!, /(?:^|; )frame-ancestors 'self'(?:;|$)/);
 });
 
-test('bara steg 2, 3 och 4 får det som 3D behöver, och frågan i adressen ändrar inget', () => {
+test('bara steg 2 till 5 får det som 3D behöver, och frågan i adressen ändrar inget', () => {
   const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
-  for (const vag of ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/4-gra-studio?bord=vinrod']) {
+  for (const vag of [...I_3D, '/studio/4-gra-studio?bord=vinrod']) {
     assert.match(regel(vag), /'wasm-unsafe-eval'/, vag);
     assert.match(regel(vag), /(?:^|; )img-src [^;]*blob:/, vag);
     assert.equal(vidare(kor(vag), 'content-security-policy')?.includes("'wasm-unsafe-eval'"), true, vag);
   }
-  const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio'].includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
+  const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !I_3D.includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
   assert.equal(andra.length, 9);
   for (const vag of andra) assert.doesNotMatch(regel(vag), /wasm-unsafe-eval|blob:/, vag);
+  // Steg 5 får exakt det som steg 4 har, och inget mer.
+  const utanNonce = (vag: string): string => regel(vag).replace(/'nonce-[^']+'/g, "'nonce'");
+  assert.equal(utanNonce('/studio/5-lagg-ut'), utanNonce('/studio/4-gra-studio'));
 });
 
-test('lagrets värd släpps fram bara på steg 2, 3 och 4, och en trasig värd stoppar ingen sida', (t) => {
-  const fore = process.env.FILVARD;
-  t.after(() => {
-    if (fore === undefined) delete process.env.FILVARD;
-    else process.env.FILVARD = fore;
-  });
-  const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
-  process.env.FILVARD = 'lagret.example.test';
-  for (const vag of ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio']) {
-    for (const del of ['img-src', 'media-src', 'connect-src']) {
-      assert.match(regel(vag), new RegExp(`(?:^|; )${del} [^;]*https://lagret\\.example\\.test(?: |;|$)`), `${vag} ${del}`);
-    }
+test('lagrets värd: allt i steg 2 till 5, bara bilder på listsidorna och ingenting på de andra. Utan värd är regeln den vanliga', (t) => {
+  t.after(tomMiljo);
+  /** Sidans regel, och samma regel räknad ur valen med svarets egen nonce. De ska vara lika tecken för tecken. */
+  const lika = (vag: string, val: Omit<Parameters<typeof csp>[0], 'nonce'>): string => {
+    const regel = kor(vag).get('content-security-policy')!;
+    assert.equal(regel, csp({ nonce: /'nonce-([^']+)'/.exec(regel)![1]!, ...val }), vag);
+    return regel;
+  };
+  const alla = SIDOR.map(({ vag }) => studioadress(vag));
+  const andra = [...alla.filter((vag) => !I_3D.includes(vag) && !MED_BILDER.includes(vag)), '/studio/finns-inte', '/studio/bibliotek', '/studio/bibliotek/scener/x'];
+  assert.equal(andra.length, 6);
+  const lager = 'lagret.example.test';
+  const medLagret = (regel: string): string[] => regel.split('; ').filter((del) => del.includes(lager));
+
+  process.env.FILVARD = lager;
+  for (const vag of MED_BILDER) {
+    const regel = lika(vag, { lager });
+    assert.deepEqual(medLagret(regel), [`img-src 'self' data: https://${lager}`], vag);
+    assert.doesNotMatch(regel, /wasm-unsafe-eval|blob:/, vag);
   }
-  for (const { vag } of SIDOR.filter(({ tredimension }) => !tredimension)) assert.doesNotMatch(regel(studioadress(vag)), /lagret/, vag);
-  for (const varde of ['', 'https://lagret.example.test', "lagret.example.test; script-src *", 'lagret.example.test/a']) {
-    process.env.FILVARD = varde;
-    assert.doesNotMatch(regel('/studio/4-gra-studio'), /https:|\*/, varde);
+  for (const vag of I_3D) {
+    assert.deepEqual(medLagret(lika(vag, { tredimension: true, lager })).map((del) => del.split(' ')[0]), ['img-src', 'media-src', 'connect-src'], vag);
+  }
+  for (const vag of andra) assert.deepEqual(medLagret(lika(vag, {})), [], vag);
+
+  for (const varde of [undefined, '', 'https://lagret.example.test', 'lagret.example.test; script-src *', 'lagret.example.test/a']) {
+    if (varde === undefined) delete process.env.FILVARD;
+    else process.env.FILVARD = varde;
+    for (const vag of I_3D) lika(vag, { tredimension: true });
+    for (const vag of [...MED_BILDER, ...andra]) lika(vag, {});
   }
 });
 
@@ -99,28 +120,17 @@ test('den som frågar kan inte skicka egen nonce, säkerhetsregel eller interna 
   assert.doesNotMatch([...svar.values()].join('\n'), /egen/);
 });
 
-test('kakan, värden och det som webbläsaren säger om avsändaren går orört till sidan', () => {
-  const huvuden = { cookie: '__Host-scout=a', host: 'studion.example.test', origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site' };
-  const svar = kor('/studio', huvuden);
-  for (const [namn, varde] of Object.entries(huvuden)) assert.equal(vidare(svar, namn), varde);
-});
-
-test('bara rutterna får webbens adress som värd, och avsändaren skrivs aldrig om', (t) => {
+test('kakan, värden och det som webbläsaren säger om avsändaren går orört till varje sida och rutt', (t) => {
   t.after(tomMiljo);
-  const fraga = { host: 'studion.example.test', 'x-forwarded-host': 'studion.example.test', 'x-forwarded-proto': 'http' };
-  const avsandaren = { cookie: '__Host-scout=a', origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors' };
-  const fick = (vag: string) => {
-    const svar = kor(vag, { ...fraga, ...avsandaren });
-    for (const [namn, varde] of Object.entries(avsandaren)) assert.equal(vidare(svar, namn), varde, `${vag} ${namn}`);
-    return Object.fromEntries(Object.keys(fraga).map((namn) => [namn, vidare(svar, namn)]));
-  };
-  // Utan webbens adress ändras inget, och då nekar rutten.
-  assert.deepEqual(fick('/studio/api/filer/tillstand'), fraga);
   process.env.PUBLIK_ADRESS = PUBLIK;
-  for (const vag of ['/studio/api/filer/tillstand', '/studio/api/fil/x']) {
-    assert.deepEqual(fick(vag), { host: 'webb.example.test', 'x-forwarded-host': 'webb.example.test', 'x-forwarded-proto': 'https' }, vag);
+  const huvuden = {
+    cookie: '__Host-scout=a', host: 'studion.example.test', 'x-forwarded-host': 'studion.example.test', 'x-forwarded-proto': 'http',
+    origin: 'https://ond.exempel.invalid', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors',
+  };
+  for (const vag of ['/studio', '/studio/2-docka', '/studio/api/filer/tillstand', '/studio/api/fil/x']) {
+    const svar = kor(vag, huvuden);
+    for (const [namn, varde] of Object.entries(huvuden)) assert.equal(vidare(svar, namn), varde, `${vag} ${namn}`);
   }
-  for (const vag of ['/studio', '/studio/2-docka', '/studio/apiet', '/studio/x/api/fil']) assert.deepEqual(fick(vag), fraga, vag);
 });
 
 test('ett svar från en rutt kan aldrig köras som en sida', () => {

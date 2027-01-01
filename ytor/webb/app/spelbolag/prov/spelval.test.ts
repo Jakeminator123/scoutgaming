@@ -5,10 +5,12 @@ import type { Tx } from '@scout/grund-databas';
 import { PubliceringsFel, skapaSpel } from '@scout/grund-publicering';
 import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
 import { lasNyttSpel, lasSpelandring } from '../../api/bolagskroppar.ts';
+import { nytt as ord } from '../../../texter/spelbolag/nytt.ts';
 import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
 import { EGET } from '../bolagsval.ts';
+import { type Forsoksminne, skapaForsoksminne } from '../forsoksminne.ts';
 import {
-  andrat, andringsfel, andringskropp, bytDealer, type Forsokslage, forvalt, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
+  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
 } from '../spelval.ts';
 
 const id = (nr: number) => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
@@ -57,6 +59,18 @@ test('orörda förval är inte ändrade, inte heller efter att dealern bytts fra
   ] as const) assert.equal(andrat({ ...forst, ...andring }, forst), true, JSON.stringify(andring));
 });
 
+test('kortet visar scenens bild som lobbyn gör, och raden säger när bolaget har valt en annan bakgrund eller ett annat bord', () => {
+  const medBild: Valen = { ...valen, dealers: [{ ...ett, bild: '/bild-ett.jpg' }, { ...tva, bild: '/bild-tva.jpg' }, tre] };
+  const { rad, medBild: riktig, egnaVal } = ord.lobbyn;
+  for (const byt of [{}, { namn: 'Fredagsbordet', sprak: 'en', grans: 'high' }, { bakgrund: EGET, bord: EGET }] as const) {
+    assert.deepEqual(kortbild({ ...forst, ...byt }, medBild), { bild: '/bild-ett.jpg', rad: riktig }, JSON.stringify(byt));
+  }
+  for (const byt of [{ bakgrund: tva.bakgrund }, { bord: tva.bord }]) assert.deepEqual(kortbild({ ...forst, ...byt }, medBild), { bild: '/bild-ett.jpg', rad: egnaVal }, JSON.stringify(byt));
+  assert.equal(kortbild(bytDealer(forst, tva, medBild), medBild).bild, '/bild-tva.jpg');
+  // En dealer vars scen saknar bild: kortet och raden är som förut, vad bolaget än väljer.
+  for (const byt of [{}, { bord: tva.bord }]) assert.deepEqual(kortbild({ ...bytDealer(forst, tre, medBild), ...byt }, medBild), { bild: null, rad });
+});
+
 // room-limit-profiles.
 test('nivåerna heter Låg, Mellan och Hög, och kortet visar gränserna som spelet får', () => {
   const lika = (text: string) => text.replaceAll(/\s/g, ' ');
@@ -82,12 +96,22 @@ const [JA, BRUTET, LAGRING]: Svara[] = [
 ] as [Svara, Svara, Svara];
 const nej = (kod: string, status: number): Svara => () => json({ kod, text: 'PRIVAT' }, status);
 
-type Forsoksdel = Parameters<typeof skapaSpelforsok>[0];
+type Forsoksdel = Omit<Parameters<typeof skapaSpelforsok>[0], 'minne'>;
 
-/** Formuläret utan React. Svaren tas i ordning. */
-function formular(...svaren: Svara[]) {
-  return formularet(skapaSpelforsok, forst, valen, svaren);
+/** Flikens sessionStorage, som är kvar när sidan laddas om. */
+function flik() {
+  const lager = new Map<string, string>();
+  const lagring = () => ({
+    getItem: (plats: string) => lager.get(plats) ?? null,
+    setItem: (plats: string, text: string) => void lager.set(plats, text),
+    removeItem: (plats: string) => void lager.delete(plats),
+  });
+  return { lager, minnet: (konto = id(70), bolag = 'nord') => skapaForsoksminne({ konto, bolag }, lagring) };
 }
+
+/** Formuläret utan React. Svaren tas i ordning. En ny sida i samma flik har samma minne. */
+const sidan = (minne: Forsoksminne, ...svaren: Svara[]) => formularet((p) => skapaSpelforsok({ ...p, minne }), forst, valen, svaren);
+const formular = (...svaren: Svara[]) => sidan(flik().minnet(), ...svaren);
 
 function formularet(skapa: (p: Forsoksdel) => Spelforsok, fran: Spelval, valbara: Valen, svaren: Svara[]) {
   const lagen: Forsokslage[] = [];
@@ -168,6 +192,80 @@ test('ett säkert nej låser inget, och nästa försök har en ny nyckel och de 
   }
 });
 
+test('tappas svaret och sidan laddas om skickar samma val samma nyckel igen, tills ett ja har kommit', async () => {
+  for (const oklart of [BRUTET, LAGRING, () => json({ ok: true })]) {
+    const { lager, minnet } = flik();
+    // Försöket är sparat redan medan svaret väntas.
+    const forsta = sidan(minnet(), () => (assert.equal(lager.size, 1), oklart()));
+    await forsta.tryck();
+    // Ett nej som inte säger något om spelet behåller nyckeln, också på en ny sida, och då är valen låsta.
+    const andra = sidan(minnet(), nej('ej_inloggad', 401));
+    await andra.tryck();
+    assert.deepEqual(andra.lagen.map(({ last, fel }) => [last, fel?.kod]), [[true, undefined], [true, 'ej_inloggad']]);
+    const tredje = sidan(minnet(), JA);
+    await tredje.tryck({ ...forst, namn: ' Rum ett ' });
+    assert.deepEqual([andra.anrop, tredje.anrop, tredje.sidor], [forsta.anrop, forsta.anrop, ['/spelbolag/nord?utlagt=rum-ett']]);
+    // Efter ett ja är samma val ett nytt spel.
+    assert.equal(lager.size, 0);
+    const nasta = sidan(minnet(), JA);
+    await nasta.tryck();
+    assert.notEqual(nasta.anrop[0]!.kropp.nyckel, forsta.anrop[0]!.kropp.nyckel);
+  }
+});
+
+test('andra val, ett annat konto och ett annat bolag får en egen nyckel i samma flik, och det första försöket har kvar sin', async () => {
+  const { minnet } = flik();
+  const forsta = sidan(minnet(), BRUTET);
+  await forsta.tryck();
+  const nycklar = [forsta.anrop[0]!.kropp.nyckel];
+  for (const [minne, val] of [
+    ...[{ namn: 'Ett annat namn' }, { sprak: 'en' }, { grans: 'high' }, { bord: tva.bord }, { bakgrund: tva.bakgrund }].map((byt) => [minnet(), { ...forst, ...byt } as Spelval] as const),
+    [minnet(), bytDealer(forst, tva, valen)], [minnet(id(71)), forst], [minnet(id(70), 'syd'), forst],
+  ] as const) {
+    const annan = sidan(minne, JA);
+    await annan.tryck(val);
+    assert.deepEqual(annan.lagen, [LADDAR]);
+    nycklar.push(annan.anrop[0]!.kropp.nyckel);
+  }
+  assert.equal(new Set(nycklar).size, 9);
+  const igen = sidan(minnet(), JA);
+  await igen.tryck();
+  assert.deepEqual(igen.anrop, forsta.anrop);
+});
+
+test('efter ett säkert nej glömmer fliken försöket, också när spelet har bytt namn eller tagits bort sedan dess', async () => {
+  for (const kod of ['scen_ej_tilldelad', 'scen_ej_godkand', 'ogiltigt', 'borttaget', 'nyckel_anvand', 'for_manga']) {
+    const { lager, minnet } = flik();
+    // for_manga är ett säkert nej bara när inget har skickats förut.
+    if (kod !== 'for_manga') await sidan(minnet(), BRUTET).tryck();
+    const { lagen, anrop, tryck } = sidan(minnet(), nej(kod, 422), JA);
+    await tryck();
+    assert.deepEqual([lagen.at(-1)?.last, lager.size], [false, 0], kod);
+    await tryck();
+    assert.notEqual(anrop[0]!.kropp.nyckel, anrop[1]!.kropp.nyckel, kod);
+  }
+});
+
+test('har scenen fått en ny version sedan svaret tappades skickas ändå det gamla försöket, oförändrat', async () => {
+  const { minnet } = flik();
+  const forsta = sidan(minnet(), BRUTET);
+  await forsta.tryck();
+  const nyare: Valen = { ...valen, dealers: [{ ...ett, version: 9 }, tva, tre] };
+  const igen = formularet((p) => skapaSpelforsok({ ...p, minne: minnet() }), forst, nyare, [JA]);
+  await igen.tryck();
+  assert.deepEqual(igen.anrop, forsta.anrop);
+});
+
+test('utan lagring i webbläsaren, eller med en full, fungerar sidan, och Försök igen har kvar sin nyckel', async () => {
+  const full = () => { throw new DOMException('PRIVAT', 'QuotaExceededError'); };
+  for (const lagring of [full, () => ({ getItem: () => null, setItem: full, removeItem: full }), undefined]) {
+    const { sidor, anrop, tryck } = sidan(skapaForsoksminne({ konto: id(70), bolag: 'nord' }, lagring), BRUTET, JA);
+    await tryck();
+    await tryck();
+    assert.deepEqual([anrop[0], sidor], [anrop[1], ['/spelbolag/nord?utlagt=rum-ett']]);
+  }
+});
+
 // Ändra spel -----------------------------------------------------------------------------------------------------
 
 /** Spelets dealer, bakgrund och bord går inte att välja längre: bakgrunden är dealerns egen, och bordet är spelets eget val. */
@@ -235,6 +333,46 @@ test('Ändra spel: ett sparat val följer inte med dealern, men Dealerns egen g�
   const { bakgrund, bord } = andringskropp(bytt, sparade, 7);
   assert.deepEqual([bakgrund, bord], [ett.bakgrund, null]);
   assert.deepEqual(bytDealer(bytt, forsta, sparade), { ...forst, bord: EGET });
+});
+
+/** Dealern har bytt till en annan bordsform. Den tredje dealerns bord har kvar den gamla, som bolagets sparade bord hade. */
+const byttBord: Valen = {
+  ...medSparat(null, ett.bord),
+  bord: valen.bord.map(({ bild, bord }) => ({ bild, bord: { ...bord, form: bord.id === tre.bord ? 'halvcirkel' : 'ny-form' } })),
+  bytt: { scen: ett.scen, form: 'ny-form' },
+};
+const efterBytet: Spelval = { ...forst, bord: EGET };
+const idna = (val: Spelval, valbara = byttBord) => borden(val, valbara).map(({ bord }) => bord.id);
+
+test('Ändra spel med bytt bord: ett nytt namn eller en ny gräns behåller det sparade, och bara ett bord med namn är ett nytt val', () => {
+  const skickat = (andring: Partial<Spelval>) => andringskropp({ ...efterBytet, ...andring }, byttBord, 7).bord;
+  assert.deepEqual([skickat({ namn: 'Fredagsbordet' }), skickat({ grans: 'high' }), skickat({ bakgrund: tva.bakgrund })], [null, null, null]);
+  // Också dealerns eget bord, när det väljs med sitt namn.
+  assert.deepEqual([skickat({ bord: ett.bord }), skickat({ bord: tva.bord })], [ett.bord, tva.bord]);
+  assert.deepEqual(kvarvalen(efterBytet, byttBord).bord, [EGETVAL]);
+});
+
+test('Ändra spel med bytt bord: Dealerns egen visar dealerns bord, och inget när sidan inte vet vilket det är', () => {
+  assert.deepEqual(kvarvalen(efterBytet, byttBord).bord.map(({ slag }) => slag), ['eget']);
+  assert.equal(dealernsBord(efterBytet, byttBord)?.bord.id, ett.bord);
+  assert.equal(dealernsBord({ ...efterBytet, scen: tva.scen }, byttBord)?.bord.id, tva.bord);
+  assert.equal(dealernsBord(nu, andringsvalen), undefined);
+});
+
+test('Ändra spel med bytt bord: bord med fel form och raden om det egna bordet följer dealern', () => {
+  const [forsta, andra] = byttBord.dealers as [Dealerrad, Dealerrad];
+  assert.deepEqual(idna(efterBytet), [ett.bord, tva.bord]);
+  const hosAndra = bytDealer(efterBytet, andra, byttBord);
+  assert.deepEqual([hosAndra.bord, idna(hosAndra)], [tva.bord, [ett.bord, tva.bord, tre.bord]]);
+  assert.deepEqual([egetBordSparat(efterBytet, byttBord), egetBordSparat(hosAndra, byttBord)], [true, false]);
+  assert.deepEqual(bytDealer(hosAndra, forsta, byttBord), efterBytet);
+  // Ett bord som inte visas för spelets dealer är inte valt i smyg när man byter tillbaka.
+  assert.equal(bytDealer({ ...hosAndra, bord: tre.bord }, forsta, byttBord).bord, EGET);
+  // En dealer som måste bytas kan inte ha kvar bordet.
+  const masteBytas: Valen = { ...byttBord, dealers: [{ ...forsta, kvar: 'maste_bytas' }, andra] };
+  assert.equal(egetBordSparat(efterBytet, masteBytas), false);
+  // Utan ett bytt bord visas alla, som i Nytt spel.
+  assert.deepEqual([idna(forst, valen), egetBordSparat(forst, valen)], [[ett.bord, tva.bord, tre.bord], false]);
 });
 
 test('Ändra spel: två tryck sparar en gång, och ett oklart svar låser utan att något skickas igen', async () => {

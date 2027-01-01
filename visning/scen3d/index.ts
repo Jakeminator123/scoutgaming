@@ -14,6 +14,7 @@ import { placera, skapaKortlager } from './kortlager.ts';
 import { matGront } from './nyckel.ts';
 import { skarmpunkt, tillSkarm } from './platser.ts';
 import { NIVAER, skapaGrund } from './scen.ts';
+import { taStillbild } from './stillbild.ts';
 import { skapaStudio } from './studio.ts';
 import { skapaTillbehor } from './tillbehor.ts';
 import {
@@ -60,6 +61,7 @@ export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
 export { matGront, matMask, TOLERANS } from './nyckel.ts';
 export { type Filmdealer, type Filmdealerled, filmlandningar, type Filmrorelse, skapaFilmdealer } from './filmdealer.ts';
+export { arTom } from './stillbild.ts';
 
 /** Läggs en gång före filmens eller dockans start, så att det första kortet inte får bilden att hacka. */
 const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };
@@ -398,6 +400,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       const punkt = del === 'blick' ? dockans?.pose()?.blick : sida && dockan.punkt(POSELEDER[del][sida]);
       return punkt ? skarmpunkt(punkt, yta, MATT.kamera) : null;
     },
+    stillbild: async (matt) => (stangd || !bordet ? null : taStillbild(grund, MATT.kamera, matt)),
     narbilder: grund.narbilder,
     stang() {
       if (stangd) return;

@@ -7,7 +7,7 @@ import { transaktion } from '@scout/grund-databas';
 import type { Rutt } from '@scout/grund-konton';
 import { MATT } from '@scout/innehall-bord/matt';
 import { DOCKDELAR, RORELSEPROVET } from '@scout/innehall-dockor/format';
-import { sparaDockversion, sparaProvbakning } from '@scout/innehall-dockor/lagring';
+import { laggTillBakad, sparaDockversion } from '@scout/innehall-dockor/lagring';
 import { sparaRorelse } from '@scout/innehall-rorelser/lagring';
 import type { Studion } from './mottagningen.ts';
 
@@ -63,7 +63,7 @@ async function mottagen(s: Granskningen, val: { id?: string; version?: number; p
     .map(async (rorelse) => ({ id: rorelse, version: 1, filId: await s.registrera('rorelser', person), rad: MATTEN })));
   await transaktion(s.studions, async (tx) => {
     await sparaDockversion(tx, { dealerId: id, version, riggId: rigg!.id, kalla, dator, telefon, kallhojdMm: 1750, rad: MATTEN });
-    await sparaProvbakning(tx, { dealerId: id, version, rorelser: bakade });
+    await laggTillBakad(tx, { dealerId: id, version, rorelser: bakade });
   });
   return id;
 }

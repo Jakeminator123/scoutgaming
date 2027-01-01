@@ -16,14 +16,15 @@ import { nyScenlank, type Scenkort, scenkort } from './scenkort.ts';
 
 export const metadata: Metadata = { title: ord.rubrik };
 
-type Uppgifter = { poster: readonly Scenpost[]; utbud: Utbud };
+/** lagret är början på adressen till scenernas bilder, se scenkort.ts. */
+type Uppgifter = { poster: readonly Scenpost[]; utbud: Utbud; lagret: string | null };
 
-const las = async (tx: Tx): Promise<Uppgifter> => ({
-  poster: await lasScenposter(tx),
-  utbud: byggUtbud(lasFiler().rum, await lasFilmdealrar(tx)),
-});
+const las = async (tx: Tx): Promise<Uppgifter> => {
+  const { rum, film: lagret } = lasFiler();
+  return { poster: await lasScenposter(tx), utbud: byggUtbud(rum, await lasFilmdealrar(tx)), lagret };
+};
 
-export default skyddadSida<Uppgifter>('/bibliotek/scener', ({ aktor, data: { poster, utbud } }) => {
+export default skyddadSida<Uppgifter>('/bibliotek/scener', ({ aktor, data: { poster, utbud, lagret } }) => {
   const framme = poster.filter(({ undanlagd }) => !undanlagd);
   const undan = poster.filter(({ undanlagd }) => undanlagd);
   return (
@@ -40,12 +41,12 @@ export default skyddadSida<Uppgifter>('/bibliotek/scener', ({ aktor, data: { pos
           ) : (
             <section>
               <h2 className="sr-only">{ord.framme}</h2>
-              <Korten namn={ord.framme} poster={framme} utbud={utbud} />
+              <Korten namn={ord.framme} poster={framme} utbud={utbud} lagret={lagret} />
             </section>
           )}
           {undan.length === 0 ? null : (
             <Sektion rubrik={ord.undanlagda} rad={ord.undanlagdaRad}>
-              <Korten namn={ord.undanlagda} poster={undan} utbud={utbud} />
+              <Korten namn={ord.undanlagda} poster={undan} utbud={utbud} lagret={lagret} />
             </Sektion>
           )}
         </Beskedet>
@@ -56,16 +57,16 @@ export default skyddadSida<Uppgifter>('/bibliotek/scener', ({ aktor, data: { pos
 
 const TON: Readonly<Record<Scenkort['lage'], Ton>> = { utkast: 'neutral', utlagd: 'godkant', andrad: 'accent', ofullstandig: 'varning' };
 
-function Korten({ namn: listan, poster, utbud }: { namn: string; poster: readonly Scenpost[]; utbud: Utbud }) {
+function Korten({ namn: listan, poster, utbud, lagret }: { namn: string } & Uppgifter) {
   return (
     <ul aria-label={listan} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {poster.map((post) => {
-        const { id, namn, lage, brister, utkast, lank, utlagd } = scenkort(post, utbud);
+        const { id, namn, lage, brister, utkast, bild, lank, utlagd } = scenkort(post, utbud, lagret);
         return (
           // Texten överst och knapparna nederst, så att korten i samma rad linjerar.
           <li key={id} className="min-w-0 [&>article>div]:content-between">
             <Bildkort
-              bild={<Utkastbild utkast={utkast} utbud={utbud} />}
+              bild={<Utkastbild utkast={utkast} utbud={utbud} bild={bild} />}
               rubrik={namn}
               rad={brister.length === 0 ? undefined : brister.map((brist) => ord.brister[brist]).join(' ')}
               lage={{ ord: ord.lagen[lage], ton: TON[lage] }}

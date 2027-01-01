@@ -24,6 +24,9 @@ export function idUr(text: string): string {
 /** Byts texten får allt nya id:n och läggs in en gång till. */
 export const fastId = (slag: Startslag, namn: string): string => idUr(`scout/startinnehall/${slag}/${namn}`);
 
+/** Docka i utkastet är Standarddealern, ur startinnehållet. */
+export const STANDARDDEALERN = fastId('dealer', 'standard');
+
 // Skon och slasken ----------------------------------------------------------------------------------------------------------
 
 /** Ritade av kod syns de rätt från varje kamera. Det här är spelets. */

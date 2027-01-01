@@ -39,8 +39,15 @@ export type Stegregel = {
 type Val = Parameters<Jobbkod>[0];
 type Hamtning = { readonly kop: Kop; readonly payload: Modellpayload; readonly tjanst: Modelltjanst; readonly fragaMs?: number };
 type Kopt = { readonly slag: 'vy' | 'yta'; readonly vy: string | null; readonly fil: Fil & { readonly store: 'blob' }; readonly innehall: Uint8Array };
-/** Varför ett avslutat köp inte gav någon fil. Står i framsteget, och skärmen gör meningen. Gav det en fil men drog för mycket står det over-priset. */
+/**
+ * Varför ett avslutat köp inte gav någon fil. Står i framsteget, och skärmen gör meningen. Gav det en fil men drog för mycket står det
+ * over-priset. Misslyckades köpet utan ett känt belopp står det misslyckades-okant-belopp.
+ */
 type Besked = 'misslyckades' | 'duger-inte' | 'sparas-inte';
+/** Så slutade köpet. Bara ett misslyckat får sakna belopp, och det har aldrig några filer. */
+type Slut =
+  | { readonly krediter: number; readonly kopta: readonly Kopt[]; readonly besked: Besked | null }
+  | { readonly krediter: null; readonly kopta: readonly []; readonly besked: 'misslyckades' };
 
 const FRAGA_MS = 5_000;
 /** Så länge får ett svar om läget dröja, och alla filerna tillsammans. Sedan frågas det igen: en tyst anslutning får inte ta hela jobbets tid. */
@@ -130,10 +137,19 @@ async function laggUpp({ db, privat, avbryt }: Val, kop: Kop, kopta: readonly Ko
  * Filerna i bygget, köpets slut och beskedet, allt i en transaktion. Det står i las och inte i spara, för ett red-ut-kop måste avsluta
  * köpet före klart. Köpet har lyckats bara när filerna är sparade, men beloppet är draget hur det än gick. over är det som drogs utöver
  * det högsta priset som en människa godkände. Köpet är gjort och går inte att neka, men det sägs.
+ *
+ * Är beloppet okänt avslutas köpet som misslyckat med null, och framsteget har ett eget steg utan tal: inget får se ut som 0.
  */
-const avslutat = ({ hamtat }: Val, { kop, payload }: Hamtning, { krediter, kopta, besked }: { krediter: number; kopta: readonly Kopt[]; besked: Besked | null }): Resultat => ({
+const avslutat = ({ hamtat }: Val, { kop, payload }: Hamtning, { krediter, kopta, besked }: Slut): Resultat => ({
   lage: 'klart',
   async las(tx) {
+    if (krediter === null) {
+      await taLasen(tx, kop.dealerId);
+      const nu = new Date();
+      await avslutaKop(tx, hamtat, { kopId: kop.id, utfall: { lage: 'misslyckat', krediter }, nu });
+      await livstecken(tx, hamtat, { framsteg: { steg: 'misslyckades-okant-belopp', tal: {} }, nu });
+      return;
+    }
     // Personen kan ha börjat raderas efter att filerna lades upp. De har hennes märke, så raderingen tar dem.
     const sparas = kopta.length > 0 ? await farSparas(tx, kop) : (await taLasen(tx, kop.dealerId), false);
     if (sparas) {
@@ -162,8 +178,8 @@ export async function hamtaKopet(val: Val, regel: Stegregel, hamtning: Hamtning)
     await vila(fragaMs, avbryt);
     svar = await laget();
   }
+  if (svar.lage === 'misslyckat') return avslutat(val, hamtning, { krediter: svar.krediter, kopta: [], besked: 'misslyckades' });
   const { krediter } = svar;
-  if (svar.lage === 'misslyckat') return avslutat(val, hamtning, { krediter, kopta: [], besked: 'misslyckades' });
 
   // Prövas före hämtningen, så att inget om personen laddas ned i onödan, och igen när filerna sparas.
   if (!(await transaktion(db, (tx) => farSparas(tx, kop), { granser: STUDIOGRANSER }))) return avslutat(val, hamtning, { krediter, kopta: [], besked: null });

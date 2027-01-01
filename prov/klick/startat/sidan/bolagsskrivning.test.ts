@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { type Bolag, type BolagsAktor, lasTeam, type Medlem, type Ratt, type ScoutAktor, valjLosenord } from '@scout/grund-bolag';
 import { type Databaspool, skapaPool, type Tx } from '@scout/grund-databas';
 import { type App, type Brev, type Mejl, oppen, type Rutt, skyddad, type Svar, svar, type Yta } from '@scout/grund-konton';
-import { lasAktuellVersion, lasBolagslista, lasBolagslobby, skapaSpel, slaUppAdress } from '@scout/grund-publicering';
+import { lasAktuellVersion, lasBolagslista, lasBolagslobby, skapaSpel, slaUppAdress, tilldelaScen } from '@scout/grund-publicering';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
 import { speltider } from '@scout/spel-blackjack/kontrakt/tider';
@@ -86,6 +86,16 @@ const { teamrader } = await webbens<{ teamrader(team: readonly Medlem[], jag: st
 type Andringssidan = { spel: { revision: number }; valen: object; nu: { bakgrund: string; bord: string; namn: string } };
 const { lasSpeletssida } = await webbens<{ lasSpeletssida(p: Lage<BolagsAktor> & Med): Promise<Andringssidan | null> }>('app/spelbolag/[bolag]/spel/[spel]/spelet.ts');
 const { andringskropp } = await webbens<{ andringskropp(val: object, valen: object, revision: number): object }>('app/spelbolag/spelval.ts');
+/** Nytt spel som webbläsaren får det, och formulärets tryck på Publicera. */
+type Nyttsidan = { valen: object; forval: object };
+type Nyttforsok = {
+  forvalt(valen: object, forval: object): object;
+  skapaSpelforsok(p: { visa(lage: object): void; ga(vag: string): void; minne: object; hamta: typeof fetch }): { publicera(p: { bolag: string; val: object; valen: object }): Promise<void> };
+};
+type Minnet = { skapaForsoksminne(p: { konto: string; bolag: string }, lagring: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): object };
+const { lasNyttSpelsidan } = await webbens<{ lasNyttSpelsidan(p: Lage<BolagsAktor>): Promise<Nyttsidan> }>('app/spelbolag/[bolag]/nytt/nytt.ts');
+const { forvalt, skapaSpelforsok } = await webbens<Nyttforsok>('app/spelbolag/spelval.ts');
+const { skapaForsoksminne } = await webbens<Minnet>('app/spelbolag/forsoksminne.ts');
 const { bjudInPersonal } = await webbens<Personalen>('app/chef/konton/personal/personalen.ts');
 
 const VAGAR = {
@@ -170,6 +180,20 @@ const nyttSpel = (byt: object = {}): object => ({
   nyckel: randomUUID(), namn: 'Nya bordet', sprak: 'sv', grans: 'prive', scen: START, version: 1, bakgrund: null, bord: null, ...byt,
 });
 
+const OKAND = '00000000-0000-4000-8000-0000000003ff';
+/** Lägger scenen i bolagets lista som utvecklaren. Webben har ingen sådan rutt: på riktigt gör studions Lägg ut det. */
+const ge = async (slug: string, scen: string): Promise<void> => {
+  const rutt = skyddad(app, { slag: 'skriv', yta: 'scout', vy: 'utvecklare', ratt: 'scen.tilldela', indata: () => ({}) }, ({ tx, aktor, delar, begaran }) =>
+    medBolagHosChefen('scen.tilldela', async ({ bolag }) => {
+      await tilldelaScen(tx, aktor, { operatorIds: [bolag.id], sceneId: scen, requestId: begaran });
+      return svar(200, { ok: true });
+    })(tx, aktor, { delar }));
+  assert.deepEqual(svarade(await kor(rutt, await kakaFor('utvecklare'), slug, {})), [200, { ok: true }]);
+};
+/** Chefens Ta bort. */
+const taScenen = async (slug: string, scen: string): Promise<void> =>
+  assert.deepEqual(svarade(await tryck('scout', 'scener', slug, { scen })), [200, { ok: true }]);
+
 /** Kvittot ur kontrollen, som den som är inne på sidan får det. */
 const kvittot = async (slug: string, spel?: string): Promise<string> => {
   const { status, kropp } = await tryck('scout', spel ? 'spelProva' : 'bolagProva', slug, spel ? { spel } : {});
@@ -183,7 +207,7 @@ const kvittot = async (slug: string, spel?: string): Promise<string> => {
  */
 const KROPPAR: Readonly<Record<Ruttnamn, object>> = {
   nytt: { namn: 'Nytt bolag', adress: 'nytt-bolag' },
-  scener: { scen: SCENER.scen2, far: true },
+  scener: { scen: SALONG },
   chefensTeam: { epost: 'chefens@bolag-a.test', roll: 'admin', igen: null },
   chefensMedlem: { konto: KONTON.aLasare, revision: 1, lage: 'suspended' },
   team: { epost: 'ny@bolag-a.test', igen: null },
@@ -255,6 +279,8 @@ test('varje rutt säger nej till alla utom rätt konto, och efter varje nej är 
   assert.deepEqual(svarade(await tryck('chef', 'bolagLage', 'bolag-a', { revision: 4, lage: 'active' })), [200, { ok: true }]);
   assert.deepEqual(svarade(await tryck('chef', 'spelLage', 'bolag-a', { spel: SPEL.oppet, revision: 4, lage: 'live' })), [200, { ok: true }]);
   assert.deepEqual(svarade(await tryck('aAdmin', 'andra', 'bolag-a', { ...KROPPAR.andra, revision: 5, namn: 'Spel A1' })), [200, { adress: SPEL_A1 }]);
+  // Scenen som togs bort. Den var den senaste och blir det igen.
+  await ge('bolag-a', SALONG);
 });
 
 test('ett annat bolag, ett okänt och ett avstängt ger samma svar, också med en trasig kropp', async () => {
@@ -298,35 +324,39 @@ test('två samtidiga tryck på Skapa bolag ger ett bolag med Scouts valuta, och 
   assert.deepEqual(await sparat(), efter);
 });
 
-test('samma scen två gånger ger en rad i journalen, och en scen som inte är godkänd går inte att lägga till', async () => {
-  const lagg = (scen: string, far: boolean) => tryck('scout', 'scener', 'bolag-b', { scen, far });
+test('två Ta bort på samma scen ger en ändring och en journalrad, spelet med scenen är orört, och ingen kropp ger bolaget en scen', async () => {
+  const taBort = (scen: string) => tryck('scout', 'scener', 'bolag-b', { scen });
   const hos = async () => (await rader<{ id: string }>(
     'SELECT scene_id AS id FROM publish.operator_scenes WHERE operator_id = $1 AND revoked_at IS NULL ORDER BY scene_id', [BOLAG.b])).map(({ id }) => id);
+  const spelen = async () => [
+    await rader('SELECT * FROM publish.games WHERE operator_id = $1 ORDER BY id', [BOLAG.b]),
+    await rader('SELECT * FROM publish.game_versions WHERE operator_id = $1 ORDER BY game_id, version', [BOLAG.b]),
+  ];
   const ja: [number, unknown] = [200, { ok: true }];
+  await ge('bolag-b', SCENER.scen1);
+  assert.deepEqual(await hos(), [SCENER.scen1, SCENER.scen2]);
 
-  assert.deepEqual((await Promise.all([lagg(SCENER.scen1, true), lagg(SCENER.scen1, true)])).map(svarade), [ja, ja]);
-  assert.deepEqual([await hos(), await journalen(BOLAG.b, 'scene.assigned')], [[SCENER.scen1, SCENER.scen2], 1]);
-  assert.deepEqual((await Promise.all([lagg(SCENER.scen1, false), lagg(SCENER.scen1, false)])).map(svarade), [ja, ja]);
-  assert.deepEqual([await hos(), await journalen(BOLAG.b, 'scene.revoked')], [[SCENER.scen2], 1]);
-
+  // Den gamla kroppen, också från en sida som stod öppen vid bytet. START har bolaget aldrig haft.
   const fore = await sparat();
-  const okand = '00000000-0000-4000-8000-0000000003ff';
-  assert.deepEqual(svarade(await lagg(okand, true)), [422, 'scen_ej_godkand']);
-  assert.deepEqual(svarade(await lagg(okand, false)), [404, 'saknas']);
-  assert.deepEqual(svarade(await lagg('scen-1', true)), [422, 'ogiltigt']);
-  const dealern = '(SELECT dealer_id FROM studio.scene_versions WHERE scene_id = $1 AND version = 1)';
-  for (const [sparra, slapp, varden] of [
-    [`UPDATE studio.dealer_versions SET review = 'rejected' WHERE dealer_id = ${dealern}`, `UPDATE studio.dealer_versions SET review = 'approved' WHERE dealer_id = ${dealern}`, [SCENER.scen1]],
-    ["UPDATE studio.motion_versions SET rights = 'blocked'", "UPDATE studio.motion_versions SET rights = 'cleared'", []],
-  ] as const) {
-    await admin.query(sparra, [...varden]);
-    assert.deepEqual(svarade(await lagg(SCENER.scen1, true)), [422, 'scen_ej_godkand'], sparra);
-    assert.deepEqual(await sparat(), fore);
-    await admin.query(slapp, [...varden]);
+  for (const vem of ['scout', 'chef'] as const) {
+    for (const scen of [START, SCENER.scen1]) {
+      for (const far of [true, false]) assert.deepEqual(svarade(await tryck(vem, 'scener', 'bolag-b', { scen, far })), [422, 'ogiltigt'], `${vem} ${far}`);
+    }
   }
+  for (const scen of [OKAND, START]) assert.deepEqual(svarade(await taBort(scen)), [404, 'saknas']);
+  assert.deepEqual(svarade(await taBort('scen-1')), [422, 'ogiltigt']);
+  assert.deepEqual(await sparat(), fore);
+
+  // Bolagets öppna spel använder scen2.
+  const spelenFore = await spelen();
+  assert.equal((await rader('SELECT 1 FROM publish.game_versions WHERE game_id = $1 AND scene_id = $2', [SPEL.bOppet, SCENER.scen2])).length, 1);
+  assert.deepEqual((await Promise.all([1, 2].map(() => taBort(SCENER.scen2)))).map(svarade), [ja, ja]);
+  assert.deepEqual([await hos(), await journalen(BOLAG.b, 'scene.revoked')], [[SCENER.scen1], 1]);
+  assert.deepEqual(await spelen(), spelenFore);
+
   // En scen som har spärrats efteråt går ändå att ta bort.
   await admin.query("UPDATE studio.motion_versions SET rights = 'blocked'");
-  assert.deepEqual(svarade(await lagg(SCENER.scen2, false)), ja);
+  assert.deepEqual(svarade(await taBort(SCENER.scen1)), ja);
   await admin.query("UPDATE studio.motion_versions SET rights = 'cleared'");
   assert.deepEqual(await hos(), []);
 });
@@ -624,13 +654,10 @@ test('hälsan säger om lobbyn går att läsa, också när bolagen är flera och
 // Nytt spel ------------------------------------------------------------------------------------------------------
 
 const publicera = async (kropp: object, vem: Person = 'aAdmin', slug = 'bolag-a') => svarade(await tryck(vem, 'spel', slug, kropp));
-const ge = async (slug: string, scen: string, far = true): Promise<void> =>
-  assert.deepEqual(svarade(await tryck('scout', 'scener', slug, { scen, far })), [200, { ok: true }]);
 type Delar = { bakgrund: string; bord: string };
 /** Scenens egen bakgrund och eget bord. */
 const delarna = async (scen: string): Promise<Delar> => (await rader<Delar>(
   'SELECT background_id AS bakgrund, table_design_id AS bord FROM studio.scene_versions WHERE scene_id = $1 AND version = 1', [scen]))[0]!;
-const OKAND = '00000000-0000-4000-8000-0000000003ff';
 
 test('två samtidiga tryck på Publicera ger ett spel och samma svar, och nyckeln går inte att använda till något annat', async () => {
   const nytt = nyttSpel({ namn: ' Dubbla trycket ' });
@@ -651,11 +678,56 @@ test('två samtidiga tryck på Publicera ger ett spel och samma svar, och nyckel
   assert.deepEqual(await sparat(), fore);
 });
 
+test('tappas svaret på Nytt spel och sidan laddas om ger samma val ändå bara ett spel', async () => {
+  /** Flikens sessionStorage, som är kvar när sidan laddas om. */
+  const lager = new Map<string, string>();
+  const lagring = () => ({
+    getItem: (plats: string) => lager.get(plats) ?? null,
+    setItem: (plats: string, text: string) => void lager.set(plats, text),
+    removeItem: (plats: string) => void lager.delete(plats),
+  });
+  /** Sidan läses in, fylls i och skickar. Med tappat har rutten svarat, men sidan får aldrig veta det. */
+  const publiceraPaNySida = async (namn: string, tappat: boolean): Promise<readonly string[]> => {
+    let sidan: Nyttsidan | null = null;
+    const las = skyddad(app, { slag: 'las', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+      sidan = await medBolag('spel.skapa', lasNyttSpelsidan)(tx, aktor, { delar });
+      return svar(200, { ok: true });
+    });
+    const laddad = await las(new Request(`${URSPRUNG}/api/prov`, { headers: { cookie: await kakaFor('aAdmin') } }), { params: Promise.resolve({ bolag: 'bolag-a' }) });
+    assert.equal(laddad.status, 200);
+    const { valen, forval } = (sidan as Nyttsidan | null) ?? assert.fail('sidan finns inte');
+    const sidor: string[] = [];
+    const { publicera: skicka } = skapaSpelforsok({
+      visa() {},
+      ga: (vag) => void sidor.push(vag),
+      minne: skapaForsoksminne({ konto: KONTON.aAdmin, bolag: 'bolag-a' }, lagring),
+      hamta: async (_, val) => {
+        const { status, kropp } = await kor(RUTTER.spel, await kakaFor('aAdmin'), 'bolag-a', String(val?.body));
+        assert.equal(status, 200, JSON.stringify(kropp));
+        if (tappat) throw new Error('Svaret kom aldrig fram.');
+        return Response.json(kropp, { status });
+      },
+    });
+    await skicka({ bolag: 'bolag-a', val: { ...forvalt(valen, forval), namn }, valen });
+    return sidor;
+  };
+  const antal = async (namn: string) => (await rader('SELECT 1 FROM publish.games WHERE name = $1', [namn])).length;
+
+  assert.deepEqual(await publiceraPaNySida('Tappat svar', true), []);
+  assert.equal(await antal('Tappat svar'), 1);
+  const fore = await sparat();
+  assert.deepEqual(await publiceraPaNySida('Tappat svar', false), ['/spelbolag/bolag-a?utlagt=tappat-svar']);
+  assert.equal(await antal('Tappat svar'), 1);
+  assert.deepEqual(await sparat(), fore);
+  // Nu är utfallet känt, så samma val en gång till är ett nytt spel.
+  assert.deepEqual(await publiceraPaNySida('Tappat svar', false), ['/spelbolag/bolag-a?utlagt=tappat-svar-2']);
+});
+
 test('det bolaget inte får välja ger samma svar oavsett varför, och efter varje nej är allt som förut', async () => {
   // Den ena scenen har bara bolag B, och den andra är återkallad.
   await ge('bolag-b', STUDIO);
   await admin.query('DELETE FROM publish.operator_scenes WHERE operator_id = $1 AND scene_id = $2', [BOLAG.a, STUDIO]);
-  await ge('bolag-a', SALONG, false);
+  await taScenen('bolag-a', SALONG);
   const [frammande, aterkallad] = [await delarna(STUDIO), await delarna(SALONG)];
   const dockan = { scen: SCENER.scen1, version: 2 };
   await admin.query("UPDATE studio.assets SET store = 'public' WHERE store = 'blob' AND path LIKE 'prov/%'");
@@ -869,7 +941,7 @@ test('ett spel får behålla en återkallad scen, bakgrund och bord, men inget a
   const [medScenen, medDelarna, annat] = [
     await laggUtSpelet('Salongen', { scen: SALONG }), await laggUtSpelet('Salongens delar', salongens), await laggUtSpelet('Ett annat spel'),
   ];
-  await ge('bolag-a', SALONG, false);
+  await taScenen('bolag-a', SALONG);
   for (const { adress, andra } of [medScenen, medDelarna]) assert.deepEqual(await andra({ grans: 'high' }), [200, { adress }], adress);
   assert.deepEqual((await versionerna(medScenen.adress)).map(({ grans, scen }) => [grans, scen]), [['prive', SALONG], ['high', SALONG]]);
 

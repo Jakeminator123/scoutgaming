@@ -1,4 +1,4 @@
-// Stegen när en färdig docka tas emot, till gra-studion.test.ts och studion.test.ts: från rutan på steg 1 till dockan som står stilla på steg 2, med bara
+// Stegen när en färdig docka tas emot, till dealern.test.ts: från rutan på steg 1 till dockan som står stilla på steg 2, med bara
 // tangentbordet. Inga egna prov. Stegen väntar på text och på ytans data-docka, aldrig på jobbet: dealerworkern kan vila i 15 sekunder.
 // Dockorna görs här, av provdockan.
 import assert from 'node:assert/strict';
@@ -52,7 +52,7 @@ export async function provaHandstorlek(sida: Page, adress: string, databas: { mi
   const innehall = sida.getByRole('main');
   await innehall.getByRole('button', { name: 'Ta emot en docka' }).click();
   const rutan = sida.getByRole('dialog', { name: 'Ta emot en docka' });
-  await rutan.getByLabel('Namn').fill('Provdocka B');
+  await rutan.getByLabel('Namn').fill('Provdocka D');
   const valjaren = sida.waitForEvent('filechooser');
   await rutan.getByRole('button', { name: 'Välj fil' }).click();
   await (await valjaren).setFiles({ name: 'mellan.glb', mimeType: '', buffer: mellanDocka() });

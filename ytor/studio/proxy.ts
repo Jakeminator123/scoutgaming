@@ -7,7 +7,6 @@ import { lasLagret } from './filer.ts';
 import { uppladdningsadress } from './lagerval.ts';
 import { SIDOR } from './sidor.ts';
 import { studioadress } from './steg.ts';
-import { publikaHuvuden, ursprung } from './varden.ts';
 
 /** Bara proxyn får sätta de här. Next läser sin nonce ur säkerhetsregeln på begäran. */
 const arVart = (namn: string): boolean => /^(?:x-scout-|x-nonce$|content-security-policy)/.test(namn);
@@ -25,16 +24,14 @@ export function proxy(fraga: NextRequest): NextResponse {
   // En adress som inte står i listan får den stränga regeln.
   const sidan = SIDOR.find((sida) => sida.vag === pathname);
   const tredimension = sidan?.tredimension ?? false;
-  const lager = tredimension ? lasLagret() : null;
+  // Utan tredimension släpper csp() fram värden bara för bilder.
+  const lager = tredimension || sidan?.bilder ? lasLagret() : null;
   const rutt = pathname.startsWith('/api/');
   const sidregel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development', tredimension, ...(lager !== null && { lager }) });
   // Alla sidor i listan, för regeln följer med när man går vidare till en annan sida utan att ladda om.
   const regel = rutt ? RUTTREGEL : medUppladdning(sidregel, sidan ? uppladdningsadress() : null);
 
-  // Rutterna prövar begärans egen värd, och bakom webben är den studions. Sidorna skriver om den själva, i sida.ts.
-  // Utan webbens adress nekar ruttapp() allt.
-  const publik = rutt ? ursprung(process.env.PUBLIK_ADRESS) : null;
-  const huvuden = publik === null ? new Headers(fraga.headers) : publikaHuvuden(fraga.headers, publik);
+  const huvuden = new Headers(fraga.headers);
   for (const namn of fraga.headers.keys()) if (arVart(namn)) huvuden.delete(namn);
   huvuden.set('x-nonce', nonce);
   huvuden.set('Content-Security-Policy', regel);

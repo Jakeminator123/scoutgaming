@@ -1,4 +1,4 @@
-// Kontraktet mellan rutterna för scener och webbläsaren. Bara typer. Scenens namn står i kroppen och i ett svar till den som får
+// Kontraktet mellan rutterna för scener och webbläsaren. Typer och bildens mått. Scenens namn står i kroppen och i ett svar till den som får
 // se scenen, aldrig i en adress eller ett fel.
 import type { Scenutkast, Sparadscen } from '@scout/innehall-scener/format';
 
@@ -20,11 +20,17 @@ export type Lagesfraga = { undanlagd: boolean };
 /** Kroppen till POST /studio/api/scener/[scen]/forkontroll. `revision` är sparningen som sidan visar. */
 export type Forkontrollsfraga = { revision: number };
 
-/** Kroppen till POST /studio/api/scener/[scen]/lagg-ut. `nyckel` är ett uuid, och samma vid ett nytt försök. `bolag` är de valdas id:n. */
-export type Laggutfraga = { nyckel: string; revision: number; bolag: string[] };
+/**
+ * Kroppen till POST /studio/api/scener/[scen]/lagg-ut. `nyckel` är ett uuid, och samma vid ett nytt försök. `bolag` är de valdas id:n.
+ * `aterkallade` är `aterkallad` ur förkontrollen för de av dem som hade en tid. Säger servern något annat är svaret 422 `ogiltigt`.
+ */
+export type Laggutfraga = { nyckel: string; revision: number; bolag: string[]; aterkallade: Readonly<Record<string, string>> };
 
-/** Ett bolag som en ruta i steg 5. `har` är ett bolag som redan har scenen, och `avstangt` ett som inte går att välja. */
-export type Bolagsrad = { id: string; namn: string; scout: boolean; lage: 'valbart' | 'har' | 'avstangt' };
+/**
+ * Ett bolag som en ruta i steg 5. `har` är ett bolag som redan har scenen, och `avstangt` ett som inte går att välja. `aterkallad` är
+ * när scenen togs bort från bolaget, och null när bolaget har den eller aldrig har haft den.
+ */
+export type Bolagsrad = { id: string; namn: string; scout: boolean; lage: 'valbart' | 'har' | 'avstangt'; aterkallad: string | null };
 /** Ett spel som byter till den nya utläggningen vid nästa runda. */
 export type Spelrad = { bolag: string; namn: string; bordetByts: boolean };
 
@@ -39,3 +45,16 @@ export type Forkontrollsvar = {
 export type Kvittosvar = { namn: string; utlaggning: number; ny: boolean; bolag: string[]; spel: Spelrad[]; scoutspel: string | null };
 /** 422 när scenen inte går att lägga ut. Varje brist är en mening. */
 export type Bristsvar = { kod: 'ofullstandig'; brister: string[]; begaran: string };
+
+/**
+ * Scenens bild i punkter, och det mesta den får väga i byte: 1 MB med de 20 som servern lägger till, se lagg-ut/stillbild.ts. Servern
+ * läser måtten ur innehållet.
+ */
+export const STILLBILD = { bredd: 1280, hojd: 720, storst: 999_980 } as const;
+/**
+ * Kroppen till POST /studio/api/scener/[scen]/stillbild, före Lägg ut. `bild` är en JPEG i STILLBILD:s mått som base64, utan
+ * `data:` före. `revision` är sparningen som bilden visar.
+ */
+export type Stillbildsfraga = { revision: number; bild: string };
+/** 200 också när sparningen redan har en bild. Då gäller den första. Varje nej betyder bara att scenen läggs ut utan egen bild. */
+export type Stillbildssvar = { sparad: true };

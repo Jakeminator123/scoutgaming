@@ -19,8 +19,12 @@ export interface Leverantor {
   skicka(payload: Koder, signal: AbortSignal, referens: string): Promise<Leverantorssvar>;
   /** Frågar på vår referens. saknas betyder bara att tjänsten inte har den nu, aldrig att inget är köpt. Får göras om. */
   leta(referens: string, signal: AbortSignal): Promise<{ readonly lage: 'finns'; readonly uppgift: string } | { readonly lage: 'saknas' }>;
-  /** Hur det går med ett jobb hos leverantören. Krediterna är hela tal. Får göras om. */
-  hamta(uppgift: string, signal: AbortSignal): Promise<{ readonly lage: 'pagar' } | { readonly lage: 'klart' | 'misslyckat'; readonly krediter: number }>;
+  /** Hur det går med ett jobb hos leverantören. Krediterna är hela tal. null är ett misslyckat utan ett belopp som går att läsa, aldrig 0. Får göras om. */
+  hamta(uppgift: string, signal: AbortSignal): Promise<
+    | { readonly lage: 'pagar' }
+    | { readonly lage: 'klart'; readonly krediter: number }
+    | { readonly lage: 'misslyckat'; readonly krediter: number | null }
+  >;
   /** Tar bort det som leverantören har kvar. Svaret sparas på köpet som bevis. Får göras om. */
   radera(uppgift: string, signal: AbortSignal): Promise<Koder>;
 }

@@ -28,11 +28,12 @@ const fel: Readonly<Record<Personfel, string>> = {
 const raderingsfel: Readonly<Record<Raderingsfel, string>> = {
   namnet: 'Det är inte personens namn. Skriv det så som det står i rubriken.',
   andrad: 'Något har ändrats sedan rutan öppnades, och inget är raderat. Läs raderna igen och skriv namnet en gång till.',
-  utloggad: 'Du är utloggad, och inget är raderat. Ladda om sidan och logga in igen.',
+  utloggad: 'Du är utloggad, och det här trycket raderade inget. Ladda om sidan och logga in igen.',
   nekad: 'Ditt konto får inte radera en person.',
   borta: 'Personen finns inte längre. Ladda om sidan.',
   olast: 'Vi kan inte visa vad som försvinner just nu. Stäng rutan och försök igen.',
   oklart: 'Vi vet inte om raderingen började. Tryck en gång till. Den görs aldrig två gånger.',
+  okand: 'Vi vet inte om raderingen började. Ladda om sidan, och logga in om den ber om det. Då syns det på personens kort.',
   gick_inte: 'Det gick inte att radera. Ladda om sidan och försök igen.',
 };
 
@@ -54,6 +55,10 @@ export const personer = {
   tomt: 'Inga personer än',
   tomtRad: 'Tryck på Ny person för att lägga till den första.',
   utanNamn: 'Raderad person',
+  /** Under namnet på kortet. Två personer får heta lika. */
+  beteckning: (tecken: string): string => `Beteckning ${tecken}`,
+  /** I ett val, när någon annan i listan heter likadant. */
+  medBeteckning: (namn: string, tecken: string): string => `${namn} (${tecken})`,
   lagen,
 
   /** Står överst så länge texten är ett utkast. */
@@ -118,6 +123,8 @@ export const personer = {
   },
   raderas: 'Allt om personen ska bort. Det går inte att ångra.',
   raderad: 'Allt om personen är borttaget.',
+  /** Svaret om raderingen tappades. Står på kortet tills sidan är omläst. */
+  okand: { laget: 'Oklart', rad: 'Vi vet inte om raderingen började. Ladda om sidan, så syns det här.' },
 
   radera: {
     knapp: 'Radera allt om personen',
@@ -127,6 +134,8 @@ export const personer = {
     /** Överst när rutan öppnades med Ta tillbaka samtycket. */
     samtycketRad: 'Tar du tillbaka samtycket raderas allt om personen.',
 
+    /** Alltid i rutan, för två personer får heta lika. */
+    vem: (tecken: string): string => `Det gäller personen med beteckningen ${tecken}. Den står under namnet på kortet.`,
     filer: (antal: number): string => (antal === 0 ? 'Personen har inga filer.' : antal === 1 ? '1 fil tas bort.' : `${antal} filer tas bort.`),
     dealrar: (antal: number): string =>
       antal === 0 ? 'Personen har ingen dealer.' : antal === 1 ? '1 dealer tas bort.' : `${antal} dealrar tas bort.`,

@@ -63,6 +63,12 @@ export type Appval = {
   lankvag: string;
   sidor: readonly Sida[];
   klientadress: (begaran: Request) => string | null;
+  /**
+   * Appen nås genom `ursprung` men körs på en annan värd, och plattformen bygger begäran ur den. I en rutt prövas då varken
+   * begärans egen adress, host eller x-forwarded-*. Allt annat prövas som vanligt, också origin mot `ursprung`.
+   * Gäller inte provaSida: den får huvudena av sidan, som själv säger besökarens adress.
+   */
+  annanVard?: true;
   klocka?: () => Date;
   logg?: (rad: string) => void;
 };
@@ -174,6 +180,7 @@ export type Verk = (begaran: Request) => Promise<Response>;
 
 export type Appinre = {
   readonly ursprung: string;
+  readonly annanVard: boolean;
   readonly mejl: Mejl | null;
   readonly sidor: readonly Sida[];
   pool(): Promise<Databaspool>;
@@ -187,6 +194,8 @@ export type Begaranskrav = {
   sok?: readonly string[];
   /** Kräver eget origin också för en läsning. */
   egetUrsprung?: boolean;
+  /** Begärans egen värd prövas inte, men origin gör det. Se Appval. */
+  annanVard?: boolean;
   /** Värd och ursprung prövas inte. Bara för en läsning, se Oppenval. */
   varjeVard?: boolean;
 };

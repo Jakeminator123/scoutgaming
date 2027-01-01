@@ -290,7 +290,7 @@ function reglerna(vag: string, val: Omit<Parameters<typeof csp>[0], 'nonce'>, ba
   return [regel, csp({ nonce: nonceUr(regel)!, ...val })];
 }
 
-test('3D och lagrets värd släpps fram bara vid ett bord, och alla andra sidor har samma regel som utan lager', () => {
+test('3D släpps fram bara vid ett bord, och alla sidor utan bilder har samma regel som utan lager', () => {
   satt({ ...kopplad, FILVARD: 'lager.example.test' });
   for (const vag of [BORDET, `${BORDET}?a=1`]) {
     const [regel, vantad] = reglerna(vag, { bord: 'webb.example.test', tredimension: true, lager: 'lager.example.test' });
@@ -298,11 +298,34 @@ test('3D och lagrets värd släpps fram bara vid ett bord, och alla andra sidor 
     assert.match(regel!, /'wasm-unsafe-eval'/);
     for (const del of ['img-src', 'media-src', 'connect-src']) assert.match(regel!, new RegExp(`(?:^|; )${del} [^;]*https://lager\\.example\\.test(?: |;|$)`), del);
   }
-  for (const vag of ['/', '/lobby', '/visning', '/provbolaget', '/provbolaget/blackjack', `${BORDET}/mer`, '/provbolaget/okant/kvallsbordet', '/chef/blackjack/kvallsbordet', `/lobby?till=${BORDET}`, KOMMANDO]) {
+  for (const vag of [
+    '/', '/visning', '/logga-in', '/profil', '/provbolaget/blackjack', `${BORDET}/mer`, '/provbolaget/okant/kvallsbordet', '/chef', '/chef/bolag/provbolaget',
+    '/chef/blackjack/kvallsbordet', '/spelbolag', '/spelbolag/provbolaget', '/spelbolag/provbolaget/team', '/spelbolag/provbolaget/spel/kvallsbordet/kortleken',
+    '/lobby/mer', `/?till=${BORDET}`, KOMMANDO,
+  ]) {
     const [regel, vantad] = reglerna(vag, {});
     assert.equal(regel, vantad, vag);
     assert.doesNotMatch(regel!, /wasm-unsafe-eval|blob:|lager/, vag);
   }
+});
+
+test('lobbyerna, Nytt spel och Ändra spel får hämta bilder ur lagret, men inget annat, och aldrig 3D', () => {
+  const sidorna = ['/lobby', '/lobby?bolag=provbolaget', '/provbolaget', '/spelbolag/provbolaget/nytt', '/spelbolag/provbolaget/spel/kvallsbordet'];
+  satt({ ...kopplad, FILVARD: 'lager.example.test' });
+  for (const vag of sidorna) {
+    const [regel, vantad] = reglerna(vag, { lager: 'lager.example.test' });
+    assert.equal(regel, vantad, vag);
+    // Lagrets värd står en enda gång, och bara bland bilderna.
+    assert.deepEqual(regel!.split('; ').filter((del) => del.includes('lager')), ["img-src 'self' data: https://lager.example.test"], vag);
+    assert.doesNotMatch(regel!, /wasm-unsafe-eval|blob:/, vag);
+  }
+  // Utan lager, med en trasig värd och med filerna på den egna adressen är regeln den vanliga.
+  for (const miljo of [{ FILVARD: undefined }, { FILVARD: 'lager.example.test; script-src *' }]) {
+    satt(miljo);
+    for (const vag of sidorna) assert.equal(...reglerna(vag, {}));
+  }
+  satt({ ...lokalt, FILVARD: undefined, FILVAG: '/lokala-filer/publikt' });
+  for (const vag of sidorna) assert.equal(...reglerna(vag, {}, LOKAL_PUBLIK));
 });
 
 test('utan lager har bordet samma regel som förut, och en trasig värd stoppar ingen sida', () => {
