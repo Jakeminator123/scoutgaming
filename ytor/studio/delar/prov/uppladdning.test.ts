@@ -66,6 +66,8 @@ test('ett bevis bär textens version till slutanropet och ingen annanstans, och 
     ...Array.from({ length: 2 }, () => ({ bevis: { textversion: 'text-1' } })),
   ]);
   assert.deepEqual(await riggad({ klar: [nej(409, 'inaktuell')] }).starta(papper, bevis), { lage: 'fel', fel: 'inaktuell' });
+  // Samma kod utan ett bevis handlar inte om texten.
+  assert.deepEqual(await riggad({ klar: [nej(409, 'inaktuell')] }).starta(papper, { slag: 'personer', person: 'person-1' }), { lage: 'fel', fel: 'gick_inte' });
 });
 
 test('två tryck ger en uppladdning, och efteråt går det att ladda upp igen', async () => {

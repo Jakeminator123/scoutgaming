@@ -39,7 +39,6 @@ const FEL_FOR_KOD: Readonly<Record<string, Uppladdningsfel>> = {
   raderad: 'samtycke',
   for_stor: 'for_stor',
   fel_typ: 'fel_typ',
-  inaktuell: 'inaktuell',
 };
 /** Raderas personen under tiden säger databasen nej redan när filen registreras, och då är koden ogiltig_data. */
 const FEL_MED_PERSON: typeof FEL_FOR_KOD = { ...FEL_FOR_KOD, ogiltig_data: 'samtycke' };
@@ -90,7 +89,8 @@ export function skapaUppladdning({ visa, hamta = fetch, sand = sandMedForlopp, a
     const brist = provaFil(fil, slag);
     if (brist) throw new Stopp(brist);
 
-    const koder = person === null ? FEL_FOR_KOD : FEL_MED_PERSON;
+    // Med ett bevis betyder inaktuell att texten har ändrats. Utan ett är det tillståndet som inte stämmer med filen, och då gick det inte.
+    const koder = { ...(person === null ? FEL_FOR_KOD : FEL_MED_PERSON), ...(textversion !== undefined && { inaktuell: 'inaktuell' as const }) };
     visa({ steg: 'laser', andel: 0 });
     const sha256 = await avtryck(fil);
     avbrott.throwIfAborted();
