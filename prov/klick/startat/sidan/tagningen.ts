@@ -1,0 +1,193 @@
+// Stegen för att ladda upp en tagning, till studion.test.ts: från kartan till sidan, vad dealern gör, en trasig film, en som duger
+// och köas, och en tagning som provet lägger in. Bara tangentbordet. Inga egna prov. Jobbet som läser filmen har egna prov, för
+// FFmpeg finns inte här. Filmen som laddas upp ligger därför kvar i kön.
+// Stegen väntar på text, fokus och rullning som sidan visar, aldrig på en tid.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
+import { filsokvag, registreraFil } from '@scout/grund-filer';
+import { sparaSnitt, sparaStillbilder, sparaTagning } from '@scout/innehall-filmklipp/lagring';
+import type { Snittled } from '@scout/innehall-filmklipp/tagning';
+import { LISTA } from '@scout/innehall-rorelser/paket/lista';
+import type { Locator, Page } from 'playwright-core';
+import { FILMDEALER } from '../../startprogram/filmdealern.ts';
+import { tabbaTill, valdI } from './gra-studio.ts';
+import { KARTSTEGET } from './kartan.ts';
+import { brister } from './lobbyn.ts';
+
+const SIDAN = `${KARTSTEGET}/tagning`;
+const TAKT = 24;
+const RUTOR = 96;
+/** De två leden möts i ruta 48. */
+const SNITTEN = [0, 48, 95];
+const STILLBILDER = [...Array.from({ length: 24 }, (_, nr) => Math.round((nr * (RUTOR - 1)) / 23)), 47, 48, 49].toSorted((a, b) => a - b);
+
+const led = (kort: number, forsta: number, sista: number): Snittled => ({
+  handling: 'ge-kort', plats: 2, hand: 1, kort, riktning: null, forsta, sista,
+  fran: { namn: 'A1', version: 'prov' }, till: { namn: 'A1', version: 'prov' }, rorelse: null, knutar: [],
+});
+
+/** En film som sidan godtar: lådorna är riktiga, men bilderna är nollor. */
+function nyFilm(): Buffer {
+  const u32 = (...tal: readonly number[]): Buffer => {
+    const b = Buffer.alloc(tal.length * 4);
+    for (const [i, x] of tal.entries()) b.writeUInt32BE(x, i * 4);
+    return b;
+  };
+  const lada = (typ: string, ...inne: readonly Buffer[]): Buffer => {
+    const allt = Buffer.concat(inne);
+    return Buffer.concat([u32(allt.length + 8), Buffer.from(typ), allt]);
+  };
+  const matt = Buffer.alloc(78);
+  matt.writeUInt16BE(1280, 24);
+  matt.writeUInt16BE(720, 26);
+  const tabellerna = lada('stbl', lada('stsd', u32(0, 1), lada('avc1', matt)), lada('stts', u32(0, 1, RUTOR, 512)));
+  const spar = lada('mdia', lada('mdhd', u32(0, 0, 0, TAKT * 512, 0, 0)), lada('hdlr', u32(0, 0), Buffer.from('vide'), Buffer.alloc(12)), lada('minf', tabellerna));
+  return Buffer.concat([lada('ftyp', Buffer.from('isom'), u32(512), Buffer.from('isomavc1')), lada('moov', lada('trak', spar)), lada('mdat', Buffer.alloc(100))]);
+}
+
+/** En fil i registret, utan innehåll. Filmen och bilderna ritas av provet när sidan frågar efter dem. */
+async function nyFil(tx: Tx, contentType: string): Promise<string> {
+  const id = randomUUID();
+  const sha256 = id.replaceAll('-', '').repeat(2);
+  await registreraFil(tx, { id, slag: 'filmklipp', store: 'blob', sha256, bytes: 4, contentType, personId: null, path: filsokvag('filmklipp', id, sha256, contentType) });
+  return id;
+}
+
+/**
+ * En tagning på fyra sekunder med två led, genom samma dörrar som jobbet använder. Databasens ägare skriver, för provet får ingen
+ * adress för dealerworkerns roll. Att rollen räcker prövas där jobbet har sina prov.
+ */
+function laggInTagningen(pool: Databaspool, av: string): Promise<string> {
+  return transaktion(pool, async (tx) => {
+    const original = await nyFil(tx, 'video/mp4');
+    const { id } = await sparaTagning(tx, {
+      dealerId: FILMDEALER.id, bestallningId: null, original, bearbetad: null, av,
+      uppgift: {
+        metod: 'docka-filmad', kvalitet: null, kamera: 'kamera-1', bordsform: 'halvcirkel', rutor: RUTOR, bilderPerSekund: TAKT,
+        bild: { bredd: 1280, hojd: 720 }, kort: 'syns', gront: null,
+      },
+    });
+    const bilder: { ruta: number; filId: string }[] = [];
+    for (const ruta of STILLBILDER) bilder.push({ ruta, filId: await nyFil(tx, 'image/webp') });
+    await sparaStillbilder(tx, { tagningId: id, bilder });
+    await sparaSnitt(tx, { tagningId: id, version: 1, snitt: { form: 1, led: [led(1, 0, 48), led(2, 48, 95)] }, av });
+    return id;
+  });
+}
+
+/** Kräver en inloggad utvecklare, och filmdealern ur laggInFilmdealern. `pool` är databasens ägare. Ger tagningens adress. */
+export async function provaTagningen(sida: Page, adress: string, pool: Databaspool, anvandarnamn: string): Promise<string> {
+  const skickat: string[] = [];
+  const adresser: string[] = [];
+  sida.on('request', (en) => {
+    adresser.push(decodeURIComponent(en.url()));
+    if (en.method() !== 'GET') skickat.push(en.method());
+  });
+  // Bilderna är färgade rutor, och filmen är tom.
+  await sida.route('**/studio/api/fil/*', (en) => en.request().resourceType() === 'image'
+    ? en.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#2a6"/></svg>' })
+    : en.fulfill({ contentType: 'video/mp4', body: '' }));
+  const innehall = sida.getByRole('main');
+  const oppna = async (lank: Locator, vad: string): Promise<void> => {
+    await tabbaTill(sida, lank, vad);
+    await sida.keyboard.press('Enter');
+  };
+  const felfri = async (vad: string): Promise<void> => {
+    for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+      await sida.setViewportSize({ width, height });
+      // En rad i listan går att trycka på i hela sin yta. Därför mäts raden, och inte länkens text.
+      const rader = await innehall.locator('li', { has: sida.locator('a[href*="tagning="]') }).evaluateAll((alla) =>
+        alla.map((en) => ({ lank: `${en.querySelector('a')!.textContent}: `, hojd: en.getBoundingClientRect().height })));
+      assert.ok(rader.every(({ hojd }) => hojd >= 44), `${vad} i ${width}: en rad i listan är för låg`);
+      assert.deepEqual((await brister(sida)).filter((en) => !rader.some(({ lank }) => en.startsWith(lank))), [], `${vad} i ${width}`);
+    }
+  };
+  const harFokus = (en: Locator): Promise<void> => en.and(sida.locator(':focus')).waitFor();
+
+  await sida.goto(`${adress}${KARTSTEGET}`);
+  await oppna(innehall.getByRole('link', { name: 'Ladda upp en tagning' }), 'Ladda upp en tagning');
+  await sida.waitForURL((nu) => nu.pathname === SIDAN);
+  await oppna(innehall.getByRole('link', { name: FILMDEALER.namn, exact: true }), 'Dealern');
+  await sida.waitForURL((nu) => nu.searchParams.get('dealer') === FILMDEALER.id);
+
+  // Det som sidan ritar först när dess kod är igång. Sedan svarar den på tangenterna.
+  const oppnaFoljden = innehall.getByRole('button', { name: 'Säg vad dealern gör' });
+  const rorelsen = innehall.getByRole('combobox', { name: 'Vad dealern gör' });
+  await sida.waitForFunction((knapp) => knapp !== null && Object.keys(knapp as object).some((namn) => namn.startsWith('__reactProps')), await oppnaFoljden.elementHandle());
+  await oppna(oppnaFoljden, 'Säg vad dealern gör');
+  await harFokus(rorelsen);
+  await sida.keyboard.press('Enter');
+  await harFokus(sida.getByRole('option').first());
+  await sida.keyboard.type('Går till skon');
+  await harFokus(sida.getByRole('option', { name: 'Går till skon' }));
+  await sida.keyboard.press('Enter');
+  await oppna(innehall.getByRole('button', { name: 'Lägg till', exact: true }), 'Lägg till');
+  const raderna = innehall.getByRole('list', { name: 'Det dealern gör, i ordning' }).getByRole('listitem');
+  await raderna.filter({ hasText: 'Går till skon' }).waitFor();
+  assert.equal(await raderna.count(), 1);
+
+  // En fil som inte är en film stoppas innan något skickas, och namnet stannar i datorn.
+  const valjFilen = async (buffer: Buffer): Promise<void> => {
+    const valjaren = sida.waitForEvent('filechooser');
+    await oppna(innehall.getByRole('button', { name: 'Välj fil' }), 'Välj fil');
+    await (await valjaren).setFiles({ name: 'Provperson A.mp4', mimeType: 'video/mp4', buffer });
+  };
+  await valjFilen(Buffer.from('ingen film'));
+  await innehall.getByText('Filen är inte en film i formatet MP4.').waitFor();
+  assert.equal(await innehall.getByRole('button', { name: 'Ladda upp', exact: true }).count(), 0);
+  assert.deepEqual(skickat, []);
+  await felfri('uppladdningen');
+
+  // En film som duger laddas upp, och läsningen köas av sig själv med svaren på skärmen. Inget av dem är det förvalda.
+  await valjFilen(nyFilm());
+  for (const [fragan, svaret] of [['Syns en verklig person?', 'Nej'], ['Syns kort i filmen?', 'Nej'], ['Hur är filmen gjord?', 'Gjord med AI']] as const) {
+    await tabbaTill(sida, valdI(sida, fragan), fragan);
+    await sida.keyboard.press('ArrowRight');
+    await valdI(sida, fragan).and(sida.getByRole('radio', { name: svaret, exact: true })).waitFor();
+  }
+  await oppna(innehall.getByRole('button', { name: 'Ladda upp', exact: true }), 'Ladda upp');
+  await sida.waitForURL((nu) => nu.searchParams.has('jobb'));
+  await harFokus(innehall.getByRole('heading', { name: 'Filmen läses' }));
+  const jobbet = new URL(sida.url()).searchParams;
+  assert.deepEqual([...jobbet.keys(), jobbet.get('dealer')], ['dealer', 'jobb', FILMDEALER.id]);
+  const { rows: koade } = await pool.query<{ id: string; status: string; payload: Record<string, unknown> }>("SELECT id, status, payload FROM studio.jobs WHERE kind = 'las-tagning'");
+  assert.deepEqual(koade.map(({ id, status }) => [id, status]), [[jobbet.get('jobb'), 'queued']]);
+  const { fil, foljd, ...svaren } = koade[0]!.payload;
+  assert.deepEqual(svaren, { dealer: FILMDEALER.id, kort: false, genererad: true });
+  assert.deepEqual((foljd as string[]).map((avtryck) => LISTA.rader.find((rad) => rad.avtryck === avtryck)?.handling), ['till-skon']);
+  const { rows: [filen] } = await pool.query('SELECT kind, store, person_id FROM studio.assets WHERE id = $1', [fil]);
+  assert.deepEqual(filen, { kind: 'filmklipp', store: 'blob', person_id: null });
+  await felfri('förloppet');
+
+  const { rows: [konto] } = await pool.query<{ id: string }>('SELECT account_id AS id FROM identity.account_logins WHERE name_key = $1', [anvandarnamn]);
+  const tagning = await laggInTagningen(pool, konto!.id);
+  await sida.reload();
+  await oppna(innehall.locator(`a[href$="${tagning}"]`), 'Tagningen');
+  await sida.waitForURL((nu) => nu.searchParams.get('tagning') === tagning);
+  await innehall.getByText('4,0 sekunder', { exact: true }).waitFor();
+  for (const text of ['24 bilder i sekunden', '1280 × 720', 'Kort 1 till plats 2', '2,00 till 3,96 sekunder']) await innehall.getByText(text, { exact: true }).waitFor();
+
+  const remsan = innehall.getByRole('region', { name: 'Bilder ur filmen' });
+  assert.deepEqual(await remsan.locator('li').evaluateAll((alla) => alla.map((en) => Number(en.getAttribute('data-ruta')))), [...new Set(STILLBILDER)]);
+  assert.deepEqual(await remsan.locator('li[data-snitt]').evaluateAll((alla) => alla.map((en) => Number(en.getAttribute('data-ruta')))), SNITTEN);
+  await remsan.getByRole('img', { name: 'Bilden vid 2,00 sekunder, ett snitt' }).waitFor();
+  await felfri('tagningen');
+  // Remsan rullar i sin egen ram med piltangenten, och sidan står still.
+  await tabbaTill(sida, remsan, 'Remsan');
+  assert.equal(await remsan.evaluate((en) => en.scrollLeft), 0);
+  await sida.keyboard.press('ArrowRight');
+  await sida.waitForFunction((en) => (en as unknown as { scrollLeft: number }).scrollLeft > 0, await remsan.elementHandle());
+  assert.equal(await sida.evaluate('document.scrollingElement.scrollLeft'), 0);
+  assert.deepEqual(adresser.filter((en) => en.includes('Provperson')), []);
+  return new URL(sida.url()).pathname + new URL(sida.url()).search;
+}
+
+/** Ett bolagskonto får samma nej som på de andra stegen, och svaret bär varken dealern eller tagningen. */
+export async function provaTagningensGrans(oppna: (vag: string, kaka: string) => Promise<{ utfall: string; html: string }>, kaka: string, vag: string): Promise<void> {
+  for (const en of [SIDAN, vag]) {
+    const { utfall, html } = await oppna(en, kaka);
+    assert.match(utfall, /^307 \/logga-in\?till=/, en);
+    assert.ok(!html.includes(FILMDEALER.namn) && !html.includes('api/fil'), `${en}: svaret bär tagningen`);
+  }
+}

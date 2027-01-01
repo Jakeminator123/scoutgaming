@@ -23,10 +23,11 @@ import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
+import { provaTagningen, provaTagningensGrans } from './tagningen.ts';
 
 /** Egna portar, så att de två andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4540, 4545, 4550, 4555, 4560];
-const { igang, adress, scout, bolagets, skicka, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt } = await startaProvet({ port: PORTAR });
+const { igang, adress, scout, bolagets, skicka, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt, pool } = await startaProvet({ port: PORTAR });
 const { databas } = igang;
 
 test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress som inte finns ger 404', async () => {
@@ -430,6 +431,17 @@ test('tagningsplanen: från studions första sida, byte till filmdealern visar d
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaTagningsplanen(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en mening, en som duger köas, och en tagning visar sina bilder och snitt', async (t) => {
+  await laggInFilmdealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  const vag = await provaTagningen(sida, adress, pool, scout.namn);
+  await provaTagningensGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord), vag);
   assert.deepEqual(riktiga(fel), []);
 });
 

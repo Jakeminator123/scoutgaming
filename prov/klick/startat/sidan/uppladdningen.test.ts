@@ -1,4 +1,4 @@
-// Studions rutter för filer, personer, dealrar och jobb, mot en riktig databas och fillagret på den egna datorn:
+// Studions rutter för filer, personer, dealrar, jobb och tagningar, mot en riktig databas och fillagret på den egna datorn:
 // node --test prov/klick/startat/sidan/uppladdningen.test.ts
 // Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken
 // webben, studion eller Chrome startas. Personerna och dealrarna är påhittade, och filerna är några byte som görs här.
@@ -14,10 +14,13 @@ import process from 'node:process';
 import { after, test } from 'node:test';
 import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
-import { type Databaspool, skapaPool, transaktion } from '@scout/grund-databas';
+import { type Databaspool, type Las, skapaPool, transaktion } from '@scout/grund-databas';
 import { begarRadering, filsokvag, registreraFil, type Slag } from '@scout/grund-filer';
 import { koa } from '@scout/grund-jobb';
 import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
+import { valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
+import { sparaSnitt, sparaStillbilder, sparaTagning } from '@scout/innehall-filmklipp/lagring';
+import type { Snitt, Tagningsuppgift } from '@scout/innehall-filmklipp/tagning';
 import { borjaRadera, lamnaSamtycke, lasPersoner, raderingsfoljd, skapaPerson } from '@scout/innehall-personer/lagring';
 import { SAMTYCKESTEXT, UTKAST } from '@scout/innehall-personer/samtyckestext';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
@@ -36,7 +39,7 @@ const nyPool = (adress: string): Databaspool => {
   pooler.push(pool);
   return pool;
 };
-const [admin, webbens, studions] = [databas.migrator, databas.webb, databas.studio].map(nyPool) as [Databaspool, Databaspool, Databaspool];
+const [admin, webbens, studions, arbetarens] = [databas.migrator, databas.webb, databas.studio, databas.dealerworker].map(nyPool) as [Databaspool, Databaspool, Databaspool, Databaspool];
 const mapp = await realpath(await mkdtemp(join(tmpdir(), 'scout-uppladdningen-')));
 const lager = await oppnaFillagret();
 const server = createServer(lager.framfor((_fraga, ut) => void ut.writeHead(404).end())).listen(0, '127.0.0.1');
@@ -86,6 +89,7 @@ const FOLJDEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/personer/[
 const { POST: RADERA } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/radera/route.ts');
 const JOBBET = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/jobb/[id]/route.ts');
 const { POST: AVBRYT } = await studionsFil<{ POST: Rutt }>('app/api/jobb/[id]/avbryt/route.ts');
+const { POST: TAGNINGAR } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/route.ts');
 
 /** Grinden, i den här processen. Varje prov börjar med den stängd. */
 const grinden = (varde?: string): void => {
@@ -173,7 +177,7 @@ async function uppladdad(slag: Slag, person: string | null): Promise<Tillstand &
 
 // Det som är sparat, och personerna ------------------------------------------------------------------------------
 
-const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal', 'studio.dealers'];
+const TABELLER = ['studio.upload_permits', 'studio.assets', 'studio.persons', 'studio.person_consents', 'studio.jobs', 'identity.journal', 'studio.dealers', 'studio.film_takes'];
 /** Antalet rader och ett avtryck av dem, för varje tabell som rutterna och raderingen skriver i. */
 const sparat = async (): Promise<unknown> => (await admin.query(TABELLER.map((tabell) =>
   `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows;
@@ -753,4 +757,236 @@ test('raderingen går inte att avbryta men ett annat jobb går, och namnet finns
   }));
   for (const _ of [1, 2]) assert.deepEqual(await svarade(await avbryt('utvecklare', annat.jobb.id)), [200, { utfall: 'begart' }]);
   assert.equal(((await (await visaJobbet('scout', annat.jobb.id)).json()) as { jobb: { avbryts: boolean } }).jobb.avbryts, true);
+});
+
+// Tagningarna ----------------------------------------------------------------------------------------------------
+
+/** En filmdealer i bruk. Med en person är det hon som filmas. */
+async function nyFilmdealer(person: string | null = null): Promise<string> {
+  const { id, namn } = provdealer();
+  await admin.query("INSERT INTO studio.dealers (id, slug, label, kind, person_id) VALUES ($1, $2, $3, 'film', $4)", [id, `dealer-${id.slice(-12)}`, namn, person]);
+  return id;
+}
+type Tagningskropp = { dealer: string; fil: string; kort: boolean; genererad: boolean; foljd: string[] };
+const kroppen = (dealer: string, fil: string, andrat: Partial<Tagningskropp> = {}): Tagningskropp => ({ dealer, fil, kort: true, genererad: false, foljd: [], ...andrat });
+const las = (vem: Vem | null, kropp: object): Promise<Response> => anropa(TAGNINGAR, 'POST', 'tagningar', {}, vem, kropp);
+const last = async (svaret: Response): Promise<{ jobb?: string; tagning?: string }> => {
+  const kropp = await svaret.json();
+  assert.equal(svaret.status, 200, JSON.stringify(kropp));
+  return kropp as { jobb?: string; tagning?: string };
+};
+const jobben = async (fil: string): Promise<unknown[]> => (await admin.query(
+  'SELECT id, kind AS typ, target_key AS mal, person_id AS person, payload, created_by AS av FROM studio.jobs WHERE target_key LIKE $1 ORDER BY created_at', [`%/fil/${fil}`])).rows;
+
+const UPPGIFT: Tagningsuppgift = {
+  metod: 'docka-filmad', kvalitet: null, kamera: 'kamera-1', bordsform: 'halvcirkel', rutor: 90, bilderPerSekund: 30, bild: { bredd: 320, hojd: 180 },
+  kort: 'syns', gront: { form: 1, kolumner: 1, rader: 1, farger: [0, 177, 64] },
+};
+/** Det som jobbet sparar när filmen är läst, utan jobbet. */
+const sparad = (dealerId: string, original: string): Promise<string> => transaktion(arbetarens, async (tx) =>
+  (await sparaTagning(tx, { dealerId, bestallningId: null, original, bearbetad: null, uppgift: UPPGIFT, av: KONTON.scout })).id);
+const gorKlart = (id: string) => admin.query("UPDATE studio.jobs SET status = 'succeeded', finished_at = now() WHERE id = $1", [id]);
+
+test('bara Scouts utvecklare låter läsa en film, och ett nej säger aldrig om dealern eller filmen finns', async () => {
+  const [dealer, fil] = [await nyFilmdealer(), await registrera('filmklipp', null)];
+  const fall: [Vem | null, Utfall][] = [
+    [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', NEKAD],
+  ];
+  const fore = await sparat();
+  for (const [vem, nej] of fall) {
+    const svaret = await las(vem, kroppen(dealer, fil));
+    assert.deepEqual(await svarade(svaret.clone()), nej, `${vem}`);
+    const nejet = await heltSvar(svaret);
+    for (const kropp of [kroppen(randomUUID(), fil), kroppen(dealer, randomUUID()), {}]) assert.deepEqual(await heltSvar(await las(vem, kropp)), nejet, `${vem}`);
+  }
+  assert.deepEqual(await sparat(), fore);
+  // Samma fråga från den som har rätten. Annars hade nejen ovan kunnat bero på något annat.
+  assert.deepEqual(Object.keys(await last(await las('utvecklare', kroppen(dealer, fil)))), ['jobb']);
+});
+
+test('en trasig kropp köar inget', async () => {
+  const [dealer, fil] = [await nyFilmdealer(), await registrera('filmklipp', null)];
+  const ratt = kroppen(dealer, fil);
+  const val = valbaraFilmer()[0]!.id;
+  const { foljd: _, ...utanFoljd } = ratt;
+  const trasiga: object[] = [
+    {}, utanFoljd, { ...ratt, person: null }, { ...ratt, namn: 'film.mp4' }, { ...ratt, dealer: dealer.toUpperCase() }, { ...ratt, dealer: null }, { ...ratt, fil: 'x' },
+    { ...ratt, fil: [fil] }, { ...ratt, kort: 'ja' }, { ...ratt, genererad: null }, { ...ratt, foljd: val }, { ...ratt, foljd: ['inget-id'] }, { ...ratt, foljd: [val, null] },
+    // Ett avtryck är aldrig ett id, och en följd har ett tak.
+    { ...ratt, foljd: [avtryck(nyttInnehall())] }, { ...ratt, foljd: Array(41).fill(val) },
+  ];
+  const fore = await sparat();
+  for (const [nr, fel] of trasiga.entries()) assert.deepEqual(await svarade(await las('scout', fel)), OGILTIGT, `kropp ${nr}`);
+  assert.deepEqual(await sparat(), fore);
+  assert.ok((await last(await las('scout', { ...ratt, foljd: [val] }))).jobb);
+});
+
+test('med stängd grind läses ingen film av en dealer med en person, och med öppen grind krävs hennes ja', async () => {
+  const { id: person } = await nyPerson();
+  const [dealer, fil] = [await nyFilmdealer(person), await registrera('filmklipp', person)];
+  const fore = await sparat();
+  for (const varde of [undefined, '', 'Ja', 'nej']) {
+    grinden(varde);
+    for (const film of [fil, await registrera('filmklipp', null), randomUUID()]) assert.deepEqual(await svarade(await las('scout', kroppen(dealer, film))), NEKAD, `${varde}`);
+  }
+  grinden();
+  assert.deepEqual(await jobben(fil), []);
+  await medOppenGrind(async () => {
+    const { jobb } = await last(await las('scout', kroppen(dealer, fil)));
+    assert.deepEqual(await jobben(fil), [{
+      id: jobb, typ: 'las-tagning', mal: `dealer/${dealer}/fil/${fil}`, person, payload: kroppen(dealer, fil), av: KONTON.scout,
+    }]);
+    await taTillbaka({ id: person });
+    const [annan, innan] = [await registrera('filmklipp', person), await sparat()];
+    for (const film of [fil, annan]) assert.deepEqual(await svarade(await las('scout', kroppen(dealer, film))), [409, 'samtycke_saknas']);
+    assert.equal(((await sparat()) as unknown[]).length, (fore as unknown[]).length);
+    assert.deepEqual(await sparat(), innan);
+  });
+  // En dealer utan person berörs inte av grinden.
+  assert.ok((await last(await las('scout', kroppen(await nyFilmdealer(), await registrera('filmklipp', null))))).jobb);
+});
+
+test('en annan dealers film, fel slag och fel person ger exakt samma svar som ett okänt id', () => medOppenGrind(async () => {
+  const [a, b, raderas] = [await nyPerson(), await nyPerson(), await nyPerson()];
+  const [dealer, granne, med, bort] = [await nyFilmdealer(), await nyFilmdealer(), await nyFilmdealer(a.id), await nyFilmdealer(raderas.id)];
+  const [grannens, utan, egen, borttagen, underlag] = [
+    await registrera('filmklipp', null), await registrera('filmklipp', null), await registrera('filmklipp', a.id), await registrera('filmklipp', null), await registrera('filmklipp', null),
+  ];
+  await sparad(granne, grannens);
+  await transaktion(studions, (tx) => begarRadering(tx, { ids: [borttagen] }));
+  // Omärkt, men den hör till en person genom hennes underlag.
+  await admin.query("INSERT INTO studio.person_inputs (person_id, kind, asset_id) VALUES ($1, 'scan', $2)", [b.id, underlag]);
+  const raderasFilm = await registrera('filmklipp', raderas.id);
+  await radera(raderas);
+  const pensionerad = await nyFilmdealer();
+  await admin.query("UPDATE studio.dealers SET status = 'retired' WHERE id = $1", [pensionerad]);
+  const { rows: [docka] } = await admin.query<{ id: string }>("SELECT id FROM studio.dealers WHERE kind = 'docka' AND person_id IS NULL ORDER BY id LIMIT 1");
+
+  const fall: [string, string, string][] = [
+    ['grannens film', dealer, grannens], ['en docka', dealer, await registrera('dockor', null)], ['en publik film', dealer, await registrera('filmklipp', null, 'public')],
+    ['en film på väg bort', dealer, borttagen], ['en persons film hos en dealer utan person', dealer, egen], ['en omärkt film i ett underlag', dealer, underlag],
+    ['en film utan person hos en dealer med person', med, utan], ['en annan persons film', med, await registrera('filmklipp', b.id)],
+    ['en okänd dealer', randomUUID(), utan], ['en docka som dealer', docka!.id, utan], ['en dealer ur bruk', pensionerad, utan], ['en dealer som raderas', bort, raderasFilm],
+  ];
+  const fore = await sparat();
+  const okant = await heltSvar(await las('scout', kroppen(dealer, randomUUID())));
+  assert.equal(okant.status, 404);
+  for (const [vad, hos, fil] of fall) assert.deepEqual(await heltSvar(await las('scout', kroppen(hos, fil))), okant, vad);
+  assert.deepEqual(await sparat(), fore);
+  // Samma filmer hos rätt dealer.
+  assert.ok((await last(await las('scout', kroppen(med, egen)))).jobb);
+  assert.ok((await last(await las('scout', kroppen(granne, grannens)))).tagning);
+}));
+
+test('dubbla tryck och en kollegas tryck ger ett jobb, och ett sent tryck ger tagningen', async () => {
+  const [dealer, fil] = [await nyFilmdealer(), await registrera('filmklipp', null)];
+  const val = valbaraFilmer()[0]!.id;
+  const kropp = kroppen(dealer, fil, { foljd: [val, val] });
+  const [forsta, andra] = await Promise.all([las('scout', kropp), las('scout', kropp)].map(async (svaret) => last(await svaret)));
+  assert.deepEqual(andra, forsta);
+  const ettJobb = await sparat();
+  assert.deepEqual(await last(await las('utvecklare', kropp)), forsta);
+  // Ett annat svar på samma film får aldrig se ut som att det gäller.
+  for (const andrat of [{ foljd: [] }, { kort: false }]) assert.deepEqual(await svarade(await las('scout', { ...kropp, ...andrat })), [409, 'pagar_redan']);
+  assert.deepEqual(await sparat(), ettJobb);
+  const [rad, ...fler] = (await jobben(fil)) as { payload: { foljd: string[] } }[];
+  assert.ok(fler.length === 0 && rad!.payload.foljd.length === 2 && rad!.payload.foljd.every((ett) => /^[0-9a-f]{64}$/.test(ett)), 'jobbet får avtrycken, inte sidans id:n');
+
+  const tagning = await sparad(dealer, fil);
+  await gorKlart(forsta!.jobb!);
+  const klart = await sparat();
+  for (const sent of [kropp, { ...kropp, foljd: [] }]) assert.deepEqual(await last(await las('scout', sent)), { tagning });
+  assert.deepEqual(await sparat(), klart);
+
+  // Ett jobb som misslyckades står inte i vägen för ett nytt försök.
+  const igen = kroppen(dealer, await registrera('filmklipp', null));
+  const { jobb } = await last(await las('scout', igen));
+  await admin.query("UPDATE studio.jobs SET status = 'failed', last_error = 'underlag', finished_at = now() WHERE id = $1", [jobb]);
+  assert.notEqual((await last(await las('scout', igen))).jobb, jobb);
+});
+
+type Sidan = {
+  dealrar: readonly { id: string }[]; vald: unknown; person: unknown; jobb: { id: string; lage: string } | null;
+  tagningar: readonly { id: string; skapad: Date }[]; oppnad: unknown; filmer: readonly unknown[];
+};
+const { lasTagningssidan, personlaget } = await studionsFil<{
+  lasTagningssidan(db: Las, sok: URLSearchParams): Promise<Sidan>; personlaget(db: Las, personId: string | null, nu: Date): Promise<unknown>;
+}>('tagningen.ts');
+
+test('sidan tar emot en film av en person bara med öppen grind och hennes ja, och säger aldrig vad hon heter', async () => {
+  const [medJa, utan, utanBevis, tillbaka, raderas] = [await nyPerson(), await nyPerson('inget'), await nyPerson('utan bevis'), await nyPerson(), await nyPerson()];
+  await taTillbaka(tillbaka);
+  await radera(raderas);
+  const laget = (id: string | null) => personlaget(studions, id, new Date());
+  for (const { id } of [medJa, utan]) assert.deepEqual(await laget(id), { lage: 'stangd' });
+  assert.deepEqual(await laget(null), { lage: 'ingen' });
+  await medOppenGrind(async () => {
+    assert.deepEqual([await laget(medJa.id), await laget(null)], [{ lage: 'klar', id: medJa.id }, { lage: 'ingen' }]);
+    for (const id of [utan.id, utanBevis.id, tillbaka.id, raderas.id, randomUUID()]) assert.deepEqual(await laget(id), { lage: 'ja-saknas' });
+  });
+  // Hela sidan, ur dealerns id i adressen.
+  const sidan = async (dealer: string) => (await lasTagningssidan(studions, new URLSearchParams({ dealer }))).person;
+  const [hennes, ingens, utanJa] = [await nyFilmdealer(medJa.id), await nyFilmdealer(), await nyFilmdealer(utan.id)];
+  assert.deepEqual([await sidan(hennes), await sidan(ingens)], [{ lage: 'stangd' }, { lage: 'ingen' }]);
+  await medOppenGrind(async () => {
+    assert.deepEqual([await sidan(hennes), await sidan(ingens), await sidan(utanJa)], [{ lage: 'klar', id: medJa.id }, { lage: 'ingen' }, { lage: 'ja-saknas' }]);
+  });
+});
+
+test('sidan visar bara den valda dealerns jobb och tagningar, och aldrig en rörelses avtryck', async () => {
+  const sidan = (fraga: Record<string, string>) => lasTagningssidan(studions, new URLSearchParams(fraga));
+  const [dealer, granne] = [await nyFilmdealer(), await nyFilmdealer()];
+  const [fil, tidigare, grannens] = [await registrera('filmklipp', null), await registrera('filmklipp', null), await registrera('filmklipp', null)];
+  const { jobb } = await last(await las('scout', kroppen(dealer, fil)));
+  const fore = await sparad(dealer, tidigare);
+  await sparad(granne, grannens);
+
+  const tom = { person: null, jobb: null, tagningar: [], oppnad: null, filmer: [] };
+  for (const [fraga, vald] of [[{}, null], [{ dealer: randomUUID() }, 'saknas'], [{ dealer: 'x' }, 'saknas']] as const) {
+    const { dealrar, ...resten } = await sidan({ ...fraga, jobb: jobb!, tagning: fore });
+    assert.deepEqual(resten, { ...tom, vald });
+    assert.ok([dealer, granne].every((id) => dealrar.some((en) => en.id === id)));
+  }
+  const pagar = await sidan({ dealer, jobb: jobb! });
+  assert.deepEqual([pagar.jobb?.id, pagar.jobb?.lage, pagar.person, pagar.tagningar.map(({ id }) => id), pagar.oppnad], [jobb, 'queued', { lage: 'ingen' }, [fore], null]);
+  assert.ok(pagar.filmer.length > 0);
+
+  // Hos grannen syns varken jobbet eller tagningen. Ett jobb av ett annat slag är inte heller sidans.
+  const annat = await transaktion(studions, (tx) => koa(tx, {
+    typ: 'tvatta-bild', payload: {}, bestallning: null, mal: `dealer/${dealer}/fil/${fil}`, person: null, efter: null, skapadAv: KONTON.scout, nu: new Date(),
+  }));
+  const fel = await sidan({ dealer: granne, jobb: jobb!, tagning: fore });
+  assert.deepEqual([fel.jobb, fel.oppnad, fel.tagningar.length], [null, 'saknas', 1]);
+  for (const id of [annat.jobb.id, randomUUID(), 'x']) assert.equal((await sidan({ dealer, jobb: id })).jobb, null);
+  for (const id of [randomUUID(), 'x']) assert.equal((await sidan({ dealer, tagning: id })).oppnad, 'saknas');
+
+  // Jobbet blir klart, och då öppnas dess tagning av sig själv.
+  const tagning = await sparad(dealer, fil);
+  const bilder = [{ ruta: 0, filId: await registrera('filmklipp', null) }, { ruta: 89, filId: await registrera('filmklipp', null) }];
+  const hemligt = 'ab'.repeat(32);
+  const snitt: Snitt = { form: 1, led: [{
+    handling: 'peka', plats: 3, hand: null, kort: null, riktning: null, forsta: 0, sista: 40, fran: { namn: 'PROV', version: 'v1' }, till: { namn: 'PROV', version: 'v1' },
+    rorelse: { avtryck: hemligt, forsta: 0, sista: 40 }, knutar: [{ filmruta: 0, rorelseruta: 0 }, { filmruta: 40, rorelseruta: 40 }],
+  }] };
+  await transaktion(arbetarens, async (tx) => {
+    await sparaStillbilder(tx, { tagningId: tagning, bilder });
+    await sparaSnitt(tx, { tagningId: tagning, version: 1, snitt, av: KONTON.scout });
+  });
+  await gorKlart(jobb!);
+  const klar = await sidan({ dealer, jobb: jobb! });
+  assert.deepEqual(klar.tagningar.map(({ id }) => id), [tagning, fore]);
+  const rad = klar.tagningar[0]!;
+  assert.deepEqual(rad, {
+    id: tagning, metod: 'docka-filmad', rutor: 90, bilderPerSekund: 30, bild: { bredd: 320, hojd: 180 }, kort: 'syns', skapad: rad.skapad, gron: true,
+  });
+  assert.deepEqual(klar.oppnad, {
+    ...rad, film: fil, stillbilder: bilder,
+    snitt: [{ forsta: 0, sista: 40, handling: 'peka', plats: 3, hand: null, kort: null, riktning: null, fran: 'PROV', till: 'PROV' }],
+  });
+  assert.ok(!JSON.stringify(klar).includes(hemligt));
+  assert.deepEqual((await sidan({ dealer, tagning: fore })).oppnad, { ...klar.tagningar[1], film: tidigare, stillbilder: [], snitt: null });
+
+  await admin.query('UPDATE studio.film_takes SET removed_at = now(), removed_by = $2 WHERE id = $1', [fore, KONTON.scout]);
+  const efter = await sidan({ dealer, tagning: fore });
+  assert.deepEqual([efter.oppnad, efter.tagningar.map(({ id }) => id)], ['saknas', [tagning]]);
 });

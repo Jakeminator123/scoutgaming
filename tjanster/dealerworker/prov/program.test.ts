@@ -10,13 +10,13 @@ import { createInterface } from 'node:readline';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
-import { begarRadering, registreraFil } from '@scout/grund-filer';
+import { registreraFil } from '@scout/grund-filer';
 import { filsokvag } from '@scout/grund-filer/format';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { nyProvdatabas, provadress, type Provdatabas } from '@scout/prov-databas';
 import { TIDER } from '../forsok.ts';
 import { farStada, kravKlocka, LANGSTA_SVAR } from '../program.ts';
-import { borjaRaderingen, jobbraden, koaJobb, laggInUnderlag, mapprader, nyPerson } from './hjalp.ts';
+import { begardaIgar, borjaRaderingen, jobbraden, koaJobb, laggInUnderlag, mapprader, nyPerson } from './hjalp.ts';
 
 /** Lång, för datorn kör ofta flera sviter samtidigt. */
 const LANGST = 60_000;
@@ -140,7 +140,7 @@ async function mittIJobbet({ studio, mapp }: Varld, korning: Korning, nr: number
   return id;
 }
 
-/** En fil på disken och i registret, begärd bort. Svaret är id:t och platsen på disken. */
+/** En fil på disken och i registret, som städningen ska ta. Svaret är id:t och platsen på disken. */
 async function begardFil({ studio, filmapp }: Varld, nr: number, store: 'blob' | 'public'): Promise<{ id: string; plats: string }> {
   const id = `00000000-0000-4000-8000-000000000${nr}`;
   const innehall = Buffer.from(`fil ${nr}`);
@@ -150,7 +150,7 @@ async function begardFil({ studio, filmapp }: Varld, nr: number, store: 'blob' |
   const access = store === 'public' ? 'public' : 'private';
   await skapaLokalKlient(filmapp).put(path, innehall, { access, contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(LANGST) });
   await transaktion(studio, (tx) => registreraFil(tx, { id, slag: 'bakgrunder', store, path, sha256, bytes: innehall.length, contentType, personId: null }));
-  await transaktion(studio, (tx) => begarRadering(tx, { ids: [id] }));
+  await begardaIgar(studio, [id]);
   const plats = join(filmapp, access, path);
   assert.ok(existsSync(plats));
   return { id, plats };

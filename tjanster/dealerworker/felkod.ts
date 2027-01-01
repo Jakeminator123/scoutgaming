@@ -1,7 +1,7 @@
 // Ett fel blir en kod ur en fast lista och ett ja eller nej till omtag. Felets text följer aldrig med: den kan bära ett
 // namn, en adress eller en sökväg.
 import { type Databaspool, Lagringsfel, saktDatabasfel } from '@scout/grund-databas';
-import { FilFel } from '@scout/grund-filer';
+import { FilFel, type FilFelKod } from '@scout/grund-filer';
 import { FELKODER, type Felkod } from '@scout/grund-jobb/typer';
 import { Jobbstopp, type Loggkod } from './typer.ts';
 
@@ -45,6 +45,12 @@ export function felkodFor(fel: unknown): { kod: Felkod; omtag: boolean } {
   if (fel instanceof FilFel) return { kod: 'lagring', omtag: true };
   return { kod: 'okant', omtag: false };
 }
+
+/** Felen som säger något om filen. Resten säger att lagret inte svarar eller att jobbet ska sluta, och går ut som de är. */
+const FILENS: ReadonlySet<FilFelKod> = new Set<FilFelKod>(['felformad', 'saknas', 'inaktuell', 'for_stor', 'fel_typ', 'ogiltigt']);
+
+/** För den som läser en fil som jobbet ska använda: en fil som är borta eller trasig blir underlag. */
+export const somUnderlag = (fel: unknown): unknown => (fel instanceof FilFel && FILENS.has(fel.kod) ? new Jobbstopp('underlag') : fel);
 
 /** Det som skrivs i loggen när kön inte svarar: databasens egen kod när det finns en. */
 export const loggkodFor = (fel: unknown): Loggkod => (arDatabasfel(fel) ? saktDatabasfel(fel).kod : felkodFor(fel).kod);

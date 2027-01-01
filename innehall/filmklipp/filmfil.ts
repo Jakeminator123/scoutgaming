@@ -13,7 +13,7 @@ export type Filmfakta = {
   readonly rutor: number;
   /** Kan ha decimaler, som 29,97. Är takten ojämn är det snittet. */
   readonly bilderPerSekund: number;
-  /** Om varje ruta visas lika länge. Den sista får avvika. */
+  /** Om varje ruta ligger på sin plats i en jämn takt, sånär som på filens egen avrundning. Den sista får visas olika länge. */
   readonly jamnTakt: boolean;
 };
 
@@ -111,23 +111,32 @@ function storlekUr(trak: DataView, stbl: DataView): { readonly bredd: number; re
 }
 const efter = (v: DataView, langd: number): [ArrayBufferLike, number, number] => [v.buffer, v.byteOffset + langd, v.byteLength - langd];
 
-/** Raderna i stts: antal rutor, och hur länge var och en visas. */
+/**
+ * Raderna i stts: antal rutor, och hur länge var och en visas. Tiderna är heltal i filens tidsenhet, så en fast takt som inte går
+ * jämnt upp växlar mellan två steg, som 33 och 34 tusendelar i 30 bilder per sekund. Regeln är densamma som i dealerworkerns
+ * `arJamn`: varje ruta får ligga högst ett steg från sin plats, och aldrig mer än en fjärdedels ruta.
+ */
 function takten(mdhd: DataView, stts: DataView): Pick<Filmfakta, 'rutor' | 'bilderPerSekund' | 'jamnTakt'> {
   const perSekund = mdhd.getUint32(mdhd.getUint8(0) === 1 ? 20 : 12);
-  let rutor = 0;
-  let tid = 0;
-  let jamnTakt = true;
-  const steget = stts.getUint32(4) > 0 ? stts.getUint32(12) : 0;
-  const rader = stts.getUint32(4);
-  for (let i = 0; i < rader; i++) {
-    const [antal, steg] = [stts.getUint32(8 + i * 8), stts.getUint32(12 + i * 8)];
-    rutor += antal;
-    tid += antal * steg;
-    if (steg !== steget && !(i === rader - 1 && antal === 1)) jamnTakt = false;
-  }
+  const rader = Array.from({ length: stts.getUint32(4) }, (_, i) => ({ antal: stts.getUint32(8 + i * 8), steg: stts.getUint32(12 + i * 8) }));
+  const rutor = rader.reduce((summa, { antal }) => summa + antal, 0);
+  const tid = rader.reduce((summa, { antal, steg }) => summa + antal * steg, 0);
+  const [forsta, sista] = [rader[0]?.steg ?? 0, rader.at(-1)?.steg ?? 0];
   if (rutor === 0) throw new Filmfel(DELAD);
-  if (perSekund === 0 || steget === 0) throw new Filmfel(TRASIG);
-  return { rutor, bilderPerSekund: jamnTakt ? perSekund / steget : (rutor * perSekund) / tid, jamnTakt };
+  if (perSekund === 0 || forsta === 0) throw new Filmfel(TRASIG);
+
+  // Från den första rutans början till den sistas.
+  const ruta = rutor > 1 ? (tid - sista) / (rutor - 1) : forsta;
+  const hogst = Math.min(1.001, ruta / 4);
+  let [fore, start] = [0, 0];
+  let jamnTakt = true;
+  for (const { antal, steg } of rader) {
+    // Inne i en rad är steget detsamma, så avståndet är störst i någon av radens ändar.
+    if (Math.abs(start - fore * ruta) > hogst) jamnTakt = false;
+    fore += antal;
+    start += antal * steg;
+  }
+  return { rutor, bilderPerSekund: jamnTakt ? perSekund / ruta : (rutor * perSekund) / tid, jamnTakt };
 }
 
 /** `storlek` är filens storlek i byte. Löftet nekas alltid med ett Filmfel. */

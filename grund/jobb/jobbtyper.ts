@@ -30,6 +30,7 @@ export const REGLER: Readonly<Record<Jobbtyp, Jobbregel>> = {
   'filma-docka': { ...BYGGE, tidsgransS: 60 * MINUT },
   // Hämtar svaret på ett köp som redan är gjort, eller skriver att det aldrig skickades. Köper inget. Avbryts det är köpet oklart än.
   'red-ut-kop': { ...BYGGE, tidsgransS: 15 * MINUT, garAttAvbryta: false },
+  'las-tagning': { ...BYGGE, tidsgransS: 30 * MINUT },
 };
 
 /** null för en typ som koden inte känner. En sådan räknas som betald. */
