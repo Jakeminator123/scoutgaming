@@ -6,6 +6,7 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { ID } from '@scout/prov-fixtur';
 import type { Bolagsval, Dealerval } from '../format.ts';
 import { lasBolagsval, lasPublikScen } from '../lagring.ts';
+import { fastId } from '../rader.ts';
 import {
   adress, aterkalla, BAKGRUND, baraPublikt, bordet, FILMDEALER, granska, kopiera, laggIn, laggInFilm, medScener, nyDockversion, nyFil, nyScen, nyScenversion, nyttId,
   raden, rorelsensRatt, SOM_STILLBILD, somFilm, taBortFil, tilldela,
@@ -79,9 +80,9 @@ test('en återkallad scen ger inga val, men bakgrunden är kvar om en annan scen
   await nyScen(pool, SCEN3, 'scen-3', { ...SOM_STILLBILD, ...(await nyttRum(pool, 3)) });
   await tilldela(pool, a, SCEN3, 1);
   await tilldela(pool, a, scen2, 2);
-  assert.deepEqual(namnen(await valen(webb, a)), { dealers: ['Dealer 1', 'scen-3', 'Dealer 2'], bakgrunder: ['Bakgrund 2', 'Rum 3'], bord: ['Bord 1', 'Bord 3'] });
+  assert.deepEqual(namnen(await valen(webb, a)), { dealers: ['Dealer 2', 'scen-3', 'Dealer 1'], bakgrunder: ['Bakgrund 2', 'Rum 3'], bord: ['Bord 1', 'Bord 3'] });
   await aterkalla(pool, a, SCEN3);
-  assert.deepEqual(namnen(await valen(webb, a)), { dealers: ['Dealer 1', 'Dealer 2'], bakgrunder: ['Bakgrund 2'], bord: ['Bord 1'] });
+  assert.deepEqual(namnen(await valen(webb, a)), { dealers: ['Dealer 2', 'Dealer 1'], bakgrunder: ['Bakgrund 2'], bord: ['Bord 1'] });
   await aterkalla(pool, a, scen1);
   assert.deepEqual(await valen(webb, a), await vantat(pool, scen2, 2));
   await aterkalla(pool, a, scen2);
@@ -103,22 +104,22 @@ test('ett spel på den återkallade scenen läser fortfarande sin scen', async (
   assert.deepEqual(await lasPublikScen(webb, scene_id, scene_version, adress), innan);
 });
 
-test('samma dealer i två scener är ett val, med förvalet ur scenen som bolaget fick först', async (t) => {
+test('samma dealer i två scener är ett val, med förvalet ur scenen som bolaget fick senast', async (t) => {
   const { pool, webb } = await medScener(t);
   const rum = await nyttRum(pool, 3);
-  // Både namnet och id:t kommer före den första scenens.
+  // Både namnet och id:t kommer före den andra scenens.
   await nyScen(pool, FORE, 'a-scen', { ...rum, still_asset_id: null });
-  await tilldela(pool, a, FORE, 1);
+  await tilldela(pool, avstangt, scen1, 2);
+  await tilldela(pool, avstangt, FORE, 1);
   const [dealer] = (await vantat(pool, scen1, 1)).dealers as [Dealerval];
-  const val = await valen(webb, a);
+  const val = await valen(webb, avstangt);
   const fores = { sceneId: FORE, version: 1, form: MATT.form, forval: { bakgrund: rum.background_id, bord: rum.table_design_id } };
   assert.deepEqual(val.dealers, [{ ...dealer, scener: [scen1, FORE], perScen: [...dealer.perScen, fores] }]);
   assert.deepEqual(namnen(val), { dealers: ['Dealer 1'], bakgrunder: ['Bakgrund 2', 'Rum 3'], bord: ['Bord 1', 'Bord 3'] });
 
-  // Ett annat bolag fick scenerna i den andra ordningen. Den första saknar stillbild, så bilden kommer ur den andra.
-  await tilldela(pool, avstangt, scen1, 2);
-  await tilldela(pool, avstangt, FORE, 1);
-  const omvant = await valen(webb, avstangt);
+  // Ett annat bolag fick scenerna i den andra ordningen. Den senaste saknar stillbild, så bilden kommer ur den förra.
+  await tilldela(pool, a, FORE, 1);
+  const omvant = await valen(webb, a);
   assert.deepEqual(omvant.dealers, [{ ...dealer, ...fores, scener: [FORE, scen1], perScen: [fores, ...dealer.perScen] }]);
   assert.deepEqual(namnen(omvant), { dealers: ['Dealer 1'], bakgrunder: ['Rum 3', 'Bakgrund 2'], bord: ['Bord 3', 'Bord 1'] });
 });
@@ -130,10 +131,10 @@ test('scener som bolaget fick samtidigt ordnas efter id', async (t) => {
   assert.deepEqual(namnen(await valen(webb, avstangt)).dealers, ['z-scen', 'Dealer 1', 'Dealer 2']);
 });
 
-test('bordets bild är stillbilden ur den första scenen med bordet', async (t) => {
+test('bordets bild är stillbilden ur den senast tilldelade scenen med bordet', async (t) => {
   const { pool, webb } = await medScener(t);
   await tilldela(pool, b, scen1, 1);
-  assert.deepEqual((await valen(webb, b)).bord, (await vantat(pool, scen2, 2)).bord);
+  assert.deepEqual((await valen(webb, b)).bord, (await vantat(pool, scen1, 1)).bord);
 });
 
 test('en scen utan dealer är ett eget val med scenens namn, och en film är ett med filmdealerns', async (t) => {
@@ -142,7 +143,7 @@ test('en scen utan dealer är ett eget val med scenens namn, och en film är ett
   await nyScen(pool, SCEN3, 'scen-3', SOM_STILLBILD);
   await nyScen(pool, SCEN4, 'scen-4', SOM_STILLBILD);
   await nyScen(pool, FORE, 'scen-5', somFilm(7));
-  for (const [nr, scen] of [SCEN3, SCEN4, FORE].entries()) await tilldela(pool, avstangt, scen, nr);
+  for (const [nr, scen] of [FORE, SCEN4, SCEN3].entries()) await tilldela(pool, avstangt, scen, nr);
   const rad = await versionen(pool, scen1, 1);
   const gemensamt = { bild: '/public/prov/scen-1.webp', rattighet: 'cleared' } as const;
   const scenen = (sceneId: string) => {
@@ -164,7 +165,7 @@ test('bakgrundens bild är telefonens när den finns, och tom för färg och stu
   await laggIn(pool, 'studio.backgrounds', { id: nyttId(1314), label: 'Bakgrund 5', kind: 'studio' });
   for (const nr of [1312, 1313, 1314]) {
     await nyScen(pool, nyttId(nr + 30), `scen-${nr}`, { ...SOM_STILLBILD, background_id: nyttId(nr) });
-    await tilldela(pool, avstangt, nyttId(nr + 30), nr);
+    await tilldela(pool, avstangt, nyttId(nr + 30), -nr);
   }
   assert.deepEqual((await valen(webb, avstangt)).bakgrunder, [
     {
@@ -189,9 +190,9 @@ test('bara en dealer som är ready är ett val: bakgrund och bord är kvar utan 
   const { pool, webb } = await medScener(t);
   await laggInFilm(pool, 7);
   await nyScen(pool, SCEN3, 'scen-3', { ...somFilm(7), ...(await nyttRum(pool, 3)) });
-  await tilldela(pool, avstangt, SCEN3, 1);
+  await tilldela(pool, avstangt, SCEN3, 2);
   await nyScen(pool, SCEN4, 'scen-4', SOM_STILLBILD);
-  await tilldela(pool, avstangt, SCEN4, 2);
+  await tilldela(pool, avstangt, SCEN4, 1);
   const { bakgrunder, bord } = await vantat(pool, scen1, 1);
   for (const status of ['draft', 'retired']) {
     await pool.query('UPDATE studio.dealers SET status = $1', [status]);
@@ -218,7 +219,7 @@ test('en scen som inte går att visa ger inga val', async (t) => {
   await nyScenversion(pool, scen1, 3, { shoe_id: null });
   assert.deepEqual(await valen(webb, a), bara2);
   await nyScenversion(pool, scen1, 4, { background_id: (await versionen(pool, scen1)).background_id });
-  assert.deepEqual(namnen(await valen(webb, a)).dealers, ['Dealer 1', 'Dealer 2']);
+  assert.deepEqual(namnen(await valen(webb, a)).dealers, ['Dealer 2', 'Dealer 1']);
   await taBortFil(pool, 'prov/dealer-1/dator.glb');
   assert.deepEqual(await valen(webb, a), bara2);
   assert.deepEqual(await lasBolagsval(webb, a, baraPublikt), TOMT, 'alla rum och dockor är privata');
@@ -235,4 +236,36 @@ test('valen kommer ur den senaste godkända versionen', async (t) => {
   const efter = await valen(webb, a);
   assert.deepEqual(namnen(efter), { dealers: ['Dealer 1'], bakgrunder: ['Rum 3'], bord: ['Bord 3'] });
   assert.equal(efter.dealers[0]?.version, 3);
+});
+
+test('den senast tilldelade scenen står först, också när bolaget får tillbaka en gammal', async (t) => {
+  const { pool, webb } = await medScener(t);
+  // Scen 3 och 4 har samma dealer, så de är ett enda val. Scen 2 har en annan.
+  await nyScen(pool, SCEN3, 'scen-3', await nyttRum(pool, 3));
+  await nyScen(pool, SCEN4, 'scen-4', await nyttRum(pool, 4));
+  for (const [nr, scen] of [scen2, SCEN3, SCEN4].entries()) await tilldela(pool, avstangt, scen, nr);
+  const ordningen = async () => {
+    const { dealers, bakgrunder } = await valen(webb, avstangt);
+    return { scener: dealers.map(({ scener }) => scener), forval: dealers[0]?.sceneId, bakgrunder: bakgrunder.map(({ namn }) => namn) };
+  };
+  assert.deepEqual(await ordningen(), { scener: [[SCEN4, SCEN3], [scen2]], forval: SCEN4, bakgrunder: ['Rum 4', 'Rum 3', 'Bakgrund 2'] });
+  // Som tilldelaScen gör med en återkallad: samma rad får en ny tid.
+  await aterkalla(pool, avstangt, SCEN3);
+  await pool.query(
+    "UPDATE publish.operator_scenes SET revoked_at = NULL, granted_at = granted_at + interval '1 day' WHERE operator_id = $1 AND scene_id = $2", [avstangt, SCEN3]);
+  assert.deepEqual(await ordningen(), { scener: [[SCEN3, SCEN4], [scen2]], forval: SCEN3, bakgrunder: ['Rum 3', 'Rum 4', 'Bakgrund 2'] });
+});
+
+test('en rökig sko och slask når spelaren med koden som ritningen känner igen, och alla andra med sitt id', async (t) => {
+  const { pool, webb } = await medScener(t);
+  const { shoe_id, discard_id } = await versionen(pool, scen1);
+  const rokig = { sko: fastId('tillbehor', 'sko-rokig'), slask: fastId('tillbehor', 'slask-rokig') };
+  for (const [kind, id] of Object.entries(rokig)) await laggIn(pool, 'studio.table_props', { id, kind, label: 'Rökig', table_shape: MATT.form, cameras: ['kamera-1'] });
+  const idn = async (version: number) => {
+    const scen = await lasPublikScen(webb, scen1, version, adress);
+    return [scen?.sko.id, scen?.slask.id];
+  };
+  await nyScenversion(pool, scen1, 3, { shoe_id: rokig.sko });
+  await nyScenversion(pool, scen1, 4, { shoe_id: rokig.sko, discard_id: rokig.slask });
+  assert.deepEqual([await idn(2), await idn(3), await idn(4)], [[shoe_id, discard_id], ['rokig', discard_id], ['rokig', 'rokig']]);
 });

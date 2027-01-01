@@ -1,6 +1,7 @@
 // Bordets fil, rummens bilder, dockan med hennes rörelser och den publika lagringens filer på den egna datorn, framför
 // fördelaren. De riktiga ligger aldrig i Git: de läses ur tre mappar som den som startar pekar ut. Utan mapparna används
 // provbordet, ritade provrum och provdockan.
+import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import type { RequestListener } from 'node:http';
 import { crc32, deflateSync } from 'node:zlib';
@@ -8,14 +9,18 @@ import { FILTYPER, lasFilsokvag } from '@scout/grund-filer/format';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { oppnaDockmapp } from '../dockmappen.ts';
 import { inneIMappen, lasUtpekad } from '../paketet.ts';
-import { provfiler } from '../provbakning.ts';
+import { provfiler, provsparen } from '../provbakning.ts';
 import { provbord, provdocka } from '../provdocka/index.ts';
 
 const ROT = '/lokala-filer';
-/** Studion får de här tre. Ett rums bild är RUMSBILDER och rummets id. En rörelse är DOCKFILER och dess namn, se rorelsenamn.ts. */
+/**
+ * Studion får de här tre. Ett rums bild är RUMSBILDER och rummets id. En rörelse är DOCKFILER och dess namn, se rorelsenamn.ts.
+ * Provdockan har också det som Justera räknar ur: 3D-filen som `figur.glb`, och varje rörelses spår som dess namn och `.spar`.
+ */
 export const BORDSFIL = `${ROT}/bord.glb`;
 export const RUMSBILDER = `${ROT}/rum/`;
 export const DOCKFILER = `${ROT}/docka/`;
+const SPAR = '.spar';
 /** Webben får den här som FILVAG, och lägger till filens sökväg i det publika lagret. */
 export const PUBLIKT = `${ROT}/publikt`;
 
@@ -30,8 +35,10 @@ export type Filmappar = {
 export type LokalaFiler = {
   /** Allt som lämnas ut utom rörelserna under DOCKFILER, efter hela adressen. Filer läggs bara till, också medan servern går. */
   svar: Map<string, { typ: string; innehall: Uint8Array }>;
-  /** Dockans rörelser till studions karta, efter hela adressen. Provdockans görs först när de hämtas. */
+  /** Dockans rörelser till studions karta, och provdockans spår, efter hela adressen. Provdockans görs först när de hämtas. */
   rorelser: ReadonlyMap<string, () => Promise<Uint8Array | null>>;
+  /** Namnen på rörelserna som har ett spår, utan `.spar`. Studion får dem, så att Justera bara går att öppna där. */
+  spar: readonly string[];
   provbord: boolean;
   provrum: boolean;
   provdocka: boolean;
@@ -51,26 +58,40 @@ async function lasBordet(mapp: string): Promise<Uint8Array> {
   return bytes;
 }
 
-/** Dockans 3D-fil, och hennes rörelser efter sina namn. Felen säger aldrig vad mappen eller en fil i den heter. */
-async function oppnaDockan(mapp: string | undefined): Promise<{ docka: Uint8Array; rorelser: Iterable<readonly [string, () => Promise<Uint8Array | null>]> }> {
-  if (mapp === undefined) return { docka: provdocka(), rorelser: provfiler() };
+type Rorelsefil = readonly [namn: string, fil: () => Promise<Uint8Array | null>];
+
+/** Provdockans spår. Avtrycket säger vilken 3D-fil de hör till. */
+function sparfilerna(docka: Uint8Array): Rorelsefil[] {
+  const avtryck = createHash('sha256').update(docka).digest('hex');
+  return [...provsparen()].map(([namn, rorelse]) => [namn + SPAR, async () => Buffer.from(JSON.stringify({ docka: avtryck, rorelse: rorelse() }))]);
+}
+
+/** Dockans 3D-filer, och hennes rörelser efter sina namn. Felen säger aldrig vad mappen eller en fil i den heter. */
+async function oppnaDockan(mapp: string | undefined): Promise<{ dockor: Record<string, Uint8Array>; rorelser: Iterable<Rorelsefil> }> {
+  if (mapp === undefined) {
+    const docka = provdocka();
+    return { dockor: { 'docka.glb': docka, 'figur.glb': docka }, rorelser: [...provfiler(), ...sparfilerna(docka)] };
+  }
   const { docka, nummer, bakad } = await oppnaDockmapp(mapp);
-  return { docka: await docka(), rorelser: [...nummer].map(([namn, nr]) => [namn, () => bakad(nr)] as const) };
+  return { dockor: { 'docka.glb': await docka() }, rorelser: [...nummer].map(([namn, nr]) => [namn, () => bakad(nr)] as const) };
 }
 
 /** Läser allt innan något startas. En fil som saknas eller har fel innehåll ger ett fel som går att visa. */
 export async function oppnaFiler({ filer, bilder, docka: dockmapp }: Filmappar = {}, rummen: readonly Pick<(typeof RUMMEN)[number], 'id' | 'fil' | 'sha256'>[] = RUMMEN): Promise<LokalaFiler> {
   const bord = filer === undefined ? provbord() : await lasBordet(filer);
   const rot = bilder === undefined ? null : await oppnaMapp(bilder, '--bilder');
-  const { docka, rorelser } = await oppnaDockan(dockmapp);
-  const svar = new Map<string, { typ: string; innehall: Uint8Array }>([[BORDSFIL, bord] as const, [`${DOCKFILER}docka.glb`, docka] as const].map(([vag, innehall]) => [vag, { typ: 'model/gltf-binary', innehall }]));
+  const { dockor, rorelser } = await oppnaDockan(dockmapp);
+  const modeller = [[BORDSFIL, bord] as const, ...Object.entries(dockor).map(([namn, docka]) => [DOCKFILER + namn, docka] as const)];
+  const svar = new Map<string, { typ: string; innehall: Uint8Array }>(modeller.map(([vag, innehall]) => [vag, { typ: 'model/gltf-binary', innehall }]));
   for (const [plats, { id, fil, sha256 }] of rummen.entries()) {
     svar.set(RUMSBILDER + id, rot === null
       ? { typ: 'image/png', innehall: ritaProvrum(plats, rummen.length) }
       : { typ: 'image/jpeg', innehall: await lasUtpekad(rot, fil, sha256, { vad: `Bilden ${fil}`, plats: 'mappen i --bilder', sedan: 'listan över rummen gjordes' }) });
   }
+  const efterNamn = new Map(rorelser);
   return {
-    svar, rorelser: new Map([...rorelser].map(([namn, fil]) => [DOCKFILER + namn, fil])),
+    svar, rorelser: new Map([...efterNamn].map(([namn, fil]) => [DOCKFILER + namn, fil])),
+    spar: [...efterNamn.keys()].filter((namn) => namn.endsWith(SPAR)).map((namn) => namn.slice(0, -SPAR.length)),
     provbord: filer === undefined, provrum: rot === null, provdocka: dockmapp === undefined,
   };
 }
@@ -89,7 +110,7 @@ export function laggTillPublika({ svar }: Pick<LokalaFiler, 'svar'>, filer: Iter
 export function medFiler(vidare: RequestListener, { svar, rorelser }: Pick<LokalaFiler, 'svar' | 'rorelser'>): RequestListener {
   const lasRorelse = async (vag: string): Promise<{ typ: string; innehall: Uint8Array } | undefined> => {
     const innehall = await rorelser.get(vag)?.().catch(() => null);
-    return innehall ? { typ: 'application/octet-stream', innehall } : undefined;
+    return innehall ? { typ: vag.endsWith(SPAR) ? 'application/json; charset=utf-8' : 'application/octet-stream', innehall } : undefined;
   };
   return async (fraga, ut) => {
     const [vag = ''] = (fraga.url ?? '').split('?', 1);

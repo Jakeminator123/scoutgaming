@@ -4,8 +4,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 const KONTRAKT = ['ateranslutning', 'granser', 'gransnivaer', 'hand', 'handelser', 'handlingar', 'kommandon', 'lage', 'skoredovisning', 'tider', 'onskan'];
-/** Aldrig för webbläsaren: granser.json vaktar det. Bordet är för spelservern och publiceringen, provhanden för studion och provsidan. */
-const SPELBORD = { './spelbord': './spelbord/index.ts', './spelbord/provhand': './spelbord/provhand.ts' };
+/**
+ * Aldrig för webbläsaren: granser.json vaktar det. Bordet är för spelservern och publiceringen, provhanden för studion och provsidan.
+ * Spelversionen är för den som bara prövar talen, som studion: den når aldrig plånboken.
+ */
+const SPELBORD = {
+  './spelbord': './spelbord/index.ts', './spelbord/provhand': './spelbord/provhand.ts', './spelbord/spelversion': './spelbord/spelversion.ts',
+};
 const paket = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   name: string;
   exports: Record<string, string>;
