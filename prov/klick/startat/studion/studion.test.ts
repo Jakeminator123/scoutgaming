@@ -1,5 +1,5 @@
 // Studion i Chrome, genom den startade webben: de fem stegen, den grå studion, personerna, dealern, kartan och uppladdningen, och
-// webben när studion saknas: node verktyg/prov.ts prov/klick/startat/sidan
+// webben när studion saknas: node verktyg/prov.ts prov/klick/startat/studion
 // Ett nytt fall för studion läggs här. Chefen och bolaget står i start.test.ts och spelaren i spelaren.test.ts, som startar var
 // sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -13,11 +13,11 @@ import { oppnaWebben } from '../../start.ts';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { laggInFilmdealern } from '../../startprogram/filmdealern.ts';
 import { STUDION } from '../../startprogram/matris.ts';
-import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from './allt.ts';
+import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from '../sidan/allt.ts';
 import { provaFilmdealern } from './filmdealern.ts';
-import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from './gra-studio.ts';
+import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
-import { brister } from './lobbyn.ts';
+import { brister } from '../sidan/lobbyn.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';

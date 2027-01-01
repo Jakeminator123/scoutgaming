@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { STUDION } from '../../startprogram/matris.ts';
-import { tabbaTill } from './gra-studio.ts';
-import { brister } from './lobbyn.ts';
+import { tabbaTill } from '../sidan/gra-studio.ts';
+import { brister } from '../sidan/lobbyn.ts';
 
 export const KARTSTEGET = `${STUDION}/3-rorelser`;
 const RUTAN = 'ge-kort.p2.h1.k3';

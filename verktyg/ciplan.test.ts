@@ -55,8 +55,8 @@ const LITET: Record<string, string> = {
   'prov/klick/startat/sidan/a.test.ts': "import '../../start.ts';\n",
   'prov/klick/startat/sidan/b.test.ts': "import './hjalp.ts';\n",
   'prov/klick/startat/sidan/c.test.ts': '\n',
-  'prov/klick/startat/sidan/d.test.ts': '\n',
   'prov/klick/startat/sidan/hjalp.ts': 'export const hjalp = 1;\n',
+  'prov/klick/startat/studion/d.test.ts': '\n',
 };
 
 type Filer = Record<string, string>;
@@ -153,8 +153,8 @@ test('filer, mappar och program som bara står som text räknas', (t) => {
 
 test('en fil som läser sin egen mapp utan att namnge den räknar hela mappen', (t) => {
   for (const kod of ['readdirSync(import.meta.dirname)', "readdirSync(new URL('.', import.meta.url))"]) {
-    const plan = planen(t, { 'prov/klick/bilder/alla.ts': `${kod};\n`, 'prov/klick/bilder/ett.ts': '\n', 'prov/klick/startat/sidan/d.test.ts': "import '../../bilder/alla.ts';\n" });
-    assert.deepEqual(plan(['prov/klick/bilder/ett.ts']).jobb, ['kod', 'klick-sidan-4'], kod);
+    const plan = planen(t, { 'prov/klick/bilder/alla.ts': `${kod};\n`, 'prov/klick/bilder/ett.ts': '\n', 'prov/klick/startat/studion/d.test.ts': "import '../../bilder/alla.ts';\n" });
+    assert.deepEqual(plan(['prov/klick/bilder/ett.ts']).jobb, ['kod', 'klick-studion'], kod);
   }
 });
 

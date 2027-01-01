@@ -1,4 +1,4 @@
-// Studions rutt för klippvalen, mot en riktig databas: node --test prov/klick/startat/sidan/klippvalen.test.ts
+// Studions rutt för klippvalen, mot en riktig databas: node --test prov/klick/startat/studion/klippvalen.test.ts
 // Det är ruttens egen fil som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken webben,
 // studion eller Chrome startas. Reglerna i lagringen provas i innehall/rorelsescheman. Här provas vem som kommer in, det
 // som rutten tar emot och det den svarar.

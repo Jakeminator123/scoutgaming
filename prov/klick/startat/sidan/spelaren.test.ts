@@ -1,6 +1,7 @@
 // Spelarens väg genom den startade webben: lobbyn, registreringen och bordet: node verktyg/prov.ts prov/klick/startat/sidan
-// Resten av startprogrammet står i start.test.ts och studion.test.ts, som startar var sitt eget. De tre ligger bredvid varandra i
-// bokstavsordning, så att de hamnar i var sitt jobb i CI. Lösenorden finns bara i minnet, och inget fel får visa dem.
+// Resten av startprogrammet står i start.test.ts och i ../studion/studion.test.ts, som startar var sitt eget. De två i den här
+// mappen ligger bredvid varandra i bokstavsordning, så att de hamnar i var sitt jobb i CI. Lösenorden finns bara i minnet, och
+// inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';

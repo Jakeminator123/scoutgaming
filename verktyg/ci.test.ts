@@ -189,7 +189,7 @@ test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () =
     if (delar.includes('hel')) assert.deepEqual(delar, ['hel'], grund);
     else assert.deepEqual(delar.toSorted(), delar.map((_, i) => `${i + 1}/${delar.length}`), grund);
   }
-  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'npm run bygg']);
+  assert.deepEqual([...perKommando.keys()].sort(), ['node prov/databas/kor.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'node verktyg/prov.ts prov/klick/startat/studion', 'npm run bygg']);
 });
 
 // Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
@@ -221,7 +221,7 @@ test('jobbet spelserver kör skriptet för avbilden, och skriptets längsta tid 
 });
 
 // npm run kontroll kör inte proven i Chrome. Stryks klickjobben finns ingen annan som märker det.
-const KLICK = ['prov/klick/startat/bordet', 'prov/klick/startat/sidan', 'prov/klick/startat/film'];
+const KLICK = ['prov/klick/startat/bordet', 'prov/klick/startat/sidan', 'prov/klick/startat/studion', 'prov/klick/startat/film'];
 
 // Jobbet kod hoppar över hela startat/, så en fil utanför jobbens mappar hade aldrig körts i CI.
 test('varje provfil i prov/klick/startat körs av precis ett av jobben', () => {
@@ -275,6 +275,40 @@ test('två provfiler som startar allt hamnar aldrig i samma klickjobb', () => {
   assert.ok(STARTAR_ALLT.length >= 3);
 });
 
+// Budgeten ur nystart/etapp-6/plan-6-1.md, avsnitt 6. Den prövas mot tiderna som är mätta i CI, aldrig mot klockan: en långsam maskin
+// fäller alltså ingenting här. Ett nytt fall i studion mäts och får en rad. Ryms det inte delas filen och jobbet.
+test('studions klickprov ryms i sin budget: varje flöde är mätt, högst 30 sekunder, och jobbet högst 200', () => {
+  const FLODE = 30;
+  const JOBBET = 200;
+  const avsnitt = /^### Uppmätt tid för studion\n([^]*?)(?=^##)/m.exec(readFileSync(join(REPOT, 'prov/klick/LAS-MIG.md'), 'utf8').replaceAll('\r\n', '\n'))?.[1] ?? '';
+  const rader = [...avsnitt.matchAll(/^\| (.+) \| (\d+(?:,\d+)?) \|$/gm)].map(([, namn = '', tid = '']) => [namn, Number(tid.replace(',', '.'))] as const);
+  const tider = new Map(rader);
+  assert.equal(tider.size, rader.length, 'Två rader har samma namn.');
+  const ta = (namn: string): number => {
+    const tid = tider.get(namn);
+    tider.delete(namn);
+    return tid ?? assert.fail(`"${namn}" har ingen rad i Uppmätt tid för studion i prov/klick/LAS-MIG.md. Skriv in sekunderna ur loggen.`);
+  };
+  const utanfor = ta('Hämtningen och `npm ci`') + ta('Starten med bygget, och stängningen');
+  const jobb = STARTAR_ALLT.map(({ id, startar }) => ({ id, filer: startar.filter((fil) => fil.startsWith('prov/klick/startat/studion/')) })).filter(({ filer }) => filer.length > 0);
+  assert.ok(jobb.length > 0);
+  for (const { id, filer } of jobb) {
+    let summa = utanfor;
+    for (const fil of filer) {
+      const kod = readFileSync(join(REPOT, fil), 'utf8');
+      const namnen = [...kod.matchAll(/^test\('([^'\n]+)'/gm)].map(([, namn = '']) => namn);
+      assert.equal(namnen.length, kod.match(/\btest\(/g)?.length, `${fil}: skriv varje prov som test('namnet' längst till vänster, så att det går att räkna.`);
+      for (const namn of namnen) {
+        const tid = ta(namn);
+        assert.ok(tid > 0 && tid <= FLODE, `"${namn}" tar ${tid} sekunder, och högst ${FLODE} får plats. Dela flödet.`);
+        summa += tid;
+      }
+    }
+    assert.ok(summa <= JOBBET, `${id} tar ${summa.toFixed(1)} sekunder, och högst ${JOBBET} får plats. Dela filen och jobbet.`);
+  }
+  assert.deepEqual([...tider.keys()], [], 'Raderna hör inte till något prov.');
+});
+
 // Skydden: varje fil för sig, i det riktiga repot. Jobben som startar allt letas upp utan planens hjälp.
 const SKYDDAT: { mapp: string; varfor: string; spelservern: boolean }[] = [
   { mapp: 'grund/planbok', varfor: 'pengar', spelservern: true },
@@ -320,6 +354,18 @@ test('allt som styr proven själva ger alla jobb, och det gör också ett nytt p
     if (/^(?:\.github|\.githooks|verktyg)\/.*\.(?:yml|ts)$|^[^/]+\.(?:ts|json)$|^\.dockerignore$/.test(fil) && fil !== 'granser.json') assert.deepEqual(valjJobb(repot, [fil]).jobb, alla, fil);
   }
   for (const fil of ['nytt/paket/index.ts', 'grund/nytt/index.ts', '.github/actions/ny/action.yml']) assert.deepEqual(valjJobb(repot, [fil]).jobb, alla, fil);
+});
+
+test('varje fil i studion och varje steg i dess klickprov startar jobbet klick-studion, och spelarens steg gör det inte', () => {
+  const filer = (repot.filerI.get('ytor/studio') ?? []).filter((fil) => !/\.test\.ts$|\/prov\//.test(fil));
+  assert.ok(filer.length > 0);
+  const stegen = [...repot.finns].filter((fil) => fil.startsWith('prov/klick/startat/studion/'));
+  assert.ok(stegen.length > 0);
+  for (const fil of [...filer, 'ytor/studio/ny.ts', ...stegen]) assert.ok(valjJobb(repot, [fil]).jobb.includes('klick-studion'), fil);
+  const handen = 'prov/klick/startat/sidan/handen.ts';
+  assert.ok(repot.finns.has(handen));
+  const { jobb } = valjJobb(repot, [handen]);
+  assert.ok(jobb.some((id) => id.startsWith('klick-sidan-')) && !jobb.includes('klick-studion'), jobb.join());
 });
 
 // Webben står inte här: prov/hand/historiken.test.ts läser dess historik mot en databas, så webben ger databasjobb.
