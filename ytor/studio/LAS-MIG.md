@@ -446,6 +446,7 @@ Vid trycket tar webbläsaren en bild av 3D-scenen och skickar den. Den hör seda
 - **Är valen redan utlagda** tas ingen bild, för då blir det ingen ny utläggning.
 - **Formen** är JPEG, 1280 gånger 720, högst 1 MB: `STILLBILD` i `scenrutter.ts`. Servern läser den ur innehållet och väljer själv typ och sökväg. Om bilden är svart prövas bara i webbläsaren.
 - **En dealer med en person får ingen bild,** vad grinden än säger, för filen är publik.
+- **Varje anrop får en egen fil,** genom ett slumpat tal som servern lägger i en kommentar i bilden. Nekas ett anrop tar städningen därför aldrig ett annat anrops fil, utan något lås. Skickas två bilder samtidigt får den andra 409 `inaktuell`, och scenen har den första.
 - **`data-scen`** på ytan är `hamtar`, `klar` eller `ingen`. Klickprovet väntar på den.
 
 ## Ladda upp en fil

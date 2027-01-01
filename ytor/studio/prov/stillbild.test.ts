@@ -6,8 +6,10 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { crc32, deflateSync } from 'node:zlib';
 import { type BlobKlient, type Fil, filsokvag } from '@scout/grund-filer';
+import { lasBildform } from '@scout/grund-filer/bildform';
 import { lasStillbild, STORSTA_BILDKROPP } from '../app/api/scener/indata.ts';
 import { lasBildlager } from '../lagg-ut/bildlager.ts';
+import { medEgetTal } from '../lagg-ut/stillbild.ts';
 import { STILLBILD } from '../scenrutter.ts';
 
 /** Riktiga huvuden och påhittade bildpunkter: servern avkodar aldrig bilden. `antal` är byten i svepningen. */
@@ -59,8 +61,25 @@ test('den största bilden går igenom och får plats i kroppen, och en byte till
   const fyllnad = STILLBILD.storst - jpeg(STILLBILD.bredd, STILLBILD.hojd, 0).length;
   const storst = { revision: Number.MAX_SAFE_INTEGER, bild: som64(jpeg(STILLBILD.bredd, STILLBILD.hojd, fyllnad)) };
   assert.equal(lasStillbild(storst)?.bild.byteLength, STILLBILD.storst);
+  assert.equal(medEgetTal(lasStillbild(storst)!.bild).byteLength, 1_000_000);
   assert.ok(Buffer.byteLength(JSON.stringify(storst)) <= STORSTA_BILDKROPP);
   assert.throws(() => lasStillbild({ revision: 1, bild: som64(jpeg(STILLBILD.bredd, STILLBILD.hojd, fyllnad + 1)) }), { kod: 'for_stor', status: 413 });
+});
+
+test('varje anrop får sin egen bild: samma mått och innehåll, ett eget tal efter appdelarna, och aldrig samma avtryck', () => {
+  // Som webbläsaren skriver den: JFIF först och en appdel till.
+  const medAppdelar = Buffer.concat([RATT.subarray(0, 2), Buffer.from([0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xe2, 0, 3, 7]), RATT.subarray(2)]);
+  for (const [bild, vid] of [[RATT, 2], [medAppdelar, 13]] as const) {
+    // En vy mitt i en större buffert, som Node ger för en liten bild.
+    const vy = new Uint8Array(Buffer.concat([Buffer.alloc(3), bild])).subarray(3);
+    const [ett, tva] = [Buffer.from(medEgetTal(vy)), Buffer.from(medEgetTal(vy))];
+    for (const en of [ett, tva]) {
+      assert.deepEqual(lasBildform(en), { contentType: 'image/jpeg', bredd: STILLBILD.bredd, hojd: STILLBILD.hojd });
+      assert.deepEqual(en.subarray(vid, vid + 4), Buffer.from([0xff, 0xfe, 0, 18]));
+      assert.deepEqual(Buffer.concat([en.subarray(0, vid), en.subarray(vid + 20)]), bild);
+    }
+    assert.notDeepEqual(ett, tva);
+  }
 });
 
 // Lagret ----------------------------------------------------------------------------------------------------------

@@ -40,8 +40,11 @@ export type Kvittosvar = { namn: string; utlaggning: number; ny: boolean; bolag:
 /** 422 när scenen inte går att lägga ut. Varje brist är en mening. */
 export type Bristsvar = { kod: 'ofullstandig'; brister: string[]; begaran: string };
 
-/** Scenens bild i punkter, och det mesta den får väga i byte. Servern läser måtten ur innehållet. */
-export const STILLBILD = { bredd: 1280, hojd: 720, storst: 1_000_000 } as const;
+/**
+ * Scenens bild i punkter, och det mesta den får väga i byte: 1 MB med de 20 som servern lägger till, se lagg-ut/stillbild.ts. Servern
+ * läser måtten ur innehållet.
+ */
+export const STILLBILD = { bredd: 1280, hojd: 720, storst: 999_980 } as const;
 /**
  * Kroppen till POST /studio/api/scener/[scen]/stillbild, före Lägg ut. `bild` är en JPEG i STILLBILD:s mått som base64, utan
  * `data:` före. `revision` är sparningen som bilden visar.

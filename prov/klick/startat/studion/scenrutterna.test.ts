@@ -627,8 +627,20 @@ test('den nya versionen får sparningens bild, den gamla behåller sin, och utan
   assert.notEqual(tva, forsta);
   for (const en of [ett, tva]) assert.ok(bildlagret.sokvagar().includes(String(en)));
 
-  // Som i molnet innan lagret finns.
+  // Lagret tar emot bilden men svarar inte. Då läggs ingen rad in, och filen städas.
   revision = await bytBord(id, 'med bild', 'nattbla', revision);
+  const [natet, filerna] = [globalThis.fetch, bildlagret.sokvagar()];
+  let uppe = 0;
+  const tappat = t.mock.method(globalThis, 'fetch', async (...fraga: Parameters<typeof fetch>) => {
+    const svaret = await natet(...fraga);
+    uppe = Math.max(uppe, bildlagret.sokvagar().length);
+    return fraga[1]?.method === 'DELETE' ? svaret : Promise.reject(new Error('Svaret tappades.'));
+  });
+  assert.deepEqual(await laggBild('utvecklare', id, { revision, bild: provbild(5) }), nej(503, 'lagring'));
+  tappat.mock.restore();
+  assert.deepEqual([uppe, bildlagret.sokvagar()], [filerna.length + 1, filerna]);
+
+  // Som i molnet innan lagret finns.
   delete process.env.FILLAGER;
   try {
     assert.deepEqual(await laggBild('utvecklare', id, { revision, bild: provbild(5) }), nej(503, 'lagring'));
@@ -655,12 +667,10 @@ test('två bilder samtidigt ger en, och sparas scenen om under tiden blir det in
       bildlagret.lage.fore = null;
     }
   };
-  for (const [namn, bilder, andra] of [
-    ['två olika bilder', [provbild(6), provbild(7)], nej(409, 'inaktuell')], ['två lika bilder', [provbild(8), provbild(8)], SPARAD_BILD],
-  ] as const) {
+  for (const [namn, bilder] of [['två olika bilder', [provbild(6), provbild(7)]], ['två lika bilder', [provbild(8), provbild(8)]]] as const) {
     const id = await nyKlar(namn);
     const fore = bildlagret.sokvagar();
-    assert.deepEqual(await samtidigt(id, bilder), [SPARAD_BILD, andra], namn);
+    assert.deepEqual(await samtidigt(id, bilder), [SPARAD_BILD, nej(409, 'inaktuell')], namn);
     await utlagd(id, tryck([scout]));
     const nya = bildlagret.sokvagar().filter((en) => !fore.includes(en));
     assert.deepEqual(nya, await bilderna(id), `${namn}: bara versionens fil ligger kvar`);
@@ -679,6 +689,50 @@ test('två bilder samtidigt ger en, och sparas scenen om under tiden blir det in
   await utlagd(id, tryck([scout], 2));
   assert.deepEqual(await bilderna(id), [null]);
 });
+
+/**
+ * Det som håller kvar det lyckade anropet, som bildens PUT är framme för: innan det skriver raden läser det scenen, och innan det
+ * sparar läser det om sitt konto under kontots lås.
+ */
+const HALLER_KVAR: readonly [nar: string, las: string, varden: readonly unknown[]][] = [
+  ['före raden', 'LOCK TABLE studio.scenes', []], ['före commit', 'SELECT pg_advisory_xact_lock(8, hashtext($1))', [ID.konton.scout]],
+];
+for (const [nar, las, varden] of HALLER_KVAR) {
+  test(`nekas ett av två anrop med samma bild tar dess städning inte det andras fil, när det andra väntar ${nar}`, async () => {
+    const id = await nyKlar(`nekad ${nar}`);
+    const [fore, kropp] = [bildlagret.sokvagar(), { revision: 1, bild: provbild(10) }];
+    const [framme, grind] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    let laset: Awaited<ReturnType<typeof osparad>> | undefined;
+    // Den första bilden väntar framför lagret. Den andra går in, och fastnar sedan på låset.
+    bildlagret.lage.fore = async () => {
+      bildlagret.lage.fore = async () => void (laset = await osparad(admin, (tx) => tx.query(las, varden)));
+      framme.resolve();
+      await grind.promise;
+    };
+    try {
+      const nekat = laggBild('utvecklare', id, kropp);
+      await framme.promise;
+      const lyckat = laggBild('scout', id, kropp);
+      await steg.iKo(1);
+      // Utloggad under förarbetet: anropet nekas när dess bild är uppe, och städar klart medan det andra väntar.
+      await admin.query("DELETE FROM identity.sessions WHERE account_id = (SELECT account_id FROM identity.account_logins WHERE name_key = 'utvecklare-prov')");
+      kakor.delete('utvecklare');
+      grind.resolve();
+      assert.deepEqual(await nekat, nej(401, 'ej_inloggad'));
+      laset!.slapp();
+      assert.deepEqual(await lyckat, SPARAD_BILD);
+    } finally {
+      bildlagret.lage.fore = null;
+      grind.resolve();
+      laset?.slapp();
+      await laset?.klar;
+    }
+    await utlagd(id, tryck([scout]));
+    const nya = bildlagret.sokvagar().filter((en) => !fore.includes(en));
+    assert.deepEqual(nya, await bilderna(id), 'versionens fil ligger i lagret, och ingen annan');
+    assert.equal(nya.length, 1);
+  });
+}
 
 test('en utlagd scen sparas och läggs undan utan att bolagets version eller namn rörs, och det nya namnet når aldrig loggen', async (t) => {
   const loggen = medLogg(t);
