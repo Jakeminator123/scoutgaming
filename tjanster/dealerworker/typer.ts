@@ -28,7 +28,10 @@ export type Jobblager = Omit<PrivatLager, 'lamnaUt' | 'taBort'>;
 /** Fillagret för jobbet radera-person, och inget annat jobb. Att ta bort går inte att ångra. Allt slutar gälla som resten. */
 export type Raderingslager = Jobblager & Pick<PrivatLager, 'taBort'> & {
   readonly publikt: Pick<PubliktLager, 'taBort'>;
-  /** Sant när den publika adressen inte längre ger filen. Lokalt: när filen är borta ur lagret. */
+  /**
+   * Sant när den publika adressen inte längre ger filen, och falskt när den ger den än. Går det inte att säga blir det FilFel
+   * lagring. Lokalt: sant när filen är borta ur lagret.
+   */
   adressenNekar(sokvag: string, avbryt?: AbortSignal): Promise<boolean>;
 };
 
@@ -91,11 +94,16 @@ export type Mappar = {
 // Städningen ------------------------------------------------------------------------------------------------------
 
 /** Det enda städningen når i fillagret. En begärd fil kan ligga i båda lagren. Jobbkoderna får aldrig det här. */
-export type Stadlager = { readonly privat: Pick<PrivatLager, 'taBort'>; readonly publikt: Pick<PubliktLager, 'taBort'> };
+export type Stadlager = {
+  readonly privat: Pick<PrivatLager, 'taBort'>;
+  readonly publikt: Pick<PubliktLager, 'taBort'>;
+} & Pick<Raderingslager, 'adressenNekar'>;
 
 // Loggen ---------------------------------------------------------------------------------------------------------
 
 export const HANDELSER = [
+  /** Bara i produktionen, före startad: båda lagren i molnet är öppnade och prövade. */
+  'lagren_provade',
   'startad',
   /** Starten gick inte. kod säger varför. */
   'start_nekad',
@@ -118,7 +126,10 @@ export const HANDELSER = [
   'stadning_klar',
   /** Filer som inte gick att ta bort. kod säger varför och antal hur många. De tas nästa dygn. */
   'stadning_fel',
-  /** Den lokala filklienten mot en databas som inte är på den egna datorn. Då tas inget bort, och ingen person raderas. */
+  /**
+   * Fillagret och databasen hör inte ihop: lokala filer mot en databas på en annan dator, eller molnets lager mot en på den egna.
+   * Då tas inget bort, och ingen person raderas.
+   */
   'stadning_avstangd',
   /** Ett fel som ingen fångade i processen. */
   'krasch',

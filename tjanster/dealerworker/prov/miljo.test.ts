@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
 import { lasMiljo, personfilerOppna, Startfel } from '../miljo.ts';
+import { ANNAT_PROJEKT, FORVAXLAD, MOLNMILJO } from './pahittat-moln.ts';
 
 const REPOT = resolve(import.meta.dirname, '../../..');
 // Provadressen sätts ihop av delar, så att ingen rad i repot ser ut som en riktig inloggning.
@@ -17,10 +18,14 @@ const HEL = {
 };
 type Namn = keyof typeof HEL;
 const NAMNEN = Object.keys(HEL) as Namn[];
+const { DEALERWORKER_FILMAPP: _, ...UTAN_FILMAPP } = HEL;
+/** En hel miljö i produktionen. */
+const MOLN = { ...UTAN_FILMAPP, ...MOLNMILJO };
+const nyckelMed = (...delar: string[]): string => ['vercel', 'blob', ...delar].join('_');
 
 /** Starten nekas med variabelns namn, och inget av det som stod i miljön syns någonstans i felet. */
-function nekas(byten: Partial<Record<Namn, string | undefined>>, namn: Namn, text: RegExp): void {
-  const miljo = { ...HEL, ...byten };
+function nekas(byten: NodeJS.ProcessEnv, namn: string, text: RegExp, hel: NodeJS.ProcessEnv = HEL): void {
+  const miljo = { ...hel, ...byten };
   assert.throws(() => lasMiljo(miljo), (fel) => {
     assert.ok(fel instanceof Startfel);
     assert.equal(fel.kod, 'miljo');
@@ -29,14 +34,14 @@ function nekas(byten: Partial<Record<Namn, string | undefined>>, namn: Namn, tex
     assert.equal(fel.cause, undefined);
     // Stacken bär filernas egna sökvägar, så där prövas bara det som är hemligt.
     for (const varde of Object.values(miljo)) if (varde?.trim()) assert.ok(!fel.message.includes(varde), fel.message);
-    assert.doesNotMatch(inspect(fel, { showHidden: true }), /hemlig|example\.test/);
+    assert.doesNotMatch(inspect(fel, { showHidden: true }), /hemlig|example\.test|privatprov|publiktprov|annatprov/i);
     return true;
   });
 }
 
 test('en hel miljö ger adressen och de två mapparna, och övriga variabler följer inte med', () => {
   assert.deepEqual(lasMiljo({ ...HEL, ANNAN_NYCKEL: 'hemligt' }), {
-    databas: HEL.DEALERWORKER_DATABAS_URL, mapp: HEL.DEALERWORKER_MAPP, filmapp: HEL.DEALERWORKER_FILMAPP,
+    databas: HEL.DEALERWORKER_DATABAS_URL, mapp: HEL.DEALERWORKER_MAPP, filer: { slag: 'lokalt', filmapp: HEL.DEALERWORKER_FILMAPP },
   });
 });
 
@@ -92,4 +97,66 @@ test('bara exakt ja öppnar grinden för filer med en verklig person', () => {
   assert.equal(personfilerOppna({}), false);
   for (const varde of ['', ' ', 'nej', 'JA', 'Ja', ' ja', 'ja ', 'jaa', 'true', '1']) assert.equal(personfilerOppna({ PERSONFILER_OPPNA: varde }), false, `"${varde}"`);
   assert.equal(personfilerOppna({ PERSONFILER_OPPNA: 'ja' }), true);
+});
+
+test('i produktionen ger de fyra variablerna molnets lager', () => {
+  assert.deepEqual(lasMiljo({ ...MOLN, ANNAN_NYCKEL: 'hemligt', DEBUG_NIVA: '1', EGEN_BLOB_MAPP: 'hemligt' }), {
+    databas: HEL.DEALERWORKER_DATABAS_URL,
+    mapp: HEL.DEALERWORKER_MAPP,
+    filer: {
+      slag: 'molnet', privatNyckel: MOLNMILJO.DEALERWORKER_PRIVAT_NYCKEL, publikNyckel: MOLNMILJO.DEALERWORKER_PUBLIK_NYCKEL, publikVard: MOLNMILJO.DEALERWORKER_PUBLIK_VARD,
+    },
+  });
+});
+
+test('i produktionen krävs alla fyra, och en nyckel måste ha leverantörens form', () => {
+  for (const namn of ['DEALERWORKER_PRIVAT_NYCKEL', 'DEALERWORKER_PRIVAT_VARD', 'DEALERWORKER_PUBLIK_NYCKEL', 'DEALERWORKER_PUBLIK_VARD'] as const) {
+    for (const varde of [undefined, '', '  ']) nekas({ [namn]: varde }, namn, /saknas\.$/, MOLN);
+    if (namn.endsWith('_VARD')) continue;
+    for (const varde of ['hemligt', nyckelMed('rw', '', 'hemligt'), nyckelMed('rw', 'a-b', 'hemligt'), nyckelMed('client', 'Annat', 'hemligt'), `${MOLN[namn]}\n`]) {
+      nekas({ [namn]: varde }, namn, /är inte en nyckel till ett av leverantörens lager/, MOLN);
+    }
+  }
+});
+
+test('två nycklar till samma lager nekas, hur lagrets id än är skrivet', () => {
+  const privat = MOLN.DEALERWORKER_PRIVAT_NYCKEL;
+  const lager = privat.split('_')[3]!;
+  for (const publik of [privat, nyckelMed('rw', lager, 'annan-hemlig'), nyckelMed('rw', lager.toLowerCase(), 'annan-hemlig'), nyckelMed('rw', lager.toUpperCase(), 'annan-hemlig')]) {
+    // Värden följer den publika nyckeln, så det är bara lagret som är fel.
+    nekas({ DEALERWORKER_PUBLIK_NYCKEL: publik, DEALERWORKER_PUBLIK_VARD: FORVAXLAD.DEALERWORKER_PUBLIK_VARD }, 'DEALERWORKER_PUBLIK_NYCKEL', /hör till samma lager/, MOLN);
+  }
+});
+
+test('värden måste vara den som nyckelns lager har, i båda lagren', () => {
+  for (const [namn, atkomst, fel] of [['DEALERWORKER_PRIVAT_VARD', 'private', 'public'], ['DEALERWORKER_PUBLIK_VARD', 'public', 'private']] as const) {
+    const vard = MOLN[namn];
+    for (const varde of [
+      FORVAXLAD[namn], `https://${vard}`, `${vard}/`, `${vard}.example.test`, vard.toUpperCase(), vard.replace(`.${atkomst}.`, `.${fel}.`), 'hemlig.example.test',
+    ]) {
+      nekas({ [namn]: varde }, namn, /är inte värden till lagret/, MOLN);
+    }
+  }
+});
+
+test('en privat nyckel till ett annat projekts privata lager nekas, för där ser varje fil ut att vara borta', () => {
+  nekas(ANNAT_PROJEKT, 'DEALERWORKER_PRIVAT_VARD', /är inte värden till lagret som DEALERWORKER_PRIVAT_NYCKEL hör till/, MOLN);
+});
+
+test('i produktionen nekas den lokala filmappen och varje namn som leverantörens paket läser själv, också tomma', () => {
+  for (const varde of [HEL.DEALERWORKER_FILMAPP, '']) nekas({ DEALERWORKER_FILMAPP: varde }, 'DEALERWORKER_FILMAPP', /bara på den egna datorn/, MOLN);
+  for (const namn of [
+    'BLOB_READ_WRITE_TOKEN', 'BLOB_STORE_ID', 'VERCEL_BLOB_API_URL', 'NEXT_PUBLIC_VERCEL_BLOB_API_URL', 'VERCEL_BLOB_RETRIES', 'VERCEL_BLOB_PROXY_THROUGH_ALTERNATIVE_API',
+    'DEBUG', 'NEXT_PUBLIC_DEBUG',
+  ]) for (const varde of ['hemligt', '']) nekas({ [namn]: varde }, namn, /läses av leverantörens paket/, MOLN);
+});
+
+test('bara exakt production ger molnets lager, och annars läses molnets variabler aldrig', () => {
+  for (const NODE_ENV of [undefined, '', 'development', 'test', 'Production', 'production ']) {
+    const miljo: NodeJS.ProcessEnv = { ...HEL, NODE_ENV, BLOB_READ_WRITE_TOKEN: 'hemligt', DEBUG: 'hemligt' };
+    for (const namn of Object.keys(MOLNMILJO)) {
+      if (namn !== 'NODE_ENV') Object.defineProperty(miljo, namn, { enumerable: true, get: () => assert.fail(`${namn} lästes`) });
+    }
+    assert.deepEqual(lasMiljo(miljo).filer, { slag: 'lokalt', filmapp: HEL.DEALERWORKER_FILMAPP }, `"${NODE_ENV}"`);
+  }
 });

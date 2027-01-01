@@ -153,7 +153,7 @@ Varje fel är ett `FilFel` med en fast kod och en status, se `fel.ts`. `lamnaUt`
 
 ### Lagret i molnet
 
-Inget är inkopplat i någon tjänst än. En tjänst skapar lagren så här, med en nyckel per lager ur sin egen miljö:
+[Dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#molnets-lager) är inkopplad, och studion är det inte än. En tjänst skapar lagren så här, med en nyckel per lager ur sin egen miljö:
 
 ```ts
 const privat = skapaPrivatLager({ klient: async () => skapaPrivatKlient(), nyckel: () => privatNyckel });
