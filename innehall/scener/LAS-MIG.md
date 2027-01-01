@@ -4,8 +4,8 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 
 | Dörr | Gör |
 |---|---|
-| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse`. `Spelscen` är scenen till spelarens bord, med `Scenrorelse`, och `Scenbyte` är bolagets val |
-| `./kontroll` | `provaBordsscen` prövar scenens form, och `provaSpelscen` också filerna och rörelserna. `provaScen` säger om en låst scen får läggas ut. `scenbrister` är bristerna i själva versionen. En tom lista betyder godkänt |
+| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse`. `Spelscen` är scenen till spelarens bord, med `Scenrorelse`, och `Scenbyte` är bolagets val. `Scenutkast`, `Sparadscen`, `Scenpost` och `Sparsvar` är studions egna och når aldrig spelaren |
+| `./kontroll` | `provaBordsscen` prövar scenens form, och `provaSpelscen` också filerna och rörelserna. `provaScen` säger om en låst scen får läggas ut. `scenbrister` är bristerna i själva versionen. `provaUtkast` prövar att ett utkast är exakt fem koder. En tom lista betyder godkänt |
 | `./lagring` | Läsningarna och skrivningen nedan. Bara för servern |
 | `./startscen` | `STARTSCEN`: den första scenens fasta id, version och namn |
 
@@ -26,6 +26,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 | `lasAllaScener` | Alla aktiva scener. **Bara för chefens sidor**: listan säger inget om vilket bolag som har vad |
 | `lasBolagsval` | Dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig |
 | `lasStudioval` | Alla bakgrunder, bord, skor och slaskar, också de som ingen scen har än. **Bara rollen `studio`**: `webb` nekas av databasen (`42501`) |
+| `lasScenposter` | Studions scener med namn, utkast, läge och den låsta versionen, den nyaste först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. **Bara rollen `studio`** |
 
 - **`null` från `lasPublikScen`** betyder att versionen inte finns eller inte går att visa: något som krävs saknas eller har fel form. Visa bordets reservbild, aldrig ett fel med tekniska ord. Saknas bara stillbilden, telefonbilden eller stolen är det fältet tomt och scenen kvar.
 - **`lasPublikScen` prövar inte behörighet**, tilldelning, granskning eller status. Ett spel som redan använder scenen fortsätter, också när scenen är återkallad. Den som anropar har redan prövat spelaren.
@@ -41,6 +42,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - **`lasScenval`, `lasAllaScener` och `lasPublikScen` prövar inte rättigheten.** Listorna ger stillbilden också för en spärrad dealer, med märket `blocked`. Listornas bild visas därför aldrig för en spelare.
 - En filmdealer vars film är borta, eller vars alla klipp är underkända, är kvar som val. Detsamma gäller en docka vars bakade rörelser är borta. `provaScen` nekar en sådan docka, och tills vidare alla filmer.
 - **I `lasStudioval`** är bakgrundens bild telefonens om den finns, annars den stora. En bakgrund vars stora bild är borta eller saknar adress är inte med, och ett bord utan 3D-fil har `fil: null`. Ordningen är namnet och sedan id:t. Källa, licens och person följer aldrig med.
+- **Läget i `lasScenposter`** räknas ur raderna: `utlagd` när scenen har en låst version och minst ett bolag har den, och `andrad` när den dessutom har ett utkast som inte är lika med `utlagt`, eller ett namn som väntar. Om valen går att välja längre avgör studion, som har utbudet.
 - Id:n ska ha databasens form. Något annat är ett fel och ger inget tomt svar, utom i `lasPublikScen`, som svarar null.
 - SQL står bara i `lagring.ts`. `ur-rad.ts` gör raderna till svar och är ingen dörr.
 - Scenversionens kolumn `placement` bär `mattversion`, `platsversion` och för en docka `riggversion`. Inget annat därur följer med ut. Stolen behöver en rad i `studio.table_props` med samma fil som scenens.
@@ -108,6 +110,11 @@ Rollen `studio` skriver. Den som anropar äger transaktionen och rullar tillbaka
 | `skapaScen` | En scen utan version. Samma namn en gång till ger `fanns`, ett annat ger `inaktuell` (409) |
 | `frysStillbild` | En låst version av slaget stillbild. Samma innehåll en gång till ger `fanns`, annat innehåll ger `inaktuell` |
 | `frysDocka` | Samma sak för en docka: dealerns version, numret på bakningen och schemats version |
+| `skapaUtkast` | En ny scen med namn och utkast, till studion. Finns id:t svarar den `oforandrat` eller `krock` |
+| `sparaUtkast` | Scenens namn och utkast, om `expectedRevision` stämmer. Annars `krock` med det sparade |
+| `sattScenlage` | Lägger undan scenen eller tar tillbaka den. Revisionen ändras inte |
+
+För `frysStillbild` och `frysDocka`:
 
 - Båda låser stolens och stillbildens filer, skriver raden, låser scenens alla filer och prövar den sedan, i samma transaktion. En raderad fil ger `saknas` (404), och en scen med en brist ger `ogiltigt` (422). Det gör också en ny version som är spärrad. Scenen prövas också när den fanns, men en rörelse som har spärrats efteråt ger ändå `fanns`. Låset läser databasfil `066`, så en tjänst som anropar dem har `66` i sitt `kravSchema()`.
 - **Båda tar först personernas lås delat och sedan dealrarnas ensamt,** i id-ordning: den nya dealern och alla som scenens versioner har. Så väntar de också in ett bolag som lägger ut en äldre version med en annan dealer. En scen som bara har haft stillbilder har inget lås att ta. Tar den som anropar bolagens lås ska det ske före.
@@ -117,5 +124,19 @@ Rollen `studio` skriver. Den som anropar äger transaktionen och rullar tillbaka
 - En scen och en begäran att radera en av dess filer går aldrig igenom båda. Den som kommer sist väntar och nekas: begäran med `anvands`, scenen med `saknas`. Fastnar de i varandra avbryter databasen en av dem (`40P01`), och anropet går att göra om. Låset är `lasScenensFiler` i `grund/filer`, och varje ny väg som låser en scen tar det.
 - `mattversion` och `platsversion` tas ur `innehall/bord`. Höjs någon av dem är startscenen inte längre samma innehåll: höj då versionen i `startscen.ts`.
 - Vem som skapade scenen räknas inte som innehåll.
+
+### Studions utkast
+
+`studio.scenes.draft` är valen i steg 4 med samma korta koder som i adressen. Där kan också stå `utlagt`, utkastet som senast lades ut, och `namn`, ett nytt namn som väntar. En scen som låstes utanför studion har ett tomt utkast.
+
+- **En sparning rör aldrig en låst version.** Bolagen har kvar den, och `utlagt` bevaras.
+- **Har scenen en låst version väntar ett nytt namn i utkastet.** Kolumnen `label` är det som chefen och bolagen läser, och *Nytt spel* föreslår den som spelets namn. Studions läsningar ger namnet som väntar. Den som lägger ut scenen skriver `label` och `utlagt` och tar bort `namn`, i samma transaktion som versionen.
+- **`skapaScen` jämför med `label`.** Startinnehållet går därför att köra igen efter ett nytt namn i studion, men inte efter att scenen har lagts ut med det.
+- **Raderas en person töms varje scen vars utkast nämner personens dealer,** också en utlagd scen som aldrig har visat personen. Bolagen kan då inte välja den i nya spel, och det går inte att ångra. Regeln står i databasfil `068`. Den tar inte heller bort ett `namn` som väntar i en scen som har visat personen förut och sedan bytt dealer.
+- **Samma innehåll är aldrig en krock.** Det ger `oforandrat` utan skrivning, också med en gammal revision. Annat innehåll med fel revision ger `krock`, och `scen` i svaret är det sparade.
+- Namnet sparas rensat, med `renatNamn`. Heter en person i listan så blir svaret `personens_namn` (409): raderingen når bara scener som har visat personen eller vars utkast nämner dealern.
+- En filmdealer står i utkastet som sitt id, så att raderingen hittar det. En som är okänd, pensionerad eller vars person raderas ger `ogiltigt` (422). Fick dealern en person under väntan blir svaret `inaktuell` (409): gör om.
+- Låsen tas i ordningen personen och dealern delat, sedan scenens rad. Den som anropar tar kontots sist.
+- En okänd och en raderad scen ger `saknas` (404). Inget fel bär namnet.
 
 Proven som läser databasen körs med `node prov/databas/kor.ts innehall/scener`.
