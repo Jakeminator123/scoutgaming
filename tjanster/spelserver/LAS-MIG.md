@@ -6,9 +6,10 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 |---|---|
 | `start.ts` | Processen. Den enda filen som läser miljön och kopplar in slumpen |
 | `server.ts` | Dörren `@scout/tjanster-spelserver`: `skapaSpelserver`, alltid med de riktiga delarna. Den enda filen med `createServer` |
-| `rutter.ts` | De fem vägarna över HTTP, var och en `skyddad()` eller `oppen()` |
+| `rutter.ts` | De sex vägarna över HTTP, var och en `skyddad()` eller `oppen()` |
 | `spellista.ts` | En post per speltyp. Den enda filen som importerar `@scout/spel-*` som kod |
 | `skobevis.ts` | Chefens och bolagets rutt för skons bevis, med samma fråga och samma svar |
+| `bokkontroll.ts` | Driftkontrollen av bokföringen: när den går, det senaste utfallet och chefens rutt |
 | `miljo.ts`, `startkontroll.ts` | Prövningen av miljön, databasen och den egna servern före start |
 | `uppgradering.ts` | `kopplaServer`: ingressen före varje anrop och varje uppgradering. Den enda lyssnaren på `request` och `upgrade` |
 | `avstangning.ts` | Ordningen vid stopp |
@@ -92,6 +93,7 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 | `POST /api/shared-room/<bord>/command` | Spelaren | Kommandot, högst 16 384 byte JSON. Koderna står i [blackjackens kontrakt](../../spel/blackjack/LAS-MIG.md) |
 | `GET /api/shared-room/<bord>/skobevis` | Scouts chef med `skobevis.lasa` | `{ skor, vald }` för alla bord. Utan fråga är `vald` `null`, och med `?sko=<sko>` är det skons redovisning |
 | `GET /api/shared-room/<bord>/bolagsbevis` | Bolagets administratör och läsare | Samma svar och samma fråga, men bara för bolagets egna bord |
+| `GET /api/drift/bocker` | Scouts chef med `oversikt.lasa` | `{ senast: { vid, avvikelser } \| null, misslyckad }`, se [Bokföringen](#bokföringen) |
 | `GET /shared-room/<bord>` som uppgradering | Spelaren | Kanalen, bara för läsning. Utan ett riktigt handslag 426 |
 
 ### Skons bevis
@@ -103,6 +105,17 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 - En trasig fråga stannar i ingressen med 421. Ett fel i läsningen är 503 `bordet_otillgangligt`.
 - **Ett skobevis läses åt gången** i hela processen, för chefen och bolagen tillsammans, och åtta får vänta. Läsningen av en vald sko bär alla bords rader under skons tid, högst 10 000, och utan kön kunde ett bolag göra spelet långsamt för de andra. Är kön full är svaret 503 `bordet_otillgangligt`: fråga igen senare, och fråga efter en sko i taget.
 - Bolagets väg kräver att rollen `spelserver` får läsa `identity.operator_memberships`, se [rollerna](../../grund/databas/LAS-MIG.md). Saknas rätten svarar bara den vägen 503.
+
+### Bokföringen
+
+Spelservern kör plånbokens `kontrolleraBocker` över alla spelare, och webben visar utfallet på chefens driftrad.
+
+- **När:** en minut efter starten, sedan en timme efter varje kontroll som stämde. Efter en avvikelse eller ett fel går nästa efter tio minuter. Väntan börjar när kontrollen är klar, så en långsam kontroll får aldrig en till i kö.
+- **Kontrollen ändrar och stannar inget.** Den går i en läsande ögonblicksbild, där databasen nekar varje skrivning. Det enda låset är det som varje `SELECT` tar, och den använder en av poolens anslutningar.
+- **Ett fel är ett utfall.** `misslyckad` är då tiden för försöket, och `senast` är kvar från kontrollen före: en avvikelse försvinner inte för att databasen var borta. Tar kontrollen över 15 sekunder avbryter databasen den, och då är utfallet också ett fel.
+- **Svaret och loggen har bara antalet.** Vilken spelare, runda och summa det gäller ger `kontrolleraBocker` för den som kör den mot databasen.
+- **Rutten läser bara minnet.** Att ladda om sidan startar ingen kontroll. Efter en omstart är `senast` `null` tills den första har gått, och två servrar under en utrullning har var sitt utfall.
+- En runda som pågår är ingen avvikelse. Har servern stått still mer än ett dygn mitt i en runda är den det tills rundan är avräknad, se [planboken](../../grund/planbok/LAS-MIG.md).
 
 Efter ett 503 på ett kommando vet klienten inte om det sparades. Den försöker igen med samma `commandId`.
 
@@ -167,6 +180,7 @@ En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och f
 | `kommando` | `op`, `provaMs`, `transaktionMs`, `omforsok` | 5 000 |
 | `kommando_fel` | `op`, `kod`, `status`, `efterCommit` | 500 |
 | `korning_fel` | `kod`, `bordId`, `orsak` | 500 |
+| `bokforing` | `utfall` (`stammer`, `avviker` eller `gick_inte`), `avvikelser`, `kod`, `tidMs` | 50 |
 | `konto_fel` | `rad`, kontonas egen tvättade rad, högst 4 000 tecken | 200 |
 | `karnsumma_saknas` | `kod` | 50 |
 | `start`, `stopp` | `steg`, `utfall`, `tidMs` | 50 |

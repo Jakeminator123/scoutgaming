@@ -130,7 +130,8 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 ## Chefens översikt
 
 - `app/chef/oversikten.ts` läser pengarna och `vantar.ts` det som väntar, var för sig med `lasKalla`. Går den ena inte att läsa står den andra kvar.
-- **Driftraden** överst säger *Spelet svarar* eller *Spelet svarar inte*. Den frågar bara spelserverns hälsa, i högst 1,5 sekunder, och säger inget om realtidskanalen.
+- **Driftraden** överst säger *Spelet svarar* eller *Spelet svarar inte*, och om bokföringen stämmer. Den frågar bara spelservern, i högst 1,5 sekunder, och säger inget om realtidskanalen. Orden väljs i `app/chef/driften.ts`.
+- **Bokföringen** kontrolleras av spelservern, se [dess LAS-MIG](../../tjanster/spelserver/LAS-MIG.md#bokföringen). Webben läser aldrig plånbokens tabeller för den, och visar bara antalet avvikelser. En hittad avvikelse står kvar tills en senare kontroll stämmer. Svarar en äldre spelserver står det att det inte går att se.
 - Aktiva spelare kommer ur `aktivaSpelare`, aldrig som en summa av bolagen: en spelare kan ha spelat hos två.
 - Ett borttaget bolag behåller sitt namn och sina pengar, men är ingen länk: dess sida finns inte. *Borttaget bolag* står bara när bolaget inte gick att läsa.
 - *Inget väntar* sägs bara när allt är läst. Ett avstängt bolag väntar inte på något.
@@ -280,7 +281,7 @@ Länken står vid varje spel som har lagts ut, hos chefen och hos bolaget, ocks�
 |---|---|
 | `app/chef/bolag/[bolag]/spel/[spel]/kortleken/`, `app/spelbolag/[bolag]/spel/[spel]/kortleken/` | De två sidorna. Bolagets går genom `medBolag('skobevis.lasa', …)` |
 | `delar/kortleken.ts` | Spelet och bordet ur databasen, `?sko=` ur adressen, raderna och svarets ord per yta |
-| `delar/spelservern.ts` | Anropen till spelservern: `spelservernSvarar` och `hamtaKortlekar` |
+| `delar/spelservern.ts` | Anropen till spelservern: `spelservernSvarar`, `hamtaBokkontroll` och `hamtaKortlekar` |
 | `delar/kortleksvy.tsx`, `texter/kortleken.ts` | Vyn och orden, lika för båda. Bara när en kortlek inte stämmer skiljer de: chefen hör av sig till utvecklaren, bolaget till Scout |
 
 - **Anropa spelservern i `rita`,** aldrig i det tredje argumentet: där är databasens transaktion öppen medan den svarar. Anropa den aldrig från webbläsaren: varje nej hade blivit ett fel i konsolen.

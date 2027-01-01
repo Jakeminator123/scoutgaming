@@ -192,6 +192,7 @@ export function latsadKanaltjanst(val: Partial<Kanaltjanst> = {}): Kanaltjanst {
     kommando: vantas('kommando'),
     skobevis: vantas('skobevis'),
     bolagsbevis: vantas('bolagsbevis'),
+    bokforing: vantas('bokforing'),
     ...val,
   };
 }
