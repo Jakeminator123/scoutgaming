@@ -310,11 +310,14 @@ test('allt som styr proven själva ger alla jobb, och det gör också ett nytt p
 
 // Webben står inte här: prov/hand/historiken.test.ts läser dess historik mot en databas, så webben ger databasjobb.
 test('det som bara syns ger inga databasjobb, och planer och kvitton ger bara kod', () => {
-  for (const fil of ['visning/scen3d/index.ts', 'ytor/studio/package.json']) {
-    assert.ok(repot.finns.has(fil), fil);
-    const { jobb } = valjJobb(repot, ['nystart/PLAN.md', fil]);
-    assert.ok(jobb.length > 1 && !jobb.some((id) => id.startsWith('databas-')), `${fil}: ${jobb.join()}`);
-  }
+  const studion = 'ytor/studio/package.json', scenen = 'visning/scen3d/index.ts';
+  assert.ok(repot.finns.has(studion) && repot.finns.has(scenen));
+  const { jobb } = valjJobb(repot, ['nystart/PLAN.md', studion]);
+  assert.ok(jobb.length > 1 && !jobb.some((id) => id.startsWith('databas-')), `${studion}: ${jobb.join()}`);
+  // Spelarens bord ritar scenen, och prov/hand spelar en hand genom klienten mot en databas och prövar att den aldrig rör pengar.
+  const scenens = valjJobb(repot, [scenen]);
+  assert.ok(scenens.jobb.some((id) => id.startsWith('databas-')), `${scenen}: ${scenens.jobb.join()}`);
+  assert.ok(scenens.databasmappar.length === 0 || scenens.databasmappar.includes('prov/hand'), scenens.databasmappar.join());
   assert.deepEqual(valjJobb(repot, ['nystart/PLAN.md', 'AGENTS.md', 'verktyg/LAS-MIG.md']).jobb, [ALLTID]);
 });
 

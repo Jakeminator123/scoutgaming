@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BORDSFIL, RUMSBILDER } from './filerna.ts';
+import { BORDSFIL, PUBLIKT, RUMSBILDER } from './filerna.ts';
 import { LAGERVAG } from './fillagret.ts';
 import { studiomiljo } from './studion.ts';
 import { webbmiljo } from './webben.ts';
@@ -10,15 +10,18 @@ const ARVT = Object.fromEntries([
   'WEBB_DATABAS_URL', 'STUDIO_DATABAS_URL', 'STUDIO_ADRESS', 'SCOUT_MIGRATOR_ADRESS', 'PUBLIK_ADRESS', 'VERCEL',
   'VERCEL_PROJECT_PRODUCTION_URL', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'INGRESS_LAGE', 'NODE_OPTIONS', 'NODE_ENV',
   'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_EXTRA_CA_CERTS', 'PORT', 'BORDSFIL', 'RUMSBILDER', 'FILLAGER', 'FILLAGER_NYCKEL', 'PERSONFILER_OPPNA',
+  'FILVARD', 'FILVAG',
 ].map((namn) => [namn, '1']));
 const DATORNS = { Path: 'program', SystemRoot: 'windows', TEMP: 'datorns' };
 const VAL = { adress: 'http://localhost:4440', databas: 'databasens adress', cafil: 'ca.crt' };
 const STUDIONS = { ...VAL, cafil: 'egen mapp/ca.crt', nyckel: 'n'.repeat(43) };
 const EGET = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
-const TOMMA = { INGRESS_LAGE: '', SPELSERVER_ADRESS: '', INGRESS_HEMLIGHET: '', STUDIO_ADRESS: '', VERCEL: '' };
+const TOMMA = { INGRESS_LAGE: '', SPELSERVER_ADRESS: '', INGRESS_HEMLIGHET: '', STUDIO_ADRESS: '', FILVARD: '', FILVAG: '', VERCEL: '' };
 
 test('webben ärver bara det som behövs för att starta en process', () => {
-  const vantad = { ...DATORNS, ...EGET, ...TOMMA, PUBLIK_ADRESS: VAL.adress, WEBB_DATABAS_URL: VAL.databas, NODE_EXTRA_CA_CERTS: VAL.cafil };
+  const vantad = {
+    ...DATORNS, ...EGET, ...TOMMA, PUBLIK_ADRESS: VAL.adress, WEBB_DATABAS_URL: VAL.databas, NODE_EXTRA_CA_CERTS: VAL.cafil, FILVAG: PUBLIKT,
+  };
   assert.deepEqual(webbmiljo(VAL, { ...ARVT, ...DATORNS }), vantad);
   assert.deepEqual(webbmiljo({ ...VAL, studio: 'http://localhost:4450' }, { ...ARVT, ...DATORNS }), { ...vantad, STUDIO_ADRESS: 'http://localhost:4450' });
 });
@@ -29,9 +32,11 @@ test('med spelservern får webben de fyra värdena som den och kanalen har', () 
   assert.deepEqual([INGRESS_LAGE, PUBLIK_ADRESS, SPELSERVER_ADRESS, INGRESS_HEMLIGHET], ['lokalt', VAL.adress, koppling.spelserver, koppling.hemlighet]);
 });
 
-test('bygget och starten har de fem inställningarna som tom text, så att en lokal miljöfil inte fyller i dem', () => {
+test('bygget och starten har de sju inställningarna som tom text, så att en lokal miljöfil inte fyller i dem', () => {
   assert.deepEqual(webbmiljo(undefined, ARVT), { ...EGET, ...TOMMA });
-  for (const [namn, varde] of Object.entries(TOMMA)) assert.equal(webbmiljo(VAL, {})[namn], varde, namn);
+  // Starten vet själv var filerna ligger.
+  for (const [namn, varde] of Object.entries({ ...TOMMA, FILVAG: PUBLIKT })) assert.equal(webbmiljo(VAL, {})[namn], varde, namn);
+  assert.equal(PUBLIKT, '/lokala-filer/publikt');
 });
 
 test('studion får sin egen databasadress, den publika adressen, var filerna ligger och nyckeln till fillagret, och inget annat', () => {

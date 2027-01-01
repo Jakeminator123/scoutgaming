@@ -13,7 +13,7 @@ import type { Moment } from './index.ts';
 import { korttider } from './klocka.ts';
 
 /** Vilan. Där börjar och slutar varje plan. */
-const VILAN: Ankarnamn = 'A1';
+export const VILAN: Ankarnamn = 'A1';
 const SKON: Ankarnamn = 'A2.3';
 /** Kortet går över till andra handen. Slutar ett kort här har handen dragit nästa kort på hemvägen. */
 export const HANDBYTET: Ankarnamn = 'A2M';

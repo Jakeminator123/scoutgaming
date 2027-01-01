@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, mock, test } from 'node:test';
+import { csp } from '@scout/visning-utseende/csp';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
 import { NextRequest } from 'next/server.js';
 import konfiguration from '../next.config.ts';
@@ -17,7 +20,7 @@ const MOLNET = [
   'VERCEL', 'VERCEL_ENV', 'VERCEL_REGION', 'VERCEL_URL', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_GIT_COMMIT_SHA',
   'RENDER', 'RENDER_SERVICE_ID', 'RENDER_GIT_COMMIT', 'AWS_LAMBDA_FUNCTION_NAME', 'LAMBDA_TASK_ROOT',
 ];
-const VARIABLER = ['PUBLIK_ADRESS', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'STUDIO_ADRESS', 'INGRESS_LAGE', 'NODE_ENV', ...MOLNET];
+const VARIABLER = ['PUBLIK_ADRESS', 'SPELSERVER_ADRESS', 'INGRESS_HEMLIGHET', 'STUDIO_ADRESS', 'INGRESS_LAGE', 'NODE_ENV', 'FILVARD', 'FILVAG', ...MOLNET];
 const fore = VARIABLER.map((namn) => [namn, process.env[namn]] as const);
 
 const satt = (varden: Readonly<Record<string, string | undefined>>): void => {
@@ -26,6 +29,7 @@ const satt = (varden: Readonly<Record<string, string | undefined>>): void => {
     else process.env[namn] = varde;
   }
 };
+const BORDET = '/provbolaget/blackjack/kvallsbordet';
 const kopplad = { PUBLIK_ADRESS: PUBLIK, SPELSERVER_ADRESS: SPEL, INGRESS_HEMLIGHET: hemlighet };
 /** Den egna datorn: webben på localhost och spelservern på 127.0.0.1. */
 const LOKAL_PUBLIK = 'http://localhost:4720';
@@ -254,7 +258,6 @@ test('varje svar säger att bara vår egen adress får rama in sidan', () => {
 });
 
 test('bara bordets sida får kanalens adress, och värden kommer ur inställningen, aldrig ur begäran', () => {
-  const BORDET = '/provbolaget/blackjack/kvallsbordet';
   const kallor = (vag: string, init = {}, bas = PUBLIK): string => /connect-src ([^;]*)/.exec(kor(vag, init, bas).get('content-security-policy') ?? '')?.[1] ?? '';
   // Utan inställningen finns inget bord att öppna.
   assert.equal(kallor(BORDET), "'self'");
@@ -269,6 +272,61 @@ test('bara bordets sida får kanalens adress, och värden kommer ur inställning
   assert.equal(kallor(BORDET), "'self'");
   satt({ PUBLIK_ADRESS: LOKAL_PUBLIK });
   assert.equal(kallor(BORDET), "'self' wss://localhost:4720");
+});
+
+/** Säkerhetsregeln på svaret, och samma regel räknad ur valen med svarets egen nonce. Sidan ska få den ordagrant. */
+function reglerna(vag: string, val: Omit<Parameters<typeof csp>[0], 'nonce'>, bas = PUBLIK): [string | null, string] {
+  const svar = kor(vag, {}, bas);
+  const regel = svar.get('content-security-policy');
+  if (tillSidan(svar)) assert.equal(vidare(svar, 'content-security-policy'), regel, vag);
+  return [regel, csp({ nonce: nonceUr(regel)!, ...val })];
+}
+
+test('3D och lagrets värd släpps fram bara vid ett bord, och alla andra sidor har samma regel som utan lager', () => {
+  satt({ ...kopplad, FILVARD: 'lager.example.test' });
+  for (const vag of [BORDET, `${BORDET}?a=1`]) {
+    const [regel, vantad] = reglerna(vag, { bord: 'webb.example.test', tredimension: true, lager: 'lager.example.test' });
+    assert.equal(regel, vantad, vag);
+    assert.match(regel!, /'wasm-unsafe-eval'/);
+    for (const del of ['img-src', 'media-src', 'connect-src']) assert.match(regel!, new RegExp(`(?:^|; )${del} [^;]*https://lager\\.example\\.test(?: |;|$)`), del);
+  }
+  for (const vag of ['/', '/lobby', '/visning', '/provbolaget', '/provbolaget/blackjack', `${BORDET}/mer`, '/provbolaget/okant/kvallsbordet', '/chef/blackjack/kvallsbordet', `/lobby?till=${BORDET}`, KOMMANDO]) {
+    const [regel, vantad] = reglerna(vag, {});
+    assert.equal(regel, vantad, vag);
+    assert.doesNotMatch(regel!, /wasm-unsafe-eval|blob:|lager/, vag);
+  }
+});
+
+test('utan lager har bordet samma regel som förut, och en trasig värd stoppar ingen sida', () => {
+  const FILVAG = '/lokala-filer/publikt';
+  for (const miljo of [
+    {}, { FILVARD: '' }, { FILVARD: 'https://lager.example.test' }, { FILVARD: 'lager.example.test; script-src *' }, { FILVARD: 'lager.example.test/a' },
+    // Vägen på den egna adressen gäller bara i det lokala läget.
+    { FILVAG }, { FILVAG, INGRESS_LAGE: 'Lokalt' },
+  ]) {
+    satt({ ...kopplad, FILVARD: undefined, FILVAG: undefined, INGRESS_LAGE: undefined, ...miljo });
+    const [regel, vantad] = reglerna(BORDET, { bord: 'webb.example.test' });
+    assert.equal(regel, vantad, JSON.stringify(miljo));
+  }
+  satt({ ...lokalt, FILVARD: undefined, FILVAG });
+  const [regel, vantad] = reglerna(BORDET, { bord: 'localhost:4720', tredimension: true }, LOKAL_PUBLIK);
+  assert.equal(regel, vantad);
+  assert.doesNotMatch(regel!, /https:/);
+  assert.equal(...reglerna('/lobby', {}, LOKAL_PUBLIK));
+});
+
+test('proxyn läser inte miljo.ts, för då följer databasen med i varje anrop', () => {
+  const lasta = new Set<string>();
+  const folj = (fil: string): void => {
+    if (lasta.has(fil)) return;
+    lasta.add(fil);
+    for (const [, nasta] of readFileSync(fil, 'utf8').matchAll(/^import (?!type )[^;]* from '(\.[^']+)';$/gm)) folj(join(fil, '..', nasta!));
+  };
+  const webben = join(import.meta.dirname, '..');
+  folj(join(webben, 'proxy.ts'));
+  assert.deepEqual([...lasta].map((fil) => fil.slice(webben.length + 1).replaceAll('\\', '/')).sort(), [
+    'adress.ts', 'delar/lager.ts', 'kakor.ts', 'proxy.ts', 'sidor.ts', 'studion.ts', 'ursprung.ts',
+  ]);
 });
 
 test('next.config.ts har de andra rubrikerna, och säkerhetsregeln står bara i proxyn', async () => {

@@ -1,4 +1,4 @@
-// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--port <nr>]
+// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>]
 // Bygger webben och studion, startar en egen databas med två provkonton, spelservern och realtidskanalen, och öppnar allt
 // bakom en adress. Rör aldrig molnet.
 import { randomBytes } from 'node:crypto';
@@ -8,9 +8,10 @@ import process from 'node:process';
 import { taPort } from './provsida.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
+import { DEALERBORDET, laggUtDealerbordet } from './startprogram/dealerbordet.ts';
 import { startaDealerworker } from './startprogram/dealerworker.ts';
 import { geEgnaScener } from './startprogram/egna-scener.ts';
-import { type LokalaFiler, medFiler, oppnaFiler } from './startprogram/filerna.ts';
+import { type LokalaFiler, medFiler, oppnaFiler, oppnaMapp } from './startprogram/filerna.ts';
 import { oppnaFillagret } from './startprogram/fillagret.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
 import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
@@ -86,14 +87,16 @@ export async function oppnaWebben(
 
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
- * medSpel fyller lobbyn med påhittade spelbord, och ger Provbolaget scener till Nytt spel. avbryt stoppar starten mellan två steg.
+ * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, och ger Provbolaget
+ * scener till Nytt spel. avbryt stoppar starten mellan två steg.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat> {
-  const { bygg = true, medSpel = false, avbryt, port, ...mappar } = val;
+  const { bygg = true, medSpel = false, avbryt, port, docka, ...mappar } = val;
   // Före bygget: en mapp som saknas ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
+  const dockmapp = docka === undefined ? undefined : await oppnaMapp(docka, '--docka');
   const attStanga: (() => Promise<void>)[] = [];
   let stangning: Promise<void> | undefined;
   /** I omvänd ordning. Ett steg som faller hindrar inte de andra. */
@@ -135,6 +138,8 @@ export async function startaAllt(
     const igang = { adress, konton, filer, databas: { migrator, webb, studio, spelserver: spelserverns, ca } };
     if (medSpel) {
       await laggUtSpelen(igang);
+      // Före de egna scenerna: den som bolaget får sist är förvald i Nytt spel.
+      await laggUtDealerbordet(igang, { docka: dockmapp });
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
     }
     avbryt?.throwIfAborted();
@@ -151,22 +156,27 @@ export type Flaggor = { bygg: boolean; medSpel: boolean } & Startval;
 export function lasFlaggor(alla: readonly string[]): Flaggor {
   const { ovriga: flaggor, val } = taVarden(alla);
   const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel');
-  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --port, --med-spel och --utan-bygge.`);
-  return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
+  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --med-spel och --utan-bygge.`);
+  const medSpel = flaggor.includes('--med-spel');
+  if (val.docka !== undefined && !medSpel) throw new Error('Flaggan --docka behöver --med-spel. Dockan syns vid Dealerbordet, som läggs ut då.');
+  return { bygg: !flaggor.includes('--utan-bygge'), medSpel, ...val };
 }
 
 /** Det som skrivs ut när allt är igång: vart man går, och kontona. */
 export function besked(
   { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Omit<LokalaFiler, 'svar'> },
   medSpel: boolean,
+  docka?: string,
 ): string {
   return [
     `\nÖppna: ${adress}`,
     `Lobbyn: ${adress}/lobby`,
     `${PROVBOLAG.namn}s egen lobby: ${adress}/${PROVBOLAG.slug}`,
     ...(medSpel ? [] : ['Båda är tomma. Starta med --med-spel för att se dem med spelbord.']),
+    ...(medSpel ? [`${DEALERBORDET.namn}, med dealern: ${adress}/${PROVBOLAG.slug}/blackjack/${DEALERBORDET.adress}`] : []),
     `Studions scen: ${adress}/studio/4-gra-studio`,
     ...(filer.provbord ? ['Bordet är ett enkelt provbord. Starta med --filer <mapp med bord.glb> för att se det riktiga.'] : []),
+    ...(medSpel && docka === undefined ? ['Dealern är en provdocka. Starta med --docka <mapp med dockan och de bakade filerna> för att se den riktiga.'] : []),
     ...(filer.provrum ? ['Rummen är ritade provrum. Starta med --bilder <mapp med rummens bilder> för att se de riktiga.'] : []),
     '',
     ...konton.map(({ namn, losenord, vad }) => `${vad}\n  Användarnamn: ${namn}\n  Lösenord: ${losenord}`),
@@ -190,7 +200,7 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
   try {
     console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
     const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal });
-    console.log(besked(igang, medSpel));
+    console.log(besked(igang, medSpel, val.docka));
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);
     if (!avbrott.signal.aborted) console.error(`${DELARNA} avslutades. Allt stängs.`);

@@ -1,8 +1,9 @@
-// Bordets fil och rummens bilder på den egna datorn, framför fördelaren. De riktiga ligger aldrig i Git: de läses ur två
-// mappar som den som startar pekar ut. Utan mapparna används provbordet och ritade provrum.
+// Bordets fil, rummens bilder och den publika lagringens filer på den egna datorn, framför fördelaren. De riktiga ligger aldrig
+// i Git: de läses ur mappar som den som startar pekar ut. Utan mapparna används provbordet, ritade provrum och provdockan.
 import { readFile, realpath } from 'node:fs/promises';
 import type { RequestListener } from 'node:http';
 import { crc32, deflateSync } from 'node:zlib';
+import { FILTYPER, lasFilsokvag } from '@scout/grund-filer/format';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { inneIMappen, lasUtpekad } from '../paketet.ts';
 import { provbord } from '../provdocka/index.ts';
@@ -11,6 +12,8 @@ const ROT = '/lokala-filer';
 /** Studion får de här två. Ett rums bild är RUMSBILDER och rummets id. */
 export const BORDSFIL = `${ROT}/bord.glb`;
 export const RUMSBILDER = `${ROT}/rum/`;
+/** Webben får den här som FILVAG, och lägger till filens sökväg i det publika lagret. */
+export const PUBLIKT = `${ROT}/publikt`;
 
 export type Filmappar = {
   /** Mappen med bord.glb. */
@@ -19,13 +22,13 @@ export type Filmappar = {
   bilder?: string | undefined;
 };
 export type LokalaFiler = {
-  /** Allt som lämnas ut, efter hela adressen. */
-  svar: ReadonlyMap<string, { typ: string; innehall: Uint8Array }>;
+  /** Allt som lämnas ut, efter hela adressen. Filer läggs bara till, också medan servern går. */
+  svar: Map<string, { typ: string; innehall: Uint8Array }>;
   provbord: boolean;
   provrum: boolean;
 };
 
-async function oppnaMapp(mapp: string, flagga: string): Promise<string> {
+export async function oppnaMapp(mapp: string, flagga: string): Promise<string> {
   const rot = await realpath(mapp).catch(() => null);
   if (rot === null) throw new Error(`Mappen i ${flagga} finns inte.`);
   return rot;
@@ -50,6 +53,16 @@ export async function oppnaFiler({ filer, bilder }: Filmappar = {}, rummen: read
       : { typ: 'image/jpeg', innehall: await lasUtpekad(rot, fil, sha256, { vad: `Bilden ${fil}`, plats: 'mappen i --bilder', sedan: 'listan över rummen gjordes' }) });
   }
   return { svar, provbord: filer === undefined, provrum: rot === null };
+}
+
+/** Lämnar ut filer ur det publika lagret, efter sökvägen där. En sökväg som lagret inte kan ha gett stoppar utläggningen. */
+export function laggTillPublika({ svar }: Pick<LokalaFiler, 'svar'>, filer: Iterable<readonly [path: string, innehall: Uint8Array]>): void {
+  for (const [path, innehall] of filer) {
+    const slut = lasFilsokvag(path)?.filslut;
+    const typ = Object.keys(FILTYPER).find((ett) => FILTYPER[ett] === slut);
+    if (typ === undefined) throw new Error('En fil i det publika lagret har en sökväg som inte är lagrets.');
+    svar.set(`${PUBLIKT}/${path}`, { typ, innehall });
+  }
 }
 
 /** Svarar på de fasta adresserna och ger 404 på allt annat under dem. Resten går vidare. Adressen blir aldrig ett filnamn. */

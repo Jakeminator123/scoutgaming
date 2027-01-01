@@ -8,12 +8,15 @@ test('utan flaggor byggs webben och lobbyn är tom, och en okänd flagga stoppar
   assert.deepEqual(lasFlaggor(['--med-spel']), { bygg: true, medSpel: true });
   assert.deepEqual(lasFlaggor(['--utan-bygge', '--med-spel']), { bygg: false, medSpel: true });
   assert.throws(() => lasFlaggor(['--med-spel', '--med-spell']), /--med-spell finns inte.*--med-spel och --utan-bygge/);
+  assert.throws(() => lasFlaggor(['--docka', 'dockan']), /--docka behöver --med-spel/);
 });
 
 test('mapparna och porten läses med sina värden, och ett värde som saknas eller är fel stoppar starten', () => {
   assert.deepEqual(lasFlaggor(['--filer', 'bordet', '--utan-bygge', '--bilder', 'rummen', '--port', '4670']), {
     bygg: false, medSpel: false, filer: 'bordet', bilder: 'rummen', port: 4670,
   });
+  assert.deepEqual(lasFlaggor(['--med-spel', '--docka', 'dockan']), { bygg: true, medSpel: true, docka: 'dockan' });
+  assert.throws(() => lasFlaggor(['--docka', '--med-spel']), /--docka ska ha en mapp efter sig/);
   assert.throws(() => lasFlaggor(['--filer']), /--filer ska ha en mapp efter sig/);
   // Annars hade nästa flagga blivit namnet på mappen.
   assert.throws(() => lasFlaggor(['--bilder', '--med-spel']), /--bilder ska ha en mapp efter sig/);
@@ -39,4 +42,14 @@ test('utskriften säger var studions scen är, och när bordet eller rummen inte
     assert.ok(text.includes('http://localhost:4670/studio/4-gra-studio'));
     assert.deepEqual([/provbord.*--filer/.test(text), /provrum.*--bilder/.test(text)], [provbord, provrum]);
   }
+});
+
+test('med spelen säger utskriften var Dealerbordet är, och att dealern är en provdocka när --docka saknas', () => {
+  const igang = { adress: 'http://localhost:4440', konton: [], filer: { provbord: true, provrum: true } };
+  const text = (medSpel: boolean, docka?: string) => {
+    const allt = besked(igang, medSpel, docka);
+    assert.ok(!allt.includes('min-mapp'), 'mappens namn skrivs aldrig ut');
+    return [allt.includes('http://localhost:4440/provbolaget/blackjack/dealerbordet'), /provdocka.*--docka/.test(allt)];
+  };
+  assert.deepEqual([text(false), text(true), text(true, 'min-mapp')], [[false, false], [true, true], [true, false]]);
 });

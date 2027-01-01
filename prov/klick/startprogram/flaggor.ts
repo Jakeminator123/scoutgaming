@@ -1,13 +1,17 @@
-// Startprogrammets flaggor med ett värde efter sig: --filer <mapp>, --bilder <mapp> och --port <nr>.
+// Startprogrammets flaggor med ett värde efter sig: --filer <mapp>, --bilder <mapp>, --docka <mapp> och --port <nr>.
 import type { Filmappar } from './filerna.ts';
 
 /**
  * port är fördelarens. Webben, studion, spelservern och kanalen tar de fyra närmast efter, i den ordningen. Utan port tas
  * de första lediga, som står i start.ts, ytan.ts, spelservern.ts och kanalen.ts.
  */
-export type Startval = Filmappar & { port?: number | undefined };
+export type Startval = Filmappar & {
+  port?: number | undefined;
+  /** Mappen med dockan och hennes bakade filer. Dealerbordet visar henne. */
+  docka?: string | undefined;
+};
 
-const MED_VARDE = { '--filer': 'en mapp', '--bilder': 'en mapp', '--port': 'ett nummer' } as const;
+const MED_VARDE = { '--filer': 'en mapp', '--bilder': 'en mapp', '--docka': 'en mapp', '--port': 'ett nummer' } as const;
 const harVarde = (flagga: string): flagga is keyof typeof MED_VARDE => Object.hasOwn(MED_VARDE, flagga);
 
 /** Plockar ut dem. ovriga är resten, i samma ordning. Kastar när ett värde saknas eller är fel, och när en flagga står två gånger. */

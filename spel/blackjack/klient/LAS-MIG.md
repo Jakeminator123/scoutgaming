@@ -6,10 +6,11 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 |---|---|
 | `./spelbord` | `Spelbord`, hela bordet som en React-komponent, och typen `Spelbordsval`. En egen dörr, för rotens typprövning läser `.` och klarar ingen `.tsx` |
 | `.` | `oppnaBordet`: bordet för den som ritar, med `las` och `lyssna` för `useSyncExternalStore`, och `tryck` och `forsokIgen` för spelaren. `las` bär också `sen` och `kommando` och byter objekt när en av dem ändras |
-| `.` | `Bordet.scenen`: läget och serverns presentation, ram för ram, åt den som ritar en scen. `las`, `nu` och `lyssna`, med typerna `Scenkalla` och `Scenram`. Inget använder den än |
+| `.` | `Bordet.scenen`: läget och serverns presentation, ram för ram, åt den som ritar en scen. `las`, `nu` och `lyssna`, med typerna `Scenkalla` och `Scenram`. `scenspelaren.ts` läser den |
 | `.` | Delarna var för sig: `skapaAnslutning`, `skapaBordslage`, `taEmot`, `bordsvy`, `avgjord`, `nastaAndring`, `forsakringsbelopp`, `TEXTER`, `feltext` och deras typer |
 | `.` | `Moment`: en sak dealern ska göra, med blackjacks handlingar. `Handling` och `Stadium` ur kontraktet |
-| `./valj-rorelse` | `valjRorelser`: klippen för en plan med tider, åt dockan eller filmen. Också `momentUr`, `vilosignal`, `viloslump` och typen `Steg`. Bordssidan läser den inte än |
+| `./valj-rorelse` | `valjRorelser`: klippen för en plan med tider, åt dockan eller filmen. Också `momentUr`, `vilosignal`, `viloslump` och typen `Steg`. `scenplanen.ts` använder den |
+| `./scenspelaren` | `skapaScenspelare`: dealern i 3D vid bordet, med typerna `Scenlage`, `Scenyta` och `Scenspelarval`. För proven utanför mappen. Sidan använder `Spelbord` |
 | `./kommandon` | `skapaKommandoklient`, för `prov/hand` som kör den mot den riktiga spelservern. Sidan använder `oppnaBordet` |
 
 `genvagar.ts` och `vanta.ts` exporteras inte: de använder webbläsarens typer, och rotens typprövning läser dörren genom `spel/blackjack/prov`.
@@ -23,13 +24,16 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `tryck.ts` | Vad som går att trycka på (`konsolen`), och kommandot ett tryck blir (`avsiktFor`). Ren kod |
 | `spela.ts` | Ett tryck i taget genom `kommandon.ts`: på väg, osäkert, nej, och vägen ut |
 | `Spelbord.tsx` | Öppnar bordet när sidan visas och stänger det när den lämnas. Ritar saldot, *Till lobbyn*, raden med läget, vägen ut och bordet |
-| `PlattBord.tsx`, `Kortbild.tsx` | Bordet utan 3D: filten, rutorna, korten, summorna, insatsen och utfallet |
+| `PlattBord.tsx`, `Kortbild.tsx` | Rutorna, summorna, insatsen och utfallet. Utan scen också filten och korten |
+| `Dealerbild.tsx` | Ritytan med dealern, och den enda inläsningen av 3D-koden |
+| `scenspelaren.ts` | Hämtar dealerns filer, låter henne dela ut i takt med planen, och stänger scenen när något går sönder |
+| `scenplanen.ts` | Korten som ska ligga i scenen vid en tid, dealerns led och rutan för nu. Ren kod |
 | `Konsol.tsx`, `fokus.ts` | Knapparna under bordet, vart fokus går när en knapp försvinner, när en dialog stängs (`dialogEfter`), och spärren mot ett dubbeltryck |
 | `Mer.tsx` | *Fler val* och *Mer* med sina dialoger, pausfrågan och raden med marker |
 | `Forsakring.tsx` | *Ja* och *Nej* till försäkring, med beloppet |
-| `Delning.tsx` | En delad rutas händer på telefon med valörer och summa, utfallet i ord, och sidoinsatserna och försäkringen vid rutan |
-| `skarm.ts` | Vilken text som gäller, vilken väg ut, vilken hand som visas stort på telefon, och vad skärmläsaren säger om en ruta och om korten (`lasUpp`) |
-| `matt.ts` | Rutornas läge på filten, minsta tryckyta, de två brytpunkterna, och hur breda en rutas kort får vara |
+| `Delning.tsx` | En delad rutas händer vid den stora handen med valörer och summa, utfallet i ord, och sidoinsatserna och försäkringen vid rutan |
+| `skarm.ts` | Vilken text som gäller, vilken väg ut, vilken hand som visas stort, och vad skärmläsaren säger om en ruta och om korten (`lasUpp`) |
+| `matt.ts` | Rutornas läge på filten, minsta tryckyta, de två brytpunkterna, hur breda en rutas kort får vara, och var ringarna och summorna ligger i scenen |
 | `texter.ts` | Bordets ord på svenska och engelska, kortens namn, en text per stängning och en per felkod. Typen fäller en kod som saknas |
 | `avbryt.ts` | Slår ihop avbrottssignaler och lägger på en tidsgräns |
 | `kommandon.ts` | Skickar ett kommando i taget till spelservern, med samma nummer vid omförsök |
@@ -107,24 +111,43 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 - **Varje knapp i konsolen har sin fasta plats.** Markerna, knapparna, och *Fler val* med *Mer* är tre kolumner på dator, och på telefon ligger *Fler val* och *Mer* alltid längst ner. *Dubbla* och *Dela* ligger under *Ta kort* och *Stanna*, på dator i markernas kolumn. *Ångra*, *Upprepa* och *Redo* har var sin plats (`PLATS` i `Konsol.tsx`). Den som trycker en gång till på samma punkt får då samma knapp eller ingen. Spärren på 400 ms räcker inte till det. En ny knapp i insatsfönstret får en egen plats.
 - **Fler val har inga fasta knappar.** *Rensa* och *Dubbla insatsen* rullar med valen. Med dubbel textstorlek på 320 px är två fasta knappar högre än den luft dialogen lämnar, och då skymmer de det som har fokus.
 - **En dialog** stängs när fönstret byts, valet försvinner, anslutningen bryts eller svaret är osäkert. I 400 ms efter att en har öppnats, bytts eller stängts tar bordet inget pektryck. *Dubbla*, *Dela*, *Ja*, *Rensa*, *Fler val*, *Mer* och *Lämna bordet* får aldrig fokus av sig själva.
-- **Den stora handen på telefon** är min hand i tur. Medan ett drags kort är på väg är det handen som får dem (`aktuell` i `bordsvy.ts`). Servern spelar en delad rutas högsta nummer först, så hand 1 är sist. Den byts i samma stund som en hands sista kort syns, så raden med delade händer visar varje hands valörer och summa.
+- **Den stora handen** är min hand i tur. Den visas på telefon, och på dator medan dealern syns. Medan ett drags kort är på väg är det handen som får dem (`aktuell` i `bordsvy.ts`). Servern spelar en delad rutas högsta nummer först, så hand 1 är sist. Den byts i samma stund som en hands sista kort syns, så raden med delade händer visar varje hands valörer och summa.
 - **Fokus hamnar aldrig på sidan.** En ruta slutar vara en knapp när platsen är tagen mitt i en runda, när insatserna stänger och utan kontakt. Hade den fokus tar konsolen över det (`rutfokus` i `Spelbord.tsx`), och det går vidare till nästa knapp som kommer.
 - **Skärmläsaren får höra summorna** i ett eget område, mina händer och dealerns: när ett kort har ändrat en av dem, och när min tur öppnar. `lasUpp` tar dem ur bilden, så de sägs aldrig före kortet. Raden säger resten. Den som bara tittar hör inget. Delade händer har var sitt namn: *Hand 1 har 12. Hand 2 har 18*, och *Ruta 4, hand 1* när jag har flera rutor.
-- `scen` och `hamtaScen` används inte än: bordet är alltid platt.
+- **Med en scen** ligger ritytan bakom rutorna. Är `scen` null, saknar den docka eller saknas bordets fil är bordet platt, och då hämtas ingenting.
+
+## Dealern vid bordet
+
+- **Bordet väntar aldrig på dealern.** Det platta bordet syns från början, och scenen öppnas först när bordet är öppnat. Läget är `hamtar`, `dealer` eller `platt`, och `platt` gäller resten av besöket. Dit leder ett fel i 3D-koden, en fil för bordet eller dealern som saknas eller är trasig, tappad grafik, 30 sekunder utan bild, eller att ingen vila går att läsa: utan vila syns hon inte.
+- **Inget når tillbaka.** `scenspelaren.ts` läser `Bordet.scenen`, kastar aldrig och ropar bara `vidLage`, när läget eller korten i scenen har ändrats. Summor, utfall och knappar är samma HTML i alla lägen.
+- **Korten ligger i tid.** Allt drivs av timrar på serverns tid, aldrig av bildens egen takt. Vid varje korts tid ställs hon på rutan för nu om hon är mer än 10 rutor efter. I en dold flik och med mindre rörelse läggs korten direkt.
+- **Ett kort landar när bordets summa ändras.** Bara filen vet när handen släpper kortet, så `dockleden` räknar ledens början baklänges från det. Aldrig senare. Tidigare bara när hon inte hinner: ges ett kort i samma stund som dealerns vända kort visas ligger det upp till en sekund före summan. Vid planens slut ligger alla kort, men handen får gå klart tillbaka.
+- **Rörelser som byter ett kort väljs inte:** `vand-kort`, `titta` och `dela` (`BYTER_KORT` i `scenplanen.ts`). Filen säger inte när kortet byts, och då hade det varit borta hela rörelsen. Kortet ligger kvar och byts på sin tid, utan hennes hand. Ta bort undantaget när filen bär rutan.
+- **En rörelse som saknas fäller inget.** Kortet glider dit utan henne. En plan väntar högst 1,5 sekunder på filer som är på väg, och aldrig förbi sitt första kort. Valet görs ur scenens alla rader, aldrig ur dem som har kommit fram.
+- **Vilan spelas utan `bord`.** Med det hade ett kort som just lades kunnat försvinna. Medan hon spelar en plan äger dockan korten: kör aldrig `lagg` då.
+- **3D-koden läses som typ överallt**, utom i `Dealerbild.tsx` som har den enda `import()`. `prov/lat-inlasning.test.ts` fäller allt annat.
+- **Korten går alltid att läsa.** I scenen är de små, och dealerns händer kan täcka hennes egna. Därför ligger dealerns kort och summa också i scenens övre vänstra hörn, och på dator den stora handen i det högra.
+- **Skärmläsaren har alltid bordets kort.** Rutornas göms bara för ögat, och bara i läget `dealer`. På dator följer rutorna scenens ringar, och summorna ligger på kortens bortre kant (`summalagen` i `matt.ts`): två som hade mötts flyttas isär, mot dealern. I rutan som den stora handen visar syns bara den handens summa, och de andra händernas står i raden vid den.
+- På telefon har scenen en ruta med fast höjd där dealerns kort annars ligger. Höjden beror på om bordet har en scen, aldrig på läget, så konsolen ligger still.
+- När scenen kommer eller faller flyttar sig rutorna. Då tar de inget pektryck i 400 ms. Knapparna under bordet ligger still och tar emot direkt (`bordetTarEmot` i `fokus.ts`).
+- `hamtaScen` anropas inte än: scenen från öppningen gäller hela besöket. `bakgrund` och `bord` är egna värden till `Dealerbild`, så att de går att byta medan scenen syns.
 
 Proven i webbläsaren läser det här:
 
 | Märke | Sitter på |
 |---|---|
 | `data-bord` | Bordets yttersta element, också i serverns HTML |
+| `data-scen`, `platt`, `hamtar` eller `dealer` | Bordets yttersta element. Vad som ritas bakom rutorna |
+| `data-scenkort` | Bordets yttersta element. Korten i scenen, som `P4H1C2` och `DC1` med mellanslag emellan. Tomt när scenen inte syns. Byts tillsammans med `data-scen`, och högst någon millisekund efter bordets egna kort |
 | `data-ruta`, 0 till 6 | Rutan. Dess händer ligger inuti |
 | `data-dealer` | Dealerns kort och summa |
-| `data-kort` | Ett kort, med `aria-label` (*Ruter 7*, *Vänt kort*). Talet är kortets plats i skon. På telefon ligger rutornas kort gömda, och den stora handen utanför rutan |
+| `data-stor` | Den stora handen, med sina kort och raden med delade händer. Före korten står bara insatsen där. Gömd på dator när dealern inte syns |
+| `data-kort` | Ett kort, med `aria-label` (*Ruter 7*, *Vänt kort*). Talet är kortets plats i skon. På telefon, och medan dealern syns, ligger rutornas kort gömda, och den stora handen utanför rutan |
 | `data-summa` | En summa. Finns inte utan kort |
 | `data-utfall`, `vinst`, `lika` eller `forlust` | Handen, från `endAt`. Bara på mina händer |
 | `data-konsol` | Knapparna under bordet. Fokus ligger på själva gruppen när ingen av knapparna kan ta det |
 | `data-knapp` | Varje knapp i konsolen: `mark-<ören>`, `angra`, `upprepa`, `redo`, `hit`, `stand`, `double`, `split`, `ja`, `nej`, `nasta`, `fler` eller `mer`. I dialogerna: `pp-<ören>`, `tp-<ören>`, `alla-<ören>`, `rensa`, `dubblaInsatsen`, `pafyllning`, `paus` och `lamna` |
-| `data-hand`, 1 till 4 | En hand i rutan, och på telefon också i raden vid den stora handen, som har `data-delning`. Räkna händer med `[data-ruta] [data-hand]` |
+| `data-hand`, 1 till 4 | En hand i rutan, och i raden vid den stora handen, som har `data-delning`. Räkna händer med `[data-ruta] [data-hand]` |
 | `data-mark`, i ören | En mark i konsolen eller i *Fler val*. `aria-disabled` när den inte går att välja |
 | `data-upplast` | Det skärmläsaren får höra om korten. Syns inte. Stycket i det är nytt varje gång något ska sägas |
 | `<output>` | Raden med läget, med rollen `status`. Sekunderna ligger utanför, annars läses de upp varje sekund |
@@ -138,7 +161,7 @@ Proven i webbläsaren läser det här:
 - Varje tid som skickas in är serverns tid just nu, klockans `nu()`, också till `skapaVantan`. Lägets `serverNow` ställer bara klockan: ett läge som ligger kvar kan vara äldre än en paus som har tagit slut.
 - Paketet läser bara `kontrakt/` av speltypen, aldrig kärnan eller spelbordet.
 - Rotens `tsconfig.json` hoppar över mappen. `npm run typer` prövar den med mappens egen `tsconfig.json`.
-- Proven körs med `node verktyg/prov.ts spel/blackjack/klient`. `prov/lage.ts` bygger lägen, presentationer och ramar åt dem, och `prov/oppnat.ts` ett öppnat bord med ett påhittat nät. `spel/blackjack/prov/klientens-bord.test.ts` kör en hel runda mot den riktiga koordinatorn.
+- Proven körs med `node verktyg/prov.ts spel/blackjack/klient`. `prov/lage.ts` bygger lägen, presentationer och ramar åt dem, `prov/oppnat.ts` ett öppnat bord med ett påhittat nät, `prov/rundan.ts` en hel inspelad runda, och `prov/scen.ts` en scen med en uppspelare utan 3D. `spel/blackjack/prov/klientens-bord.test.ts` kör en hel runda mot den riktiga koordinatorn.
 
 ## Ordningen: vad dealern gör
 

@@ -13,9 +13,10 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 
 | Flagga | Gör |
 |---|---|
-| `--med-spel` | Fyller lobbyn: två spelbord hos Provbolaget, och två påhittade bolag till. Ger också Provbolaget tre scener att välja i *Nytt spel*. Utan den är lobbyn tom |
+| `--med-spel` | Fyller lobbyn: tre spelbord hos Provbolaget, varav *Dealerbordet* med en dealer i 3D, och två påhittade bolag till. Ger också Provbolaget tre scener till att välja i *Nytt spel*. Utan den är lobbyn tom |
 | `--utan-bygge` | Startar det som redan är byggt |
-| `--filer <mapp>` | Visar bordets riktiga fil i studion, `bord.glb` i mappen. Utan den visas provbordet |
+| `--filer <mapp>` | Visar bordets riktiga fil i studion och vid *Dealerbordet*, `bord.glb` i mappen. Utan den visas provbordet |
+| `--docka <mapp>` | Visar den riktiga dealern vid *Dealerbordet*: mappen med den lätta dockan och de bakade filerna. Behöver `--med-spel`. Utan den visas provdockan |
 | `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
 | `--port <nr>` | Adressen får den porten, och resten de fyra närmast efter, se tabellen nedan. Högst 65531. Databasen väljer själv. Utan den tas lediga portar från 4440 |
 
@@ -33,6 +34,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/lobby` | Lobbyn, utan konto: välj spelbolag och spelbord |
 | `/provbolaget` | Provbolagets egen lobby. Inget annat bolag syns |
 | `/provbolaget/blackjack/kvallsbordet` | Spelbordet, för en inloggad spelare hos Provbolaget eller Scout. Finns med `--med-spel` |
+| `/provbolaget/blackjack/dealerbordet` | Spelbordet där dealern delar ut i 3D, se [Spela vid Dealerbordet](#spela-vid-dealerbordet). Finns med `--med-spel` |
 | `/api/halsa` | Säger `klar: true` |
 | `/logga-in` | Samma formulär för alla konton. Den som redan är inloggad går vidare: logga ut innan du provar det andra kontot |
 | `/logga-in/registrera?bolag=provbolaget` | Skapa ett spelarkonto hos Provbolaget. Utan `bolag` gäller kontot hos alla spelbolag. *Skapa konto* i lobbyerna leder hit |
@@ -44,6 +46,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `/studio/4-gra-studio` | Den grå studion: bordet i 3D, med bakgrund, bord, sko och slask att välja. Valen står i adressen |
 | `/studio/2-docka` | Ladda upp en egen docka: dra in en 3D-fil, svara *Nej* på om en verklig person syns och tryck *Ladda upp* |
 | `/lokala-filer/bord.glb` och `/lokala-filer/rum/<id>` | Filerna till den grå studion. Allt annat därunder ger 404 |
+| `/lokala-filer/publikt/…` | Dealerns, rörelsernas och bordets filer till *Dealerbordet*, med samma sökväg som i det publika lagret. Webben får vägen i `FILVAG` |
 | `/lokala-filer/lager/…` | Studions fillager. Bara för en signerad adress eller nyckeln, annars 403 |
 | `/spelbolag` | Bolagets konto väljer Provbolaget eller Scout. Ett konto utan bolag får *Du har inte tillgång* |
 | `/spelbolag/provbolaget` | Provbolagets spel och lobbyadressen med *Kopiera*, bara för den som är med i bolaget. Ett annat bolag och ett som inte finns ger samma *Du har inte tillgång* |
@@ -130,6 +133,24 @@ Medspelaren skapar ett eget konto, tar en ruta, satsar en marker, säger *Redo*,
 - **Samma dörrar som en webbläsare:** registreringen, bordets sida, kommandona och kanalen. Uteblir ett svar skickas samma kommando igen med samma `commandId`, så insatsen dras aldrig två gånger.
 - **Bara `http://localhost`.** Varje annan adress nekas innan något skickas.
 - **I ett prov:** `nyMedspelare(adress)` ger samma steg ett i taget. `redo()` och `stanna()` ger läget med tiderna i `plan`.
+
+## Spela vid Dealerbordet
+
+```
+node prov/klick/start.ts --med-spel --docka <mapp med den lätta dockan och de bakade filerna> --filer <mapp med bord.glb>
+```
+
+1. Starta med raden ovan. Utan mapparna syns den grå provdockan vid provbordet, och utskriften säger det.
+2. Öppna adressen efter *Dealerbordet, med dealern* i utskriften, skapa ett spelarkonto hos Provbolaget och gå till `/provbolaget/blackjack/dealerbordet`.
+3. Ta en ruta, satsa och tryck *Redo*. Hon delar ut korten i samma ordning som de hamnar på bordet.
+4. Ladda om mitt i given. Rätt kort ligger direkt, och hon fortsätter därifrån.
+5. Spela klart. Saldot stämmer med *Historik*.
+
+- **Kvällsbordet och Nattbordet är platta.** Deras scen har filer som inte finns på någon dator.
+- **Saknas eller stoppas en fil** blir bordet platt resten av besöket, och går att spela vid som vanligt. Dealern avgör aldrig något.
+- **Mappen prövas av dealerworkerns eget kommando,** `startinnehall.ts`: en fil som saknas eller hör till en annan docka stoppar starten med en mening. Dockan godkänns av den som startar, och allt försvinner vid Ctrl+C.
+- **Kortet landar när summan ändras.** Ges ett kort i samma stund som dealerns vända kort visas ligger det upp till en sekund före.
+- **Provdockan** ger korten till rätt plats, men hennes hand går samma väg varje gång. Hennes händer vilar över hennes egna kort: läs dem i scenens övre vänstra hörn. Det vända kortet byts utan hennes hand, också med den riktiga dealern.
 
 ## Se ett påhittat jobb
 
@@ -370,6 +391,7 @@ Två filer i `startat/sidan/` startar allt, var och en en gång och med en enda 
 - **Bolagets rapport och chefens översikt** prövas med `startat/sidan/rapporten.ts`, sist i `spelaren.test.ts` före stängningen: talen räknas ur `play.settlements` för händerna som filen redan har spelat, och ska stå lika hos bolaget, i översikten och på chefens sida för bolaget. Fallet tar omkring 6 sekunder. Spelar ett nytt fall vid ett annat spelbord eller bolag: ändra `avraknat` där. Vem som når rapporten prövas i `bolagsgrans.test.ts`.
 - **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
 - **Ångra efter en omladdning** prövas med `startat/sidan/angra.ts`, i ett fall på några sekunder: insats, *Rensa*, ny sida och *Ångra* vid det riktiga bordet, med ett eget konto som sedan lämnar. Tappade svar, en omstart och två spelare prövas i `prov/hand`.
+- **Dealern vid bordet** prövas med `startat/sidan/dealern.ts`, i ett fall på omkring 12 sekunder på en dator med mycket annat igång, varav 4–5 är utläggningen av *Dealerbordet*. Utan dealerns fil blir bordet platt (`data-scen="platt"`) och går att spela vid. Efter en omladdning mitt i given har scenens lista (`data-scenkort`) sidans egna kort. Listan är räknad ur planen och säger inte vad som är ritat: titta själv när rörelserna ändras. Dealerns kort och den stora handen ska gå att läsa i 390 och 1280 punkter (`lasbara`). Given är ramar som provet skriver, med minuter mellan korten, så att inget nytt kommer medan provet läser. Vänta på `data-scen`, aldrig på en tid. Att en rörelse aldrig ändrar pengar prövas i `prov/hand`.
 
 ## Klickjobben i CI
 
@@ -401,7 +423,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `kontrakt.ts` | Typerna mellan sidan, scenerna och webbläsarproven |
 | `start.ts`, `startprogram/` | Startprogrammet: databasen, webben, studion, spelservern, kanalen, dealerworkern, kontona, spelen och fördelaren framför allt. `ytan.ts` bygger och startar en yta, och `webben.ts` och `studion.ts` säger vad den får veta. `matris.ts` är bara till provet |
 | `startprogram/bygget.ts` | Ett bygge i taget, och samma bygge när koden är densamma. Här står också låset |
-| `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod |
+| `startprogram/filerna.ts` | Bordets fil och rummens bilder till den grå studion, ur mapparna eller ritade i kod, och det publika lagrets filer till webben |
 | `startprogram/fillagret.ts` | Studions fillager: den signerade adressen, nyckeln och den tillfälliga mappen |
 | `startprogram/spelservern.ts`, `startprogram/stoppa.ts` | Spelserverns miljö och process, de fyra gemensamma värdena, och det som stoppar processen i ordning |
 | `startprogram/kanalen.ts` | Realtidskanalen på 127.0.0.1 |
@@ -410,6 +432,8 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `startprogram/egna-scener.ts` | `geEgnaScener` ger ett bolag startscenen och två stillbilder till, som går att lägga ut. Körs efter `laggUtSpelen` |
+| `startprogram/dealerbordet.ts` | `laggUtDealerbordet`: dockan, bordet med 3D-fil, scenen och Provbolagets tredje spelbord. Körs efter `laggUtSpelen` och en gång per databas |
+| `startprogram/dockmapp.ts` | Provdockan som en dockmapp, gjord i kod i en tillfällig mapp: en bakad fil per rad i dockans första rader |
 | `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
 | `provsida.ts`, `sida/` | Servern, listan över scener och koden i webbläsaren |
 | `paketet.ts`, `mat-gront.ts` | Filmerna ur det uppackade paketet, och mätningen av det gröna i dem |
@@ -436,6 +460,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/personerna.ts` | Stegen på studions steg 1: personen, texten och samtycket |
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
+| `startat/sidan/dealern.ts` | Stegen till provet av dealern vid bordet, och given som provet skriver |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 
