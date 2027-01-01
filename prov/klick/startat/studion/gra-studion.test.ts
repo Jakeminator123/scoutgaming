@@ -208,7 +208,7 @@ test('en egen docka laddas upp genom webben och studion, går att hämta i delar
   await rutan.getByLabel('Namn').fill('Provdocka B');
   const innehall = gronDocka();
   await rutan.locator('input[type="file"]').setInputFiles({ name: 'pahittad.glb', mimeType: '', buffer: innehall });
-  await rutan.getByText('Dockan går att ta emot.').waitFor();
+  await rutan.getByText('Filen klarade kontrollen.').waitFor();
   const taEmot = rutan.getByRole('button', { name: 'Ta emot', exact: true });
   // Ja är förvalt, och ingen person finns att välja.
   assert.ok(await taEmot.isDisabled());

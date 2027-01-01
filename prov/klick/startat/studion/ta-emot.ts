@@ -122,7 +122,7 @@ export async function provaTaEmot(sida: Page, adress: string): Promise<void> {
   await felfri('en brist');
 
   await valj('gron.glb', gronDocka());
-  await rutan.getByText('Dockan går att ta emot.').waitFor();
+  await rutan.getByText('Filen klarade kontrollen.').waitFor();
   // Ja är förvalt. Ingen person är klar, och rutan säger varför det inte går.
   const fragan = rutan.getByRole('group', { name: 'Syns en verklig person?' });
   await fragan.getByRole('radio', { name: 'Ja', checked: true }).waitFor();

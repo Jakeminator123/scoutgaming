@@ -20,7 +20,7 @@ export const taEmotDocka = {
   namn: 'Namn',
   hjalp: 'Namnet syns för spelarna. Skriv inte en verklig persons namn.',
   fil: 'Dockans fil',
-  gron: 'Dockan går att ta emot.',
+  gron: 'Filen klarade kontrollen.',
   /** Steg 1 mäter händerna, men valet görs på steg 2. */
   storlekSen: 'Du väljer storleken på steg 2, när dockan är mottagen.',
   ingenKontroll: 'Det gick inte att kontrollera dockan. Kontrollera nätet och välj filen igen.',
