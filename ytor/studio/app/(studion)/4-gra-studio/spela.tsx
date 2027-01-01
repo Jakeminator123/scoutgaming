@@ -90,8 +90,8 @@ const Omkopplare = ({ namn, pa, onByt }: { namn: string; pa: boolean; onByt: (pa
 /** Under Visa mer: vilken hand, och hur den spelas. Nästa steg börjar handen när ingen spelas, men aldrig om på en som är slut. */
 export function Handvalen({ hallare: { lage, spela, nasta }, hander, hand, medFilm, onHand, val, onVal }: Handens & {
   onHand: (hand: Provhandval) => void;
-  val: Handval;
-  onVal: (nytt: Partial<Handval>) => void;
+  val: Omit<Handval, 'bort'>;
+  onVal: (nytt: Partial<Omit<Handval, 'bort'>>) => void;
 }) {
   const igang = IGANG.has(lage.slag);
   // Den som trycker en gång för mycket på slutet ska inte få se handen från början igen.

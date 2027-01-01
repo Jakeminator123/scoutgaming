@@ -8,7 +8,7 @@ import { type Fil, filsokvag, registreraFil } from '@scout/grund-filer';
 import { MATT } from '@scout/innehall-bord/matt';
 import { skapaDealer } from '@scout/innehall-dockor/lagring';
 import type { Filmklipp, Kortspar } from '@scout/innehall-filmklipp/format';
-import { godkannFilmdealerversion, sparaFilmdealerversion } from '@scout/innehall-filmklipp/lagring';
+import { godkannFilmdealerversion, granskaFilmklipp, sparaFilmdealerversion } from '@scout/innehall-filmklipp/lagring';
 import { SKON } from '@scout/innehall-rorelser/paket/graf';
 import type { Page } from 'playwright-core';
 import { laggTillPublika, PUBLIKT } from '../../startprogram/filerna.ts';
@@ -18,10 +18,10 @@ import { brister } from '../sidan/lobbyn.ts';
 import { HANDEN, valjHanden } from './hel-hand.ts';
 import { oppnaEnkel } from './klicka-kort.ts';
 
-const NAMN = 'Provdealer med klipp';
+export const FILMDEALERN = 'Provdealer med klipp';
 const RUTOR = 31;
 
-/** En dealer med ett enda klipp, kort 1 till plats 2. Svaret är adresserna till klippets två filer. */
+/** En dealer med ett enda klipp, kort 1 till plats 2, som är godkänt och förval. Svaret är adresserna till klippets två filer. */
 export async function laggInDealern({ databas, filer }: Pick<Startat, 'databas' | 'filer'>): Promise<readonly string[]> {
   const horn = [[0, 0.9, 0], [0.06, 0.9, 0], [0.06, 0.9, 0.09], [0, 0.9, 0.09]] as const;
   const spar: Kortspar = { form: 1, bilderPerSekund: 30, drag: [{ nr: 1, rutor: Array.from({ length: RUTOR }, () => horn) }] };
@@ -41,11 +41,12 @@ export async function laggInDealern({ databas, filer }: Pick<Startat, 'databas' 
   };
   await medPool(databas.migrator, databas.ca, (pool) => transaktion(pool, async (tx) => {
     await tx.query("INSERT INTO studio.motion_schedules (id, version, game_kind, label, table_shape) VALUES ($1, $2, 'blackjack', 'Filmprovet', $3)", [schema.id, schema.version, MATT.form]);
-    await skapaDealer(tx, { id: dealerId, namn: NAMN, slag: 'film', person: null, agare: 'scout' });
+    await skapaDealer(tx, { id: dealerId, namn: FILMDEALERN, slag: 'film', person: null, agare: 'scout' });
     for (const ett of [film, sparet]) await registreraFil(tx, ett.fil);
     await sparaFilmdealerversion(tx, { dealerId, version: 1, schema, klipp: [{ klipp, film: film.fil.id, spar: sparet.fil.id }] });
     const { rows: [konto] } = await tx.query<{ id: string }>("SELECT id FROM identity.accounts WHERE role = 'admin' LIMIT 1");
     await godkannFilmdealerversion(tx, { dealerId, version: 1, av: konto!.id });
+    await granskaFilmklipp(tx, { dealerId, klippId: klipp.id, sag: 'ny', svar: 'godkand', av: konto!.id });
   }));
   const publika = [film, sparet].map(({ fil: { path }, innehall }) => [path, innehall] as const);
   laggTillPublika({ svar: filer.svar }, publika);
@@ -77,7 +78,7 @@ async function nastaLaget(sida: Page, fore: Laget): Promise<Laget> {
   return (await klart.jsonValue())!;
 }
 
-/** Kräver en inloggad utvecklare. Lämnar en filmdealer efter sig. */
+/** Kräver en inloggad utvecklare. Lämnar en filmdealer efter sig, med sitt enda klipp som variant. */
 export async function provaFilmhanden(sida: Page, igang: Pick<Startat, 'adress' | 'databas' | 'filer'>): Promise<void> {
   const filerna = await laggInDealern(igang);
   const hamtade: string[] = [];
@@ -90,7 +91,7 @@ export async function provaFilmhanden(sida: Page, igang: Pick<Startat, 'adress' 
     await listan.click();
     await sida.getByRole('option', { name: namn, exact: true }).click();
   };
-  await valjDealern(NAMN);
+  await valjDealern(FILMDEALERN);
   await sida.getByText('Dealern har film till det här: Kort 1 till plats 2. Andra kort läggs utan film. Du ser flest av dem med handen Fullt bord, under Visa mer.').waitFor();
   assert.equal(await sida.getByRole('heading', { name: 'Prova egna filmklipp' }).count(), 0, 'två som spelar film på samma scen');
   await sida.getByRole('button', { name: 'Visa mer', exact: true }).click();
@@ -112,6 +113,17 @@ export async function provaFilmhanden(sida: Page, igang: Pick<Startat, 'adress' 
   await sida.getByText('Bara en del av korten har film. De andra läggs ändå.').waitFor();
   assert.deepEqual(hamtade.filter((vag) => vag.startsWith(PUBLIKT)).toSorted(), filerna.toSorted(), 'klippet valdes inte, eller så hämtades det flera gånger');
   assert.deepEqual(await brister(sida), []);
+
+  // Hennes lista kommer ur samma läsning som valen, så en ny lista hade tömt bordet. Ett val under Rundan sparas, och handen ligger kvar.
+  const raden = sida.getByRole('listitem').getByRole('button', { name: /^Kort 1 till plats 2/ });
+  const laget = (val: string) => sida.locator(`[data-klipp="Klipp 1"][data-klipplage="${val}"]`);
+  await sida.getByRole('button', { name: /^Visa alla \d+ rader$/ }).click();
+  await raden.click();
+  await laget('forval').getByRole('button', { name: 'Variant', exact: true }).click();
+  await laget('variant').waitFor();
+  await sida.getByText('Handen här ändras inte av dem än.').waitFor();
+  assert.equal(await sida.locator('[data-hand]').getAttribute('data-hand'), 'klar', 'valet började om handen');
+  assert.equal(await raden.getAttribute('aria-expanded'), 'true', 'valet stängde raden');
 
   // En annan dealer mitt i handen stoppar den, och bordet är tomt.
   await stora.click();

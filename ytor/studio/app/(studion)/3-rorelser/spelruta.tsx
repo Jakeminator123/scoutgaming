@@ -19,9 +19,12 @@ const nasta = ({ framme, varv }: Visat, lage: Spellage): Visat => ({
 /**
  * Spelar det valda klippet med dockan, för sig eller med klippet före och efter. Scenen byggs vid det första trycket och är kvar
  * tills rutan tas bort. Bilden och raden syns bara så länge klippet man tryckte på är valt. `vald` är null när rutan inte har
- * något klipp: då finns ingen knapp, men scenen är kvar.
+ * något klipp som går att spela: då finns ingen knapp, men scenen är kvar. `fylld` är om Spela är kortets fyllda knapp, och `namn`
+ * vilket av kortets klipp som spelas när det har flera, båda enligt hogerruta.ts.
  */
-export function Spelruta({ vald, rutor, urval, spelas }: { vald: Vald | null; rutor: readonly Ruta[]; urval: Urval; spelas: Spelunderlag | null }): ReactNode {
+export function Spelruta({ vald, rutor, urval, spelas, fylld, namn }: {
+  vald: Vald | null; rutor: readonly Ruta[]; urval: Urval; spelas: Spelunderlag | null; fylld: boolean; namn: string | null;
+}): ReactNode {
   const figur = useRef<HTMLElement>(null);
   const duk = useRef<HTMLCanvasElement>(null);
   const scen = useRef<Dockscen | null>(null);
@@ -63,8 +66,8 @@ export function Spelruta({ vald, rutor, urval, spelas }: { vald: Vald | null; ru
     <div className="flex min-w-0 flex-col gap-3">
       {vald ? (
         <div className="flex flex-wrap gap-2">
-          <Knapp slag="primar" onClick={() => spela(vald, [vald])}>
-            {ord.spela}
+          <Knapp slag={fylld ? 'primar' : 'sekundar'} onClick={() => spela(vald, [vald])}>
+            {namn === null ? ord.spela : ord.spelaKlippet(namn)}
           </Knapp>
           {fore || efter ? (
             <Knapp onClick={() => spela(vald, [fore, vald, efter].filter((ett) => ett !== null))}>{ord.spelaMedGrannarna}</Knapp>

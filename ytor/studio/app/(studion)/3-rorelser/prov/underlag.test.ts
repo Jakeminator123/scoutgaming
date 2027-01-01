@@ -4,8 +4,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { STADIER } from '../karta.ts';
-import { kartunderlag } from '../underlag.ts';
+import { FORSTA_RADERNA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Kartklipp, Klippref, Schemarad, Valrad } from '@scout/innehall-rorelsescheman/format';
+import { forstaVagen, grannarna } from '../grannar.ts';
+import { halskal, type Klipp, laget, type Ruta, STADIER, type Urval } from '../karta.ts';
+import { filnamn, planera } from '../leden.ts';
+import { kartanFor, kartunderlag, somKarta } from '../underlag.ts';
 
 const STUDION = join(import.meta.dirname, '../../../..');
 
@@ -32,6 +36,167 @@ test('inget avtryck, segment, kategori eller mapp skickas, och varje film utan h
   assert.doesNotMatch(JSON.stringify(underlag), /[0-9a-f]{12}/);
   assert.ok(underlag.utanRuta.length === LISTA.rader.filter(({ handling }) => handling === undefined).length);
   assert.ok(underlag.utanRuta.every(({ ms }) => ms > 0));
+});
+
+// Dealerns klipp, som lagringen svarar ----------------------------------------------------------------------------------
+
+const DOCKAN = { id: '00000000-0000-4000-8000-000000000001', namn: 'Docka', slag: 'docka' } as const;
+const FILMDEALERN = { id: '00000000-0000-4000-8000-000000000002', namn: 'Provdealer 1', slag: 'film' } as const;
+let antal = 0;
+const nyttId = (): string => `00000000-0000-4000-8000-${String(++antal).padStart(12, '0')}`;
+const AVTRYCK = 'ab'.repeat(32);
+
+/** Raden ur listan som ett klipp i databasen. */
+function inlagt({ handling, mal, fran, till, rutor }: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp {
+  const klipp: Klippref = { slag: 'rorelse', id: nyttId(), version: 1 };
+  return {
+    klipp, kort: { handling, mal, fran: fran.namn, till: till.namn }, granskning: 'godkand', val: 'forval', listans: 'forval', rad: null, foljerMed: true,
+    uppgift: { slag: 'rorelse', handling, mal, fran, till, rutor, bilderPerSekund: LISTA.bilderPerSekund, bordsform: 'provform', kamera: null, rattighet: 'cleared' }, ...falt,
+  };
+}
+/** En egen rörelse, som en exakt kopia av listans. */
+const eget = (rad: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp =>
+  inlagt(rad, { granskning: 'ny', val: 'bortvald', listans: null, foljerMed: false, ...falt });
+const sparad = ({ klipp, kort }: Kartklipp, falt: Partial<Valrad> = {}): Valrad => ({
+  klipp, kort, avtryck: AVTRYCK, val: 'variant', hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null, vilande: false, lage: 'kvar', revision: 1, ...falt,
+});
+
+const ALLT: Urval = { bara: 'allt', hogstaNiva: null };
+const INLAGDA = FORSTA_RADERNA.map((rad) => inlagt(rad));
+const GIVEN = FORSTA_RADERNA.find(({ handling, mal }) => handling === 'ge-kort' && mal.plats === 2 && mal.kort === 1)!;
+const GIVENS_RUTA = 'ge-kort.p2.h1.k1';
+const rutan = (rutor: readonly Ruta[], id: string): Ruta => rutor.find((ruta) => ruta.id === id)!;
+const klippen = (rutor: readonly Ruta[]): readonly Klipp[] => rutor.flatMap(({ vagar }) => vagar.flatMap(({ klipp }) => klipp));
+const namnen = (ruta: Ruta): readonly (string | undefined)[] => ruta.vagar.flatMap(({ klipp }) => klipp.map(({ rad }) => rad?.namn));
+
+test('utan dealer, och med en docka utan egna val, är kartan som i dag, och bara det som är inlagt går att välja', () => {
+  assert.equal(kartanFor(null), kartunderlag());
+  const { rutor, utanRuta } = kartanFor(somKarta(DOCKAN, INLAGDA));
+  assert.deepEqual(rutor.map((ruta) => ({ ...ruta, vagar: ruta.vagar.map((vag) => ({ ...vag, klipp: vag.klipp.map(({ rad: _rad, ...klipp }) => klipp) })) })), kartunderlag().rutor);
+  assert.deepEqual(utanRuta, kartunderlag().utanRuta);
+  const medRad = klippen(rutor).filter(({ rad }) => rad);
+  assert.equal(medRad.length, INLAGDA.length);
+  // Varje inlagt förval spelas ur vägens egen fil.
+  for (const ruta of rutor) for (const vag of ruta.vagar) for (const { rad } of vag.klipp) if (rad) assert.equal(rad.fil, filnamn({ ruta, vag }));
+});
+
+test('ett eget klipp står på sitt kort bredvid listans, också när det är en kopia, och namnen skiljer dem åt', () => {
+  const karta = somKarta(DOCKAN, [...INLAGDA, eget(GIVEN), eget(GIVEN, { val: 'variant', granskning: 'godkand', foljerMed: true })]);
+  const ruta = rutan(kartanFor(karta).rutor, GIVENS_RUTA);
+  assert.deepEqual(namnen(ruta).filter((namn) => namn), ['Klipp 1', 'Klipp 3', 'Klipp 2']);
+  const [listans, varianten, nytt] = ruta.vagar.find(({ klipp }) => klipp.some(({ rad }) => rad))!.klipp.map(({ rad }) => rad!);
+  assert.deepEqual([listans!.valt, listans!.listans, typeof listans!.fil], [true, 'forval', 'string']);
+  assert.deepEqual([varianten!.valt, varianten!.fil], [true, null]);
+  // Ingen har valt bort det nya. Det har bara inte fått något val.
+  assert.deepEqual([nytt!.granskning, nytt!.val, nytt!.valt, nytt!.fil, nytt!.revision], ['ny', 'bortvald', false, null, null]);
+});
+
+test('väljer dealern bort allt på ett kort är det ett hål, fast listan har fler vägar dit som inte är inlagda', () => {
+  const med = (falt: Partial<Kartklipp>, ...egna: readonly Kartklipp[]) =>
+    halskal(rutan(kartanFor(somKarta(DOCKAN, [...FORSTA_RADERNA.map((rad) => inlagt(rad, rad === GIVEN ? falt : {})), ...egna])).rutor, GIVENS_RUTA), ALLT);
+  assert.ok(rutan(kartunderlag().rutor, GIVENS_RUTA).vagar.length > 1);
+  assert.equal(med({}), null);
+  assert.equal(med({ val: 'bortvald', foljerMed: false }), 'bortvald');
+  assert.equal(med({ val: 'variant' }), 'utan-forval');
+  assert.equal(med({ val: 'bortvald', foljerMed: false }, eget(GIVEN)), 'utan-forval');
+});
+
+test('ett flyttat klipp står på sitt nya kort med sin egen fil, och inte kvar på det gamla', () => {
+  const nyaKortet = { handling: 'titta', mal: {}, fran: 'A2.3', till: 'A2.3' };
+  const flyttade = INLAGDA.map((ett, nr) => {
+    if (FORSTA_RADERNA[nr] !== GIVEN) return ett;
+    const flyttat = { ...ett, kort: nyaKortet, val: 'variant' as const };
+    return { ...flyttat, rad: sparad(flyttat, { hurOfta: 'ofta', slutord: 'nick', revision: 4 }) };
+  });
+  const { rutor } = kartanFor(somKarta(DOCKAN, flyttade));
+  const klippet = klippen([rutan(rutor, 'titta')]).find(({ rad }) => rad?.revision === 4)!;
+  assert.deepEqual([klippet.val, klippet.hurOfta, klippet.slutord, klippet.rad!.fil], ['variant', 'ofta', 'nick', `${GIVENS_RUTA}.A2.3-A2.3`]);
+  assert.ok(klippen([rutan(rutor, GIVENS_RUTA)]).every(({ rad }) => !rad));
+  assert.equal(klippen(rutor).length, STANDARD_1.length);
+});
+
+test('ett flyttat klipp spelas med sin egen fil också som granne till ett annat', () => {
+  const vilan = FORSTA_RADERNA.find(({ handling, fran, till }) => handling === 'vila' && fran.namn === 'A1' && till.namn === 'A1')!;
+  const { rutor } = kartanFor(somKarta(DOCKAN, INLAGDA.map((ett, nr) => {
+    const { handling } = FORSTA_RADERNA[nr]!;
+    if (handling === 'vand-kort') return { ...ett, val: 'variant' as const };
+    return FORSTA_RADERNA[nr] === vilan ? { ...ett, kort: { ...ett.kort!, handling: 'vand-kort' } } : ett;
+  })));
+  const fore = rutan(rutor, 'fran-skon');
+  const { efter } = grannarna(rutor, { ruta: fore, vag: forstaVagen(fore, ALLT)! }, ALLT);
+  assert.equal(efter?.ruta.id, 'vand-kort');
+  const [led] = planera([efter]).led;
+  assert.deepEqual([led!.fil, led!.lagger?.id, led!.tar], ['vila.A1-A1', 'DC2', ['DC2']]);
+});
+
+test('grannarna hoppar över en ruta som dealern har valt bort, och spelar aldrig listans väg när hon har en egen', () => {
+  const foljden = (falt: Partial<Kartklipp>, slut = 'A2.3') => {
+    const { rutor } = kartanFor(somKarta(DOCKAN, FORSTA_RADERNA.map((rad) => inlagt(rad, rad === GIVEN ? falt : {}))));
+    const [ettan, trean] = ['ge-kort.p1.h1.k1', 'ge-kort.p3.h1.k1'].map((id) => rutan(rutor, id)) as [Ruta, Ruta];
+    const vald = { ruta: ettan, vag: ettan.vagar.find(({ fran, till }) => fran === slut && till === slut)! };
+    const { efter } = grannarna(rutor, vald, ALLT);
+    return {
+      granne: efter!.ruta.id, inlagd: efter!.vag.klipp.some(({ rad }) => rad), lagger: planera([vald, efter!]).led.map(({ lagger }) => lagger?.id),
+      foreTrean: grannarna(rutor, { ruta: trean, vag: forstaVagen(trean, ALLT)! }, ALLT).fore!.ruta.id,
+    };
+  };
+  const over = { granne: 'ge-kort.p3.h1.k1', inlagd: true, lagger: ['P1H1C1', 'P3H1C1'], foreTrean: 'ge-kort.p1.h1.k1' };
+  assert.deepEqual(foljden({ val: 'bortvald', foljerMed: false }), over);
+  assert.deepEqual(foljden({ val: 'variant' }), over);
+  const med = { granne: GIVENS_RUTA, inlagd: true, lagger: ['P1H1C1', 'P2H1C1'], foreTrean: GIVENS_RUTA };
+  assert.deepEqual(foljden({}), med);
+  // Det valda slutar vid handbytet, där bara listans vägar till nästa kort börjar. Dealerns egen spelas ändå.
+  assert.deepEqual(foljden({}, 'A2M'), med);
+});
+
+test('grannen är aldrig ett bortvalt klipp i stället för ett förval utan rörelse', () => {
+  const hemat = FORSTA_RADERNA.find(({ handling }) => handling === 'fran-skon')!;
+  /** Klippet före vändningen, när dealern har ett eget förval utan rörelse på vägen från skon. */
+  const grannen = (falt: Partial<Kartklipp>) => {
+    const { rutor } = kartanFor(somKarta(DOCKAN, [
+      ...FORSTA_RADERNA.map((rad) => inlagt(rad, rad === hemat ? falt : {})), eget(hemat, { val: 'forval', granskning: 'godkand', foljerMed: true }),
+    ]));
+    assert.equal(laget(rutan(rutor, 'fran-skon'), ALLT), 'finns');
+    const vandningen = rutan(rutor, 'vand-kort');
+    const { fore } = grannarna(rutor, { ruta: vandningen, vag: forstaVagen(vandningen, ALLT)! }, ALLT);
+    return [fore!.ruta.id, planera([fore!]).led[0]!.fil];
+  };
+  assert.notEqual(grannen({ val: 'bortvald', foljerMed: false })[0], 'fran-skon');
+  // Är listans kvar som variant spelas den så länge, som i steg 4.
+  assert.deepEqual(grannen({ val: 'variant' }), ['fran-skon', 'fran-skon.A2.3-A1']);
+});
+
+test('dealerns eget förval går före listans på ett kort som inte är inlagt', () => {
+  const rad = STANDARD_1.find(({ val, mal }) => val === 'forval' && mal.hand === 2)!;
+  const { rutor } = kartanFor(somKarta(DOCKAN, [...INLAGDA, eget(rad, { val: 'forval', granskning: 'godkand', foljerMed: true })]));
+  const vag = rutor.flatMap(({ vagar }) => vagar).find(({ klipp }) => klipp.some(({ rad: dess }) => dess?.listans === null))!;
+  assert.deepEqual(vag.klipp.filter(({ val }) => val === 'forval').map(({ rad: dess }) => dess?.namn), ['Klipp 1']);
+  assert.ok(vag.klipp.length > 1);
+});
+
+test('en filmdealer har bara sina egna klipp, och ett klipp med okänd handling eller utan plats stoppar inte sidan', () => {
+  const film = (falt: Partial<Kartklipp> = {}): Kartklipp => eget(GIVEN, { klipp: { slag: 'film', id: nyttId() }, ...falt });
+  const okand = { handling: 'okand-handling', mal: {}, fran: 'A1', till: 'A1' };
+  const karta = somKarta(FILMDEALERN, [film({ kort: okand }), film(), film({ kort: null }), film({ kort: { ...okand, handling: 'toString' } })]);
+  assert.equal(karta.rader.length, 1);
+  const { rutor, utanRuta } = kartanFor(karta);
+  assert.deepEqual([namnen(rutan(rutor, GIVENS_RUTA)), klippen(rutor).length, utanRuta.length], [['Klipp 1'], 1, 0]);
+  assert.equal(klippen(rutor)[0]!.metod, 'film');
+  // Alla andra rutor är hål, för dockans rörelser är inte hennes.
+  assert.ok(rutor.every((ruta) => laget(ruta, ALLT) === 'saknas'));
+});
+
+test('dealerns rader bär varken avtryck, ankarnas versioner eller något annat underlag', () => {
+  const egna = [eget(GIVEN), eget(GIVEN, { val: 'variant', granskning: 'godkand' })].map((ett) => ({ ...ett, rad: sparad(ett) }));
+  const karta = somKarta(DOCKAN, [...INLAGDA, ...egna]);
+  for (const skickat of [karta.rader, kartanFor(karta)]) {
+    const { texter, falt } = samla(skickat);
+    assert.deepEqual(['avtryck', 'kedja', 'kallor', 'uppgift', 'listrad', 'bordsform', 'rattighet', 'segment', 'mapp'].filter((namn) => falt.includes(namn)), []);
+    // Klippens egna id:n är det enda som får likna ett avtryck.
+    const resten = texter.filter((text) => !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(text)).join(' ');
+    assert.doesNotMatch(resten, /[0-9a-f]{12}/);
+    assert.ok(!texter.includes(AVTRYCK));
+  }
 });
 
 test('bara page.tsx läser underlaget, och ingen annan fil i studion läser listan eller standard-1', () => {

@@ -46,6 +46,8 @@ const VALFALT = {
 
 const ALLA = { dealerId: arId, revision: ellerNull(heltal(1, Number.MAX_SAFE_INTEGER)) };
 const VAL: Falt = { slag: nagotAv('val'), ...ALLA, klipp: arKlipp, val: ellerNull(arVal) };
+/** Bara ett val kan nöja sig med en ledig plats. */
+const VALETS: Falt = { ...VALFALT, baraLedigt: arJaNej };
 const FLYTT: Falt = { slag: nagotAv('flytt'), ...ALLA, klipp: arKlipp, kort: arKort, val: arVal };
 const DIREKTIV: Falt = { slag: nagotAv('direktiv'), ...ALLA, kort: arKort, ...TEXTER, lugn: arJaNej };
 
@@ -54,6 +56,6 @@ const baraVariant = ({ val, hurOfta, slutord }: Readonly<Record<string, unknown>
   val === 'variant' || ((hurOfta ?? null) === null && (slutord ?? null) === null);
 
 export function lasKlippvalsbegaran(ra: unknown): Klippvalsbegaran | null {
-  const godkand = ((harForm(ra, VAL, VALFALT) || harForm(ra, FLYTT, VALFALT)) && baraVariant(ra)) || harForm(ra, DIREKTIV);
+  const godkand = ((harForm(ra, VAL, VALETS) || harForm(ra, FLYTT, VALFALT)) && baraVariant(ra)) || harForm(ra, DIREKTIV);
   return godkand ? (ra as Klippvalsbegaran) : null;
 }
