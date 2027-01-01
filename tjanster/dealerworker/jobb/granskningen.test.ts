@@ -11,7 +11,7 @@ import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { MATT } from '@scout/innehall-bord/matt';
 import { DOCKDELAR, type Dockdel, RORELSEPROVET } from '@scout/innehall-dockor/format';
 import {
-  godkannDockversion, godkannGranskad, lasGranskning, sattBock, skapaDealer, sparaBakning, sparaProvbakning, taEmotDockversion, underkannDockversion,
+  godkannDockversion, godkannGranskad, laggTillBakad, lasGranskning, sattBock, skapaDealer, sparaBakning, taEmotDockversion, underkannDockversion,
 } from '@scout/innehall-dockor/lagring';
 import { borjaRadera, lamnaSamtycke, raderingsfoljd } from '@scout/innehall-personer/lagring';
 import { sparaRorelse } from '@scout/innehall-rorelser/lagring';
@@ -103,7 +103,7 @@ async function varldUr({ admin, som }: { admin: Databaspool; som: (roll: 'studio
   const baka = async (version: number, dealerId = DOCKA): Promise<string[]> => {
     const rorelser = await bakade(dealerId);
     // Baklänges, så att läsningens ordning aldrig är den som raderna skrevs i.
-    assert.equal(await gor(arbetare, (tx) => sparaProvbakning(tx, { dealerId, version, rorelser: rorelser.toReversed() })), 'ny');
+    assert.deepEqual(await gor(arbetare, (tx) => laggTillBakad(tx, { dealerId, version, rorelser: rorelser.toReversed() })), { bakning: 1, utfall: 'ny' });
     return rorelser.map(({ filId }) => filId);
   };
   const medgrind = (version: number, andrat: Partial<Bock>) => ({ dealerId: DOCKA, version, av, personfilerOppna: false, nu: new Date(), ...andrat });
@@ -279,7 +279,7 @@ test('bara studion godkänner, och godkännandet ändrar precis versionens svar 
 });
 
 test('Godkänn inte gäller bara den version som väntar, och en äldre godkänd version gäller vidare', async (t) => {
-  const { admin, nyVersion, baka, bocka, bockaAlla, godkann, underkann, laget } = await varld(t);
+  const { admin, studio, nyVersion, bakade, baka, bocka, bockaAlla, godkann, underkann, laget } = await varld(t);
   const forsta = await nyVersion();
   // Utan prov: en docka vars ögon inte rör sig går att underkänna.
   assert.equal(await underkann(forsta), 'ny');
@@ -287,7 +287,10 @@ test('Godkänn inte gäller bara den version som väntar, och en äldre godkänd
   const fore = await raderna(admin);
   assert.equal(await underkann(forsta, { av: annan }), 'fanns');
   assert.deepEqual(await raderna(admin), fore, 'samma vem och när');
-  await baka(forsta);
+  // Jobben får inte lägga till något i en underkänd version, så provet sparas som en hel bakning. Då är det bara svaret som hindrar.
+  await nekas(baka(forsta), 'inaktuell', 'provet i en underkänd');
+  const provet = await bakade(DOCKA);
+  await gor(studio, (tx) => sparaBakning(tx, { dealerId: DOCKA, version: forsta, bakning: 1, rorelser: provet }));
   await nekas(bocka(forsta, 'ansikte'), 'inaktuell', 'en bock på en underkänd');
   await nekas(godkann(forsta), 'inaktuell', 'en underkänd');
 
@@ -311,7 +314,7 @@ test('utan hela provet i den högsta bakningen går dockan varken att bocka elle
   const forsta = await nyVersion();
   await nekas(bocka(forsta, 'ansikte'), 'inaktuell', 'ingen bakning');
   const hel = await bakade(DOCKA, RORELSER);
-  const provbaka = (version: number, rorelser: typeof hel) => gor(arbetare, (tx) => sparaProvbakning(tx, { dealerId: DOCKA, version, rorelser }));
+  const provbaka = (version: number, rorelser: typeof hel) => gor(arbetare, (tx) => laggTillBakad(tx, { dealerId: DOCKA, version, rorelser }));
   await nekas(provbaka(forsta, []), 'ogiltigt', 'ingen rörelse');
   await nekas(provbaka(forsta + 1, hel), 'saknas', 'en okänd version');
   await baka(forsta);
@@ -322,11 +325,14 @@ test('utan hela provet i den högsta bakningen går dockan varken att bocka elle
   await spara(2, hel.filter((_, nr) => nr !== 4));
   assert.equal((await las())!.rorelser, null);
   await nekas(godkann(forsta), 'inaktuell', 'den högsta bakningen saknar en rörelse');
-  const fore = await raderna(admin);
-  assert.equal(await provbaka(forsta, await bakade(DOCKA)), 'fanns');
-  assert.deepEqual((await raderna(admin)).motion_bakes, fore.motion_bakes, 'en bakning som finns skyms aldrig');
+  // Provet en gång till, som när samma docka tas emot igen. Rörelsen utanför provet följer med, så att den aldrig skyms.
+  const provet = await bakade(DOCKA);
+  assert.deepEqual(await provbaka(forsta, provet), { bakning: 3, utfall: 'ny' });
+  assert.deepEqual((await las())!.rorelser?.map(({ fil }) => fil), provet.map(({ filId }) => filId));
+  const iTrean = (await raderna(admin)).motion_bakes!.filter((rad) => rad.bake_version === 3).map((rad) => rad.asset_id);
+  assert.deepEqual(new Set(iTrean), new Set([...provet, hel[5]!].map(({ filId }) => filId)));
 
-  await spara(3, hel);
+  await spara(4, hel);
   assert.deepEqual((await las())!.rorelser?.map(({ fil }) => fil), hel.slice(0, 5).map(({ filId }) => filId));
   await admin.query("UPDATE studio.dealers SET status = 'retired' WHERE id = $1", [DOCKA]);
   await nekas(bocka(forsta, 'ansikte'), 'inaktuell', 'ur bruk');

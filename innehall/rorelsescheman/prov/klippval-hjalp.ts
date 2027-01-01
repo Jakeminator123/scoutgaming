@@ -31,7 +31,7 @@ export const BORTVALD = raden(({ val }) => val === 'bortvald');
 export const kortet = ({ handling, mal, fran, till }: Pick<Schemarad, 'handling' | 'mal' | 'fran' | 'till'>): Klippkort =>
   ({ handling, mal, fran: fran.namn, till: till.namn });
 
-export type Varld = { readonly admin: Databaspool; readonly studio: Databaspool; readonly filmer: Map<string, { dealerId: string; uppgift: Klippuppgift; avtryck: string }> };
+export type Varld = { readonly admin: Databaspool; readonly studio: Databaspool; readonly filmer: Map<string, { dealerId: string; uppgift: Klippuppgift; avtryck: string; underkant: boolean }> };
 
 /** En vanlig transaktion med gott om tid, så att en lastad dator inte ger ett falskt fel. */
 export const gor = <T>(pool: Databaspool, arbete: (tx: Tx) => Promise<T>): Promise<T> => transaktion(pool, arbete, { granser: { satsMs: 60_000, lasMs: 60_000 } });
@@ -102,14 +102,14 @@ export async function film(
     fps: uppgift.bilderPerSekund, camera: uppgift.kamera, table_shape: uppgift.bordsform, crop: '{}', transparency: 'mask', generation: 'generation-1',
     film_asset_id: fil, rights: uppgift.rattighet,
   });
-  filmer.set(id, { dealerId: FILMDEALER, uppgift, avtryck });
+  filmer.set(id, { dealerId: FILMDEALER, uppgift, avtryck, underkant: false });
   return { slag: 'film', id };
 }
 
 /** Det som innehall/filmklipp gör. Schemapaketet får inte läsa det. */
 export const lasFilmen = ({ filmer }: Varld): LasFilm => async (_db, { id, dealerId }) => {
   const klipp = filmer.get(id);
-  return klipp && klipp.dealerId === dealerId ? { uppgift: klipp.uppgift, avtryck: klipp.avtryck } : null;
+  return klipp && klipp.dealerId === dealerId ? { uppgift: klipp.uppgift, avtryck: klipp.avtryck, underkant: klipp.underkant } : null;
 };
 
 export type Klippvalet = Parameters<typeof sparaKlippval>[1];

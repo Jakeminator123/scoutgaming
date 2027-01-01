@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./bakjobb": "./bakjobb.ts",
     "./byggformat": "./byggformat.ts",
     "./format": "./format.ts",
     "./kontroll": "./kontroll.ts",

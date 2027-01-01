@@ -7,9 +7,9 @@
 | Fil | Gör | Del |
 |---|---|---|
 | `innehall/dockor/format.ts` | Typerna, delarna och `RORELSEPROVET`. **Skrivs först av allt** | A |
-| `innehall/dockor/lagring.ts`, sist i filen | `lasGranskning`, `sattBock`, `godkannGranskad`, `underkannDockversion`, `sparaProvbakning` | A |
-| `innehall/dockor/ta-emot.ts` | `skapaDockbakare` bryts ut ur `raknaRad`. `bakaRorelser` bakar och packar | B |
-| `tjanster/dealerworker/jobb/provets-rorelser.ts` (ny) | Provets rader i schemat, rörelsens id och spåren till dem | B |
+| `innehall/dockor/lagring.ts`, sist i filen | `lasGranskning`, `sattBock`, `godkannGranskad`, `underkannDockversion` | A |
+| `innehall/dockor/ta-emot.ts` | `bakaRorelser` bakar och packar, med `skapaDockbakare` ur 6.4-1 | B |
+| `tjanster/dealerworker/jobb/provets-rorelser.ts` (ny) | Provets rader i schemat och rörelsens id | B |
 | `jobb/ta-emot-docka.ts`, `latta-varianter.ts`, `dockversion.ts`, `filer.ts`, `index.ts` | Bakar provet och sparar det ihop med versionen. `sparaFil` tar slaget `rorelser` | B |
 | `jobb/startinnehall/dockan.ts` | Läser rörelsens id ur den nya filen, och släpper ut inläggningen av rörelsernas rader | B |
 | `prov/klick/provpaket.ts` (ny), `package.json` | Påhittade spår för provets sex filmer, i lagrets format. **Skrivs först i C** | C |
@@ -19,9 +19,9 @@
 **Avgöranden**
 
 1. **Provet är fem rörelser i en följd som hänger ihop:** vila A1 till A1.2, vila tillbaka, till skon, ge kort 1 till plats 4, från skon. 267 rutor, omkring 4 s på den egna datorn och 13 s i molnet (skattat på 16 ms per ruta).
-2. **En källa:** jobbet läser alltid med `lasSparUrLagret` ur sitt privata lager. På den egna datorn är det lagret en filmapp. Kommandona som läser paketets mapp är orörda.
+2. **En källa:** jobbet läser alltid med `lasSparUrLagret` ur sitt privata lager. På den egna datorn är det lagret en filmapp. Kommandona som läser paketets mapp är orörda. **Ändrat när 6.4-1 gick in före:** källan är dess `oppnaSparkalla`, så mappen i `DEALERWORKER_RORELSEPAKET` går före lagret på den egna datorn.
 3. **Saknas spåren eller rörelsernas rader sparas inget,** varken version eller fil. De läses när filen är godkänd men före första sparandet. Jobbet faller med `lagring` och görs om. Studion säger då *Filerna gick inte att nå. Vänta en stund och försök igen.* En trasig docka får sitt nej också utan spår. Ett nej om dockan, `ror-sig-inte`, ges bara när en hand går under filten och inte går att lyfta. Ett annat fel i bakningen fäller jobbet med `okant`, så att samma fil går att skicka igen.
-4. **Bakningen sparas i samma transaktion som versionen,** som nummer 1 och bara när versionen saknar bakning. Annars kunde fem rörelser skymma en hel bakning, för scenerna tar det högsta numret. Filerna är privata och bär personens märke, så raderingen når dem.
+4. **Bakningen sparas i samma transaktion som versionen,** som nummer 1 och bara när versionen saknar bakning. Annars kunde fem rörelser skymma en hel bakning, för scenerna tar det högsta numret. Filerna är privata och bär personens märke, så raderingen når dem. **Ändrat när 6.4-1 gick in före:** provet sparas med dess `laggTillBakad`, alla fem i ett anrop. Den bär med sig de rörelser som redan är gjorda, så inget skyms, och `sparaProvbakning` behövs inte. En version som redan är underkänd får inget nytt prov.
 5. **En docka vars ögon eller mun inte rör sig får ingen bakning,** och går därför inte att bocka eller godkänna. Det är regeln i plan-6-2, utan en ny kolumn.
 6. **En bock gäller en del av en version** och går inte att ta bort: tabellen tar bara emot nya rader. Samma bock igen ger `fanns`, och den förstas konto och tid står kvar. Bockar och godkännande gäller bara dealerns **senaste** version, med hela provet bakat. Allt annat ger `inaktuell`.
 7. ***Godkänn dealern* kräver de tre bockarna för just den versionen.** Ändrade fält: `dealer_versions.review` från `pending` till `approved`, `reviewed_by`, `reviewed_at`, och `dealers.status` från `draft` till `ready`. Steg 3 kräver `review = 'approved'` och att varje rörelse i scenens schema är bakad. Steg 4 och *Lägg ut* kräver `status = 'ready'`. Ingen scen skrivs.
@@ -57,8 +57,6 @@ lasGranskning(db: Las, dealerId: string): Promise<Granskning | null>      // den
 sattBock(tx: Tx, val: Medgrind & { del: Dockdel }): Promise<'ny' | 'fanns'>
 godkannGranskad(tx: Tx, val: Medgrind): Promise<'ny' | 'fanns'>
 underkannDockversion(tx: Tx, val: Granskat): Promise<'ny' | 'fanns'>
-/** fanns: versionen har redan en bakning, och inget skrevs. */
-sparaProvbakning(tx: Tx, val: { dealerId: string; version: number; rorelser: readonly { id: string; version: number; filId: string; rad: Bakrad }[] }): Promise<'ny' | 'fanns'>
 
 // @scout/innehall-dockor/ta-emot (bara servern). Svaret `klar` får också `bakare: Bakare`
 skapaDockbakare(fil: Uint8Array, handprofil: { namn: string; version: number }): Promise<Bakare>
@@ -106,7 +104,7 @@ Med `--med-spel` finns rörelsernas rader redan genom Dealerbordet. C lägger in
 1. **Skärmen och rutten använder** `lasDockor`, `lasGranskning`, `sattBock`, `godkannGranskad`, `underkannDockversion`, och filerna genom studions filrutt. Aldrig `godkannDockversion`. Rutten är `skyddad()` med `yta: 'scout'`, `vy: 'utvecklare'`, `ratt: 'innehall.skriva'`, skickar in `personfilerOppna()` och kör `lasOmAktor` sist i samma transaktion. Kontots namn slår sidan upp i `grund/konton`.
 2. **Journalen saknar ett ord för ett nej.** `dealer.approved` finns. I `grund/bolag/typer.ts` läggs `| 'dealer.rejected'` till, och i `journal.ts` raden `'dealer.rejected': scouts('version'),`.
 3. **Före nästa utrullning av dealerworkern** ska spåren ligga i molnets privata lager (`innehall/rorelser/lagg-i-lagret.ts`, villkoren står i mappens `LAS-MIG.md`) och rörelsernas rader i databasen (startinnehållet med `--docka`). Annars faller varje mottagning med `lagring`. Uppladdningen kräver ägarens ja.
-4. **6.4-1 rör samma ställen.** Båda bryter ut `skapaDockbakare` med samma signatur och ger `sparaFil` slaget `rorelser`: den som går in sist behåller den andras. Spårkällan i `provets-rorelser.ts` byts då mot `sparkalla.ts`. Bakning 1 kan ha bara provets fem rörelser.
+4. **6.4-1 gick in före,** så `skapaDockbakare`, slaget `rorelser` i `sparaFil`, `sparkalla.ts` och `laggTillBakad` är dess. Bakning 1 kan ha bara provets fem rörelser.
 5. **En egen mening när spåren saknas** kräver en ny felkod, `rorelser`, i `grund/jobb/typer.ts` och dess text i `ytor/studio/texter/jobb.ts`. Det är utanför ledet.
 6. ***Godkänn inte* går inte att ångra.** Samma fil igen ger samma underkända version, så det krävs en ny fil. Skärmen bör fråga en gång till.
 7. **Dockor som redan är mottagna** saknar provet. Samma jobb en gång till ger dem det, men rutten svarar i dag med det gamla jobbet.

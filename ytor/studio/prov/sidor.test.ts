@@ -28,15 +28,23 @@ test('varje sida är skyddad och säger sin egen adress', () => {
   }
 });
 
-test('steg 2, 3 och 4 har regeln för 3D, och bara steg 2, steg 4, tagningsplanen och tagningen har frågor i adressen', () => {
+test('steg 2 till 5 har regeln för 3D, och bara steg 2, steg 4, tagningsplanen och tagningen har frågor i adressen', () => {
   const egna = SIDOR.filter(({ sok, tredimension }) => sok.length > 0 || tredimension);
   assert.deepEqual(egna.map(({ vag, sok, tredimension }) => ({ vag, sok, tredimension })), [
     { vag: '/2-docka', sok: ['dealer', 'fil'], tredimension: true },
     { vag: '/3-rorelser', sok: [], tredimension: true },
     { vag: '/4-gra-studio', sok: ['dealer', 'bakgrund', 'bord', 'sko', 'slask'], tredimension: true },
+    { vag: '/5-lagg-ut', sok: [], tredimension: true },
     { vag: '/3-rorelser/tagningsplan', sok: ['dealer'], tredimension: false },
     { vag: '/3-rorelser/tagning', sok: ['dealer', 'jobb', 'tagning'], tredimension: false },
   ]);
+});
+
+test('första sidan och Dina scener visar scenernas bilder, och ingen annan sida utan 3D läser var filerna ligger', () => {
+  assert.deepEqual(SIDOR.filter(({ bilder }) => bilder).map(({ vag }) => vag), ['/', '/bibliotek/scener']);
+  // Adressen till lagrets bilder kommer bara ur lasFiler. En ny sida som läser den utan fältet hade fått sina bilder stoppade.
+  const laser = sidfiler.filter(({ kod }) => /\blasFiler\(/.test(kod)).map(({ vag }) => vag);
+  assert.deepEqual(laser.sort(), SIDOR.filter(({ bilder, tredimension }) => bilder || tredimension).map(({ vag }) => vag).sort());
 });
 
 test('bara en Scoutroll med vyn utvecklare når studion', () => {

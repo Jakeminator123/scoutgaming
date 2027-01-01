@@ -213,7 +213,10 @@ function tvatta(fil: Uint8Array, personensNamn: string, namnen: readonly string[
 
 // Måtten och de lätta filerna ---------------------------------------------------------------------------------------------
 
-/** Det som bakar rörelser för dockan, och dess mått. Kastar när figurmodellen inte kan ställa dockan. */
+/**
+ * Det som bakar rörelser för dockan, och dess mått. Mottagningen bakar rörelseprovet med den, och jobbet baka-rorelser resten.
+ * Kastar när figurmodellen inte kan ställa dockan.
+ */
 export async function skapaDockbakare(fil: Uint8Array, handprofil: { namn: string; version: number }): Promise<Bakare> {
   // Figurmodellen väljer själv dockans längd: den som filen anger, annars filens egen.
   const { autoCm } = (await loadFigure(forScen(fil, true), { person: true })).about;

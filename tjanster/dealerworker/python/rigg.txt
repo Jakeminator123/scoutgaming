@@ -1,0 +1,6 @@
+# Bygget av kropp och skelett: paketen i /opt/python/rigg, Python 3.13 på Linux x64.
+# Kedjans egna val, alla fyra. De drar inte in något mer. Reglerna är desamma som i matning.txt.
+numpy==2.4.4 --hash=sha256:c901b15172510173f5cb310eae652908340f8dede90fff9e3bf6c0d8dfd92f83
+scipy==1.17.1 --hash=sha256:581b2264fc0aa555f3f435a5944da7504ea3a065d7029ad60e7c3d1ae09c5464
+opencv-python==4.13.0.92 --hash=sha256:620d602b8f7d8b8dab5f4b99c6eb353e78d3fb8b0f53db1bd258bb1aa001c1d5
+pillow==12.1.1 --hash=sha256:47b94983da0c642de92ced1702c5b6c292a84bd3a8e1d1702ff923f183594717

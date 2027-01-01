@@ -1,39 +1,35 @@
-// Det som ta-emot-docka och latta-varianter har gemensamt: dealerns person, rörelseprovet, och versionen som jobbet slutar med.
+// Det som ta-emot-docka, latta-varianter och baka-rorelser har gemensamt: dealerns person. De två första också rörelseprovet, och
+// versionen de slutar med.
 import { SakertFel } from '@scout/grund-databas';
 import { FilFel } from '@scout/grund-filer';
-import { lasDocknummer, type Mottagning, sparaProvbakning, taEmotDockversion } from '@scout/innehall-dockor/lagring';
+import { type Bakad, laggTillBakad, lasDocknummer, type Mottagning, taEmotDockversion } from '@scout/innehall-dockor/lagring';
 import { bakaRorelser } from '@scout/innehall-dockor/ta-emot';
-import { dealerbevis, kravPerson, taDealerlas } from '@scout/innehall-personer/lagring';
+import { kravPerson, taDealerlas } from '@scout/innehall-personer/lagring';
 import type { Bakare } from '@scout/innehall-rigg/baka';
 import type { Rorelse } from '@scout/innehall-rorelser/format';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { Jobbstopp, type Resultat } from '../typer.ts';
-import { medStopp, skriv, sparaFil, type Val } from './filer.ts';
+import { kravDealerperson, medStopp, skriv, sparaFil, type Val } from './filer.ts';
 import { provenUr } from './gor-docka.ts';
-import { kravRorelserna, PROVETS_RADER, rorelseId, type Sparkalla } from './provets-rorelser.ts';
+import { kravRorelserna, PROVETS_RADER, rorelseId } from './provets-rorelser.ts';
+import { arPaketfel, type oppnaSparkalla } from './sparkalla.ts';
 
 /** Filtypen på varje docka, och på varje bakad rörelse. */
 const [GLB, GZIP] = ['model/gltf-binary', 'application/gzip'];
 
-/** Jobbets person ska vara dealerns, och ha sagt ja. Utan person på jobbet får dealern inte ha någon. */
-export async function kravDealer({ hamtat: { personId }, db }: Val, dealerId: string): Promise<void> {
-  const bevis = await skriv(db, (tx) => dealerbevis(tx, { dealerId, andamal: 'bygga', nu: new Date() }));
-  if ((bevis === null) !== (personId === null)) throw new Jobbstopp('underlag');
-}
+/** Jobbets person ska vara dealerns, och ha sagt ja. Prövas när jobbet börjar, och igen av sparaFil före varje fil. */
+export const kravDealer = ({ hamtat: { personId }, db }: Val, dealerId: string): Promise<void> =>
+  skriv(db, (tx) => kravDealerperson(tx, { dealerId, personId }));
 
 export const sparaDocka = (val: Val, dealerId: string, innehall: Uint8Array): Promise<string> =>
   sparaFil(val, { innehall, slag: 'dockor', contentType: GLB, av: dealerId });
 
 /** Så öppnas spårkällan för ett jobb. Proven skickar in egna. */
-export type OppnaSparkalla = (val: Val) => Sparkalla | Promise<Sparkalla>;
+export type OppnaSparkalla = typeof oppnaSparkalla;
 type Bakade = NonNullable<Awaited<ReturnType<typeof bakaRorelser>>>;
-/** Raderna till `sparaProvbakning`. Tom när dockan inte får något prov. */
-export type Provfiler = Parameters<typeof sparaProvbakning>[1]['rorelser'];
 
 /** Paketets filer eller rader saknas eller är trasiga. Det är inget fel på dockan, så jobbet görs om och inget är sparat. */
 const utanSpar = (): Jobbstopp => new Jobbstopp('lagring', { omtag: true });
-/** Klassen lämnar aldrig innehall/rorelser, bara namnet. */
-const arPaketfel = (fel: unknown): boolean => fel instanceof Error && fel.name === 'Paketfel';
 
 /** Provets rörelser, i spelordning. */
 async function lasProvet(val: Val, oppna: OppnaSparkalla): Promise<readonly Rorelse[]> {
@@ -55,9 +51,9 @@ async function lasProvet(val: Val, oppna: OppnaSparkalla): Promise<readonly Rore
 export const bakaProvet = async (val: Val, bakare: Bakare, oppna: OppnaSparkalla): Promise<Bakade | null> =>
   bakaRorelser(bakare, await lasProvet(val, oppna), val.avbryt);
 
-/** Lägger de bakade rörelserna i det privata lagret, med personens märke. */
-export async function sparaProvet(val: Val, dealerId: string, bakade: Bakade): Promise<Provfiler> {
-  const filer: Provfiler[number][] = [];
+/** Lägger de bakade rörelserna i det privata lagret, med personens märke. Tom när dockan inte får något prov. */
+export async function sparaProvet(val: Val, dealerId: string, bakade: Bakade): Promise<readonly Bakad[]> {
+  const filer: Bakad[] = [];
   for (const [nr, { fil, rad }] of bakade.entries()) {
     const filId = await sparaFil(val, { innehall: fil, slag: 'rorelser', contentType: GZIP, av: dealerId });
     filer.push({ id: rorelseId(PROVETS_RADER[nr]!), version: 1, filId, rad });
@@ -70,7 +66,7 @@ export async function sparaProvet(val: Val, dealerId: string, bakade: Bakade): P
  * Tog någon annan det emellan sparas inget, och jobbet görs om. Rörelseprovet sparas i samma transaktion som versionen.
  */
 export async function medVersion(
-  { hamtat: { personId }, db, framsteg }: Val, docka: Mottagning, provet: Provfiler, tal: Readonly<Record<string, number>>,
+  { hamtat: { personId }, db, framsteg }: Val, docka: Mottagning, provet: readonly Bakad[], tal: Readonly<Record<string, number>>,
 ): Promise<Resultat> {
   const version = await lasDocknummer(db, docka);
   framsteg({ steg: 'klar', tal: { ...tal, version } });
@@ -84,9 +80,12 @@ export async function medVersion(
     spara: (tx) => medStopp(async () => {
       if ((await taEmotDockversion(tx, docka)).version !== version) throw new Jobbstopp('databas', { omtag: true });
       if (provet.length === 0) return;
-      await sparaProvbakning(tx, { dealerId: docka.dealerId, version, rorelser: provet }).catch((fel: unknown) => {
+      await laggTillBakad(tx, { dealerId: docka.dealerId, version, rorelser: provet }).catch((fel: unknown) => {
+        const kod = fel instanceof SakertFel ? fel.kod : null;
+        // Versionen är underkänd sedan tidigare, eller dealern ur bruk. Ingen kan granska den, så den får inget prov men är svaret ändå.
+        if (kod === 'inaktuell') return;
         // Versionen finns, så det som saknas är en av paketets rörelser.
-        throw fel instanceof SakertFel && fel.kod === 'saknas' ? utanSpar() : fel;
+        throw kod === 'saknas' ? utanSpar() : fel;
       });
     }),
   };

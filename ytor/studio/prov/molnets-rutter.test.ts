@@ -127,8 +127,10 @@ const heltSvar = async (svaret: Response): Promise<string> => JSON.stringify([..
 
 type Moln = ReturnType<typeof pahittatMoln>;
 /** En fil som ligger uppe: bara med sitt tillstånd, eller klar och registrerad. */
-function uppe(moln: Moln, slag: Slag, { person = null as string | null, vem = KONTON.utvecklare, registrerad = false } = {}): { id: string; path: string; sha256: string; innehall: Buffer } {
-  const [id, innehall, content_type] = [randomUUID(), nyttInnehall(), typFor(slag)];
+function uppe(
+  moln: Moln, slag: Slag, { person = null as string | null, vem = KONTON.utvecklare, registrerad = false, typ: content_type = typFor(slag) } = {},
+): { id: string; path: string; sha256: string; innehall: Buffer } {
+  const [id, innehall] = [randomUUID(), nyttInnehall()];
   const sha256 = avtryck(innehall);
   const path = filsokvag(slag, id, sha256, content_type);
   const rad = { id, path, kind: slag, person_id: person, sha256, bytes: innehall.length, content_type };
@@ -167,6 +169,22 @@ test('en fil går hela vägen, och lämnas ut av servern hel och i delar, utan l
     assert.match(svaret.headers.get('cache-control')!, /private/);
     assert.deepEqual(moln.anrop.map(({ metod, adress, huvuden: med }) => [metod, /\.private\./.test(adress.host), med.get('authorization')]), [['GET', true, LAGRETS]]);
   }
+});
+
+test('rörelsepaketets spår och filmer ger samma svar som ett okänt id, utan att lagret tillfrågas, och en uppladdad rörelse lämnas ut', async (t) => {
+  const moln = pahittatMoln(t);
+  // Begärans nummer är nytt i varje svar.
+  const allt = async (svaret: Response) => [svaret.status, [...svaret.headers], (await svaret.text()).replace(/(?<="begaran":")[0-9a-f-]{36}/, 'nr')];
+  const paketets = ['application/json', 'video/mp4'].map((typ) => uppe(moln, 'rorelser', { registrerad: true, typ }));
+  for (const val of [{}, { metod: 'HEAD' }, { range: 'bytes=0-3' }] as const) {
+    const okant = await allt(await hamta(UTVECKLARE, randomUUID(), val));
+    assert.equal(okant[0], 404);
+    for (const { id } of paketets) assert.deepEqual(await allt(await hamta(UTVECKLARE, id, val)), okant, JSON.stringify(val));
+  }
+  assert.deepEqual(moln.anrop, []);
+  const uppladdad = uppe(moln, 'rorelser', { registrerad: true });
+  const svaret = await hamta(UTVECKLARE, uppladdad.id);
+  assert.deepEqual([svaret.status, Buffer.from(await svaret.arrayBuffer())], [200, uppladdad.innehall]);
 });
 
 test('utan konto, med ett bolags eller en spelares kaka och som Scouts chef nekar alla rutterna innan leverantören tillfrågas', async (t) => {

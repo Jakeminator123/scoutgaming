@@ -35,8 +35,9 @@ export type Bordsscen = {
 };
 
 /**
- * En rad i schemat som scenens docka kan spela, med filen som är bakad för just den dockan. Ankarnas versioner är små nummer
- * som bara gäller inom scenen. Personen, källan, licensen, rättigheten, beskrivningen och rörelsens id följer aldrig med.
+ * En rad i schemat som scenens docka kan spela, med filen som är bakad för just den dockan. Ankarnas versioner och slutordet är
+ * små nummer som bara gäller inom scenen, och stämningen är en av spelets. Ingen text som en utvecklare skriver följer med, och
+ * inte heller personen, källan, licensen, rättigheten eller rörelsens id.
  */
 export type Scenrorelse = Pick<
   Schemarad, 'handling' | 'mal' | 'kravs' | 'fran' | 'till' | 'rutor' | 'val' | 'hurOfta' | 'slutord' | 'stamning' | 'styrs'
@@ -177,13 +178,16 @@ export type Sparadscen = { readonly id: string; readonly namn: string; readonly 
  * eller ett namn som inte är det som lades ut.
  *
  * `last` är den senaste låsta versionen, med namnen på bordet och bakgrunden. `dealer` är en filmdealers id, annars null.
- * `sparad` är när namnet eller valen senast sparades. Att lägga undan scenen ändrar den inte.
+ * `bild` är sökvägen till versionens bild i det publika lagret, och null utan bild. `sparad` är när namnet eller valen senast
+ * sparades. Att lägga undan scenen ändrar den inte.
  */
 export type Scenpost = Sparadscen & {
   readonly lage: 'utkast' | 'utlagd' | 'andrad';
   readonly undanlagd: boolean;
   readonly sparad: Date;
-  readonly last: { readonly slag: Dealerslag; readonly dealer: string | null; readonly bord: string; readonly bakgrund: string } | null;
+  readonly last: {
+    readonly slag: Dealerslag; readonly dealer: string | null; readonly bord: string; readonly bakgrund: string; readonly bild: string | null;
+  } | null;
 };
 
 /** `scen` är det som är sparat nu. Vid `krock` är det någon annans, och inget skrevs. Vid `oforandrat` skrevs inte heller något. */

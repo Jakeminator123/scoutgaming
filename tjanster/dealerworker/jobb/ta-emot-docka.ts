@@ -10,7 +10,7 @@ import { lasPersoner } from '@scout/innehall-personer/lagring';
 import { type Jobbkod, Jobbstopp, type Resultat } from '../typer.ts';
 import { bakaProvet, kravDealer, medVersion, type OppnaSparkalla, sparaDocka, sparaProvet } from './dockversion.ts';
 import { idUr, lasInnehall, lasPost, medStopp } from './filer.ts';
-import { urLagret } from './provets-rorelser.ts';
+import { oppnaSparkalla } from './sparkalla.ts';
 
 const arProfil = (varde: unknown): varde is Handprofil | null => varde === null || (HANDPROFILER as readonly unknown[]).includes(varde);
 
@@ -22,8 +22,8 @@ async function lasNamn(db: Databaspool, personId: string | null): Promise<string
   return namn;
 }
 
-/** Jobbkoden. `oppna` ger rörelsernas spår, och utan argument är det jobbets privata lager. */
-export const skapaTaEmotDocka = (oppna: OppnaSparkalla = urLagret): Jobbkod => (val) => medStopp(async (): Promise<Resultat> => {
+/** Jobbkoden. `oppna` ger rörelsernas spår, som i baka-rorelser. */
+export const skapaTaEmotDocka = (oppna: OppnaSparkalla = oppnaSparkalla): Jobbkod => (val) => medStopp(async (): Promise<Resultat> => {
   const { hamtat, db, avbryt, framsteg } = val;
   const svara = (steg: Docksvar, tal: Record<string, number> = {}): Resultat => {
     framsteg({ steg, tal });

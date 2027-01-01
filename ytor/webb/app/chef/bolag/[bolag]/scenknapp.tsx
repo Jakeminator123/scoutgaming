@@ -12,18 +12,15 @@ type Val = {
   /** Bolagets adress. */
   bolag: string;
   scen: { id: string; namn: string };
-  /** Läget efteråt: sant lägger till scenen, falskt tar bort den. */
-  far: boolean;
   knapp: string;
-  /** Utan fråga händer det med ett tryck. */
-  fraga?: { rubrik: string; foljder: readonly string[] };
+  fraga: { rubrik: string; foljder: readonly string[] };
 };
 
 const REDO: Andringslage = { laddar: false, last: false, fel: null };
 const mening = felmening(scenfel);
 
-/** Ändrar en scen i bolagets lista och läser sedan om sidan, så att den alltid visar det som servern har sparat. */
-export function Scenknapp({ bolag, scen, far, knapp, fraga }: Val) {
+/** Tar bort en scen ur bolagets lista och läser sedan om sidan, så att den alltid visar det som servern har sparat. */
+export function Scenknapp({ bolag, scen, knapp, fraga }: Val) {
   const { last, lasAlla } = useKnapplas();
   const [lage, setLage] = useState(REDO);
   const [klart, setKlart] = useState(false);
@@ -42,27 +39,15 @@ export function Scenknapp({ bolag, scen, far, knapp, fraga }: Val) {
 
   // Knappen laddar tills den nya sidan är framme.
   const arbetar = lage.laddar || klart;
-  // Utan fråga står beskedet i raden, och då bara vid knappen som fick det oklara svaret.
-  const fel = (fraga ? last : lage.last) ? oklart.besked : lage.fel ? mening(lage.fel) : undefined;
+  const fel = last ? oklart.besked : lage.fel ? mening(lage.fel) : undefined;
   // Efter ett oklart svar blir samma knapp Läs in igen, så att den som använder tangentbord är kvar på den.
   const ord = last ? oklart.knapp : knapp;
-  const gor = last ? lasOm : () => void andring.gor(`/api/chef/bolag/${bolag}/scener`, { scen: scen.id, far });
-  const namn = `${knapp} ${scen.namn}`;
+  const gor = last ? lasOm : () => void andring.gor(`/api/chef/bolag/${bolag}/scener`, { scen: scen.id });
 
-  if (!fraga) {
-    return (
-      <>
-        {fel ? <p role="alert" className="max-w-64 text-base text-pretty text-fel">{fel}</p> : null}
-        <Knapp aria-label={last ? undefined : namn} laddar={arbetar} onClick={gor}>
-          {ord}
-        </Knapp>
-      </>
-    );
-  }
   return (
     <>
       <Knapp
-        aria-label={namn}
+        aria-label={`${knapp} ${scen.namn}`}
         onClick={() => {
           setLage(REDO);
           setOppen(true);

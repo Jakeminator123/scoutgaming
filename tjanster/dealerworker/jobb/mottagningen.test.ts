@@ -13,7 +13,9 @@ import { type BlobKlient, type Fil, filsokvag, registreraFil, skapaPrivatLager }
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { hamta, type Jobbtyp, koa, type Koder } from '@scout/grund-jobb';
 import { type Docksvar, HANDPROFILER } from '@scout/innehall-dockor/format';
-import { lasDealrarUtanPerson, lasDockor, lasGranskning, sattDealerperson, skapaDealer, sparaDockversion } from '@scout/innehall-dockor/lagring';
+import {
+  lasDealrarUtanPerson, lasDockor, lasGranskning, sattDealerperson, skapaDealer, sparaDockversion, underkannDockversion,
+} from '@scout/innehall-dockor/lagring';
 import { docka, type Dokument } from '@scout/innehall-dockor/prov/docka';
 import { knytPerson, kravPerson, lamnaSamtycke } from '@scout/innehall-personer/lagring';
 import { lasBakning } from '@scout/innehall-rigg/bakfil';
@@ -31,7 +33,8 @@ import { INGET_OFFENTLIGT, type Jobbfacit, jobbraden, laggInUnderlag, nyPerson }
 import { grinden } from '../prov/hjalp-leverantor.ts';
 import type { Jobbkod } from '../typer.ts';
 import { JOBBKODER } from './index.ts';
-import { LISTANS_FIL, PROVETS_RADER, rorelseId, urLagret } from './provets-rorelser.ts';
+import { LISTANS_FIL, PROVETS_RADER, rorelseId } from './provets-rorelser.ts';
+import { oppnaSparkalla } from './sparkalla.ts';
 import { laggInDealern, RIGG } from './startinnehall/dealern.ts';
 import { laggInRader } from './startinnehall/dockan.ts';
 import { skapaTaEmotDocka } from './ta-emot-docka.ts';
@@ -258,7 +261,13 @@ test('ett avbrott mitt bland filerna, ett vid avslutet och samma docka en gång 
   v.krokar.foreFraga = async () => {};
   assert.deepEqual(svaret(await v.varv(jobbId)), klar(1, { ogonMun: 0, namnBort: 1 }));
   assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', mal, { handprofil: null }, true))), klar(1, { ogonMun: 0, namnBort: 1 }));
-  assert.deepEqual([(await v.versioner(MED)).length, (await v.bakade(MED)).length, (await v.nyaFiler()).length], [1, PROVET, 2 + PROVET]);
+  const sparat = async (): Promise<number[]> => [(await v.versioner(MED)).length, (await v.bakade(MED)).length, (await v.nyaFiler()).length];
+  assert.deepEqual(await sparat(), [1, PROVET, 2 + PROVET]);
+
+  // Godkänn inte går inte att ångra: samma docka får samma underkända version till svar, och inget nytt prov.
+  await v.iStudion((tx) => underkannDockversion(tx, { dealerId: MED, version: 1, av: skapadAv }));
+  assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', mal, { handprofil: null }, true))), klar(1, { ogonMun: 0, namnBort: 1 }));
+  assert.deepEqual([await sparat(), (await v.versioner(MED))[0]!.lage], [[1, PROVET, 2 + PROVET], 'rejected']);
 });
 
 // Numret räknas ut när alla filer är sparade, precis före transaktionen som sparar versionen.
@@ -416,8 +425,8 @@ test('ett fel i ett av provets spår är inget nej om dockan: jobbet faller, och
   const fil = await v.laggUpp(747, 'dockor', docka(), GLB, null);
   // Paketet godtar en marker på bordet, men den går inte att baka.
   const marker = { slag: 'marker', antal: 1, c: [0, 0, -1] };
-  const medMarker = skapaTaEmotDocka((val) => {
-    const spar = urLagret(val);
+  const medMarker = skapaTaEmotDocka(async (val) => {
+    const spar = await oppnaSparkalla(val);
     return async (rad, avbryt) => {
       const kallan = await spar(rad, avbryt);
       return { ...kallan, klipp: (film) => ({ ...kallan.klipp(film), frames: kallan.klipp(film).frames.map((ruta) => ({ ...ruta, bord: [marker] })) }) };
