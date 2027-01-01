@@ -153,3 +153,36 @@ export type Scenunderlag = {
   readonly docka: Dockunderlag | null;
   readonly nyare: number | null;
 };
+
+/**
+ * Valen i studions steg 4, med samma korta koder som i adressen. En filmdealer står som sitt id, så att raderingen av en person
+ * hittar utkastet. Här står aldrig ett namn.
+ */
+export type Scenutkast = {
+  readonly dealer: string;
+  readonly bakgrund: string;
+  readonly bord: string;
+  readonly sko: string;
+  readonly slask: string;
+};
+
+/**
+ * Scenen så som den är sparad i studion. `utkast` är null för en scen som låstes utanför studion. Har scenen en låst version når ett
+ * nytt `namn` chefen och bolagen först när scenen läggs ut.
+ */
+export type Sparadscen = { readonly id: string; readonly namn: string; readonly utkast: Scenutkast | null; readonly revision: number };
+
+/**
+ * En scen i studions lista. `utlagd` är en scen med en låst version som minst ett bolag har, och `andrad` en sådan med ett utkast
+ * eller ett namn som inte är det som lades ut.
+ *
+ * `last` är den senaste låsta versionen, med namnen på bordet och bakgrunden. `dealer` är en filmdealers id, annars null.
+ */
+export type Scenpost = Sparadscen & {
+  readonly lage: 'utkast' | 'utlagd' | 'andrad';
+  readonly undanlagd: boolean;
+  readonly last: { readonly slag: Dealerslag; readonly dealer: string | null; readonly bord: string; readonly bakgrund: string } | null;
+};
+
+/** `scen` är det som är sparat nu. Vid `krock` är det någon annans, och inget skrevs. Vid `oforandrat` skrevs inte heller något. */
+export type Sparsvar = { readonly utfall: 'sparat' | 'oforandrat' | 'krock'; readonly scen: Sparadscen };
