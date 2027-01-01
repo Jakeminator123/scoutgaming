@@ -5,6 +5,8 @@ import { lattaVarianter } from './latta-varianter.ts';
 import { raderaPerson } from './radera-person.ts';
 import { taEmotDocka } from './ta-emot-docka.ts';
 import { tvattaBild } from './tvatta-bild.ts';
+import { skapaKopaVyer } from './vyer.ts';
+import { skapaKopaYta } from './yta.ts';
 
 export const JOBBKODER: Jobbkoder = {
   'radera-person': raderaPerson,
@@ -12,4 +14,7 @@ export const JOBBKODER: Jobbkoder = {
   'ta-emot-docka': taEmotDocka,
   'tvatta-bild': tvattaBild,
   'latta-varianter': lattaVarianter,
+  // Utan koppling: ett sådant jobb tar slut med leverantor, och inget skickas.
+  'kopa-vyer': skapaKopaVyer(),
+  'kopa-yta': skapaKopaYta(),
 };
