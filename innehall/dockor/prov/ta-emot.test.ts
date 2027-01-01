@@ -6,7 +6,7 @@ import { HANDPROFILER as HANDMATT } from '@scout/innehall-rigg/format';
 import { PROVLEDER } from '@scout/prov-klick/provdocka';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import sharp from 'sharp';
-import { Bone } from 'three';
+import { Bone, PropertyBinding } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { provaDockfil } from '../kontroll.ts';
 import { taEmotDocka } from '../ta-emot.ts';
@@ -185,6 +185,40 @@ test('armbågarnas mått följer sina leder när prefixet stryks, och prefixet r
   }
   // Står personens namn efter prefixet är det borta, och det sägs.
   assert.equal((await klar({ fil: medPrefix('mixamorig:'), personensNamn: 'Egen Provperson', handprofil: null })).namnBort, true);
+});
+
+/** Så sparar three en docka som den själv har laddat: punkt och kolon är borta ur ledens namn, och hela namnet står i extras. */
+const sparadAvThree = (dok: Dokument): void => {
+  for (const nod of dok.nodes) if (nod.name) Object.assign(nod, { extras: { name: nod.name, egen: 1 }, name: PropertyBinding.sanitizeNodeName(nod.name) });
+};
+
+test('ledens andra namn, i extras, följer aldrig med: källan, de lätta filerna och en bakad rörelse säger samma namn', async () => {
+  const val = { personensNamn: null, handprofil: null };
+  const filer = {
+    'riggen känner alla leder': docka(MAN, sparadAvThree),
+    'utan prefix, med en okänd led': medPrefix('', sparadAvThree),
+    'med prefix och en okänd led': medPrefix('mixamorig:', sparadAvThree),
+    // Utan text i extras tar three sitt eget namn på leden, utan punkten.
+    'extras utan text': docka(MAN, (dok) => void (dok.nodes.find((nod: Dokument) => nod.name === 'eye.L').extras = { name: null })),
+  };
+  for (const [namn, fil] of Object.entries(filer)) {
+    assert.equal(provaDockfil(fil).lage, 'mottagen', namn);
+    const { tvattad, dator, telefon } = await klar({ ...val, fil });
+    const kalla = tvattad ?? fil;
+    const bakade = (await bakadeLeder(kalla)).toSorted();
+    for (const en of [kalla, dator, telefon]) assert.deepEqual((await scenensLeder(en)).toSorted(), bakade, namn);
+    assert.deepEqual(bakade.filter((led) => /Egen|mixamorig/.test(led)), [], namn);
+    assert.equal(bakade.length, PROVLEDER.length, namn);
+    assert.equal((await klar({ ...val, fil: kalla })).tvattad, null, `${namn}: den färdiga källan tas emot en gång till som den är`);
+  }
+});
+
+test('personens namn i en leds extras är borta, och det sägs, men riggens egna namn räknas inte', async () => {
+  const fil = docka(MAN, (dok) => void (dok.nodes.find((nod: Dokument) => nod.name === 'Spine1').extras = { name: 'Egen_rygg' }));
+  const { tvattad, namnBort } = await klar({ fil, personensNamn: 'Egen Provperson', handprofil: null });
+  assert.equal(namnBort, true);
+  assert.doesNotMatch(new TextDecoder('latin1').decode(tvattad!), /egen/i);
+  assert.equal((await klar({ fil: medPrefix('mixamorig:', sparadAvThree), personensNamn: 'Arm Rig', handprofil: null })).namnBort, false);
 });
 
 test('två noder får aldrig samma namn för att ett prefix stryks', async () => {

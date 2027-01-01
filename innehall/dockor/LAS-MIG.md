@@ -62,6 +62,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - **Ledernas namn rättas i källan,** för bakningen och de lätta filerna läser dem därifrån, och scenen hittar bara en led som heter exakt lika i båda. Armbågarnas mått följer med.
   - En led som riggen känner får riggens namn: prefixet `mixamorig:`, som vissa program sätter framför, stryks.
   - En led som riggen inte känner får alltid ett nummer, `led-<nod>`, också utan person: svaret kan vara fel, och namnen följer med till spelaren.
+  - Ledens andra namn, `extras.name`, tas bort. Ett program som sparar med three lägger det där, och three läser det före ledens namn.
 - **Utan person är källan filen som den kom** när alla leder redan har rätt namn, och `tvattad` är `null`. Annan fri text i den tvättas inte, och inte heller när dockan får en person senare. Källan är privat och raderas med personen.
 - **En nekad fil ligger kvar i det privata lagret.** `lasInlamnade` säger var varje inlämnad fil står, en docka eller en film till en filmdealer: hos dealern, utanför eller i väntan på ett svar. Rutten som knyter lägger dem som står utanför i personens underlag.
 - **`lasBildjobb` hittar bilderna som följde med dockan,** ur fältet `dealer` i jobbet `tvatta-bild`.

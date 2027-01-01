@@ -7,14 +7,14 @@ import { HANDPROFILER, LEDLISTA, MIMIK } from '@scout/innehall-rigg/format';
 import { kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
 import type { Handprofil } from './format.ts';
 import { provaDockfil } from './kontroll.ts';
-import { arForTung, lattaDocka } from './latt.ts';
+import { arForTung, lattaDocka, utanPrefix } from './latt.ts';
 
 export type Mottaget =
   | { readonly lage: 'nekad'; readonly brist: 'olaslig' | 'ror-sig-inte' | 'for-tung' }
   | { readonly lage: 'handstorlek'; readonly narmast: Handprofil; readonly ogonMun: boolean }
   | {
       readonly lage: 'klar';
-      /** Källan, när den är en annan fil än den som kom: alltid med en person, och annars när en led har fått ett annat namn. */
+      /** Källan, när den är en annan fil än den som kom: alltid med en person, och annars när en leds namn har rättats. */
       readonly tvattad: Uint8Array | null;
       readonly dator: Uint8Array;
       readonly telefon: Uint8Array;
@@ -33,7 +33,7 @@ const TELEFONBILD = 1024;
 type Uppgifter = Record<string, unknown>;
 type Dokument = {
   asset: { version: string; extras?: Uppgifter };
-  nodes: { name?: string }[];
+  nodes: { name?: string; extras?: Uppgifter | null }[];
   skins: { joints: number[]; extras?: Uppgifter }[];
   meshes: { extras?: Uppgifter }[];
   extensionsUsed?: string[];
@@ -77,26 +77,38 @@ const NUMRERAD = /^led-\d+$/;
  * måste säga samma sak. Därför byts namnen redan i källan, och har alla leder rätt namn är filen orörd.
  *
  * En led som riggen känner får namnet ur riggens egen kopia, den som bakas: där är prefixet som vissa program sätter framför
- * struket. En annan led får ett nummer, också när svaret är att ingen person syns: svaret kan vara fel. `bytta` är namnen som blev
- * nummer, utan prefix.
+ * struket. En annan led får ett nummer, också när svaret är att ingen person syns: svaret kan vara fel.
+ *
+ * En led kan bära ett namn till, i `extras.name`. Så sparar three en docka som den själv har laddat, och när three läser filen går
+ * det före ledens namn. De lätta filerna har inga extra uppgifter, så det tas bort här. `borta` är namnen som försvann, utan
+ * prefix och utom dem som riggen känner.
  */
-function namngeLeder(fil: Uint8Array): { fil: Uint8Array; bytta: readonly string[] } {
+function namngeLeder(fil: Uint8Array): { fil: Uint8Array; borta: readonly string[] } {
   const riggens = kontrolleraLeder(fil).doc.nodes.map(({ name }) => name ?? '');
   const nya = new Map<string, string>();
-  const bytta: string[] = [];
+  const borta: string[] = [];
+  let orord = true;
   const ny = medDokument(fil, (dokument) => {
     const { nodes, skins } = dokument as Dokument;
     const leder = new Set(skins.flatMap(({ joints }) => joints));
     nodes.forEach((nod, nr) => {
       const utan = riggens[nr]!;
       const kand = arRiggens(utan);
+      if (nod.extras?.name !== undefined && (kand || leder.has(nr))) {
+        const { name } = nod.extras;
+        const andra = typeof name === 'string' ? utanPrefix(name) : JSON.stringify(name);
+        if (!arRiggens(andra)) borta.push(andra);
+        delete nod.extras.name;
+        orord = false;
+      }
       // Kontrollen har redan nekat två leder med samma namn. En nod utanför skelettet, som en fingertopp, byter bara till ett ledigt.
       const byts = leder.has(nr) || (kand && riggens.indexOf(utan) === riggens.lastIndexOf(utan));
       const namn = kand ? utan : `led-${nr}`;
       if (!byts || nod.name === undefined || nod.name === namn) return;
       nya.set(nod.name, namn).set(utan, namn);
       nod.name = namn;
-      if (!kand) bytta.push(utan);
+      orord = false;
+      if (!kand) borta.push(utan);
     });
     // Armbågarnas mått pekar ut sina leder med namn, som det står på noden eller som riggen läser det.
     const folj = (del: unknown): unknown => {
@@ -106,13 +118,13 @@ function namngeLeder(fil: Uint8Array): { fil: Uint8Array; bytta: readonly string
     };
     for (const { extras } of skins) if (extras?.avatarElbows !== undefined) extras.avatarElbows = folj(extras.avatarElbows);
   });
-  return { fil: nya.size > 0 ? ny : fil, bytta };
+  return { fil: orord ? fil : ny, borta };
 }
 
 /**
  * Tar bort all fri text ur filens dokument: namn på noder som inte är leder, på nät, material, bilder, rörelser och scener,
  * upphov, program och extra uppgifter. Det som riggen läser är kvar, men bara som tal, sant eller falskt och korta koder. En form
- * som riggen inte känner får ett nummer. Lederna har redan gått genom `namngeLeder`, och `namnen` är de som där blev nummer.
+ * som riggen inte känner får ett nummer. Lederna har redan gått genom `namngeLeder`, och `namnen` är de som försvann där.
  */
 function tvatta(fil: Uint8Array, personensNamn: string, namnen: readonly string[]): { fil: Uint8Array; namnBort: boolean } {
   const harNamn = namnletare(personensNamn);
@@ -228,7 +240,7 @@ export async function taEmotDocka(
   if (vald === null) return { lage: 'handstorlek', narmast: prov.narmast, ogonMun };
 
   const namngiven = namngeLeder(fil);
-  const { fil: kalla, namnBort } = personensNamn === null ? { ...namngiven, namnBort: false } : tvatta(namngiven.fil, personensNamn, namngiven.bytta);
+  const { fil: kalla, namnBort } = personensNamn === null ? { ...namngiven, namnBort: false } : tvatta(namngiven.fil, personensNamn, namngiven.borta);
   let rad: Bakrad;
   try {
     rad = await raknaRad(kalla, vald);
