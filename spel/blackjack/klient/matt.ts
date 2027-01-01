@@ -1,4 +1,9 @@
 // Bordets mått. Klasserna i PlattBord.tsx måste skriva talen själva, för Tailwind läser dem ur texten. prov/matt.test.ts jämför dem.
+import type { HandNr, KortId, Plats, Punkt } from '@scout/innehall-bord/format';
+import { kortHorn, tillBild } from '@scout/innehall-bord/geometri';
+import { MATT } from '@scout/innehall-bord/matt';
+import { kortplats } from '@scout/innehall-bord/platser';
+
 /** Minsta tryckyta, och avståndet mellan rutornas mitt när sju ligger på rad. Pixlar. */
 export const MINSTA_RUTA = 44, RUTMITT = 50;
 /** Till och med den här bredden gäller telefonens ordning. */
@@ -40,6 +45,46 @@ export function handsteg(ruta: number): Lage {
   const plats = platslage(ruta), hand = pabagen(ruta, 490, 410);
   return { x: hand.x - plats.x, y: ((hand.y - plats.y) * YTA.h) / YTA.b };
 }
+
+// Scenen i 3D. Ytan är två gånger så bred som hög, och då syns kamerans bild i hela sin höjd med lite rum på sidorna.
+/** Rutans plats i scenen. Ruta 6 är plats 1, närmast skon. */
+export const scenplats = (ruta: number): Plats => (7 - ruta) as Plats;
+/** Var en punkt på bordet syns, i procent av bordets yta på dator. */
+function scenlage(punkt: Punkt): Lage {
+  const { kamera } = MATT, bild = tillBild(punkt, kamera)!, skala = YTA.h / kamera.bild.hojd;
+  return { x: 50 + ((bild.x - kamera.mitt.x) * skala * 100) / YTA.b, y: 50 + ((bild.y - kamera.mitt.y) * skala * 100) / YTA.h };
+}
+export const ringlage = (ruta: number): Lage => scenlage(MATT.ringar.mitt[scenplats(ruta) - 1]!);
+/** Handens korts bortre kant, på dealerns sida. Där är det fritt från ringen och grannens kort. */
+function bortreKanten(ruta: number, handNr: HandNr, antal: number): Lage {
+  const horn = Array.from({ length: Math.max(1, antal) }, (_, i) => kortHorn(kortplats(`P${scenplats(ruta)}H${handNr}C${i + 1}` as KortId))).flat().map(scenlage);
+  const x = horn.map((en) => en.x);
+  return { x: (Math.min(...x) + Math.max(...x)) / 2, y: Math.min(...horn.map((en) => en.y)) };
+}
+/** Den största summan, som 10/20, och dess höjd med lite luft, på den smalaste datorn. Procent av bordets bredd och höjd. */
+const BRICKAN = { b: 6.7, h: 5.3 } as const;
+/**
+ * Var handens summa ligger i scenen: på kortens bortre kant. Delade händer ligger tätt, så en summa som hade mött en annan i
+ * samma ruta flyttas bortåt, mot dealern. Den som är närmast spelaren ligger kvar.
+ */
+export function summalagen(ruta: number, hander: readonly Readonly<{ handNr: HandNr; antal: number }>[]): ReadonlyMap<HandNr, Lage> {
+  const lagen = new Map<HandNr, Lage>();
+  const narmastForst = hander.map(({ handNr, antal }) => ({ handNr, ...bortreKanten(ruta, handNr, antal) })).sort((a, b) => b.y - a.y);
+  for (const { handNr, x, y } of narmastForst) {
+    let fri = y;
+    // De tidigare står nedifrån och upp, så ett varv räcker.
+    for (const annan of [...lagen.values()].sort((a, b) => b.y - a.y)) {
+      if (Math.abs(annan.x - x) < BRICKAN.b && Math.abs(annan.y - fri) < BRICKAN.h) fri = annan.y - BRICKAN.h;
+    }
+    lagen.set(handNr, { x, y: fri });
+  }
+  return lagen;
+}
+/**
+ * Scenens ruta på telefon, och luften under bordet på dator, i pixlar. Insatserna under den mittersta ringen når lite nedanför
+ * scenen. Båda gäller från början när bordet har en scen, så att konsolen inte flyttar sig när den kommer eller faller.
+ */
+export const SCENRUTA = { telefon: 208, under: 32 } as const;
 
 /** Kortets höjd, det nästa kort skjuts åt sidan och luften mellan två händer, i kortbredder. */
 export const KORTHOJD = 1.41, KORTSTEG = 0.46, HANDLUFT = 0.25;

@@ -4,11 +4,17 @@ import type { Bordsbild, Bordsfas } from './bordsvy.ts';
 import type { Kommandolage } from './spela.ts';
 import type { Konsolbild, Tryck } from './tryck.ts';
 
-/** Så länge tar en knapp som hamnade där en annan stod inget pektryck. Detsamma gäller hela bordet när en dialog har bytts. */
+/** Så länge tar en knapp som hamnade där en annan stod inget pektryck. Detsamma gäller hela bordet när en dialog har bytts, och rutorna när scenen har bytts. */
 export const SPARR_MS = 400;
 
 /** Pektrycket som hör till knappen som stod här nyss stoppas. Tangentbordet hålls aldrig tillbaka: där bestämmer fokus. */
 export const tarEmot = ({ pekare, bytt, nu }: { pekare: boolean; bytt: number; nu: number }): boolean => !pekare || nu - bytt >= SPARR_MS;
+/**
+ * Tar bordet emot trycket? Ett dialogbyte gäller överallt. När scenen kommer eller faller flyttar sig bara rutorna, så konsolen
+ * tar emot direkt: bilden får aldrig hålla kvar en knapp som servern har öppnat.
+ */
+export const bordetTarEmot = ({ pekare, iRutan, dialogbyte, scenbyte, nu }: { pekare: boolean; iRutan: boolean; dialogbyte: number; scenbyte: number; nu: number }): boolean =>
+  tarEmot({ pekare, bytt: iRutan ? Math.max(dialogbyte, scenbyte) : dialogbyte, nu });
 
 /** En knapps yta på sidan i pixlar. x och y är hörnet uppe till vänster. */
 export type Knappyta = Readonly<{ nyckel: string; x: number; y: number; b: number; h: number }>;

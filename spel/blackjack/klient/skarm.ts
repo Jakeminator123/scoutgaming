@@ -1,4 +1,4 @@
-// Vad skärmen säger runt bordet: raden, orsaken, vägen ut, och handen som visas stort på telefon.
+// Vad skärmen säger runt bordet: raden, orsaken, vägen ut, och handen som visas stort.
 // Ren kod. Radens ordning är stängt, bruten, osäkert, nej, resultat, fas. Den senaste bilden ligger kvar när kontakten bryts,
 // så medan bordet ansluter igen går anslutningens text före allt som bara gäller bilden.
 import { belopp } from '@scout/visning-utseende/belopp';

@@ -19,12 +19,14 @@ export { momentUr } from './moment.ts';
 export { vilosignal, type Vilosignal, viloslump } from './vilosignal.ts';
 
 /**
- * Ett led i det dealern gör. Med filen som `bakning` är det ett led för dockan. `tidigast` är ms från planens början. Ett steg
- * utan klipp, kort och `tar` ändrar inget på bordet.
+ * Ett led i det dealern gör. Med filen som `bakning` är det ett led för dockan. `tidigast` är ms från planens början, och `syns`
+ * är när kortet i `lagger` ska ligga: då ändras bordets summa. Den är null när kortet inte har någon egen tid. Ett steg utan
+ * klipp, kort och `tar` ändrar inget på bordet.
  */
 export type Steg<R extends Klipprad> = {
   readonly moment: readonly Moment[]; readonly klipp: R | null; readonly satt: Trappsteg;
   readonly lagger: Bordskort | null; readonly tar: readonly KortId[]; readonly kast: boolean; readonly tidigast: number; readonly fart: number;
+  readonly syns: number | null;
 };
 export type Rorelseval<R extends Klipprad> = {
   readonly presentation: Presentation; readonly lage: Bordslage;
@@ -172,7 +174,7 @@ export function valjRorelser<R extends Klipprad>(val: Rorelseval<R>): { readonly
       const kort = klipp || sak?.handling !== 'titta' ? sak : null;
       return {
         moment: led.rader.map(({ moment }) => moment), klipp, satt, lagger: kort?.lagger ?? null, tar: kort?.tar ?? [], kast: satt === 'kast',
-        tidigast: Math.floor(tidigast), fart: fart[i]!,
+        tidigast: Math.floor(tidigast), fart: fart[i]!, syns: kort?.lagger && kort.syns !== undefined ? kort.syns - startAt : null,
       };
     });
   }

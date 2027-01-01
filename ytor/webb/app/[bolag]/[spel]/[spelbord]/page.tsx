@@ -10,6 +10,7 @@ import { lobbyadress } from '../../../../sidor.ts';
 import { bordet } from '../../../../texter/spelare/bordet.ts';
 import { valjSprak } from '../../../../texter/sprak.ts';
 import { Bordet } from './bordet.tsx';
+import { lasBordsscen } from './bordsscen.ts';
 import { type Bordsstart, bordsvag, lasBordsstart, provaAdressen } from './bordsstart.ts';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,6 +41,8 @@ export default skyddadSida<'/[bolag]/[spel]/[spelbord]', Bordsstart>(
         </Beskedsida>
       );
     }
+    // Efter sidans egen läsning, så att en scen som inte går att läsa aldrig fäller bordet.
+    const scen = await lasBordsscen(data.scen);
     const loggaIn = `/logga-in?${new URLSearchParams({ till: bordsvag(await headers()) })}`;
     return (
       <div lang={data.sprak} className="flex flex-1 flex-col">
@@ -51,6 +54,7 @@ export default skyddadSida<'/[bolag]/[spel]/[spelbord]', Bordsstart>(
             bordId={data.bordId}
             spelareId={data.spelareId}
             sprak={data.sprak}
+            scen={scen}
             vagar={{ loggaIn, lobby, historik: '/historik' }}
           />
         </main>

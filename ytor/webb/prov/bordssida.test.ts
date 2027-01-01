@@ -8,8 +8,8 @@ import { type Bordskalla, lasBordsstart, provaAdressen } from '../app/[bolag]/[s
 import { bordet } from '../texter/spelare/bordet.ts';
 
 const VAG = '/provbolaget/blackjack/kvallsbordet';
-const [HUSET, BOLAGET, ANNAT, SPELET, BORDET, SPELAREN] = [1, 2, 3, 4, 5, 6].map((nr) => `00000000-0000-4000-8000-00000000000${nr}`) as [
-  string, string, string, string, string, string,
+const [HUSET, BOLAGET, ANNAT, SPELET, BORDET, SPELAREN, SCENEN, RUMMET, FILTEN] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((nr) => `00000000-0000-4000-8000-00000000000${nr}`) as [
+  string, string, string, string, string, string, string, string, string,
 ];
 const tx = {} as Tx;
 const aktor = { slag: 'player', kontoId: SPELAREN } as SpelarAktor;
@@ -29,10 +29,13 @@ const OPPET: Lage = {
 };
 
 /** Källorna med påhittade svar. frågor är det som lästes, i ordning. */
-function kallan(andrat: Partial<Lage> = {}, byt: Partial<Bordskalla> = {}): { kalla: Bordskalla; fragor: string[] } {
+function kallan(andrat: Partial<Lage> = {}, byt: Partial<Bordskalla> = {}, val: object = {}): { kalla: Bordskalla; fragor: string[] } {
   const lage = { ...OPPET, ...andrat };
   const fragor: string[] = [];
-  const version = { gameId: SPELET, operatorId: BOLAGET, spel: 'blackjack', valuta: 'SEK', version: 3, sprak: 'en' };
+  const version = {
+    gameId: SPELET, operatorId: BOLAGET, spel: 'blackjack', valuta: 'SEK', version: 3, sprak: 'en',
+    sceneId: SCENEN, sceneVersion: 7, backgroundId: RUMMET, tableDesignId: null, ownTableDesignId: FILTEN, ...val,
+  };
   const svar = {
     slaUppAdress: async () => ({ traff: 'spel', gameId: SPELET }),
     lasSpelstart: async () => version,
@@ -55,13 +58,17 @@ const kastar = (fel: Error) => async (): Promise<never> => {
   throw fel;
 };
 
-test('bolagets spelare och Scouts får bordet, med spelets språk och sitt eget id', async () => {
-  const oppen = { lage: 'oppen', bordId: BORDET, spelareId: SPELAREN, spel: 'blackjack', sprak: 'en' };
+test('bolagets spelare och Scouts får bordet, med spelets språk, sitt eget id och scenen som bolaget valde', async () => {
+  // Scenens version är inte spelets, och bolagets eget bord är inte valt: då gäller scenens.
+  const scen = { sceneId: SCENEN, version: 7, val: { bakgrund: RUMMET, bord: null } };
+  const oppen = { lage: 'oppen', bordId: BORDET, spelareId: SPELAREN, spel: 'blackjack', sprak: 'en', scen };
   assert.deepEqual(await start(), oppen);
   assert.deepEqual(await start(spelare({ bolagId: HUSET })), oppen);
+  const { kalla } = kallan({}, {}, { backgroundId: null, tableDesignId: FILTEN, ownTableDesignId: null });
+  assert.deepEqual(await lasBordsstart(tx, aktor, VAG, kalla), { ...oppen, scen: { ...scen, val: { bakgrund: null, bord: FILTEN } } });
 });
 
-test('varje nej ur tillträdet visar rätt sida, och inget av dem bär ett id eller frågar efter bordet', async () => {
+test('varje nej ur tillträdet visar rätt sida, och inget av dem bär ett id, en scen eller frågar efter bordet', async () => {
   const konto = { lage: 'nekad', skal: 'konto' };
   const nej: readonly (readonly [string, Partial<Lage>, object])[] = [
     ['ett annat bolags spelare', spelare({ bolagId: ANNAT }), konto],
