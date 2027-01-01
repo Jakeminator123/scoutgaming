@@ -3,16 +3,17 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Worker as Trad } from 'node:worker_threads';
 import type { Egenprov } from '@scout/innehall-dockor/format';
 import { docka as provfilen } from '@scout/innehall-dockor/prov/docka';
 import { type Bakning, bakningUr, packaBakning, type Stallning } from '@scout/innehall-rigg/bakfil';
 import { kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
 import type { Docka, Modell, Uppspelare } from '@scout/visning-scen3d';
 import { VILANS_FIL } from '../../3-rorelser/leden.ts';
-import { skapaEgenDocka, STORSTA_EGNA } from '../egen-docka.ts';
+import { skapaEgenDocka } from '../egen-docka.ts';
+import { STORSTA_EGNA } from '../egen-fil.ts';
 import { type Filprov, type Filsvar, PROVETS_TID, skapaFilprov, type Vilfraga } from '../filprovet.ts';
 import { glesningen, matTakten } from '../takt.ts';
+import { tradarbetare } from './trad.ts';
 
 const DOCKFILER = '/filer/docka/';
 const matt = { byte: 1, trianglar: 2, leder: 3, rorelser: 0 };
@@ -384,25 +385,9 @@ test('rörelseprovet räknas i arbetaren, och Avbryt, ett nytt val och tiden st�
   assert.deepEqual([fyra.den.stangd, tid.larm.size], [1, 0]);
 });
 
-/** Den riktiga arbetaren i en egen tråd, med de två namn som webbläsaren ger den. Det som skickas kopieras som i webbläsaren. */
-function tradarbetare(): Worker {
-  const trad = new Trad(
-    `const { parentPort, workerData } = require('node:worker_threads');
-    globalThis.addEventListener = (slag, gor, { once } = {}) => parentPort[once ? 'once' : 'on'](slag, (data) => gor({ data }));
-    globalThis.postMessage = (data, { transfer } = {}) => parentPort.postMessage(data, transfer);
-    import(workerData);`,
-    { eval: true, workerData: new URL('../arbetaren.ts', import.meta.url).href },
-  );
-  return {
-    addEventListener: (slag: string, gor: (handelse: { data: unknown }) => void) => void trad.on(slag, (data) => gor({ data })),
-    postMessage: (data: unknown) => trad.postMessage(data),
-    terminate: () => void trad.terminate(),
-  } as unknown as Worker;
-}
-
 test('den riktiga arbetaren prövar rörelserna mot vilan som sidan skickar', async () => {
   const fall = async (val: Parameters<typeof rigga>[0], innehall: BlobPart = provfilen()) => {
-    const { egna, hamtat } = rigga({ ...val, prova: (tid) => skapaFilprov({ starta: tradarbetare, efter: tid.efter }) });
+    const { egna, hamtat } = rigga({ ...val, prova: (tid) => skapaFilprov({ starta: () => tradarbetare(new URL('../arbetaren.ts', import.meta.url)), efter: tid.efter }) });
     egna.vidScen(scenen('ett').uppspelare);
     await egna.valj(new File([innehall], 'pahittad.glb'));
     const { svar, docka } = egna.lage();
@@ -416,10 +401,12 @@ test('den riktiga arbetaren prövar rörelserna mot vilan som sidan skickar', as
   assert.deepEqual(await fall({}, 'x'), ['oppnas-inte', 'trasig', null, false, 0]);
 });
 
-test('bara arbetaren läser kontrollen av en dockas fil, så att den aldrig räknas på sidan', () => {
+test('bara arbetarna läser kontrollen av en fil och mätningen av ett bord, så att de aldrig räknas på sidan', () => {
   const mappen = new URL('../', import.meta.url);
-  const lasare = readdirSync(mappen).filter((namn) => /\.tsx?$/.test(namn) && /@scout\/innehall-(?:dockor|rigg)\/kontroll'/.test(readFileSync(new URL(namn, mappen), 'utf8')));
-  assert.deepEqual(lasare, ['arbetaren.ts']);
+  const lasare = (dorren: RegExp): string[] =>
+    readdirSync(mappen).filter((namn) => /\.tsx?$/.test(namn) && dorren.test(readFileSync(new URL(namn, mappen), 'utf8').replaceAll(/^import type .*$/gm, '')));
+  assert.deepEqual(lasare(/@scout\/innehall-(?:dockor|rigg)\/kontroll'/), ['arbetaren.ts', 'bordsarbetaren.ts']);
+  assert.deepEqual(lasare(/@scout\/visning-scen3d\/bordsmatning'/), ['bordsarbetaren.ts']);
 });
 
 test('takten är bilderna per sekund, och mätningen slutar när den stoppas', () => {
