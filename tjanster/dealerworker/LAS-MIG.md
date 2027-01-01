@@ -116,6 +116,7 @@ Kontexten är repots rot. Avbilden har Node, FFmpeg, koden och dess beroenden. B
 - **Ingen öppen port.** Programmet frågar databasen, och ingen ringer till det.
 - **Koden ägs av root, och processen kör som `node`.** Den kan läsa koden men inte ändra den.
 - **`/data` är platsen för disken** och ägs av `node`. `DEALERWORKER_MAPP` och `DEALERWORKER_FILMAPP` väljs där, till exempel `/data/arbete` och `/data/filer`. De har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
+- **Tjänsten startar inte i molnet än.** Avbilden säger `NODE_ENV=production`, och där nekar den lokala filklienten: starten slutar med `start_nekad` och koden `lagring`. Arbetaren behöver först en klient mot samma lager som studion laddar upp till. Jobbet i CI startar därför tjänsten med `NODE_ENV=development`. Kommandot före bytet rör inga filer och går som det är.
 
 **Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
 

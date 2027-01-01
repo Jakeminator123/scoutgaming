@@ -119,8 +119,11 @@ export async function korDealerworker({ jobbkoder, miljo }: { jobbkoder: Jobbkod
       mappar = await oppnaMappar(mapp);
       lagren = await oppnaLagren(filmapp, mapp);
     } catch (fel) {
+      if (fel instanceof Startfel) throw fel;
+      // Den lokala filklienten nekar i produktionen, och något annat lager har arbetaren inte än.
+      if (fel instanceof FilFel && fel.kod === 'nekad') throw new Startfel('lagring', 'Den lokala filklienten körs inte i produktionen, och dealerworkern har inget annat lager än.');
       // Diskens eget fel bär sökvägen.
-      throw fel instanceof Startfel ? fel : new Startfel('lagring', 'DEALERWORKER_MAPP eller DEALERWORKER_FILMAPP går inte att skriva i.');
+      throw new Startfel('lagring', 'DEALERWORKER_MAPP eller DEALERWORKER_FILMAPP går inte att skriva i.');
     }
     if (skal) return;
     const { stada: stadlager, ...forsokens } = lagren;

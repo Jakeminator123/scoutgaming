@@ -198,7 +198,10 @@ async function korTjansten(mapp: string, { adress, ca }: { adress: string; ca: s
   skriv(bytet.ut.trim());
 
   const tjansten = 'scout-dealerworker-tjanst';
-  const start = await korContainer(tjansten, ['--detach', ...flaggor], [], { miljo });
+  // Avbilden säger production, och där nekar den lokala filklienten. Något annat lager har arbetaren inte än, så här
+  // provas att tjänsten startar och stoppar i avbilden, inte att den går i molnet.
+  skriv('Tjänsten provas med NODE_ENV=development: i produktionen nekar den lokala filklienten.');
+  const start = await korContainer(tjansten, ['--detach', ...flaggor], [], { miljo: { ...miljo, NODE_ENV: 'development' } });
   krav(start.kod === 0, `Containern startade inte:\n${start.ut}`);
   const logg = async (): Promise<string> => (await docker(['logs', tjansten])).ut;
   const slut = Date.now() + 60_000;
