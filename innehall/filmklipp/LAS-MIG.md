@@ -16,7 +16,10 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./kortfoljd` | `kortUrFilm` räknar ut hur samma film ger ett kort till ett annat mål: rörelsen, kortspåret och hur långt handen ska flyttas i varje ruta |
 | `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
 | `./uppgift` | `somUppgift` gör ett klipp till det som `passar` i [rorelsescheman](../rorelsescheman/LAS-MIG.md) prövar mot ett kort |
-| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, som rollen `studio`. Bara för servern |
+| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. Bara för servern |
+| `./filmuppgifter` | `filmuppgifter` säger vad som ska filmas för en dealer, och vad som redan finns, räknas fram eller ingår i något annat |
+| `./tagningsplan` | `planeraTagningar` lägger uppgifterna i så billiga tagningar som den hittar |
+| `./tagningspris` | `prisFor` räknar priset för en tagning och `summera` lägger ihop flera, i hela tal |
 
 ## Det här gäller
 
@@ -102,6 +105,17 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 `gront.ts` säger när en punkt är grön. `frilagg.ts` och `matning.ts` delar den, och den är ingen dörr.
 
 `falt.ts` har reglerna som `kontroll.ts` och `tagning.ts` delar, och är ingen dörr.
+
+## Så planeras tagningarna
+
+1. **Uppgifterna.** Bland korten på en plats filmas ett, och resten räknas fram. Dealerns egna kort filmas alla. En rad är filmad när dealerns klipp tillsammans har varje bit av den, mot samma version av ankarna. Klippet prövas med `passar`, som när ett klippval sparas: ett spärrat klipp, ett för ett annat bord och ett som är för långt räknas inte. En rad som ligger inne i en annan rad som filmas står för sig i `ingar`.
+2. **Tagningen** börjar och slutar i `stilla`: vid skon eller där dealern vilar. Mellan två uppgifter går den kortaste vägen som ryms. Vägen filmas också (`vag`), och får vara något som redan är filmat. Skicka därför med `vagar`, annars kan en uppgift bli `onadda`.
+3. **Bilderna** är varje skarv mellan två led och varje landning. Handbytet räknas inte.
+4. **Sekunderna** som betalas är hela, och filmen har en ruta mer än stegen: precis åtta sekunder betalas som nio.
+5. **Sökningen** prövar ett fast antal flyttar och läser ingen klocka, så samma uppgifter i samma ordning ger samma plan. Planen är den billigaste som den hittar. Provet jämför små planer med den billigaste som finns.
+6. **Priset** avrundas uppåt för varje tagning. Det som inte går att räkna är null, aldrig 0: en rad utan pris, två valutor eller en tom lista. Inget här köper något.
+
+Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat kort behöver en egen film vet ingen förrän filmen finns.
 
 ## Lagringen
 

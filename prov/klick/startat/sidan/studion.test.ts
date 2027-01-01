@@ -11,6 +11,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { oppnaWebben } from '../../start.ts';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
+import { laggInFilmdealern } from '../../startprogram/filmdealern.ts';
 import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from './allt.ts';
 import { provaFilmdealern } from './filmdealern.ts';
@@ -18,6 +19,7 @@ import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, 
 import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
 import { brister } from './lobbyn.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
+import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 
@@ -418,6 +420,16 @@ test('steg 3: det valda klippet och dess grannar spelas med dockan, inget hämta
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaSpelaPaKartan(sida, adress, () => riktiga(fel));
+});
+
+test('tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter', async (t) => {
+  await laggInFilmdealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaTagningsplanen(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

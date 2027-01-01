@@ -4,6 +4,7 @@ import { Skal } from '../delar/skal.tsx';
 import { skyddadSida } from '../sida.ts';
 import { avdelningar, studioadress } from '../steg.ts';
 import { studio } from '../texter/studio.ts';
+import { tagningsplan } from '../texter/tagningsplan.ts';
 
 export default skyddadSida('/', ({ aktor }) => (
   <Skal aktor={aktor}>
@@ -25,9 +26,12 @@ export default skyddadSida('/', ({ aktor }) => (
           </Sektion>
         ))}
       </div>
-      <div>
+      <div className="flex flex-wrap gap-3">
         <Lankknapp href={studioadress('/1-input')} slag="primar" storlek="stor" ikonEfter={<PilHoger aria-hidden />} className="max-sm:w-full">
           {studio.borja}
+        </Lankknapp>
+        <Lankknapp href={studioadress('/3-rorelser/tagningsplan')} storlek="stor" className="max-sm:w-full">
+          {tagningsplan.rubrik}
         </Lankknapp>
       </div>
     </Sida>
