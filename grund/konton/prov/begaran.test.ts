@@ -45,7 +45,7 @@ function med(grund: Record<string, string>, andring: Andring = {}): Headers {
 const nej = (kod: KontoFelKod) => ({ name: 'KontoFel', kod });
 const params = { params: Promise.resolve({}) };
 
-const provapp = (pool: () => Promise<Databaspool>, val: { klocka?: () => Date; logg?: (rad: string) => void } = {}): App =>
+const provapp = (pool: () => Promise<Databaspool>, val: { klocka?: () => Date; logg?: (rad: string) => void; annanVard?: true } = {}): App =>
   skapaApp({ ursprung: URSPRUNG, pool, mejl: null, lankvag: '/valj-losenord', sidor: SIDOR, klientadress: () => null, ...val });
 /** En app vars databas aldrig får röras. */
 function stangdApp(): { app: App; hamtad: () => number } {
@@ -163,6 +163,54 @@ test('med varjeVard svarar en läsning på varje värd, men resten av prövninge
   ] as const) {
     assert.throws(() => provaBegaran(new Request(adress, init), { ...krav, ...val } as Begaranskrav), nej(kod), `${adress} ${JSON.stringify([val, init])}`);
   }
+});
+
+test('en app på en annan värd prövar inte begärans egen värd i en rutt, men allt annat, och en sida prövas som förut', async () => {
+  const VARDENS = 'https://vardens.exempel.invalid';
+  const vardens = { host: 'vardens.exempel.invalid', 'x-forwarded-host': 'vardens.exempel.invalid', 'x-forwarded-proto': 'http' };
+  let hamtad = 0;
+  const pool = async (): Promise<never> => {
+    hamtad += 1;
+    throw new Error('databasen hämtades');
+  };
+  const annan = provapp(pool, { logg: () => {}, annanVard: true });
+  const vanlig = provapp(pool, { logg: () => {} });
+  const svarade = async (app: App, slag: 'las' | 'skriv', adress: string, metod: string, andring: Andring = {}) => {
+    const fore = hamtad;
+    const rutt = skyddad(app, { slag, sok: ['sida'], yta: 'scout', vy: 'chef', ratt: 'konto.lasa' }, async () => svar(200, {}));
+    const ut = await rutt(new Request(adress, { method: metod, headers: med(EGNA, andring) }), params);
+    return [ut.status, ((await ut.json()) as { kod: string }).kod, hamtad - fore];
+  };
+  // Adressen och huvudena var för sig, och båda. 503 är databasen: begäran är godtagen.
+  const FRAMME = [503, 'lagring', 1];
+  for (const [adress, andring] of [[VARDENS, {}], [URSPRUNG, vardens], [VARDENS, vardens]] as const) {
+    for (const [slag, metod] of [['las', 'GET'], ['skriv', 'POST']] as const) {
+      const vad = `${slag} ${adress} ${JSON.stringify(andring)}`;
+      assert.deepEqual(await svarade(annan, slag, `${adress}/chef?sida=1`, metod, andring), FRAMME, vad);
+      assert.deepEqual(await svarade(vanlig, slag, `${adress}/chef?sida=1`, metod, andring), [403, 'nekad', 0], vad);
+    }
+  }
+  const nekade: readonly (readonly ['las' | 'skriv', string, string, Andring, number, KontoFelKod])[] = [
+    ['las', '/chef', 'GET', { origin: FRAMMANDE }, 403, 'nekad'],
+    ['skriv', '/chef', 'POST', { origin: FRAMMANDE }, 403, 'nekad'],
+    // Värdens egen adress är också en annan sajt.
+    ['skriv', '/chef', 'POST', { origin: VARDENS }, 403, 'nekad'],
+    ['skriv', '/chef', 'POST', { origin: 'null' }, 403, 'nekad'],
+    ['skriv', '/chef', 'POST', { origin: null }, 403, 'nekad'],
+    ['las', '/chef', 'GET', { 'sec-fetch-site': 'cross-site' }, 403, 'nekad'],
+    ['skriv', '/chef', 'POST', { 'sec-fetch-site': 'cross-site' }, 403, 'nekad'],
+    ['skriv', '/chef', 'POST', { 'sec-fetch-site': 'same-site' }, 403, 'nekad'],
+    ['las', '/chef', 'GET', { 'next-action': '' }, 403, 'nekad'],
+    ['skriv', '/chef', 'POST', { 'next-action': 'prov' }, 403, 'nekad'],
+    ['las', '/chef%2fspelare', 'GET', {}, 404, 'saknas'],
+    ['las', '/chef', 'POST', {}, 405, 'fel_metod'],
+    ['las', '/chef?annat=1', 'GET', {}, 400, 'felformad'],
+  ];
+  for (const [slag, vag, metod, andring, status, kod] of nekade) {
+    assert.deepEqual(await svarade(annan, slag, VARDENS + vag, metod, { ...vardens, ...andring }), [status, kod, 0], `${slag} ${vag} ${JSON.stringify(andring)}`);
+  }
+  const sida = (huvuden: Headers) => provaSida(annan, { yta: 'scout', vy: 'chef', ratt: 'konto.lasa' }, { huvuden, vag: '/chef' });
+  assert.deepEqual([await sida(med(EGNA, vardens)), await sida(med(EGNA))], [{ nej: 'nekad' }, { nej: 'fel' }]);
 });
 
 test('prövningen rör varken kroppen, kakan eller de andra huvudena', async () => {
