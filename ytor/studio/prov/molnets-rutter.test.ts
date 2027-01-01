@@ -111,8 +111,10 @@ let antal = 0;
 /** Några påhittade byte, nya varje gång. */
 const nyttInnehall = (): Buffer => Buffer.from(`påhittad fil nummer ${++antal}`);
 
-const begar = (kaka: string, slag: Slag, person: string | null, innehall = nyttInnehall()): Promise<Response> =>
-  anropa(TILLSTAND, 'POST', 'filer/tillstand', {}, kaka, { kropp: { slag, person, sha256: avtryck(innehall), bytes: innehall.length, typ: typFor(slag) } });
+/** Slaget i fillagret. Ett bevis är en persons fil. */
+const lagerslag = (slag: keyof typeof TILLATNA): Slag => (slag === 'bevis' ? 'personer' : slag);
+const begar = (kaka: string, slag: keyof typeof TILLATNA, person: string | null, innehall = nyttInnehall()): Promise<Response> =>
+  anropa(TILLSTAND, 'POST', 'filer/tillstand', {}, kaka, { kropp: { slag, person, sha256: avtryck(innehall), bytes: innehall.length, typ: typFor(lagerslag(slag)) } });
 const klar = (kaka: string, id: string): Promise<Response> => anropa(KLAR, 'POST', `filer/${id}/klar`, { tillstand: id }, kaka, { kropp: {} });
 const hamta = (kaka: string, id: string, val: { metod?: 'GET' | 'HEAD'; range?: string } = {}): Promise<Response> => {
   const metod = val.metod ?? 'GET';
@@ -198,11 +200,11 @@ test('med stängd grind nekas varje slag med en person, och varken slutanropet e
   t.after(() => molnet());
   const moln = pahittatMoln(t);
   const slagen = Object.keys(TILLATNA) as (keyof typeof TILLATNA)[];
-  const alla = async () => {
+  const alla = async (fragade = slagen) => {
     const svaren: Record<string, [number, string | undefined]> = {};
-    for (const slag of slagen) {
+    for (const slag of fragade) {
       svaren[slag] = await svarade(await begar(UTVECKLARE, slag, PERSON));
-      svaren[`${slag}, omförsök`] = await svarade(await klar(UTVECKLARE, uppe(moln, slag, { person: PERSON, registrerad: true }).id));
+      svaren[`${slag}, omförsök`] = await svarade(await klar(UTVECKLARE, uppe(moln, lagerslag(slag), { person: PERSON, registrerad: true }).id));
     }
     return svaren;
   };
@@ -218,7 +220,10 @@ test('med stängd grind nekas varje slag med en person, och varken slutanropet e
     moln.anrop.length = 0;
   }
   molnet({ PERSONFILER_OPPNA: 'ja' });
-  for (const [vad, svaret] of Object.entries(await alla())) assert.deepEqual(svaret, [200, undefined], vad);
+  // Med öppen grind läser ett bevis också personens dealrar och samtycken. Det prövas mot en riktig databas i uppladdningens klickprov.
+  const utanBevis = slagen.filter((slag) => slag !== 'bevis');
+  assert.equal(utanBevis.length, slagen.length - 1);
+  for (const [vad, svaret] of Object.entries(await alla(utanBevis))) assert.deepEqual(svaret, [200, undefined], vad);
 });
 
 test('utan ett lager svarar alla rutterna 503, och när leverantören nekar bär varken svaret eller loggen nyckeln eller sökvägen', async (t) => {

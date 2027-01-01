@@ -33,19 +33,19 @@ test('varje svar har en ny nonce, samma på begäran och svaret', () => {
   assert.match(regel!, /(?:^|; )frame-ancestors 'self'(?:;|$)/);
 });
 
-test('bara steg 3 och 4 får det som 3D behöver, och frågan i adressen ändrar inget', () => {
+test('bara steg 2, 3 och 4 får det som 3D behöver, och frågan i adressen ändrar inget', () => {
   const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
-  for (const vag of ['/studio/3-rorelser', '/studio/4-gra-studio', '/studio/4-gra-studio?bord=vinrod']) {
+  for (const vag of ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/4-gra-studio?bord=vinrod']) {
     assert.match(regel(vag), /'wasm-unsafe-eval'/, vag);
     assert.match(regel(vag), /(?:^|; )img-src [^;]*blob:/, vag);
     assert.equal(vidare(kor(vag), 'content-security-policy')?.includes("'wasm-unsafe-eval'"), true, vag);
   }
-  const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !['/studio/3-rorelser', '/studio/4-gra-studio'].includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
-  assert.equal(andra.length, 10);
+  const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio'].includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
+  assert.equal(andra.length, 9);
   for (const vag of andra) assert.doesNotMatch(regel(vag), /wasm-unsafe-eval|blob:/, vag);
 });
 
-test('lagrets värd släpps fram bara på steg 3 och 4, och en trasig värd stoppar ingen sida', (t) => {
+test('lagrets värd släpps fram bara på steg 2, 3 och 4, och en trasig värd stoppar ingen sida', (t) => {
   const fore = process.env.FILVARD;
   t.after(() => {
     if (fore === undefined) delete process.env.FILVARD;
@@ -53,7 +53,7 @@ test('lagrets värd släpps fram bara på steg 3 och 4, och en trasig värd stop
   });
   const regel = (vag: string): string => kor(vag).get('content-security-policy')!;
   process.env.FILVARD = 'lagret.example.test';
-  for (const vag of ['/studio/3-rorelser', '/studio/4-gra-studio']) {
+  for (const vag of ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio']) {
     for (const del of ['img-src', 'media-src', 'connect-src']) {
       assert.match(regel(vag), new RegExp(`(?:^|; )${del} [^;]*https://lagret\\.example\\.test(?: |;|$)`), `${vag} ${del}`);
     }

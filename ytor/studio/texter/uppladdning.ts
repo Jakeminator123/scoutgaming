@@ -7,6 +7,7 @@ const SORT: Readonly<Record<Uppladdningsslag, string>> = {
   rorelser: 'en 3D-fil',
   filmklipp: 'en film i MP4, WebM eller MOV',
   personer: 'en bild, en film eller en PDF',
+  bevis: 'en bild, en film eller en PDF',
 };
 const storst = (slag: Uppladdningsslag): string => `${Math.floor(TILLATNA[slag].hogst / 1024 / 1024)} MB`;
 
@@ -25,6 +26,7 @@ const fel: Readonly<Record<Uppladdningsfel, (slag: Uppladdningsslag, sort?: stri
   nekad: () => 'Filen togs inte emot. Filer där en verklig person syns går inte att ladda upp än. Annars saknar ditt konto rätten att ladda upp.',
   samtycke: () => 'Personens ja saknas eller gäller inte längre. Ordna det först och ladda sedan upp filen igen.',
   utloggad: () => 'Du är utloggad. Ladda om sidan, logga in och välj filen igen.',
+  inaktuell: () => 'Texten som personen läser har ändrats. Ladda om sidan och läs den nya.',
   natet: () => 'Anslutningen bröts. Kontrollera nätet och försök igen.',
   gick_inte: () => 'Filen gick inte att ladda upp. Försök igen. Hjälper det inte, vänta en stund.',
 };
@@ -49,10 +51,4 @@ export const uppladdning = {
   klar: 'Filen är mottagen.',
   avbruten: 'Uppladdningen är avbruten. Filen är kvar här om du vill börja om.',
   fel,
-} as const;
-
-/** Rutan på steg 2. */
-export const egenDocka = {
-  rubrik: 'En egen docka',
-  rad: 'Här provar du att lämna in en färdig docka. Ingen dealer skapas än.',
 } as const;

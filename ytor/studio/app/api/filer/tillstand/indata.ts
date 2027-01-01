@@ -16,7 +16,7 @@ export function lasTillstandsfraga(ra: unknown): Tillstandsfraga | null {
   if (person !== null && (typeof person !== 'string' || !UUID.test(person))) return null;
   if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 1) return null;
   // Annars gick grinden att gå runt genom att utelämna personen.
-  if (slag === 'personer' && person === null) throw new FilFel('felformad');
+  if ((slag === 'personer' || slag === 'bevis') && person === null) throw new FilFel('felformad');
   const { typer, hogst } = TILLATNA[slag];
   if (!typer.includes(typ)) throw new FilFel('fel_typ');
   if (bytes > hogst) throw new FilFel('for_stor');
