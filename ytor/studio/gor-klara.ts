@@ -1,5 +1,5 @@
-// Jobbet som gör en dockas rörelser klara köas här. Bara för servern. Rutten gor-klara anropar det, och godkännandet av en docka kan
-// göra det i sin egen transaktion.
+// Jobbet som gör en dockas rörelser klara köas här. Bara för servern. Rutterna gor-klara och granska anropar det,
+// och ett godkännande gör det i sin egen transaktion.
 import type { Las, Tx } from '@scout/grund-databas';
 import { JobbFel, koa } from '@scout/grund-jobb';
 import { KontoFel } from '@scout/grund-konton';
