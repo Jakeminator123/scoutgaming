@@ -58,6 +58,8 @@ export const SIDOR = [
   { vag: '/chef/konton/[spelare]', sok: [], skydd: { yta: 'scout', vy: 'chef', ratt: 'spelare.lasa' } },
   { vag: '/chef/bolag/[bolag]/installningar', sok: ['fore'], skydd: { yta: 'scout', vy: 'chef', ratt: 'bolag.lasa' } },
   { vag: '/chef/bolag/journal', sok: ['fore'], skydd: { yta: 'scout', vy: 'chef', ratt: 'journal.lasa' } },
+  { vag: '/chef/bolag/[bolag]/spel/[spel]/kortleken', sok: ['sko'], skydd: { yta: 'scout', vy: 'chef', ratt: 'skobevis.lasa' } },
+  { vag: '/spelbolag/[bolag]/spel/[spel]/kortleken', sok: ['sko'], skydd: { yta: 'operator' } },
 ] as const satisfies readonly Sidrad[];
 
 const RADER: readonly Sidrad[] = SIDOR;

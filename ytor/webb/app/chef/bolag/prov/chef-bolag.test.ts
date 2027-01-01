@@ -1,4 +1,4 @@
-// Nytt bolag: förslaget på adress, det som stoppas före anropet, och svaren. Rutten prövas mot databasen i
+// Nytt bolag: förslaget på adress, det som stoppas före anropet, och svaren. Sist vägen till Kontrollera kortleken. Rutten prövas mot databasen i
 // prov/klick/startat/sidan/bolagsskrivning.test.ts, och sidan i Chrome i start.test.ts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -6,6 +6,8 @@ import { BolagsFel, type ScoutAktor, skapaBolag } from '@scout/grund-bolag';
 import { arBolagsslug, UPPTAGNA } from '@scout/grund-bolag/slug';
 import type { Tx } from '@scout/grund-databas';
 import { lasNyttBolag } from '../../../api/bolagskroppar.ts';
+import type { Bolagetsspel } from '../../../../delar/spellage.ts';
+import { kortlekensSida, spelrader } from '../bolaget.ts';
 import { adressUr, arNyAdress } from '../nytt/adress.ts';
 import { type Bolagsformular, medAdress, medNamn, REDO, skapaBolagsforsok, stadat, TOMT } from '../nytt/nytt-bolag.ts';
 
@@ -114,4 +116,21 @@ test('är adressen upptagen efter ett oklart svar kan bolaget vara skapat, och d
     assert.deepEqual([anrop.length, sidor], [5, []]);
     assert.deepEqual(lagen.flatMap(({ fel }) => fel?.kod ?? []), ['okant', 'nekad', 'okant', 'adress_upptagen', 'okant']);
   }
+});
+
+test('chefen kan kontrollera kortleken för varje spel som har lagts ut, också i ett avstängt bolag, men inte för ett utkast', () => {
+  const spel = (adress: string, andrat: Partial<Bolagetsspel> = {}): Bolagetsspel => ({
+    id: adress, operatorId: 'bolag-1', spel: 'blackjack', namn: adress, adress, valuta: 'SEK', lage: 'live', pausadAv: null, version: 1, revision: 1,
+    publicerat: {
+      sceneId: 'scen-1', sceneVersion: 1, backgroundId: null, tableDesignId: null, ownTableDesignId: null, sprak: 'sv',
+      granser: { forval: 'casual', minMinor: 2_000, maxMinor: 70_000, sidoMaxMinor: 5_000, pafyllningMinor: 50_000, markerMinor: [5_000] },
+      vid: new Date('2026-06-30T22:30:00Z'),
+    },
+    ...andrat,
+  });
+  const spelen = [spel('oppet'), spel('pausat', { lage: 'paused', pausadAv: 'scout' }), spel('utkast', { lage: 'draft', version: null, publicerat: null })];
+  for (const lage of ['active', 'suspended'] as const) {
+    assert.deepEqual(spelrader(lage, spelen).map(({ kortleken }) => kortleken), ['oppet', 'pausat', null], lage);
+  }
+  assert.equal(kortlekensSida('bolag-a', 'oppet'), '/chef/bolag/bolag-a/spel/oppet/kortleken');
 });

@@ -20,8 +20,8 @@ const YTOR = join(import.meta.dirname, '../../../ytor');
 export const ANNAT_BOLAG = 'annat-bolag';
 const ROLLVALET = '/logga-in/roll';
 const REGISTRERINGEN = '/logga-in/registrera';
-/** I matrisen har bolaget inget spel, så sidan finns inte ens för den som är med. */
-const SPELETS_SIDA = '/spelbolag/[bolag]/spel/[spel]';
+/** I matrisen har bolaget inget spel, så spelets sidor finns inte ens för den som släpps in, varken hos bolaget eller hos chefen. */
+const arSpelets = (vag: string): boolean => /\/spel\/\[spel\](?:\/|$)/.test(vag);
 export const STUDION = '/studio';
 const VYNS_SIDA: Readonly<Record<Vy, string>> = { chef: '/chef', utvecklare: STUDION };
 /** Kontot spelare-prov, med ett fast id så att hennes sida hos chefen går att öppna. */
@@ -72,8 +72,9 @@ export function vantadSida({ vag, skydd }: Sidrad, { roll, medlem }: Slag, sidor
   if (vag === REGISTRERINGEN && yta === 'player' && forsta !== '/') return `307 ${forsta}`;
   if (skydd === 'oppen') return '200';
   if (yta !== skydd.yta) return `307 /logga-in?${new URLSearchParams({ till: adressFor(vag) })}`;
-  if (skydd.yta === 'operator') return !medlem ? '403' : vag === SPELETS_SIDA ? '404' : '200';
+  if (skydd.yta === 'operator') return !medlem ? '403' : arSpelets(vag) ? '404' : '200';
   if (skydd.yta === 'scout' && !harRatt(roll, skydd)) return '403';
+  if (arSpelets(vag)) return '404';
   // Den som bara har en byggd del har inget att välja.
   return vag === ROLLVALET && forsta !== ROLLVALET ? `307 ${forsta}` : '200';
 }

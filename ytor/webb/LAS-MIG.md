@@ -13,8 +13,9 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 | `ursprung.ts` | Prövar en adress ur inställningarna. Ren kod |
 | `miljo.ts` | Läser inställningarna, och bygger kopplingen till konton och databas |
 | `kakor.ts` | Namnen på webbens tre kakor |
+| `ingress.ts` | Kopplingen till spelservern, `lasKoppling`. Proxyn och sidorna läser samma. Läser aldrig `miljo.ts` |
 | `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress, signering till spelservern och vägen till studion |
-| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarsida.tsx` ramen för *Profil* och *Historik* och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan. `rapport.ts`, `rapportlasning.ts`, `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx` och `valutavaxel.tsx` är rapporten, se *Rapporten* |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med sin ritade bild, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarsida.tsx` ramen för *Profil* och *Historik* och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, och `sidsprak.tsx` håller `<html lang>` rätt. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan. `rapport.ts`, `rapportlasning.ts`, `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx` och `valutavaxel.tsx` är rapporten, se *Rapporten*. `spelservern.ts`, `kortleken.ts` och `kortleksvy.tsx` är driftraden och kortlekarna, se *Kontrollera kortleken* |
 | `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska, och `fel/` meningen för varje felkod |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
@@ -114,6 +115,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 ## Chefens översikt
 
 - `app/chef/oversikten.ts` läser pengarna och `vantar.ts` det som väntar, var för sig med `lasKalla`. Går den ena inte att läsa står den andra kvar.
+- **Driftraden** överst säger *Spelet svarar* eller *Spelet svarar inte*. Den frågar bara spelserverns hälsa, i högst 1,5 sekunder, och säger inget om realtidskanalen.
 - Aktiva spelare kommer ur `aktivaSpelare`, aldrig som en summa av bolagen: en spelare kan ha spelat hos två.
 - Ett borttaget bolag behåller sitt namn och sina pengar, men är ingen länk: dess sida finns inte. *Borttaget bolag* står bara när bolaget inte gick att läsa.
 - *Inget väntar* sägs bara när allt är läst. Ett avstängt bolag väntar inte på något.
@@ -241,6 +243,25 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 - **Den som gjorde något och saknar ett eget namn** visas med sin maskerade adress. Scouts personal läses som på sidan *Personal*. Bolagets folk och borttagna kollegor letas upp i journalens rader om inbjudningar, högst tusen rader bakåt. Ligger inbjudan längre bort står det *Utan namn*. En borttagen kollega får *(borttagen)* efter adressen, för en annan kollega kan ha samma mask.
 - **Ett borttaget bolags rader** går bara att läsa på sidan för alla bolag.
 
+## Kontrollera kortleken
+
+Länken står vid varje spel som har lagts ut, hos chefen och hos bolaget, också för bolagets läsare. Sidan visar bordets senaste 50 kortlekar. Den som används nu går inte att kontrollera.
+
+| Fil | Gör |
+|---|---|
+| `app/chef/bolag/[bolag]/spel/[spel]/kortleken/`, `app/spelbolag/[bolag]/spel/[spel]/kortleken/` | De två sidorna. Bolagets går genom `medBolag('skobevis.lasa', …)` |
+| `delar/kortleken.ts` | Spelet och bordet ur databasen, `?sko=` ur adressen, raderna och svarets ord per yta |
+| `delar/spelservern.ts` | Anropen till spelservern: `spelservernSvarar` och `hamtaKortlekar` |
+| `delar/kortleksvy.tsx`, `texter/kortleken.ts` | Vyn och orden, lika för båda. Bara när en kortlek inte stämmer skiljer de: chefen hör av sig till utvecklaren, bolaget till Scout |
+
+- **Anropa spelservern i `rita`,** aldrig i det tredje argumentet: där är databasens transaktion öppen medan den svarar. Anropa den aldrig från webbläsaren: varje nej hade blivit ett fel i konsolen.
+- **Anropen kastar aldrig.** En äldre, stoppad eller långsam spelserver ger *Kortlekarna går inte att läsa just nu. Försök igen om en stund*, och sidan svarar 200. Loggen får bara en fast kod.
+- **Bara den egna ytans kaka följer med.** Chefens sida frågar `skobevis` och bolagets `bolagsbevis`, och spelservern prövar rätten en gång till.
+- **404 är samma svar** för ett okänt spel, ett annat bolags spel och en kortlek från ett annat bord. Ett annat bolag i adressen ger 403, som på bolagets övriga sidor.
+- **En kortlek i taget.** Varje svar läser spelserverns hela kedja, så fråga aldrig efter alla.
+- ***Hämta underlaget*** finns bara när kortleken stämmer.
+- **Taket:** spelservern läser de första 10 000 raderna i en kedja som alla bord delar, omkring 430 till 760 rundor. Efter det blir varje riktig kortlek *inte komplett*, hos alla bolag. Rättningen hör till `grund/spelbord` och `spel/blackjack`.
+
 ## Studion
 
 Studion, `/studio`, är [ett eget projekt](../studio/LAS-MIG.md) under webbens adress. Den har egna sidor, en egen sidlista och en egen säkerhetsregel. Här finns bara vägen dit:
@@ -330,7 +351,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 | `STUDIO_ADRESS` | Studions egen adress, med `https://` och utan snedstreck sist. Sätts sist, när studion svarar | Studion är inte öppen. Resten fungerar |
 
 - **Inloggningen kräver de två första, i webbens miljö på servern.** `PUBLIK_ADRESS` ska vara exakt den adress som besökaren använder, med `https://` och utan snedstreck sist. Är den en annan svarar inloggningen nej fast hälsan är grön. Databasen ska ha schemat och Scouts första konto.
-- **Det lokala läget** väljs i `proxy.ts`, inte i `miljo.ts`, för proxyn läser inte den filen. Next kör varje bygge som `production`, också på den egna datorn. Därför tar proxyn bort just `NODE_ENV` innan den frågar ingressen. Alla andra tecken på molnet gäller: med ett enda av dem är spelet stängt, och loggen säger `ingress_ogiltig INGRESS_LAGE`.
+- **Det lokala läget** väljs i `ingress.ts`, inte i `miljo.ts`, för proxyn läser inte den filen. Next kör varje bygge som `production`, också på den egna datorn. Därför tar proxyn bort just `NODE_ENV` innan den frågar ingressen. Alla andra tecken på molnet gäller: med ett enda av dem är spelet stängt, och loggen säger `ingress_ogiltig INGRESS_LAGE`.
 - På Vercel ska `VERCEL` vara synlig för programmet. Annars är besökarens adress okänd, och alla delar samma tak för antalet försök.
 - **Byggspärren:** med `VERCEL_ENV=production` stannar bygget när en av de två till spelservern saknas eller är tom, och den förra utläggningen ligger kvar. Felet säger bara namnet. `byggkrav.ts` prövar det, och `next.config.ts` anropar den bara när Next bygger.
 - I alla andra lägen behövs inget av dem för att bygga eller starta. Av de öppna sidorna läser bara lobbyn och inloggningen dem.
