@@ -12,8 +12,16 @@ const KNAPPARNA = [['upp', -1], ['ner', 1]] as const;
 /** Den första frågan, annars Lägg till, annars den sista radens Ta bort. */
 const FRAGAN = ['[role="combobox"]', '[data-knapp="lagg"]:enabled', 'li:last-child [data-knapp="bort"]'];
 
-/** Det som dealern gör i filmen, i ordning. Frivilligt, så det är hopfällt från början. Listan bor hos den som använder den. */
-export function Foljden({ filmer, rader, onAndra }: { filmer: readonly Filmval[]; rader: readonly Foljdrad[]; onAndra(rader: readonly Foljdrad[]): void }) {
+/**
+ * Det som dealern gör i filmen, i ordning. Hopfällt från början. Listan bor hos den som använder den. egna är de två raderna som
+ * betyder något annat när filmen redan är uppladdad.
+ */
+export function Foljden({ filmer, rader, onAndra, egna = ord }: {
+  filmer: readonly Filmval[];
+  rader: readonly Foljdrad[];
+  onAndra(rader: readonly Foljdrad[]): void;
+  egna?: { readonly rad: string; readonly motsInte: string };
+}) {
   const [oppen, setOppen] = useState(false);
   const [onskat, setOnskat] = useState<Onskat>({});
   const [nasta, setNasta] = useState(1);
@@ -62,7 +70,7 @@ export function Foljden({ filmer, rader, onAndra }: { filmer: readonly Filmval[]
     <div ref={allt} className="flex min-w-0 flex-col gap-4">
       <div>
         <h3 className="text-lg">{ord.rubrik}</h3>
-        <p className="mt-1 text-base text-pretty text-svag">{ord.rad}</p>
+        <p className="mt-1 text-base text-pretty text-svag">{egna.rad}</p>
       </div>
       {oppen ? null : (
         <Knapp
@@ -85,7 +93,7 @@ export function Foljden({ filmer, rader, onAndra }: { filmer: readonly Filmval[]
                 <div className="min-w-0 flex-1 basis-40 wrap-break-word">
                   <p className="text-md font-medium">{namn}</p>
                   <p className="text-sm text-svag">{ord.vag(rad.film)}</p>
-                  {fel.includes(rad.nr) ? <p className="text-sm text-varning">{ord.motsInte}</p> : null}
+                  {fel.includes(rad.nr) ? <p className="text-sm text-varning">{egna.motsInte}</p> : null}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {KNAPPARNA.map(([at, steg]) => (

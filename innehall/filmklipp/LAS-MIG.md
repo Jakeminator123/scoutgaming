@@ -16,13 +16,14 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./kortfoljd` | `kortUrFilm` räknar ut hur samma film ger ett kort till ett annat mål: rörelsen, kortspåret och hur långt handen ska flyttas i varje ruta |
 | `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
 | `./uppgift` | `somUppgift` gör ett klipp till det som `passar` i [rorelsescheman](../rorelsescheman/LAS-MIG.md) prövar mot ett kort |
-| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är, se [Lagringen](#lagringen). Bara för servern |
+| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är. `lasTagningensKlipp` läser klippen som låser en tagning och `taBortTagning` tar bort den, se [Lagringen](#lagringen). Bara för servern |
 | `./filmuppgifter` | `filmuppgifter` säger vad som ska filmas för en dealer, och vad som redan finns, räknas fram eller ingår i något annat |
 | `./tagningsplan` | `planeraTagningar` lägger uppgifterna i så billiga tagningar som den hittar |
 | `./tagningspris` | `prisFor` räknar priset för en tagning och `summera` lägger ihop flera, i hela tal |
 | `./tagningsjobb` | Jobbet som läser en uppladdad film: uppgiften (`lasTagningsjobb`), målet i kön (`tagningsmal`) och vad filmen måste klara (`provaTagningsfilm`), med en mening som går att visa |
 | `./stillbilder` | `valjStillbilder` säger vilka rutor i en tagning som blir bilder |
-| `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), och vägen tillbaka till listans avtryck (`avtryckFor`). Bara för servern: listan drar med sig alla avtryck |
+| `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), vägen tillbaka till listans avtryck (`avtryckFor`), och det första snittet ur dem (`forstaSnittet`). Bara för servern: listan drar med sig alla avtryck |
+| `./strecken` | Strecken på remsan: `strecken` säger var de står och hur långt de får gå, `flyttat` vart ett steg leder, `medStrecken` ger snittet med flyttade streck och `snittForHand` det första när ägaren säger vad dealern gör. `hoppfarg` ger hoppets färg, se [Strecken](#så-flyttas-ett-streck) |
 
 ## Det här gäller
 
@@ -84,6 +85,15 @@ Förslaget räknas ur längderna, aldrig ur bildtakten:
 
 Läget mot listan är det första som stämmer: `utan-plats`, `annat-ankare`, `aldre-rorelse`, `passar`. En film utan nivå ger ingen plats. En egen rörelse som inte är en rad i listan ger `aldre-rorelse`.
 
+## Så flyttas ett streck
+
+- **n led ger n + 1 streck.** `ruta` är första rutan i ledet efter, och för det sista strecket den sista rutan i snittet. Mellan två led flyttas strecket som en enhet, och en lucka behåller sin bredd.
+- **Hoppet** mäts mellan `fore` och `efter`. Delar leden rutan är det rutorna på var sin sida om den. Vid filmens kant är den ena null, och då finns inget hopp.
+- **Gränserna** `lagst` och `hogst` räknas med de andra strecken där de står, och ett längre steg stannar där. Ett led har alltid plats för sina knutar, så två streck byter aldrig plats.
+- **Räkna alltid ur den sparade versionen.** Då växer ingen avrundning. Knutarna inne i ledet följer i proportion, och rörelsens rutor ändras aldrig. Det som `medStrecken` ger godtas av `provaSnitt`.
+- **För hand:** filmer som inte möts får en skarv emellan, och nästa börjar på rutan efter. Styckena får rutor efter hur många filmer de har.
+- **Färgen** är grön till och med 1,5, gul till och med 3 och röd däröver, för `bild` ur `hoppMellan` med bilden 160 punkter bred. Gränserna är mätta på 36 gamla filmer, och inget av deras 275 snitt är rött. Talet säger hur lika bilderna är, inte att strecket står rätt.
+
 ## Så blir en uppladdad film en tagning
 
 Webbläsaren prövar filmen före uppladdningen, rutten köar jobbet `las-tagning`, och [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#läsningen-av-en-tagning) prövar om och sparar. Jobbets prövning är den som gäller.
@@ -140,9 +150,12 @@ Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat 
 | `sparaTagning` | `dealerworker` | En film är en tagning. Samma innehåll en gång till ger `fanns` och samma id, så ett jobb går att köra om. Något annat på samma film ger `inaktuell` |
 | `sparaStillbilder` | `dealerworker` | En bild per ruta. Rutan ska finnas i filmen. En annan bild på samma ruta ger `inaktuell` |
 | `sparaSnitt` | `studio`, `dealerworker` | Versionen är den som läsaren såg, plus ett. Hann någon före blir det `inaktuell`: läs om |
+| `taBortTagning` | `studio` | Ger `borttagen`, `redan` eller `anvands` med klippen. En okänd tagning och en annan dealers ger samma `saknas` |
 | Läsningarna | `studio`, `dealerworker` | `lasSnitt` ger den senaste versionen om ingen anges, och prövar den igen. En borttagen tagning går att läsa och har då `borttagen`. `lasTagningForFilm` svarar också för en borttagen, och för vilken dealer som helst: jämför dealern |
 
-- Den som anropar äger transaktionen, prövar kontot och skriver journalen. Skrivningen tar personens och dealerns lås delat, i den ordningen. Den som raderar personen tar personens ensamt, och den som tar bort tagningen tar dealerns ensamt.
+- Den som anropar äger transaktionen, prövar kontot och skriver journalen. Skrivningen tar personens och dealerns lås delat, i den ordningen. Den som raderar personen tar personens ensamt, och `taBortTagning` tar dealerns ensamt.
+- **Ett klipp låser tagningen** tills ägaren har raderat det. Ett tillbakadraget klipp låser också, och ett som är gjort ur samma film utan att vara kapat ur tagningen. Den som sparar ett klipp ur en tagning ska ta dealerns lås delat och sedan läsa att tagningen finns kvar.
+- **Borttagningen** begär bort originalet, dockans film och stillbilderna med `begarRadering` i [grund/filer](../../grund/filer/LAS-MIG.md), och dealerworkerns städning tar dem sedan. En fil som en annan tagning har kvar blir kvar tills den sista tas bort. Nekas en fil ändras inget. Ingen grind och inget ja från personen krävs.
 - **Filerna kan visa ett ansikte.** De är av slaget `filmklipp`, ligger i det privata lagret och bär dealerns person. Annars blir det `ogiltigt`.
 - `saknas` betyder att dealern, tagningen eller filen inte finns eller är borttagen, eller att beställningen gäller en annan dealer. Raderas personen blir det `ogiltig_data`, ur databasens egen spärr. Inget fel bär ett värde.
 - Det gröna har högst 4 096 fält, som ryms i databasens 65 536 tecken.

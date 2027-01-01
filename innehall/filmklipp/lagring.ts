@@ -2,9 +2,10 @@
 // vid tagningarnas dörrar står rollen.
 import { randomUUID } from 'node:crypto';
 import { kanoniskJson, type Las, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
+import { begarRadering } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
-import type { Klippuppgift } from '@scout/innehall-rorelsescheman/format';
+import type { Klippmal, Klippuppgift } from '@scout/innehall-rorelsescheman/format';
 import type { Filmklipp } from './format.ts';
 import { provaSnitt, provaTagning, type Snitt, type Tagningsuppgift } from './tagning.ts';
 import { somUppgift } from './uppgift.ts';
@@ -108,10 +109,10 @@ async function laggTill(tx: Tx, sql: string, varden: readonly unknown[], antal =
 type Dealerrad = { person: string | null; slag: string };
 
 /**
- * Personens lås, om dealern har en, och sedan dealerns. Båda delat, så att flera kan spara medan raderingen och den som tar
- * bort tagningen väntar. Ger dealerns person.
+ * Personens lås, om dealern har en, och sedan dealerns. Personens är alltid delat, så att raderingen av den väntar. Dealerns är
+ * delat för dem som sparar, och ensamt för den som tar bort en tagning. Ger dealerns person.
  */
-async function taDealernsLas(tx: Tx, dealerId: string): Promise<string | null> {
+async function taDealernsLas(tx: Tx, dealerId: string, lage: 'delat' | 'ensamt'): Promise<string | null> {
   const las = async (): Promise<Dealerrad> => {
     const { rows: [rad] } = await tx.query<Dealerrad>('SELECT person_id AS person, kind AS slag FROM studio.dealers WHERE id = $1', [dealerId]);
     if (!rad) throw new SakertFel('saknas', 404);
@@ -120,7 +121,7 @@ async function taDealernsLas(tx: Tx, dealerId: string): Promise<string | null> {
   const { person, slag } = await las();
   krav(slag === 'film');
   if (person !== null) await taPersonlas(tx, person, 'delat');
-  await taDealerlas(tx, dealerId, 'delat');
+  await taDealerlas(tx, dealerId, lage);
   // Dealern fick sin person under väntan, och den är inte låst.
   if ((await las()).person !== person) throw new SakertFel('inaktuell', 409);
   return person;
@@ -137,7 +138,7 @@ async function taTagningen(tx: Tx, id: string): Promise<{ dealerId: string; pers
   // Dealern är fast, men tagningen kan ha tagits bort under väntan.
   const { rows: [fore] } = await tx.query<{ dealer: string }>('SELECT dealer_id AS dealer FROM studio.film_takes WHERE id = $1', [id]);
   if (!fore) throw new SakertFel('saknas', 404);
-  const person = await taDealernsLas(tx, fore.dealer);
+  const person = await taDealernsLas(tx, fore.dealer, 'delat');
   const { rows: [rad] } = await tx.query<{ rutor: number }>('SELECT frames AS rutor FROM studio.film_takes WHERE id = $1 AND removed_at IS NULL', [id]);
   if (!rad) throw new SakertFel('saknas', 404);
   return { dealerId: fore.dealer, person, rutor: rad.rutor };
@@ -169,7 +170,7 @@ export async function sparaTagning(tx: Tx, ny: {
   const filer = [original, ...(bearbetad === null ? [] : [bearbetad])];
   krav([dealerId, av, ...filer, ...(bestallningId === null ? [] : [bestallningId])].every(arId) && original !== bearbetad);
   krav(provaTagning(uppgift).length === 0);
-  const person = await taDealernsLas(tx, dealerId);
+  const person = await taDealernsLas(tx, dealerId, 'delat');
   const sparad = async (): Promise<{ id: string; utfall: 'fanns' } | null> => {
     const { rows: [rad] } = await tx.query<Tagningsrad>(`${TAGNINGEN} WHERE original_asset_id = $1`, [original]);
     if (!rad) return null;
@@ -304,4 +305,72 @@ export async function lasDealerperson(db: Las, dealerId: string): Promise<string
   if (!UUID.test(dealerId)) return null;
   const { rows: [rad] } = await db.query<{ person: string | null }>('SELECT person_id AS person FROM studio.dealers WHERE id = $1', [dealerId]);
   return rad?.person ?? null;
+}
+
+// Klippen som låser en tagning, och borttagningen. Som rollen studio.
+
+/** Ett klipp har inget eget namn i databasen. Det heter efter vad det visar. */
+export type Klippnamn = Klippmal & {
+  readonly id: string;
+  readonly handling: string;
+  /** Vilket led i snittet, från 1. Null när klippet är gjort ur samma film men inte kapat ur tagningen. */
+  readonly led: number | null;
+};
+
+/**
+ * Klippen som visar tagningen eller är gjorda ur dess film, i filmens ordning. Ett klipp är kvar tills ägaren har raderat det: ett
+ * tillbakadraget går att ta tillbaka. Tom för en okänd tagning och en annan dealers.
+ */
+export async function lasTagningensKlipp(db: Las, sokt: { readonly id: string; readonly dealerId: string }): Promise<readonly Klippnamn[]> {
+  if (!arId(sokt.id) || !arId(sokt.dealerId)) return [];
+  const { rows } = await db.query<Pick<Klipprad, 'action' | 'seat' | 'hand' | 'card' | 'direction'> & { id: string; led: number | null }>(
+    `SELECT c.id, c.action, c.seat, c.hand, c.card, c.direction, CASE WHEN c.take_id = t.id THEN c.cut_position END AS led
+    FROM studio.film_takes t JOIN studio.film_clips c ON c.take_id = t.id OR c.original_asset_id = t.original_asset_id
+    WHERE t.id = $1 AND t.dealer_id = $2 AND NOT EXISTS (
+      SELECT FROM studio.clip_choices v WHERE v.clip_id = c.id AND v.dealer_id = c.dealer_id AND v.removed_at IS NOT NULL
+    ) ORDER BY led NULLS LAST, c.id`,
+    [sokt.id, sokt.dealerId],
+  );
+  return rows.map(({ id, action, seat, hand, card, direction, led }) => ({
+    id, handling: action, led,
+    ...(seat === null ? {} : { plats: seat }), ...(hand === null ? {} : { hand }), ...(card === null ? {} : { kort: card }),
+    ...(direction === null ? {} : { riktning: direction }),
+  }));
+}
+
+/**
+ * Tar bort tagningen och begär bort originalet, stillbilderna och dockans film. Går inte att ångra. Ett klipp som är kvar ger
+ * `anvands`, och en tagning som redan är borta ger `redan`: då ändras inget. En okänd tagning och en annan dealers ger samma saknas.
+ * En fil som en annan tagning har kvar begärs inte bort. Nekas en fil går felet vidare, och den som anropar rullar tillbaka allt.
+ */
+export async function taBortTagning(
+  tx: Tx, uppgift: { readonly id: string; readonly dealerId: string; readonly av: string },
+): Promise<{ readonly utfall: 'borttagen' | 'redan' } | { readonly utfall: 'anvands'; readonly klipp: readonly Klippnamn[] }> {
+  const { id, dealerId, av } = uppgift;
+  krav(arId(av));
+  const tagningen = async (): Promise<Tagning> => {
+    const tagning = arId(id) && arId(dealerId) ? await lasTagning(tx, { id, dealerId }) : null;
+    if (!tagning) throw new SakertFel('saknas', 404);
+    return tagning;
+  };
+  // Före låset, så att ett gissat id aldrig låser en dealer.
+  await tagningen();
+  await taDealernsLas(tx, dealerId, 'ensamt');
+  const { original, bearbetad, borttagen } = await tagningen();
+  if (borttagen) return { utfall: 'redan' };
+  const filer = [original, ...(bearbetad === null ? [] : [bearbetad]), ...(await lasStillbilder(tx, id)).map(({ filId }) => filId)];
+  // Dealerns lås stoppar inte en annan dealer som har samma fil. Filernas rader gör det, i samma ordning som i begarRadering.
+  await tx.query('SELECT FROM studio.assets WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [filer]);
+  const klipp = await lasTagningensKlipp(tx, { id, dealerId });
+  if (klipp.length > 0) return { utfall: 'anvands', klipp };
+  const { rows: delade } = await tx.query<{ fil: string }>(
+    `SELECT f.fil FROM studio.film_takes t CROSS JOIN LATERAL (
+      SELECT unnest(ARRAY[t.original_asset_id, t.processed_asset_id]) UNION ALL SELECT s.asset_id FROM studio.film_take_stills s WHERE s.take_id = t.id
+    ) AS f (fil) WHERE t.id <> $1 AND t.removed_at IS NULL AND f.fil = ANY($2::uuid[])`,
+    [id, filer],
+  );
+  const kvar = new Set(delade.map(({ fil }) => fil));
+  await laggTill(tx, 'UPDATE studio.film_takes SET removed_at = now(), removed_by = $2 WHERE id = $1 RETURNING id', [id, av]);
+  await begarRadering(tx, { ids: filer.filter((fil) => !kvar.has(fil)) });
+  return { utfall: 'borttagen' };
 }
