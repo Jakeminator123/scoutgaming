@@ -17,7 +17,7 @@ const sidfiler = readdirSync(APP, { recursive: true, encoding: 'utf8' })
   });
 
 test('varje sida har en rad, och varje rad har en sida', () => {
-  assert.equal(SIDOR.length, 9);
+  assert.equal(SIDOR.length, 10);
   assert.deepEqual(sidfiler.map(({ vag }) => vag).sort(), SIDOR.map(({ vag }) => vag).sort());
 });
 
@@ -40,8 +40,8 @@ test('steg 2 till 5 har regeln för 3D, och bara steg 2 till 4, tagningsplanen o
   ]);
 });
 
-test('första sidan och Dina scener visar scenernas bilder, och ingen annan sida utan 3D läser var filerna ligger', () => {
-  assert.deepEqual(SIDOR.filter(({ bilder }) => bilder).map(({ vag }) => vag), ['/', '/bibliotek/scener']);
+test('första sidan, Dina scener och Dina dealrar visar scenernas bilder, och ingen annan sida utan 3D läser var filerna ligger', () => {
+  assert.deepEqual(SIDOR.filter(({ bilder }) => bilder).map(({ vag }) => vag), ['/', '/bibliotek/scener', '/bibliotek/dealrar']);
   // Adressen till lagrets bilder kommer bara ur lasFiler. En ny sida som läser den utan fältet hade fått sina bilder stoppade.
   const laser = sidfiler.filter(({ kod }) => /\blasFiler\(/.test(kod)).map(({ vag }) => vag);
   assert.deepEqual(laser.sort(), SIDOR.filter(({ bilder, tredimension }) => bilder || tredimension).map(({ vag }) => vag).sort());

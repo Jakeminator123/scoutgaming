@@ -2,7 +2,7 @@
 import { STEG, type Stegid } from './steg.ts';
 
 /** Sidans adress i studion, utan /studio. */
-export type Studiovag = '/' | `/${Stegid}` | '/3-rorelser/tagningsplan' | '/bibliotek/scener' | '/3-rorelser/tagning';
+export type Studiovag = '/' | `/${Stegid}` | '/3-rorelser/tagningsplan' | '/bibliotek/scener' | '/3-rorelser/tagning' | '/bibliotek/dealrar';
 type Sidrad = {
   vag: Studiovag;
   /** Frågorna som sidan läser ur adressen. sida.ts tar bort alla andra före prövningen, så att de aldrig stoppar någon. */
@@ -38,6 +38,8 @@ export const SIDOR: readonly Sidrad[] = [
   rad('/bibliotek/scener', { bilder: true }),
   // jobb är förloppet medan filmen läses, och tagning den som visas.
   rad('/3-rorelser/tagning', { sok: ['dealer', 'jobb', 'tagning'] }),
+  // Dealerns bild är scenens eller tagningens.
+  rad('/bibliotek/dealrar', { bilder: true }),
 ];
 
 /** Webbens sida för nytt lösenord. Studion har den inte och skickar inga mejl, men grund/konton kräver raden. */
