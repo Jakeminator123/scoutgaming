@@ -1,7 +1,12 @@
-// Startprogrammets flaggor och det som skrivs ut. Hela starten prövas i startat/sidan/start.test.ts.
+// Startprogrammets flaggor, mappen som prövas före bygget och det som skrivs ut. Hela starten prövas i startat/sidan/start.test.ts.
 import assert from 'node:assert/strict';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { besked, lasFlaggor } from './start.ts';
+import { MAPPFIL } from '@scout/innehall-dockor/mapp';
+import { besked, lasFlaggor, startaAllt } from './start.ts';
+import { skrivDockmapp } from './startprogram/dockmapp.ts';
 
 test('utan flaggor byggs webben och lobbyn är tom, och en okänd flagga stoppar starten', () => {
   assert.deepEqual(lasFlaggor([]), { bygg: true, medSpel: false });
@@ -27,6 +32,22 @@ test('mapparna och porten läses med sina värden, och ett värde som saknas ell
   assert.throws(() => lasFlaggor(['bordet']), /bordet finns inte/);
   for (const port of ['0', '80', '1023', '65532', '4670.5', '4e3', 'fyra']) assert.throws(() => lasFlaggor(['--port', port]), /heltal från 1024 till 65531/, port);
   for (const port of [1024, 65_531]) assert.equal(lasFlaggor(['--port', String(port)]).port, port);
+});
+
+test('med spelen stoppar en ofullständig dockmapp starten före bygget, och utan dem räcker den till kartan', async (t) => {
+  const docka = await mkdtemp(join(tmpdir(), 'scout-start-'));
+  t.after(() => rm(docka, { recursive: true, force: true }));
+  await skrivDockmapp(docka);
+  // Bygget är det första som ser avbrottet. Kommer starten dit är mappen godtagen, och inget byggs eller startas.
+  const starta = (medSpel: boolean): Promise<unknown> => startaAllt({ medSpel, docka, avbryt: AbortSignal.abort() });
+  const framTillBygget = { name: 'AbortError' };
+  await assert.rejects(starta(true), framTillBygget);
+
+  await rm(join(docka, (await readdir(docka)).find((namn) => namn.endsWith('.bakad'))!));
+  await assert.rejects(starta(true), /ingen fil som stämmer med rörelsen/);
+  await rm(join(docka, MAPPFIL));
+  await assert.rejects(starta(true), /saknar uppgifterna om dockan/);
+  await assert.rejects(starta(false), framTillBygget);
 });
 
 test('utskriften säger var båda lobbyerna är, och hur de fylls när de är tomma', () => {

@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
+import { lasDockfiler } from '@scout/tjanster-dealerworker/jobb/dockan';
 import { taPort } from './provsida.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
@@ -97,9 +98,11 @@ export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat> {
   const { bygg = true, medSpel = false, avbryt, port, ...mappar } = val;
-  // Före bygget: en mapp som saknas ska sägas på en gång.
+  // Före bygget: en mapp som saknas eller inte duger ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
   const dockmapp = mappar.docka === undefined ? undefined : await oppnaMapp(mappar.docka, '--docka');
+  // Kartan nöjer sig med de rörelser som finns. Dealerbordet kräver hela mappen, med samma prövning som när dockan läggs in.
+  if (medSpel && dockmapp !== undefined) await lasDockfiler(dockmapp);
   const attStanga: (() => Promise<void>)[] = [];
   let stangning: Promise<void> | undefined;
   /** I omvänd ordning. Ett steg som faller hindrar inte de andra. */

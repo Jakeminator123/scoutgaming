@@ -17,7 +17,7 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 | `--utan-bygge` | Startar det som redan är byggt |
 | `--filer <mapp>` | Visar bordets riktiga fil i studion och vid *Dealerbordet*, `bord.glb` i mappen. Utan den visas provbordet |
 | `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
-| `--docka <mapp>` | Visar den riktiga dockan och hennes bakade rörelser på studions karta, och med `--med-spel` också vid *Dealerbordet*. Samma mapp som provsidan tar, och Dealerbordet kräver att den har `docka.json`. Utan den visas provdockan |
+| `--docka <mapp>` | Visar den riktiga dockan och hennes bakade rörelser på studions karta, och med `--med-spel` också vid *Dealerbordet*. Samma mapp som provsidan tar. Kartan nöjer sig med 3D-filen och de rörelser som finns, men med `--med-spel` ska mappen vara hel, med `docka.json` och en bakad fil per rörelse. Annars stannar starten före bygget. Utan flaggan visas provdockan |
 | `--port <nr>` | Adressen får den porten, och resten de fyra närmast efter, se tabellen nedan. Högst 65531. Databasen väljer själv. Utan den tas lediga portar från 4440 |
 
 | Port | Utan `--port` | Med `--port N` |
@@ -154,7 +154,7 @@ node prov/klick/start.ts --med-spel --docka <mapp med den lätta dockan och de b
 
 - **Kvällsbordet och Nattbordet är platta.** Deras scen har filer som inte finns på någon dator.
 - **Saknas eller stoppas en fil** blir bordet platt resten av besöket, och går att spela vid som vanligt. Dealern avgör aldrig något.
-- **Mappen prövas av dealerworkerns eget kommando,** `startinnehall.ts`: en fil som saknas eller hör till en annan docka stoppar starten med en mening. Dockan godkänns av den som startar, och allt försvinner vid Ctrl+C.
+- **Mappen prövas före bygget,** med samma `lasDockfiler` som dealerworkerns kommando `startinnehall.ts` sedan använder: en fil som saknas eller hör till en annan docka stoppar starten med en mening. Dockan godkänns av den som startar, och allt försvinner vid Ctrl+C.
 - **Kortet landar när summan ändras.** Ges ett kort i samma stund som dealerns vända kort visas ligger det upp till en sekund före.
 - **Provdockan** ger korten till rätt plats, men hennes hand går samma väg varje gång. Hennes händer vilar över hennes egna kort: läs dem i scenens övre vänstra hörn. Det vända kortet byts utan hennes hand, också med den riktiga dealern.
 
