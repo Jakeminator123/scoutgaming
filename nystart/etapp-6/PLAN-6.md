@@ -1,6 +1,6 @@
 # Etapp 6: studion
 
-**Läget 1 januari, på kvällen:** 50 av 79 PR:er (63 %). Stopp A är nått, och av stopp B är 28 av 32 inne. 19 av de 44 som syns är inne: 6.1-1 till 6.1-4, 6.2-1, 6.3-1 till 6.3-5, 6.4-1, 6.5-1, 6.5-2, 6.6-1, 6.7-0, 6.7-8, 6.7-10, 6.8-1 och 6.8-3. Av de 35 förarbetena är 31 inne. Kvar av dem är 6.1-F4 och 6.7-F4 till F6. Etapp 4 är klar och etapp 5 är 97 %. Byggs nu: 6.2-2, 6.5-3 och dörrarna till 6.2-3, 6.2-4, 6.4-2, 6.5-4 och 6.5-6. Studion är en egen app i en egen mapp, så den går att flytta ut, och ligger sedan 1 januari på webben under `/studio`.
+**Läget 1 januari, på kvällen:** 50 av 79 PR:er (63 %). Stopp A är nått, och av stopp B är 28 av 32 inne. 19 av de 44 som syns är inne: 6.1-1 till 6.1-4, 6.2-1, 6.3-1 till 6.3-5, 6.4-1, 6.5-1, 6.5-2, 6.6-1, 6.7-0, 6.7-8, 6.7-10, 6.8-1 och 6.8-3. Av de 35 förarbetena är 31 inne. Kvar av dem är 6.1-F4 och 6.7-F4 till F6. Etapp 4 är klar och etapp 5 är 97 %. Byggs nu: 6.2-2, 6.5-3 och dörrarna till 6.2-3, 6.2-4, 6.5-4 och 6.5-6. Dörrarna till 6.4-2 är inne (#1598). Studion är en egen app i en egen mapp, så den går att flytta ut, och ligger sedan 1 januari på webben under `/studio`.
 
 **För ägaren, i ordning**
 

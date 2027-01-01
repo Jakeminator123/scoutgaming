@@ -168,7 +168,7 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 1 | De tolv beställningarna | Läget står per rad i tabellen ovan. Nummer 1 och 12 tas av 6.1-F3, och nummer 2 fanns redan |
 | 2 | En femte funktion med ägarens rätt, *äldre spelversioner i bruk* (6.2-F1) | Ja. Studion får köra den, och svaret är bara spel och version |
 | 3 | Omfånget | 79 PR:er, 2,8 gånger målbildens tal. De fyra stoppen i avsnitt 5 gäller. Det B saknar byggs direkt efter B och stryks bara av ägaren |
-| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna 1 januari, alla på `main`: `001` till `003`, `010`, `011`, `030` till `033`, `040` och `060` till `068`. Utdelade: `069` till *tagningar* (6.5-F3, byggs), `070` till *dockbyggen* (6.7-F2, startas när `069` är inne) och `071` till 6.1-1, om den behöver en fil |
+| 4 | Databasfilernas nummer | Delas ut först när PR:en är nästa att merga. Upptagna 1 januari, alla på `main`: `001` till `003`, `010`, `011`, `030` till `033`, `040` och `060` till `072`. Nästa lediga är `073`, utdelad till dörrarna för 6.1-5 |
 | 5 | Två nya låsklasser, en person och en dealer | Ja. Klass 1 till 9 är upptagna, och numren delas ut vid merge, som för databasfilerna |
 | 6 | Bolagens spelnamn när en person raderas helt | Raderingen byter namn och adress på alla spel som visar eller har visat personen, hos alla bolag och utan kryssruta. Avgjort 31 december (databasfil `068`) |
 | 7 | Bolagets bord byts till scenens när en ny film kräver en annan form | Godkänt, eftersom bolaget ser det och valet sparas (nummer 12, i 6.1-F3) |
@@ -276,7 +276,7 @@ Alla rader är införda i planerna.
 | 4 | *ankarbilder*, `065` | 6.8-F1 (inne) | `film_anchor_images` | 1, 2 |
 | 5 | *justerad*, `063` | 6.6-F1 (inne) | Ordet `justerad` i `motion_versions.derived_by` | 5.1 F15a, som är inne |
 | 6 | *bolagets bord*, `033` | 6.1-F3 (inne) | En kolumn i `publish.game_versions`: bolagets eget bord, när scenens används i stället. Tom annars. Rättigheterna räcker: `webb` och `studio` får redan läsa och lägga till rader där (läst i #1383) | `032`, som är inne |
-| 7 | *tagningar*, `069` | 6.5-F3 (byggs) | `film_takes`, `film_take_stills`, `film_take_cuts`, klippets pekare till snittet | 1, 2 |
+| 7 | *tagningar*, `069` | 6.5-F3 (inne) | `film_takes`, `film_take_stills`, `film_take_cuts`, klippets pekare till snittet | 1, 2 |
 | 8 | *dockbyggen*, `070` | 6.7-F2 | `doll_builds`, `doll_build_files` | 2 |
 
 - **3, 4, 7 och 8 är oberoende av varandra**, men alla skriver om `erase_person` eller vyn. Den som går in sist tar med de andras tabeller och får högst nummer. Ordningen ovan är vågornas. Byts den byts numren med.

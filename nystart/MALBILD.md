@@ -542,7 +542,7 @@ Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med 
 - Klart när: en utvecklare går från underlag till ett utlagt spel utan att ändra kod, ett bolag kan publicera ett eget spel med samma scen, och en person har raderats helt på prov.
 
 **Etapp 7, drift.** De gamla tjänsterna, lagren och hemligheterna raderas (GPU-workern och nycklarna till RunPod står kvar tills vidare), och en återställning av databasen provas. Steget *databasen döps om* är struket: produkten fick 31 december en ny databas som redan heter `scoutgaming`, och den gamla är raderad.
-- **Läget 1 januari:** det gamla är raderat utom `croupier-lab-director`, `croupier-lab-openclaw` och mejlets två gamla namn, och nycklarna hos fyra leverantörer är inte återkallade. Återställningen är provad och en hand är spelad online efter raderingen. Etappen räknas tidigast när de två tjänsterna är borta. Det som är kvar, och vad som inte är avgjort om när etappen räknas, står i [protokollet](PROTOKOLL.md), under Etapper, 7.
+- **Läget 1 januari:** det gamla är raderat utom `croupier-lab-director`, `croupier-lab-openclaw` och mejlets två gamla namn, och nycklarna hos fyra leverantörer är inte återkallade. Återställningen är provad och en hand är spelad online efter raderingen. Etappen räknas när de två tjänsterna är borta och de fyra raderna i koden är inne. Det som är kvar står i [protokollet](PROTOKOLL.md), under Etapper, 7.
 - Klart när: en hand är spelad online efter raderingen och ingen gammal tjänst kostar något, utom GPU-workern, som ägaren behåller.
 
 **Etapp 8, slutstädning.** Driftregistret flyttas till `tjanster/DRIFT.md`, `nystart/` raderas och undantagen i kontrollerna tas bort.
