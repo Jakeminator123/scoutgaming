@@ -108,6 +108,8 @@ BEGIN
   GRANT SELECT ON identity.operators TO spelserver, studio;
   GRANT SELECT, INSERT, UPDATE (slug, name, status, default_currency, revision) ON identity.operators TO webb;
   GRANT SELECT, INSERT, UPDATE (role, status, revision) ON identity.operator_memberships TO webb;
+  -- Bolaget läser beviset för sina egna bord, och spelservern prövar medlemskapet.
+  GRANT SELECT (operator_id, account_id, role, status, revision) ON identity.operator_memberships TO spelserver;
   GRANT SELECT, INSERT ON identity.journal TO webb;
   GRANT INSERT ON identity.journal TO studio;
   GRANT SELECT ON identity.journal TO lasning;

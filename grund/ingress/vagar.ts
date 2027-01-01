@@ -1,6 +1,6 @@
 // Vägarna som ingressen känner igen. Strängen jämförs som den kom, utan avkodning.
 
-export type Signerad = 'kommando' | 'skobevis' | 'anslutning';
+export type Signerad = 'kommando' | 'skobevis' | 'bolagsbevis' | 'anslutning';
 
 /** Små bokstäver, oavsett version. Databasen tar emot alla versioner. */
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
@@ -11,6 +11,11 @@ const ANSLUTNING = new RegExp(`^/shared-room/(${UUID})$`);
 const SIGNERADE: readonly Readonly<{ slag: Signerad; metod: string; vag: RegExp }>[] = [
   { slag: 'kommando', metod: 'POST', vag: new RegExp(`^/api/shared-room/${UUID}/command$`) },
   { slag: 'skobevis', metod: 'GET', vag: new RegExp(`^/api/shared-room/${UUID}/skobevis\\?sko=${UUID}$`) },
+  // Utan fråga: bara listan över bordets skor.
+  { slag: 'skobevis', metod: 'GET', vag: new RegExp(`^/api/shared-room/${UUID}/skobevis$`) },
+  // Samma svar för bolagets egna bord. En egen väg, för en rutt läser bara sin egen ytas kaka.
+  { slag: 'bolagsbevis', metod: 'GET', vag: new RegExp(`^/api/shared-room/${UUID}/bolagsbevis$`) },
+  { slag: 'bolagsbevis', metod: 'GET', vag: new RegExp(`^/api/shared-room/${UUID}/bolagsbevis\\?sko=${UUID}$`) },
   { slag: 'anslutning', metod: 'GET', vag: ANSLUTNING },
 ];
 

@@ -41,7 +41,19 @@ export async function lasScener(tx: Tx, aktor: ScoutAktor, bolagId: string): Pro
 }
 
 /** rad är språk och gräns, och saknas tills spelet har publicerats. revision skickas med varje ändring. */
-export type Spelrad = { id: string; namn: string; ord: Spelord; rad: string | null; revision: number; knappar: readonly Spelknapp[] };
+export type Spelrad = {
+  id: string;
+  namn: string;
+  ord: Spelord;
+  rad: string | null;
+  /** Spelets adress, till kortlekensSida. null när spelet aldrig har lagts ut. Finns också i ett avstängt bolag: där går det att läsa. */
+  kortleken: string | null;
+  revision: number;
+  knappar: readonly Spelknapp[];
+};
+
+/** Kontrollera kortleken för ett av bolagets spel. Båda är adresser, aldrig ett id. */
+export const kortlekensSida = (bolag: string, spel: string): string => `/chef/bolag/${bolag}/spel/${spel}/kortleken`;
 
 export function spelrader(lage: Bolag['lage'], spelen: readonly Bolagetsspel[]): readonly Spelrad[] {
   return spelen.map((spel) => {
@@ -52,6 +64,7 @@ export function spelrader(lage: Bolag['lage'], spelen: readonly Bolagetsspel[]):
       namn: spel.namn,
       ord: ord === 'oppet' && lage !== 'active' ? 'avstangt' : ord,
       rad: ute && bolaget.spel.rad(bolaget.spel.sprak[ute.sprak], belopp(ute.granser.minMinor, spel.valuta), belopp(ute.granser.maxMinor, spel.valuta)),
+      kortleken: ute && spel.adress,
       revision: spel.revision,
       knappar: spelknappar(lage, spel),
     };

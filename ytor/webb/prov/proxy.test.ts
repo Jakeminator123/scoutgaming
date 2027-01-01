@@ -7,12 +7,16 @@ import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.j
 import { NextRequest } from 'next/server.js';
 import konfiguration from '../next.config.ts';
 import { config, proxy } from '../proxy.ts';
+import { LANKVAG } from '../sidor.ts';
 
 const PUBLIK = 'https://webb.example.test';
 const SPEL = 'https://spel.example.test';
 const BORD = '0b7f3c1e-5d2a-4f6b-8c9d-1e2f3a4b5c6d';
 const KOMMANDO = `/api/shared-room/${BORD}/command`;
 const SKOBEVIS = `/api/shared-room/${BORD}/skobevis?sko=${BORD}`;
+const SKOLISTA = `/api/shared-room/${BORD}/skobevis`;
+const BOLAGSLISTA = `/api/shared-room/${BORD}/bolagsbevis`;
+const BOLAGSBEVIS = `${BOLAGSLISTA}?sko=${BORD}`;
 const hemlighet = 'prov-'.repeat(8);
 const STUDIO = 'https://studio.example.test';
 /** Tecknen på att processen går i molnet, samma som i grund/ingress. Datorn som kör provet kan ha egna värden. */
@@ -91,9 +95,9 @@ test('sidorna går vidare som sidor, också när spelet är kopplat', () => {
   }
 });
 
-test('kommando och skobevis går signerade till spelservern och sparas aldrig', () => {
+test('kommandot och skobevisets vägar går signerade till spelservern och sparas aldrig', () => {
   satt(kopplad);
-  for (const [method, vag] of [['POST', KOMMANDO], ['GET', SKOBEVIS]] as const) {
+  for (const [method, vag] of [['POST', KOMMANDO], ['GET', SKOBEVIS], ['GET', SKOLISTA], ['GET', BOLAGSLISTA], ['GET', BOLAGSBEVIS]] as const) {
     const svar = kor(vag, {
       method,
       headers: { 'x-scout-hemlighet': 'egen', 'x-forwarded-host': 'annan.example.test', forwarded: 'host=annan.example.test', range: 'bytes=2-7', 'x-real-ip': '192.0.2.1' },
@@ -124,6 +128,10 @@ test('ingen annan väg eller metod signeras', () => {
   for (const [method, vag] of [
     ['GET', KOMMANDO],
     ['POST', SKOBEVIS],
+    ['POST', SKOLISTA],
+    ['POST', BOLAGSLISTA],
+    ['POST', BOLAGSBEVIS],
+    ['GET', `${BOLAGSLISTA}?bolag=${BORD}`],
     ['GET', `/shared-room/${BORD}`],
     ['POST', `${KOMMANDO}?a=1`],
     ['POST', `${KOMMANDO}/`],
@@ -325,13 +333,14 @@ test('proxyn läser inte miljo.ts, för då följer databasen med i varje anrop'
   const webben = join(import.meta.dirname, '..');
   folj(join(webben, 'proxy.ts'));
   assert.deepEqual([...lasta].map((fil) => fil.slice(webben.length + 1).replaceAll('\\', '/')).sort(), [
-    'adress.ts', 'delar/lager.ts', 'kakor.ts', 'proxy.ts', 'sidor.ts', 'studion.ts', 'ursprung.ts',
+    'adress.ts', 'delar/lager.ts', 'ingress.ts', 'kakor.ts', 'proxy.ts', 'sidor.ts', 'studion.ts', 'ursprung.ts',
   ]);
 });
 
 test('next.config.ts har de andra rubrikerna, och säkerhetsregeln står bara i proxyn', async () => {
   const [alla, ...fler] = (await konfiguration('phase-development-server').headers?.()) ?? [];
-  assert.equal(fler.length, 0);
+  // Sidans adress bär koden ur mejlet. Den sista raden gäller, så den egna står efter den allmänna.
+  assert.deepEqual(fler, [{ source: LANKVAG, headers: [{ key: 'Referrer-Policy', value: 'strict-origin' }] }]);
   assert.equal(alla?.source, '/:path*');
   assert.deepEqual(
     alla.headers.map(({ key }) => key),

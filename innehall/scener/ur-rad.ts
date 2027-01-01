@@ -4,9 +4,9 @@ import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import type {
   Bakgrundsval, Bolagsval, Bordsscen, Bordsval, Dealerscen, Dealerslag, Dealerval, Dockunderlag, Placering, Rattighet, Scenrorelse, Scenunderlag,
-  Scenval, Spelscen,
+  Scenpost, Scenutkast, Scenval, Sparadscen, Spelscen,
 } from './format.ts';
-import { provaBordsscen, provaSpelscen } from './kontroll.ts';
+import { provaBordsscen, provaSpelscen, provaUtkast } from './kontroll.ts';
 
 type Fil = { readonly store: 'repo' | 'blob' | 'public'; readonly path: string };
 
@@ -252,4 +252,32 @@ export function bolagsvalUr(rader: readonly Valrad[], adress: Filadress): Bolags
     dealers.set(id, { ...forst, bild: forst.bild ?? bild, scener: [...forst.scener, sceneId], perScen: [...forst.perScen, scenen] });
   }
   return { dealers: [...dealers.values()], bakgrunder: [...bakgrunder.values()], bord: [...bord.values()] };
+}
+
+// Studions utkast ------------------------------------------------------------------------------------------------------
+
+/**
+ * Scenen som studion sparar den. `namn` är det som chefen och bolagen ser. `draft` är tomt eller ett utkast, kanske med `utlagt`,
+ * utkastet som senast lades ut, och `namn`, ett nytt namn som väntar på att scenen läggs ut.
+ */
+export type Utkastrad = { readonly id: string; readonly namn: string; readonly draft: Readonly<Record<string, unknown>>; readonly revision: number };
+export type Postrad = Utkastrad & Pick<Scenpost, 'undanlagd' | 'last'> & { readonly tilldelad: boolean };
+
+/** Ett utkast med fel form är inget utkast: steg 4 kan inte öppna det. */
+const somUtkast = (v: unknown): Scenutkast | null => (provaUtkast(v).length === 0 ? (v as Scenutkast) : null);
+
+export const sammaUtkast = (ett: Scenutkast | null, annat: Scenutkast | null): boolean =>
+  ett !== null && annat !== null && (Object.keys(ett) as (keyof Scenutkast)[]).every((val) => ett[val] === annat[val]);
+
+export function sparadUr({ id, namn, draft, revision }: Utkastrad): Sparadscen {
+  const { utlagt: _, namn: nytt, ...utkast } = draft;
+  return { id, namn: typeof nytt === 'string' ? nytt : namn, utkast: somUtkast(utkast), revision };
+}
+
+/** Ett namn som väntar är en ändring. En scen som låstes utanför studion har inget utkast som skiljer sig, tills någon sparar ett. */
+export function scenpostUr(rad: Postrad): Scenpost {
+  const { undanlagd, last, tilldelad, draft } = rad;
+  const sparad = sparadUr(rad);
+  const ororda = sparad.namn === rad.namn && (sparad.utkast === null || sammaUtkast(sparad.utkast, somUtkast(draft.utlagt)));
+  return { ...sparad, lage: last === null || !tilldelad ? 'utkast' : ororda ? 'utlagd' : 'andrad', undanlagd, last };
 }

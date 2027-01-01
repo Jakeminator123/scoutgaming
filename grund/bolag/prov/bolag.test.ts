@@ -255,8 +255,23 @@ test('uppslagen ger också avstängda bolag, och går som webb, spelserver och s
     assert.equal((await lasBolag(pool, [])).size, 0);
     // Spelservern och studion tar också bolagets lås.
     assert.equal((await transaktion(pool, (tx) => lasBolagDelat(tx, [A]))).length, 1);
-    if (roll !== 'webb') await assert.rejects(pool.query('SELECT role FROM identity.operator_memberships'), { code: '42501' }, roll);
   }
+});
+
+test('spelservern läser medlemskapet men ändrar det aldrig, och studion når det inte', async (t) => {
+  const v = await varld(t);
+  const [spelserver, studio, nekat] = [v.som('spelserver'), v.som('studio'), { code: '42501' }];
+  const medlemmen = [A, ID.konton.aAdmin];
+  const { rows } = await spelserver.query(
+    'SELECT operator_id, account_id, role, status, revision FROM identity.operator_memberships WHERE operator_id = $1 AND account_id = $2', medlemmen);
+  assert.deepEqual(rows, [{ operator_id: A, account_id: ID.konton.aAdmin, role: 'admin', status: 'active', revision: 1 }]);
+  for (const sql of [
+    'SELECT created_at FROM identity.operator_memberships', 'SELECT * FROM identity.operator_memberships',
+    `INSERT INTO identity.operator_memberships (operator_id, account_id, role, status) VALUES ('${B}', '${ID.konton.aAdmin}', 'admin', 'active')`,
+    "UPDATE identity.operator_memberships SET role = 'admin'", "UPDATE identity.operator_memberships SET status = 'active'",
+    'DELETE FROM identity.operator_memberships', 'SELECT role FROM identity.operator_memberships FOR SHARE',
+  ]) await assert.rejects(spelserver.query(sql), nekat, sql);
+  await assert.rejects(studio.query('SELECT role FROM identity.operator_memberships'), nekat);
 });
 
 test('ett borttaget bolag öppnas aldrig igen, och dess adress går inte att ta', async (t) => {

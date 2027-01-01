@@ -67,6 +67,9 @@ type Spelets = {
   lasSpeletssida: Arbete<Speletssida | null>;
   medSpeletsRad(val: { valen: object; klara: readonly { scener: readonly string[] }[] }, scenen: object): { valen: { dealers: readonly Dealerrad[] }; dealern: Dealerrad };
 };
+type Spelbordet = { spel: { namn: string; adress: string }; bordId: string | null };
+type Kortleken = { lasSpelbordet(tx: Tx, aktor: BolagsAktor | ScoutAktor, bolagId: string, adress: string): Promise<Spelbordet | null> };
+type Kortlekssidan = { lasKortlekssidan: Arbete<(Spelbordet & { bolag: Bolag; harFlera: boolean }) | null> };
 type Skrivningen = { publiceraNytt(p: Bolagslage, u: object): Promise<{ adress: string }> };
 type Listan = {
   lasBolagslistan(tx: Tx, aktor: ScoutAktor): Promise<readonly { bolag: Bolag; oppna: number }[]>;
@@ -97,6 +100,8 @@ const { lasVantar } = await webbens<Vantar>('app/chef/vantar.ts');
 const { lasTeamsidan } = await webbens<Teamets>('app/spelbolag/[bolag]/team/teamet.ts');
 const { lasNyttSpelsidan } = await webbens<Nytts>('app/spelbolag/[bolag]/nytt/nytt.ts');
 const { lasSpeletssida, medSpeletsRad } = await webbens<Spelets>('app/spelbolag/[bolag]/spel/[spel]/spelet.ts');
+const { lasSpelbordet } = await webbens<Kortleken>('delar/kortleken.ts');
+const { lasKortlekssidan } = await webbens<Kortlekssidan>('app/spelbolag/[bolag]/spel/[spel]/kortleken/kortlekssidan.ts');
 const { publiceraNytt } = await webbens<Skrivningen>('app/spelbolag/publicera.ts');
 const { lasBolagslistan, lasResultaten } = await webbens<Listan>('app/chef/bolag/bolagslista.ts');
 const { lasSpelarna, lasSpelaren, lasHandelserna } = await webbens<Kontona>('app/chef/konton/spelare.ts');
@@ -283,6 +288,48 @@ test('teamsidan visas för båda rollerna, med knappar och formulär bara för a
   assert.deepEqual(lasare.rader.map(({ konto }) => konto), admin.rader.map(({ konto }) => konto));
   assert.ok(admin.rader.some(({ kan }) => kan !== null) && lasare.rader.every(({ kan }) => kan === null));
   assert.deepEqual(await bolagets(await som('bAdmin', 'operator'), 'bolag-a', 'team.lasa', lasTeamsidan), { nej: 'nekad' });
+});
+
+test('kortleken: bolaget når bara sina egna spelbord, och ett annat bolags spel ser ut som ett som inte finns, också hos chefen', async () => {
+  const KORTLEKEN = '/spel/[spel]/kortleken';
+  let korda = 0;
+  const hosBolaget = (huvuden: Headers, slug: string, spel: string) => oppna<'operator', Spelbordet | null>(
+    `/spelbolag/[bolag]${KORTLEKEN}`, slug, huvuden, (tx, aktor) => medBolag('skobevis.lasa', async (p) => {
+      korda += 1;
+      return lasKortlekssidan(p);
+    })(tx, aktor, { delar: { bolag: slug, spel } }), spel);
+  const hosChefen = (huvuden: Headers, slug: string, bolagId: string, spel: string) => oppna<'scout', Spelbordet | null>(
+    `/chef/bolag/[bolag]${KORTLEKEN}`, slug, huvuden, (tx, aktor) => {
+      korda += 1;
+      return lasSpelbordet(tx, aktor, bolagId, spel);
+    }, spel);
+  // Ett annat bolags, ett okänt, ett borttaget och spelets id i stället för adressen.
+  const FINNS_INTE = ['spel-b1', 'finns-inte', 'spel-a3', SPEL.oppet];
+
+  const [a, b, scout] = [await som('aAdmin', 'operator'), await som('bAdmin', 'operator'), await som('scout', 'scout')];
+  for (const vem of ['aAdmin', 'aLasare'] as const) {
+    const huvuden = await som(vem, 'operator');
+    const sidan = data(await hosBolaget(huvuden, 'bolag-a', 'spel-a1'));
+    assert.deepEqual([sidan?.spel, sidan?.bordId], [{ namn: 'Spel A1', adress: 'spel-a1' }, BORD.oppet], vem);
+    for (const ord of AVSLOJAR) assert.ok(!JSON.stringify(sidan).includes(ord), `${vem}: ${ord}`);
+    for (const spel of FINNS_INTE) assert.equal(data(await hosBolaget(huvuden, 'bolag-a', spel)), null, `${vem} ${spel}`);
+  }
+  assert.equal(data(await hosBolaget(b, 'bolag-b', 'spel-b1'))?.bordId, BORD.bOppet);
+  assert.equal(data(await hosBolaget(b, 'bolag-b', 'spel-a1')), null);
+
+  assert.equal(data(await hosChefen(scout, 'bolag-a', BOLAG.a, 'spel-a1'))?.bordId, BORD.oppet);
+  assert.equal(data(await hosChefen(scout, 'bolag-b', BOLAG.b, 'spel-b1'))?.bordId, BORD.bOppet);
+  for (const spel of FINNS_INTE) assert.equal(data(await hosChefen(scout, 'bolag-a', BOLAG.a, spel)), null, `chefen ${spel}`);
+
+  korda = 0;
+  const [spelaren, ingen] = [await som('a1', 'player'), new Headers()];
+  for (const [huvuden, slug, spel] of [
+    [a, 'bolag-b', 'spel-b1'], [a, 'finns-inte', 'spel-a1'], [a, 'bolag-c', 'spel-a1'], [a, 'scout', 'spel-a1'],
+    [await som('aLasare', 'operator'), 'bolag-b', 'spel-b1'], [b, 'bolag-a', 'spel-a1'], [await som('avstangtMedlemskap', 'operator'), 'bolag-a', 'spel-a1'],
+  ] as const) assert.deepEqual(await hosBolaget(huvuden, slug, spel), { nej: 'nekad' }, `${slug} ${spel}`);
+  for (const huvuden of [scout, spelaren, ingen]) assert.deepEqual(await hosBolaget(huvuden, 'bolag-a', 'spel-a1'), { nej: 'logga_in' });
+  for (const huvuden of [a, spelaren, ingen]) assert.deepEqual(await hosChefen(huvuden, 'bolag-a', BOLAG.a, 'spel-a1'), { nej: 'logga_in' });
+  assert.equal(korda, 0);
 });
 
 test('chefen ser i listan när rättigheterna till en scen är oklara eller spärrade', async () => {

@@ -1,5 +1,5 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas och en hel hand. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand, och att spara en scen. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns varken
 // personer eller filmdealrar. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -16,6 +16,7 @@ import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, 
 import { brister } from '../sidan/lobbyn.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
+import { provaScenerna } from './scenerna.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4565, 4570, 4575, 4580, 4585];
@@ -244,4 +245,13 @@ test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämt
   await framme(sida, '/logga-in/roll');
   await provaKlickaKort(sida, adress, () => riktiga(fel));
   await provaHelHand(sida, () => riktiga(fel));
+});
+
+test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaScenerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
 });
