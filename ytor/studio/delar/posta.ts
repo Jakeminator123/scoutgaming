@@ -9,11 +9,17 @@ import { studioadress } from '../steg.ts';
  */
 export type Postsvar<T> = { ok: true; data: T } | { ok: false; kod: string | null; tappat: boolean };
 
-type Val = { tid: number; avbrott?: AbortSignal; hamta?: typeof fetch };
+type Val = {
+  tid: number;
+  avbrott?: AbortSignal;
+  hamta?: typeof fetch;
+  /** Får kroppen när servern svarar nej, för den fråga vars nej bär mer än en kod. */
+  nej?: (status: number, kropp: unknown) => void;
+};
 
-/** Bara ett svar som las godtar är ett ja. tid är i millisekunder. Efter ett avbrott är svaret tappat. */
-export const posta = <T>(vag: `/${string}`, kropp: unknown, las: (data: unknown) => T | null, val: Val): Promise<Postsvar<T>> =>
-  fraga(vag, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp) }, las, val);
+/** Bara ett svar som las godtar är ett ja. tid är i millisekunder. Efter ett avbrott är svaret tappat. Utan metod är det POST. */
+export const posta = <T>(vag: `/${string}`, kropp: unknown, las: (data: unknown) => T | null, val: Val & { metod?: 'POST' | 'PUT' }): Promise<Postsvar<T>> =>
+  fraga(vag, { method: val.metod ?? 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp) }, las, val);
 
 /** Som posta, men läser bara. */
 export const hamta = <T>(vag: `/${string}`, las: (data: unknown) => T | null, val: Val): Promise<Postsvar<T>> =>
@@ -23,7 +29,7 @@ async function fraga<T>(
   vag: `/${string}`,
   begaran: RequestInit,
   las: (data: unknown) => T | null,
-  { tid, avbrott, hamta: skicka = fetch }: Val,
+  { tid, avbrott, hamta: skicka = fetch, nej }: Val,
 ): Promise<Postsvar<T>> {
   // Egen klocka: AbortSignal.any och AbortSignal.timeout saknas i äldre webbläsare.
   const styr = new AbortController();
@@ -39,7 +45,10 @@ async function fraga<T>(
       signal: styr.signal,
     });
     const ra: unknown = await svar.json().catch(() => null);
-    if (!svar.ok) return { ok: false, kod: arObjekt(ra) && typeof ra.kod === 'string' ? ra.kod : 'okant', tappat: svar.status >= 500 };
+    if (!svar.ok) {
+      nej?.(svar.status, ra);
+      return { ok: false, kod: arObjekt(ra) && typeof ra.kod === 'string' ? ra.kod : 'okant', tappat: svar.status >= 500 };
+    }
     const data = las(ra);
     return data === null ? { ok: false, kod: 'okant', tappat: true } : { ok: true, data };
   } catch {
