@@ -177,7 +177,11 @@ export interface Kedjeport {
   /** Dragningarna ur kedjans rader av slaget engine.* för skon, i ordning. */
   engineDraws(bordId: string, skoId: string): Promise<readonly unknown[]>;
 }
-/** rader är antalet rader i kedjan före taket, så att en avkortad läsning syns. */
+/**
+ * kedja är stycket där den valda skon levde: från den tidigaste orsaken till skons rader, till och med den betalda starten
+ * som stängde den, med alla bords rader. Högst 10 000 rader, och tom utan vald sko och för en öppen. rader är antalet som
+ * stycket ska ha: är kedja kortare saknas en rad, eller så är stycket avkortat.
+ */
 export type Skounderlag = { skor: readonly Skorad[]; vald: Skorad | null; kedja: readonly Kedjerad[]; rader: number };
 
 // Utkorgen, bort i steg 8 ----------------------------------------------------------------------------------------

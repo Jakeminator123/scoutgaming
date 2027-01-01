@@ -35,14 +35,18 @@ function hitta(kedja: readonly Kedjerad[], passar: (rad: Kedjerad) => boolean): 
   return rad;
 }
 const forsta = (u: Underlag, type: string): Kedjerad => hitta(u.kedja, (rad) => rad.type === type);
-/** Räknar om numren och hasharna efter en ändring, så att kedjan i sig håller. */
-function kedjaOm(u: Underlag): void {
-  let fore: string = GENESIS;
-  u.kedja = u.kedja.map((rad, index) => {
-    const ny = { ...rad, seq: index + 1, ...chainRow(fore, { ...rad, payload: lasRad(rad) }) };
-    fore = ny.hash;
+/** Raderna med nya nummer från fran och nya hashar efter fore. */
+function omraknad(kedja: readonly Kedjerad[], fran: number, fore: string): Kedjerad[] {
+  let sista = fore;
+  return kedja.map((rad, index) => {
+    const ny = { ...rad, seq: fran + index, ...chainRow(sista, { ...rad, payload: lasRad(rad) }) };
+    sista = ny.hash;
     return ny;
   });
+}
+/** Räknar om numren och hasharna efter en ändring, så att kedjan i sig håller. */
+function kedjaOm(u: Underlag): void {
+  u.kedja = omraknad(u.kedja, 1, GENESIS);
   u.rader = u.kedja.length;
   assert.equal(verifyChain(u.kedja).ok, true);
 }
@@ -137,6 +141,44 @@ async function speladSko(full = false): Promise<Spelad> {
   spelade.set(full, spelad);
   return structuredClone(await spelad);
 }
+
+type Stycke = Spelad & { hela: Kedjerad[] };
+/**
+ * Den andra skon vid bordet, utskuren som läsningen gör: från tryckningen som bytte till den, till och med den betalda starten
+ * ur nästa. hela är kedjan som stycket kommer ur.
+ */
+async function spelaAndra(): Promise<Stycke> {
+  const bord = nyttBord({ random: deterministicRandom('den-andra-skon') });
+  const { ett } = SPELARE;
+  bord.kontroll.fund(ett, 100_000_000);
+  await bord.anslut(ett, ALLA);
+  const rundor: Referens[] = [];
+  while (bord.kedjetyper().filter((type) => type === 'shoe.closed').length < 2) {
+    assert.ok(rundor.length < 60, 'den andra skon tar aldrig slut');
+    for (const plats of ALLA) await bord.satsa(ett, plats, 500);
+    await bord.klar(ett);
+    const sparad = await bord.lager.read.room(BORD);
+    assert.ok(sparad?.oppenRundaId, 'rundan har börjat');
+    const { shoe } = (sparad.tillstand as Bordstillstand).game;
+    assert.ok(shoe);
+    rundor.push({ roomId: BORD, shoeId: shoe.id, roundId: sparad.oppenRundaId, configVersion: sparad.spelversion });
+    if (rundor.length === 1) bord.kontroll.publish(BORD, { sprak: 'sv' });
+    await bord.spelaKlart();
+    await bord.nasta(ett);
+  }
+  const [, skoId, nasta] = new Set(rundor.map((runda) => runda.shoeId));
+  const vald = bord.kontroll.skor().find((s) => s.shoeId === skoId);
+  assert.ok(vald && vald.closedAt !== null && nasta);
+  const hela = [...bord.kontroll.audit()];
+  const start = (sko: string | undefined) => hitta(hela, (rad) => rad.type === 'engine.start' && lasRad(rad).shoeId === sko);
+  const kedja = hela.slice(start(skoId).parent! - 1, start(nasta).seq);
+  assert.ok(kedja[0]!.seq > 1 && kedja.length < hela.length, 'stycket ligger mitt i kedjan');
+  return {
+    vald: { ...vald, proof: vald.proof as Skobevis }, kedja, rader: kedja.length, hela, referenser: rundor.filter((runda) => runda.shoeId === skoId),
+  };
+}
+let andraSkon: Promise<Stycke> | undefined;
+const stycket = async (): Promise<Stycke> => structuredClone(await (andraSkon ??= spelaAndra()));
 
 test('en stängd sko stämmer med kedjan, och beviset lämnas ut som det sparades', () => {
   const u = sko();
@@ -392,4 +434,66 @@ test('andra bords rader i den gemensamma kedjan stör inte och följer aldrig me
   assert.equal(svar.status, 'verified');
   assert.deepEqual(svar.sparning, { status: 'verified', references: referenser });
   for (const hemligt of [ANNAT_BORD, id(7)]) assert.equal(JSON.stringify(svar).includes(hemligt), false);
+});
+
+// Stycket av kedjan där skon levde ---------------------------------------------------------------------------------
+
+test('en senare sko stämmer mot bara sitt eget stycke av kedjan, med alla rundor och samma svar som mot hela', async () => {
+  const { referenser, hela, ...u } = await stycket();
+  const svar = prova(u);
+  assert.equal(svar.status, 'verified');
+  assert.ok(referenser.length > 2);
+  assert.deepEqual(svar.sparning, { status: 'verified', references: referenser });
+  assert.equal(JSON.stringify(svar.proof), JSON.stringify(u.vald.proof));
+  assert.deepEqual(svar, prova({ ...u, kedja: hela, rader: hela.length }));
+});
+
+test('en rad som är ändrad, struken eller omkastad i stycket fäller skon, också när antalet säger att inget saknas', async () => {
+  const mitten = (u: Underlag) => Math.floor(u.kedja.length / 2);
+  for (const gor of [
+    (u: Underlag) => andra(u.kedja[mitten(u)]!, (v) => { v.ny = 1; }),
+    (u: Underlag) => { u.kedja[mitten(u)]!.parent = u.kedja[0]!.seq; },
+    (u: Underlag) => { u.kedja[0]!.at++; },
+    (u: Underlag) => { u.kedja[0]!.previousHash = 'b'.repeat(64); },
+    (u: Underlag) => { u.kedja.at(-1)!.hash = 'b'.repeat(64); },
+    (u: Underlag) => { u.kedja.splice(mitten(u), 1); },
+    (u: Underlag) => { u.kedja.splice(mitten(u), 1); u.rader = u.kedja.length; },
+    (u: Underlag) => { u.kedja.splice(mitten(u), 2, u.kedja[mitten(u) + 1]!, u.kedja[mitten(u)]!); },
+  ]) {
+    const u = await stycket();
+    gor(u);
+    const svar = prova(u);
+    assert.deepEqual([svar.status, svar.sparning, 'proof' in svar], ['failed', { status: 'failed', reason: 'audit_invalid' }, false], gor.toString());
+  }
+});
+
+test('ett stycke som inte bär skons hela liv är ofullständigt, aldrig verified, fast raderna i det är obrutna', async () => {
+  const plats = (u: Underlag, type: string) => u.kedja.findIndex((rad) => rad.type === type && lasRad(rad).shoeId === u.vald.shoeId);
+  const skar = (u: Underlag, fran: number, till?: number) => { u.kedja = u.kedja.slice(fran, till); u.rader = u.kedja.length; };
+  const fall: [string, (u: Underlag) => void][] = [
+    ['utan shoe.opened', (u) => {
+      u.kedja[plats(u, 'shoe.opened')]!.type = 'historical.opened';
+      u.kedja = omraknad(u.kedja, u.kedja[0]!.seq, u.kedja[0]!.previousHash);
+    }],
+    ['utan shoe.closed', (u) => skar(u, 0, plats(u, 'shoe.closed'))],
+    ['med orsaken till första starten före stycket', (u) => skar(u, 1)],
+    ['avkortat av taket', (u) => { u.kedja = u.kedja.slice(0, -1); }],
+    ['med för få rader', (u) => { u.rader++; }],
+    ['utan en enda rad', (u) => skar(u, 0, 0)],
+  ];
+  for (const [namn, gor] of fall) {
+    const u = await stycket();
+    gor(u);
+    const svar = prova(u);
+    assert.deepEqual([svar.status, svar.sparning, 'proof' in svar], ['incomplete', { status: 'unavailable', reason: 'audit_incomplete' }, false], namn);
+  }
+});
+
+test('bara kedjans rad 1 börjar från genesis', async () => {
+  const forst = sko();
+  forst.kedja = omraknad(forst.kedja, 1, 'b'.repeat(64));
+  assert.deepEqual([prova(forst).status, prova(forst).sparning], ['failed', { status: 'failed', reason: 'audit_invalid' }]);
+  const senare = await stycket();
+  senare.kedja = omraknad(senare.kedja, senare.kedja[0]!.seq, GENESIS);
+  assert.deepEqual([prova(senare).status, prova(senare).sparning], ['failed', { status: 'failed', reason: 'audit_invalid' }]);
 });
