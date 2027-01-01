@@ -7,7 +7,8 @@ import { type ComponentType, createElement } from 'react';
 import { rita } from '../../../../prov/rita.ts';
 import { dockbesked } from '../../../../texter/dockbesked.ts';
 import { egenDocka as ord, graStudio } from '../../../../texter/gra-studio.ts';
-import { type Egenlage, type Egetsvar, STORSTA_EGNA } from '../egen-docka.ts';
+import type { Egenlage, Egetsvar } from '../egen-docka.ts';
+import { STORSTA_EGNA } from '../egen-fil.ts';
 
 type Delen = ComponentType<{ lage: Egenlage; bilderPerSekund: number | null; harScen: boolean; onValj(): void; onAvbryt(): void; onTaBort(): void }>;
 const { ProvaDocka } = (await import(new URL('../prova-docka.tsx', import.meta.url).href)) as { ProvaDocka: Delen };

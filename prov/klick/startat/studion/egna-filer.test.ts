@@ -1,5 +1,5 @@
-// Egna filer i den grå studion, steg 4 genom den startade webben: egna filmklipp och Prova egen docka. Filerna stannar på datorn och
-// laddas aldrig upp: node verktyg/prov.ts prov/klick/startat/studion/egna-filer.test.ts
+// Egna filer i den grå studion, steg 4 genom den startade webben: egna filmklipp, Prova egen docka och Prova eget bord. Filerna
+// stannar på datorn och laddas aldrig upp: node verktyg/prov.ts prov/klick/startat/studion/egna-filer.test.ts
 // Filen går i jobbet klick-studion-4. Var ett nytt fall läggs står i prov/klick/LAS-MIG.md. Här finns ingen person, och ingen dealer är
 // inlagd. Filen startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ import { fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { GRA_STUDION, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 import { provaEgenDocka } from './egen-docka.ts';
+import { provaEgetBord } from './eget-bord.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4640, 4645, 4650, 4655, 4660];
@@ -27,7 +28,7 @@ test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag 
   await rutan.waitFor();
   await sida.waitForURL((nu) => nu.searchParams.get('dealer') === 'film');
 
-  await sida.locator('input[type="file"]').setInputFiles({ name: 'P4C1 anteckning.mp4', mimeType: 'video/mp4', buffer: Buffer.from('ingen film') });
+  await sida.locator('input[type="file"][accept*="mp4"]').setInputFiles({ name: 'P4C1 anteckning.mp4', mimeType: 'video/mp4', buffer: Buffer.from('ingen film') });
   const raden = sida.getByRole('list', { name: 'Dina klipp' }).getByRole('listitem');
   // Hela meningen: filnamnet syns redan medan filen läses, och då saknas knappen Spela också.
   await raden.filter({ hasText: 'Filen är inte en film i formatet MP4.' }).waitFor();
@@ -51,4 +52,12 @@ test('steg 4: en egen docka provas med bara tangentbordet i 390 punkter: den del
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaEgenDocka(sida, adress, () => riktiga(fel));
+});
+
+test('steg 4: ett eget bord provas med bara tangentbordet i 390 punkter: fel höjd får sitt skäl, en hel hand delas på ett som passar, och inget laddas upp', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaEgetBord(sida, adress, () => riktiga(fel));
 });

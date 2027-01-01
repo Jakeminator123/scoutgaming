@@ -87,10 +87,10 @@ function Filmdealrarna({ val, filmdealrar, andra, om }: { val: Scenval; filmdeal
 
 const DEALRAR = DEALERSLAG.map(({ id }) => ({ varde: id, namn: ord.dealrar[id] }));
 
-type Valjs = { val: Scenval; utbud: Utbud; andra: Andra; omDockan: string; omFilmdealern: string; provaDocka: ReactNode; provaFilm: ReactNode };
+type Valjs = { val: Scenval; utbud: Utbud; andra: Andra; omDockan: string; omFilmdealern: string; provaDocka: ReactNode; provaBord: ReactNode; provaFilm: ReactNode };
 
-/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `omDockan` är raden under Docka, `omFilmdealern` den under en vald filmdealer, `provaDocka` visas under Docka och `provaFilm` under Film. */
-export function Valj({ val, utbud, andra, omDockan, omFilmdealern, provaDocka, provaFilm }: Valjs) {
+/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `omDockan` är raden under Docka, `omFilmdealern` den under en vald filmdealer, `provaDocka` visas under Docka, `provaBord` under borden och `provaFilm` under Film. */
+export function Valj({ val, utbud, andra, omDockan, omFilmdealern, provaDocka, provaBord, provaFilm }: Valjs) {
   // En vald filmdealer är också film. Då står dess id i valet.
   const film = val.dealer !== 'docka';
   // En länk med en annan sko eller slask ska inte gömma det.
@@ -115,6 +115,7 @@ export function Valj({ val, utbud, andra, omDockan, omFilmdealern, provaDocka, p
             <Bildval key={id} grupp="bord" rubrik={namn} bild={<Farg farg={filt} />} vald={id === val.bord} onVal={() => andra({ bord: id })} />
           ))}
         </Rutor>
+        <div className="mt-6">{provaBord}</div>
       </Sektion>
       <Utfallt namn={ord.flerVal} oppen={andrat}>
         <Sektion rubrik={ord.sko} className="[&>header]:mb-3">
