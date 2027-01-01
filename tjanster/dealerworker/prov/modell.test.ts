@@ -88,7 +88,7 @@ test('fel antal filer, ett annat steg, samma fil två gånger, en film och ett o
   assert.equal(tjanst.fragor('bestall'), 0);
 });
 
-test('hamta läser modelltjänstens ord och ett helt belopp, och det som inte går att läsa blir ett fel', async (t) => {
+test('hamta läser modelltjänstens ord och ett helt belopp, och ett oläsligt belopp är null på ett misslyckat köp och annars ett fel', async (t) => {
   const { tjanst, klient, signal } = varld(t);
   await klient.skicka(payload('front'), signal, randomUUID());
   const id = 'uppgift-1';
@@ -103,9 +103,19 @@ test('hamta läser modelltjänstens ord och ett helt belopp, och det som inte g�
     }
     for (const krediter of [undefined, null, '', '12', 12.5, -1, 2_147_483_648, Number.NaN, true]) {
       tjanst.slutfor(id, { status, krediter });
-      await assert.rejects(klient.hamta(id, signal), NEKAR, `${status} ${String(krediter)}`);
+      const vad = `${status} ${String(krediter)}`;
+      if (lage === 'klart') await assert.rejects(klient.hamta(id, signal), NEKAR, vad);
+      // Samma svar när frågan ställs igen.
+      else for (let gang = 0; gang < 2; gang += 1) assert.deepEqual(await klient.hamta(id, signal), { lage, krediter: null }, vad);
     }
   }
+  // Ett misslyckat gäller bara i ett riktigt svar om just den beställningen.
+  for (const status of [408, 425, 429, 500, 503]) {
+    tjanst.styr('hamta', { satt: 'svara', status, kropp: { id, status: 'FAILED' } });
+    await assert.rejects(klient.hamta(id, signal), INGET_SVAR, String(status));
+  }
+  tjanst.styr('hamta', { satt: 'svara', status: 200, kropp: { id: 'uppgift-2', status: 'FAILED' } });
+  await assert.rejects(klient.hamta(id, signal), NEKAR);
   // Filmtjänstens ord och fält gäller inte här.
   for (const status of ['RUNNING', 'THROTTLED', 'CANCELLED', 'EXPIRED', 'succeeded', '']) {
     tjanst.slutfor(id, { status, krediter: 12 });

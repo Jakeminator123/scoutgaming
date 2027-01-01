@@ -119,3 +119,12 @@ Inget nytt beroende och ingen ny rad i `granser.json`: studion läser redan `gru
 | `klickfallet` | `sidor.ts`, `proxy.ts`, menyn och deras prov | Orden från `sidan`. Kör klickfallet och tar skärmbilderna när de andra är klara |
 
 Ingen fil skrivs av två delar. `rutterna` är det som rör behörighet och radering, omkring 460 rader, och granskas för sig.
+
+## 7. Efter att `main` slogs in
+
+Planen ovan är skriven före det här. Det som gäller nu:
+
+- **`STANDARDDEALERN`** fanns redan i `@scout/innehall-scener/rader`. Sidan läser den därifrån, och `innehall/scener/lagring.ts` är oförändrad.
+- **`bilder` i `sidor.ts`** finns redan, för scenernas bilder. Sidan har den för sin dealerbild, och `proxy.ts` är oförändrad.
+- **Klickfallet** ligger sist i `gra-studion.test.ts`, i `klick-studion-2`. Det kräver spelet hos Scout som fallet före öppnar, och inget av de andra jobben har ett. `klick-studion-1` har mest luft men hade fått lägga in startinnehållet och lägga ut en scen till. Filmdealern lägger fallet in själv, med `laggInDealern` ur `film-hand.ts`.
+- **Budgeten:** `klick-studion-2` blir 159,3 sekunder av 200.

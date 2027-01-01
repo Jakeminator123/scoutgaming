@@ -25,7 +25,7 @@ export function proxy(fraga: NextRequest): NextResponse {
   // En adress som inte står i listan får den stränga regeln.
   const sidan = SIDOR.find((sida) => sida.vag === pathname);
   const tredimension = sidan?.tredimension ?? false;
-  // Utan tredimension släpper csp bara fram lagret för bilder.
+  // Utan tredimension släpper csp() fram värden bara för bilder.
   const lager = tredimension || sidan?.bilder ? lasLagret() : null;
   const rutt = pathname.startsWith('/api/');
   const sidregel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development', tredimension, ...(lager !== null && { lager }) });

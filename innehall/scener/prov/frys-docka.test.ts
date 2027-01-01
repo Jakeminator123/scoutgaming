@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import { type Databaspool, type Rad, transaktion, type Tx } from '@scout/grund-databas';
 import { begarRadering } from '@scout/grund-filer';
+import { RADERAD_DEALER } from '@scout/innehall-personer/kontroll';
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
-import { frysDocka, frysStillbild, lasPublikScen, skapaScen } from '../lagring.ts';
+import { frysDocka, frysFilm, frysStillbild, lasPublikScen, skapaScen } from '../lagring.ts';
 import {
-  baraPublikt, dockscenen, fixturdocka, kopiera, laggIn, laggInDelar, laggInFilm, medScener, nyFil, nyScenversion, nyttBord, nyttId, nyttRum, nyttTillbehor,
+  baraPublikt, dockscenen, FILMDEALER, fixturdocka, kopiera, laggIn, laggInDelar, laggInFilm, medScener, nyFil, nyScenversion, nyttBord, nyttId, nyttRum, nyttTillbehor,
   PLACERING, publikDocka, raden, rorelsensRatt, SOM_STILLBILD, somFilm, taBortFil,
 } from './hjalp.ts';
 import { iKo, osparad, utfor } from './samtidigt.ts';
@@ -135,6 +136,37 @@ test('en spärrad docka låses aldrig, men en version som redan är låst svarar
   assert.equal(await frys(studio, scen), 'fanns');
   await assert.rejects(frys(studio, { ...scen, version: 2 }), { kod: 'ogiltigt', status: 422 });
   assert.equal(await versioner(pool), 1);
+});
+
+test('en raderad dealer låses aldrig, fast en annan dealer har samma filer, men en som är tagen ur listan går', async (t) => {
+  const { pool, studio } = await medScener(t);
+  const scen = await medDockan(pool, studio);
+  // Grannen har exakt samma filer. Därför begärs de inte bort när dealern raderas, och scenen har inga brister.
+  const granne = await fixturdocka(pool, 2);
+  await kopiera(pool, 'studio.dealer_versions', `r.dealer_id = '${scen.dealer.id}' AND r.version = 2`, { dealer_id: granne });
+  await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${scen.dealer.id}' AND r.dealer_version = 2`, { dealer_id: granne });
+  await laggInFilm(pool, 7);
+  await pool.query("UPDATE studio.assets SET store = 'public' WHERE path = 'prov/film.mp4'");
+  const { dealer, ...delar } = scen;
+  const slagen: readonly (readonly [string, (tx: Tx) => Promise<'ny' | 'fanns'>])[] = [
+    [dealer.id, (tx) => frysDocka(tx, scen)], [FILMDEALER, (tx) => frysFilm(tx, { ...delar, filmdealer: { id: FILMDEALER, version: 7 } })],
+  ];
+  const forsok = (las: (tx: Tx) => Promise<'ny' | 'fanns'>) => transaktion(studio, async (tx) => {
+    assert.equal(await las(tx), 'ny');
+    throw new Error('med flit');
+  });
+  const satt = (id: string, status: string, namn: string) => pool.query('UPDATE studio.dealers SET status = $2, label = $3 WHERE id = $1', [id, status, namn]);
+  for (const [id, las] of slagen) {
+    // Märket är båda delarna. En av dem räcker inte.
+    for (const [status, namn] of [['ready', 'Provdealer'], ['retired', 'Provdealer'], ['ready', RADERAD_DEALER]] as const) {
+      await satt(id, status, namn);
+      await assert.rejects(forsok(las), /med flit/, `${status} ${namn}`);
+    }
+    await satt(id, 'retired', RADERAD_DEALER);
+    await assert.rejects(transaktion(studio, las), { kod: 'saknas', status: 404 }, id);
+  }
+  assert.equal(await versioner(pool), 0);
+  assert.equal(await frys(studio, { ...scen, dealer: { ...dealer, id: granne } }), 'ny', 'grannen går att låsa');
 });
 
 test('webben och dealerworkern får inte låsa en scen med en docka', async (t) => {

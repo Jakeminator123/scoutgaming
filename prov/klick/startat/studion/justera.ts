@@ -1,4 +1,4 @@
-// Stegen till studion.test.ts: läget Justera på kartan i steg 3, med provdockan och bara tangentbordet. Filen har inga egna prov.
+// Stegen till dealern.test.ts: läget Justera på kartan i steg 3, med provdockan och bara tangentbordet. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { tabbaTill } from '../sidan/gra-studio.ts';

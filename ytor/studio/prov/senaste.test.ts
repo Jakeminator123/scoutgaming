@@ -22,7 +22,8 @@ const post = (nr: number, undanlagd = false, sparad = '2027-01-01T12:00:00Z'): S
   id: id(nr), namn: `Provscen ${nr}`, utkast: { dealer: 'docka', bakgrund: 'gron', bord: 'vinrod', sko: 'klar', slask: 'klar' },
   revision: nr + 1, lage: 'utkast', undanlagd, sparad: new Date(sparad), last: null,
 });
-const visade = (poster: readonly Scenpost[]): string[] => senasteArbetet(poster, utbud).map((kort) => kort.id);
+const LAGRET = '/lokala-filer/publikt';
+const visade = (poster: readonly Scenpost[]): string[] => senasteArbetet(poster, utbud, null).map((kort) => kort.id);
 
 test('de tre första visas i dörrens ordning, och en undanlagd scen tar ingen plats', () => {
   assert.equal(ANTAL_SENASTE, 3);
@@ -33,8 +34,15 @@ test('de tre första visas i dörrens ordning, och en undanlagd scen tar ingen p
 test('sidan sorterar inte om det som dörren har ordnat, och varje kort bär sin egen tid', () => {
   // Tiderna går emot ordningen med flit: då syns en egen sortering, vilket håll den än har.
   const tider = ['2026-12-30T12:00:00.000Z', '2027-01-01T12:00:00.000Z', '2026-12-31T12:00:00.000Z'];
-  const korten = senasteArbetet(tider.map((tid, nr) => post(nr + 1, false, tid)), utbud);
+  const korten = senasteArbetet(tider.map((tid, nr) => post(nr + 1, false, tid)), utbud, null);
   assert.deepEqual(korten.map((kort) => [kort.id, kort.sparad.toISOString()]), tider.map((tid, nr) => [id(nr + 1), tid]));
+});
+
+test('kortet har scenens bild, med adressen i lagret, när scenen är som den lades ut', () => {
+  const bild = `scener/${id(1)}/${'a'.repeat(64)}.jpg`;
+  const last = { slag: 'docka', dealer: null, bord: 'Bord', bakgrund: 'Grön', bild } as const;
+  const korten = senasteArbetet([{ ...post(1), lage: 'utlagd', last }, { ...post(2), lage: 'andrad', last }], utbud, LAGRET);
+  assert.deepEqual(korten.map((kort) => kort.bild), [`${LAGRET}/${bild}`, null]);
 });
 
 test('kortet säger i dag, i går eller datumet, efter dagen i Sverige', () => {
@@ -56,7 +64,7 @@ test('utan scener, och när alla är undanlagda, finns inga kort', () => {
 });
 
 test('Fortsätt öppnar scenen i steg 4 med sin sparning, och namnet står aldrig i adressen', () => {
-  const [kort] = senasteArbetet([post(7)], utbud);
+  const [kort] = senasteArbetet([post(7)], utbud, null);
   const lank = new URL(kort!.lank, 'https://studion.example');
   assert.equal(lank.pathname, '/studio/4-gra-studio');
   assert.deepEqual(lasPekaren(lank.searchParams), { id: id(7), revision: 8 });

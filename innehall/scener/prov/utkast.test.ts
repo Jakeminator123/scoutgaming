@@ -212,15 +212,15 @@ test('listan har den senast sparade först, med undanlagda och utan raderade, oc
   }
   await lagg(studio, scen2, true);
 
-  const docka = { slag: 'docka', dealer: null, bord: 'Bord 1', bakgrund: 'Bakgrund 2' } as const;
+  const docka = { slag: 'docka', dealer: null, bord: 'Bord 1', bakgrund: 'Bakgrund 2', bild: 'prov/scen-1.webp' } as const;
   const bas = { utkast: null, revision: 1, undanlagd: false };
   const egen: Scenpost = { ...bas, id: SCEN, namn: 'Provscen', utkast: VALEN, lage: 'utkast', sparad: tid(3), last: null };
   const facit: readonly Scenpost[] = [
     egen,
     // Filmscenen har en låst version, men inget bolag har den.
-    { ...bas, id: film, namn: 'Filmscen', lage: 'utkast', sparad: tid(2), last: { slag: 'film', dealer: FILMDEALER, bord: 'Bord 1', bakgrund: 'Bakgrund 1' } },
+    { ...bas, id: film, namn: 'Filmscen', lage: 'utkast', sparad: tid(2), last: { slag: 'film', dealer: FILMDEALER, bord: 'Bord 1', bakgrund: 'Bakgrund 1', bild: 'prov/scen-1.webp' } },
     { ...bas, id: scen1, namn: 'scen-1', lage: 'utlagd', sparad: tid(1), last: docka },
-    { ...bas, id: scen2, namn: 'scen-2', lage: 'utlagd', undanlagd: true, sparad: tid(0), last: docka },
+    { ...bas, id: scen2, namn: 'scen-2', lage: 'utlagd', undanlagd: true, sparad: tid(0), last: { ...docka, bild: 'prov/scen-2.webp' } },
   ];
   assert.deepEqual(await lasScenposter(studio), facit);
   assert.deepEqual(await lasScenposter(studio, [raderad, SCEN]), [egen]);

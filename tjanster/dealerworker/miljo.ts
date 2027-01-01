@@ -1,5 +1,5 @@
-// Dealerworkerns miljö. Värdena kommer in som argument, och bara grinden och modelltjänsten läser processens egen miljö som förval. Här läses
-// aldrig en fil, och ett fel bär aldrig ett värde.
+// Dealerworkerns miljö. Värdena kommer in som argument, och bara grinden, modelltjänsten och rörelsepaketets mapp läser processens egen
+// miljö som förval. Här läses aldrig en fil, och ett fel bär aldrig ett värde.
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { provaAdress } from '@scout/grund-databas';
 import type { Loggkod } from './typer.ts';
@@ -38,6 +38,14 @@ function liggerI(mapp: string, yttre: string): boolean {
   return !isAbsolute(vag) && vag !== '..' && !vag.startsWith(`..${sep}`);
 }
 
+/** En full sökväg som ligger utanför repot. */
+function provaMapp(namn: string, varde: string): string {
+  if (!FULL.test(varde)) throw new Startfel('miljo', `${namn} är inte en full sökväg.`);
+  const mapp = resolve(varde);
+  if (liggerI(mapp, REPOT)) throw new Startfel('miljo', `${namn} ligger i repot. Välj en mapp utanför.`);
+  return mapp;
+}
+
 /**
  * Grinden för filer med en verklig person: samma variabel och samma regel som i studion. Bara exakt ja öppnar. Den sätts aldrig
  * i en fil i repot.
@@ -52,6 +60,15 @@ export function modellatkomst(miljo: NodeJS.ProcessEnv = process.env): Modellatk
   const adress = miljo.DEALERWORKER_MODELLTJANST_ADRESS?.trim();
   const nyckel = miljo.DEALERWORKER_MODELLTJANST_NYCKEL?.trim();
   return adress && nyckel ? { adress, nyckel } : null;
+}
+
+/**
+ * Mappen med det uppackade rörelsepaketet, bara på den egna datorn. Null när den inte är satt, och då läses spåren ur det privata
+ * lagret. Läses när rörelser ska räknas ut. Starten prövar bara formen.
+ */
+export function rorelsemapp(miljo: NodeJS.ProcessEnv = process.env): string | null {
+  const varde = miljo.DEALERWORKER_RORELSEPAKET;
+  return varde?.trim() ? provaMapp('DEALERWORKER_RORELSEPAKET', varde) : null;
 }
 
 /** Molnets fyra variabler. Allt annat som kan peka ut ett lager nekas, så att bara de avgör var filerna ligger. */
@@ -72,8 +89,8 @@ function lasMolnet(miljo: NodeJS.ProcessEnv, las: (namn: string) => string): Fil
   for (const [namn, varde] of Object.entries(miljo)) {
     if (varde !== undefined && PAKETETS.test(namn)) throw new Startfel('miljo', `${namn} läses av leverantörens paket och får inte vara satt, inte heller tom. Ta bort den.`);
   }
-  if (miljo.DEALERWORKER_FILMAPP !== undefined) {
-    throw new Startfel('miljo', 'DEALERWORKER_FILMAPP gäller bara på den egna datorn och får inte vara satt i produktionen. Ta bort den.');
+  for (const namn of ['DEALERWORKER_FILMAPP', 'DEALERWORKER_RORELSEPAKET']) {
+    if (miljo[namn] !== undefined) throw new Startfel('miljo', `${namn} gäller bara på den egna datorn och får inte vara satt i produktionen. Ta bort den.`);
   }
   const privat = lasNyckel('DEALERWORKER_PRIVAT_NYCKEL');
   const publik = lasNyckel('DEALERWORKER_PUBLIK_NYCKEL');
@@ -93,13 +110,7 @@ export function lasMiljo(miljo: NodeJS.ProcessEnv): { databas: string; mapp: str
     if (!varde?.trim()) throw new Startfel('miljo', `${namn} saknas.`);
     return varde;
   };
-  const lasMapp = (namn: string): string => {
-    const varde = las(namn);
-    if (!FULL.test(varde)) throw new Startfel('miljo', `${namn} är inte en full sökväg.`);
-    const mapp = resolve(varde);
-    if (liggerI(mapp, REPOT)) throw new Startfel('miljo', `${namn} ligger i repot. Välj en mapp utanför.`);
-    return mapp;
-  };
+  const lasMapp = (namn: string): string => provaMapp(namn, las(namn));
 
   const databas = las('DEALERWORKER_DATABAS_URL');
   try {
@@ -113,5 +124,7 @@ export function lasMiljo(miljo: NodeJS.ProcessEnv): { databas: string; mapp: str
   if (liggerI(mapp, filmapp) || liggerI(filmapp, mapp)) {
     throw new Startfel('miljo', 'DEALERWORKER_MAPP och DEALERWORKER_FILMAPP ligger i varandra. Välj två skilda mappar.');
   }
+  // Jobbet kan bara svara med en kod. Här syns det vilken variabel som är fel.
+  rorelsemapp(miljo);
   return { databas, mapp, filer: { slag: 'lokalt', filmapp } };
 }

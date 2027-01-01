@@ -2,7 +2,7 @@
 import type { Las } from '@scout/grund-databas';
 import { JobbFel } from './fel.ts';
 import { arUuid } from './koder.ts';
-import type { Bestallning, Jobb, Koder, Kop } from './typer.ts';
+import type { Bestallning, Jobb, Koder, Kop, Letuppgift } from './typer.ts';
 
 /** Tabellen heter j i frågan. */
 export const JOBBKOLUMNER = `j.id, j.kind AS typ, j.status AS lage, j.target_key AS mal, j.order_id AS "bestallningId",
@@ -76,6 +76,21 @@ export async function lasKop(db: Las, urval: { readonly id: string } | { readonl
   if ('id' in urval) return las('id', 'p.id = $1', urval.id);
   if ('jobbId' in urval) return las('jobbId', 'p.job_id = $1', urval.jobbId);
   return las('bestallningId', 'p.job_id IN (SELECT j.id FROM studio.jobs j WHERE j.order_id = $1)', urval.bestallningId);
+}
+
+/**
+ * Det som red-ut-kop letar efter hos leverantören. Null när köpet inte finns, inte är öppet eller redan har ett nummer: då finns
+ * inget att leta efter. Tiden då köpet skickades sparas inte, men ett betalt jobb startas en enda gång och köpet skickas av det.
+ */
+export async function lasLetuppgift(db: Las, kopId: string): Promise<Letuppgift | null> {
+  kravId(kopId, 'kopId');
+  const { rows } = await db.query<Letuppgift>(
+    `SELECT p.id AS referens, p.provider AS leverantor, j.kind AS typ, j.started_at AS "skickatEfter"
+     FROM studio.purchases p JOIN studio.jobs j ON j.id = p.job_id
+     WHERE p.id = $1 AND p.state IN ('submitted', 'unknown') AND p.provider_task_id IS NULL`,
+    [kopId],
+  );
+  return rows[0] ?? null;
 }
 
 export type Bestallningsurval =

@@ -11,7 +11,7 @@ const VARD = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 const vag = (varde: string | undefined): string | null => (varde !== undefined && VAG.test(varde) ? varde : null);
 
-/** Det publika lagrets värd, som säkerhetsregeln för 3D släpper fram. En trasig räknas som ingen. */
+/** Det publika lagrets värd, som säkerhetsregeln släpper fram för 3D och för scenernas bilder. En trasig räknas som ingen. */
 export const lasLagret = ({ FILVARD }: Miljo = process.env): string | null => (FILVARD !== undefined && VARD.test(FILVARD) ? FILVARD : null);
 
 /** En väg på den egna adressen, eller en https-adress på just lagrets värd. */

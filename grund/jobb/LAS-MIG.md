@@ -9,7 +9,7 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 | `@scout/grund-jobb` | `bestall`, `koa`, `begarAvbrott`, `lasJobb`, `lasPayload`, `lasBestallningar` | Studion |
 | samma | `planera`, `godkannKop`, `kopLage`, `lasKop`, `redUt` | Studion, för köpen |
 | samma | `hamta`, `livstecken`, `vanta`, `klart`, `farRullasUt` | Dealerworkern och utrullningen |
-| samma | `skickaKop`, `avslutaKop` | Dealerworkern, för köpen |
+| samma | `skickaKop`, `lasLetuppgift`, `sparaHittad`, `avslutaKop` | Dealerworkern, för köpen |
 | samma | `oppnaMapp`, `svaraTom`, `lasOppnaMappar` | Dealerworkern, för mapparna på dess disk |
 | samma | `JobbFel`, typerna `Personbevis` och `Andamal`, och allt i `./typer` | Servern |
 | `@scout/grund-jobb/typer` | Typerna och listorna över jobbtyper, sätt, lägen och felkoder. Ren kod | Alla, också skärmen |
@@ -44,7 +44,7 @@ Ett köp kostar riktiga pengar, så reglerna är till för att det aldrig görs 
 - **Samma nyckel ger samma köp**, hur det än har gått med det, taket eller priset. *Försök igen* är därför en ny nyckel, och den går bara när det förra köpet är avslutat.
 - **Priset räknas ur jobbets payload.** Sidan visar `planera` och skickar tillbaka `avtryck`. Är det inte detsamma när köpet godkänns blir det `andrad_plan`: visa den nya planen och be om ett nytt ja. Krediter och cent är hela, avrundade uppåt.
 - **Ett oavslutat köp spärrar sitt mål** med `oklart_kop`: skickat, oklart, eller godkänt med ett jobb som inte är slut. Det gäller över alla jobb, jobbtyper och leverantörer. Är det gamla jobbet av samma typ och inte slut svarar kön först, med `pagar_redan` eller `avbryts`. Också då sparas inget. Målet börjar med `dealer/<dealerns id>/` och skrivs på ett enda sätt, för spärren jämför text.
-- **Taket** står i `studio.purchase_limits`, en rad per leverantör. `perKop` är högsta priset för ett köp. `perDygn` gäller 24 timmar bakåt: ett öppet eller oklart köp räknas med högsta priset hur gammalt det än är, och ett avslutat med det verkliga beloppet från den tid det slutade. Saknas raden är köp avstängt.
+- **Taket** står i `studio.purchase_limits`, en rad per leverantör. `perKop` är högsta priset för ett köp. `perDygn` gäller 24 timmar bakåt: ett öppet eller oklart köp räknas med högsta priset hur gammalt det än är, och ett avslutat med det verkliga beloppet från den tid det slutade. Är beloppet okänt räknas det med högsta priset i samma 24 timmar. Saknas raden är köp avstängt.
 - **Taket gäller också köp som redan står i kön.** `skickaKop` läser raden igen i transaktionen som sparar köpet. Är den borta blir det `kop_avstangt`, och är taket sänkt `over_taket`. Inget skickas, jobbet misslyckas och städningen stänger köpet utan krediter. Raden låses inte, så ett köp som sparas i samma ögonblick kan hinna före.
 - **Stäng köpen genom att sätta taket till 0, inte genom att ta bort raden,** så länge något köp är oklart. Raden bär kontot som får reda ut det, och utan den svarar `redUt` `saknas`.
 - **`godkannKop` låser alla leverantörers rader** i taket, i samma ordning. Då väntar varje köp på det förra, också när två köp av samma mål går till olika leverantörer. Ordningen är person, dealer, taket, jobbet.
@@ -53,13 +53,25 @@ Ett köp kostar riktiga pengar, så reglerna är till för att det aldrig görs 
 - **Bara `skickaKop` skickar.** Den sparar köpet som skickat före anropet, anropar en gång och sparar numret. Bara ett säkert nej är ett nej. Allt annat blir oklart och skickas aldrig om.
 - **Ett säkert nej är `{ svar: 'nekad', ingetKvar: true }`:** inget är köpt, och leverantören har inte kvar något av det som skickades. Raderingen av personen räknar köpet som aldrig skickat och ber inte leverantören om något. Utan `ingetKvar` blir köpet oklart. Beskedet `aldrig-skickat` lovar samma sak.
 - **Ett stopp gäller tills köpet är sparat.** `avbryt` prövas sist i den transaktionen, efter all väntan på lås. Då rullas allt tillbaka, och köpet är orört. Sedan bryter det inget.
-- **Ett oklart köp reds ut av en människa** med `redUt`: hämta resultatet, eller säg att det aldrig skickades och att inget ligger kvar där. Det blir ett kostnadsfritt jobb, `red-ut-kop`, för studion får inte ändra ett köp.
+- **Ett oklart köp reds ut av en människa** med `redUt`. Det blir ett kostnadsfritt jobb, `red-ut-kop`, för studion får inte ändra ett köp. Det är ett jobb per köp, vilket val det än är: samma val igen ger samma jobb, och ett annat medan det väntar eller pågår ger `pagar_redan`.
+
+  | `hur` | När | Jobbet |
+  |---|---|---|
+  | `hamta` | Köpet har leverantörens nummer | Hämtar resultatet |
+  | `leta` | Köpet saknar nummer. Har det ett blir det `har_nummer`, och då gäller `hamta` | Letar hos leverantören på köpets id, sparar numret och hämtar resultatet |
+  | `aldrig-skickat` | Köpet saknar nummer, och en människa har sett att varken köpet eller det som skickades finns där | Stänger köpet utan krediter |
+- **En sökning köper inget och stänger inget.** `lasLetuppgift` ger det som jobbet letar efter, och `sparaHittad` skriver numret, bara där det saknas och bara för ett `leta` som pågår. Ett annat nummer än köpets ger `har_nummer`, och ett som redan står på ett annat köp ger `felformad`.
+- **Hittas inget anropas ingen dörr.** Köpet är oklart än: det spärrar målet och räknas med högsta priset. Att leverantören inte har det nu är inget bevis, så `avslutaKop` nekar `aldrig_skickat` från ett sökande jobb. Det säger bara en människa.
+- **`sparaHittad` är ensam i sin transaktion** och sparad innan resultatet hämtas. Bryts jobbet efter den står numret på köpet: `lasLetuppgift` ger null, och nästa försök hämtar resultatet utan att leta eller köpa. Låsordningen står överst i `red-ut.ts`.
 - **`avslutaKop` före eller efter `klart`.** Köpets eget jobb får anropa den på båda sidor. `red-ut-kop` måste göra det före `klart`, i dealerworkern alltså i `las` och inte i `spara`. Annars blir det `forlorat`.
+- **Ett misslyckat köp får ha ett okänt belopp.** Säger leverantören att köpet misslyckades, utan ett belopp som går att läsa, avslutas det med `krediter: null`. Det kräver leverantörens nummer. Ett lyckat köp kräver alltid ett helt tal, och ett belopp som saknas (`undefined`) nekas.
+- **Okänt är inte gratis.** Beloppet kan vara draget. Köpet räknas därför med högsta priset i 24 timmar från slutet och sedan inte alls. Med 0 hade flera misslyckade köp i rad kunnat gå över taket. Ägaren ser det genom `lasKop`: läget `failed`, ett nummer i `uppgift` och `debiterat` null. Målet är fritt direkt, men raderingen av personen väntar ändå på leverantörens bevis, som för varje köp med nummer.
+- **Samma misslyckade avslut igen ger samma svar** och skriver inget, också från ett annat av köpets jobb. Den första sluttiden står kvar, så dygnet börjar inte om. Ett annat belopp eller utfall på ett avslutat köp ger `saknas`, och det gör också ett lyckat en gång till: filernas rader sparas ihop med det.
 - **Städningen stänger köpet när jobbet är slut.** Ett godkänt skickades aldrig. Ett skickat utan nummer blir oklart. Ett skickat med nummer står kvar tills resultatet är hämtat.
 
 ## Öppna spärren
 
-Tre lås här håller den stängd, och `prov/kop-avstangd.test.ts` faller om något av dem öppnas. Ett fjärde finns i dealerworkern: ingen kod har en koppling till en riktig tjänst eller ett svar på vad som är beviset för en persons ja, och `tjanster/dealerworker/prov/leverantor.test.ts` faller om någon får det.
+Tre lås här håller den stängd, och `prov/kop-avstangd.test.ts` faller om något av dem öppnas. Ett fjärde finns i dealerworkern: ingen kod ger köpen en koppling till en riktig tjänst eller `arBevis`, svaret på vad som är beviset för en persons ja. `tjanster/dealerworker/prov/leverantor.test.ts` faller om någon gör det.
 
 | Lås | Provet som faller |
 |---|---|
@@ -73,13 +85,13 @@ Innan någon öppnar ett lås ska allt det här vara klart:
 2. En påhittad figur har raderats hos leverantören, med svaret sparat som bevis. Det gäller före varje verklig person.
 3. Sidan finns där ett oklart köp reds ut, också med ett nummer som bara leverantören har, och samtycket till att skicka till en leverantör (6.4-5).
 4. Det är prövat vad leverantören har kvar när den säger nej. Kan den neka och ändå behålla en fil ska klienten kasta, eller så behövs ett eget läge som raderingen räknar.
-5. Kopplingen till tjänsten och dess prislista är byggda, och kommandot som skriver raden i taket (6.7-6). Klienterna och de två betalda typerna finns (6.8-F2 och 6.7-F7).
-6. `innehall/personer` har en dörr som känner igen beviset för en persons ja, `arSamtyckesbevis(tx, filId)`, och den ges som `arBevis` bredvid kopplingen. Utan den skickar dealerworkern ingen bild av en person.
+5. Kopplingen till tjänsten och dess prislista är byggda, och kommandot som skriver raden i taket (6.7-6). Klienterna och de två betalda typerna finns (6.8-F2 och 6.7-F7). Dörrarna som reder ut ett oklart köp finns också, men inte jobbkoden för `red-ut-kop` i dealerworkern (6.4-5): utan den blir ett oklart köp aldrig utrett.
+6. Beviset för en persons ja känns igen. Dörren finns: `arSamtyckesbevis(tx, filId)` i `@scout/innehall-personer/lagring`. Kvar är att ge den som `arBevis` bredvid kopplingen. Det är det fjärde låset, så det görs sist, efter resten av listan och ägarens ja. Till dess skickar dealerworkern ingen bild av en person.
 7. Det är prövat att den riktiga tjänsten går att fråga på vår referens, alltså köpets id. Annars går ett tappat svar inte att reda ut.
-8. Ett köp som leverantören säger är misslyckat, utan ett belopp som går att läsa, går att avsluta. I dag kräver `avslutaKop` ett helt tal. Köpet står därför öppet, räknas med högsta priset mot dygnets tak utan slut, spärrar sitt mål och kan inte få ett bevis för raderingen. `Koputfall` behöver ett misslyckat med `krediter: null`. Databasen och räkningen av taket klarar det redan.
-9. Koden som ber leverantören radera och sparar svaret på köpet finns (6.8-2). Raderingen av en person väntar på det för varje köp som har ett nummer, också ett misslyckat.
-10. Det är bestämt vad som händer när leverantören drar mer än det högsta priset. I dag sparas det verkliga beloppet och jobbet säger det, men nästa köp stoppas bara av dygnets tak.
-11. En film tvättas från sina uppgifter innan den skickas, som bilderna gör i dag. Det gäller filmköpen.
+8. Koden som ber leverantören radera och sparar svaret på köpet finns (6.8-2). Raderingen av en person väntar på det för varje köp som har ett nummer, också ett misslyckat.
+9. Det är bestämt vad som händer när leverantören drar mer än det högsta priset. I dag sparas det verkliga beloppet och jobbet säger det, men nästa köp stoppas bara av dygnets tak.
+10. En film tvättas från sina uppgifter innan den skickas, som bilderna gör i dag. Det gäller filmköpen.
+11. `raderaDealer` i `innehall/dockor` nekar en dealer med ett köp i `submitted` eller `unknown`, också när köpets jobb är slut (6.7-6). I dag ser den bara jobb som väntar eller går. Raderas dealern går ett köp som lyckades aldrig att hämta hem eller avsluta, för jobbet stannar på `samtycke`, och köpet räknas med högsta priset i dygnets tak för alltid. Det som saknas är en läsande dörr här som `raderaDealer` frågar under dealerns lås, och prov på båda lägena och på ett avslutat köp, som inte ska stoppa.
 
 Ändra sedan provet i samma PR som öppnar låset, så att det säger exakt vad som är öppet.
 

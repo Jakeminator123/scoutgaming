@@ -5,7 +5,7 @@ import { scoutHarRatt } from '@scout/grund-konton/regler';
 import { lasAnvandning } from '@scout/grund-publicering';
 import type { Dealerpost, Dealerrest } from '@scout/innehall-dockor/format';
 import { lasDealerposter, lasDealerrester } from '@scout/innehall-dockor/lagring';
-import { STANDARDDEALERN } from '@scout/innehall-scener/lagring';
+import { STANDARDDEALERN } from '@scout/innehall-scener/rader';
 
 /** Ett spel som visar dealern, eller som spelar klart en äldre scen med den. `namn` och `bolag` är skrivna av ett bolag. */
 export type Dealerspel = { readonly id: string; readonly namn: string; readonly bolag: string };

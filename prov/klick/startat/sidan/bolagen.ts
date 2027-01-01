@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { Databaspool } from '@scout/grund-databas';
+import { ID } from '@scout/prov-fixtur';
 import type { Locator, Page } from 'playwright-core';
 import { PROVBOLAG } from '../../startprogram/konton.ts';
 import { ANNAT_BOLAG } from '../../startprogram/matris.ts';
@@ -94,8 +96,8 @@ export async function provaChefensBolag(sida: Page, adress: string): Promise<voi
   assert.equal(await innehall.getByRole('link', { name: `${adress}${LOBBYN}`, exact: true }).count(), 1);
   for (const { namn } of PROVSPEL) assert.match(await enRad(innehall.getByRole('listitem').filter({ hasText: namn })), /Öppet/, namn);
   assert.doesNotMatch(await enRad(innehall), /Kunde inte läsas|Inga scener än/);
-  // Provbolaget har den ena av fixturens två scener.
-  await provaSidan(sida, ['Kopiera', ...PROVSPEL.flatMap(() => ['Pausa', 'Ta bort']), 'Ta bort', 'Lägg till']);
+  // En scen, och bara Ta bort på den: en ny läggs ut i studion.
+  await provaSidan(sida, ['Kopiera', ...PROVSPEL.flatMap(() => ['Pausa', 'Ta bort']), 'Ta bort']);
 
   await sida.goto(`${adress}/chef/bolag/scout`);
   await provaScoutsLobby(sida, adress);
@@ -105,8 +107,8 @@ export async function provaChefensBolag(sida: Page, adress: string): Promise<voi
   assert.equal(await innehall.getByRole('button').count(), 0, 'ett avstängt bolag går inte att ändra');
 }
 
-/** Från /chef/bolag: formuläret, scenerna och teamet. Scenerna läggs bara till och tas bort hos det nya bolaget. */
-export async function provaNyttBolag(sida: Page, adress: string): Promise<void> {
+/** Från /chef/bolag: formuläret, scenerna och teamet. Scenen läggs in och tas bort bara hos det nya bolaget. pool är migratorn. */
+export async function provaNyttBolag(sida: Page, adress: string, pool: Databaspool): Promise<void> {
   const innehall = sida.getByRole('main');
   await innehall.getByRole('link', { name: 'Nytt bolag' }).click();
   await sida.waitForURL(`${adress}/chef/bolag/nytt`);
@@ -140,7 +142,7 @@ export async function provaNyttBolag(sida: Page, adress: string): Promise<void> 
   await innehall.getByRole('link', { name: NYTT.namn, exact: true }).click();
   await sida.waitForURL(`${adress}/chef/bolag/${NYTT.slug}`);
 
-  await provaScenerna(sida, adress);
+  await provaScenerna(sida, adress, pool);
   await provaChefensTeam(sida, adress);
 }
 
@@ -272,24 +274,28 @@ export async function provaFragan(sida: Page, knapp: Locator, { ja, text, rutt }
   assert.equal(anrop.length, 1, `${ja} skickades ${anrop.length} gånger`);
 }
 
-/** Lägg till en scen, ta bort den och svara på frågan. Efteråt har bolaget ingen scen, som före. */
-async function provaScenerna(sida: Page, adress: string): Promise<void> {
+/** Ta bort en scen och svara på frågan. Scenen läggs in direkt: på riktigt gör studions Lägg ut det. Efteråt har bolaget ingen, som före. */
+async function provaScenerna(sida: Page, adress: string, pool: Databaspool): Promise<void> {
   const innehall = sida.getByRole('main');
-  const [har, kvar] = [innehall.getByRole('list', { name: 'Scener', exact: true }), innehall.getByRole('list', { name: 'Lägg till en scen' })];
-  const antal = await kvar.getByRole('listitem').count();
-  assert.ok(antal >= 2, `${antal} scener att lägga till`);
-  const scen = (await kvar.getByRole('listitem').first().innerText()).split('\n')[0]!;
+  await innehall.getByText('Den läggs ut i studion.').waitFor();
+  const { rows: [scen] } = await pool.query<{ namn: string }>(
+    `WITH ny AS (
+       INSERT INTO publish.operator_scenes (operator_id, scene_id, granted_by)
+       SELECT o.id, $2, $3 FROM identity.operators o WHERE o.slug = $1 RETURNING scene_id
+     ) SELECT s.label AS namn FROM ny JOIN studio.scenes s ON s.id = ny.scene_id`, [NYTT.slug, ID.scener.scen1, ID.konton.scout]);
+  assert.ok(scen, 'scenen är inte inlagd');
+  await sida.reload();
 
-  await kvar.getByRole('button', { name: `Lägg till ${scen}` }).click();
-  const taBort = har.getByRole('button', { name: `Ta bort ${scen}` });
+  const har = innehall.getByRole('list', { name: 'Scener', exact: true });
+  const taBort = har.getByRole('button', { name: `Ta bort ${scen.namn}` });
   await taBort.waitFor();
-  assert.deepEqual([await har.getByRole('listitem').count(), await kvar.getByRole('listitem').count()], [1, antal - 1]);
+  assert.equal(await har.getByRole('listitem').count(), 1);
+  assert.equal(await innehall.getByRole('button', { name: /^Lägg till/ }).count(), 0);
 
   await provaFragan(sida, taBort, {
     ja: 'Ta bort', text: 'Spel som redan använder scenen fortsätter som vanligt.', rutt: `/api/chef/bolag/${NYTT.slug}/scener`,
   });
   await innehall.getByText('Inga scener än').waitFor();
-  assert.equal(await kvar.getByRole('listitem').count(), antal);
   assert.equal(sida.url(), `${adress}/chef/bolag/${NYTT.slug}`);
 }
 

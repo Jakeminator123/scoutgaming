@@ -6,12 +6,16 @@ Lagret för dockor, bilder, film och andra filer, registret över dem och tillst
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-filer` | `skapaPrivatLager`, `skapaPubliktLager`, `aterprova`, `registreraFil`, `lasFil`, uppladdningens steg, `sistaTillstand`, raderingens steg, `FilFel`, typerna och allt i `./format` | Servern |
+| `@scout/grund-filer` | `skapaPrivatLager`, `skapaPubliktLager`, `aterprova`, `registreraFil`, `lasFil`, `nyastePrivata`, uppladdningens steg, `sistaTillstand`, raderingens steg, `FilFel`, typerna och allt i `./format` | Servern |
 | `@scout/grund-filer/format` | `SLAG`, `FILTYPER`, `STORSTA_FIL`, `filsokvag`, `lasFilsokvag`, `provaFilpost`, `sammaFiltyp`, `publikAdress`, `UPPLADDNINGSADRESS`. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/lokal` | `skapaLokalKlient`, en filklient som lagrar i en mapp på den egna datorn. Kastar i `production` | Lokal körning och prov |
 | `@scout/grund-filer/blob` | `skapaPrivatKlient` och `skapaPublikKlient`, filklienterna mot leverantören i molnet. `skapaUtfardare` och `beskrivUppladdning`, nyckeln som webbläsaren laddar upp en fil med och hur den skickas. Bara den här dörren laddar paketet `@vercel/blob` | Tjänsterna i molnet, aldrig webbläsaren |
 | `@scout/grund-filer/bildform` | `lasBildform` och `STORSTA_SIDA`: en stillbilds slag och mått, lästa ur innehållet. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/pekare` | `lasFilerForPekare`: låser filernas rader innan en ny rad pekar på dem. `lasScenensFiler`: låser filerna i en ny låst scen | `lagring.ts` i `innehall/*`, bara på servern |
+
+`nyastePrivata(db, antal)` ger de senast registrerade filerna i det privata lagret, nyast först och högst 20, utan dem som är begärda bort. Av filer som registrerades i samma transaktion kommer bara en med. Den läser bara registret, och finns för att en tjänst vid start ska kunna pröva att lagret är det som registret pekar på.
+
+Jobben och kommandona sparar raden före filen, så efter ett avbrott kan en rad sakna sin fil. Ett 404 på en enskild rad visar därför inte att lagret är fel. I ett litet register kan till och med varje rad vara ett avbrutet försök, så den som nekar när alla svarar 404 behöver en väg vidare.
 
 ## En bakgrund hör aldrig till ett bolag
 

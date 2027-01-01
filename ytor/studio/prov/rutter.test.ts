@@ -182,8 +182,8 @@ test('tabellen har bara typer som lagret tar emot', () => {
 test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma saknas', async () => {
   const ID = '00000000-0000-4000-8000-000000000002';
   const TYP: Partial<Record<Slag, string>> = { dockor: 'model/gltf-binary', rorelser: 'model/gltf-binary', filmklipp: 'video/mp4' };
-  const med = (slag: Slag, { store = 'blob', lage = null as Personlage | null } = {}): Las => {
-    const content_type = TYP[slag] ?? 'image/png';
+  const med = (slag: Slag, { store = 'blob', lage = null as Personlage | null, typ = TYP[slag] ?? 'image/png' } = {}): Las => {
+    const content_type = typ;
     const rad = { id: ID, kind: slag, store, path: filsokvag(slag, ID, RATT.sha256, content_type), sha256: RATT.sha256, bytes: 5, content_type, person_id: null };
     const query = async (sql: string) => ({
       rows: sql.includes('FROM studio.assets WHERE id') ? [rad] : sql.includes('FROM studio.person_files') && lage !== null ? [{ lage }] : [],
@@ -196,6 +196,10 @@ test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma s
   const saknas = { kod: 'saknas', status: 404 };
   for (const slag of ['bord', 'bakgrunder', 'scener'] as const) await assert.rejects(lasUtlamnad(med(slag), ID), saknas, slag);
   await assert.rejects(lasUtlamnad(med('dockor', { store: 'public' }), ID), saknas);
+  // Rörelsepaketets spår och filmer ligger under samma slag som en uppladdad rörelse. Bara den typ som går att ladda upp lämnas ut.
+  for (const typ of Object.keys(FILTYPER)) {
+    if (typ !== TYP.rorelser) await assert.rejects(lasUtlamnad(med('rorelser', { typ }), ID), saknas, typ);
+  }
   // Filerna saknar personens märke. Det är läget i databasens lista som nekar.
   for (const lage of ['erasing', 'erased'] as const) {
     for (const slag of ['personer', 'dockor'] as const) await assert.rejects(lasUtlamnad(med(slag, { lage }), ID), saknas, `${slag} ${lage}`);

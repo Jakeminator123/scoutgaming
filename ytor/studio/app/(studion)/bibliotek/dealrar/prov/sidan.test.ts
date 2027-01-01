@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { Rad, Tx } from '@scout/grund-databas';
 import type { AktorFor } from '@scout/grund-konton';
 import type { Dealerpost, Dealerrest, Dealerscen } from '@scout/innehall-dockor/format';
-import { STANDARDDEALERN } from '@scout/innehall-scener/lagring';
+import { STANDARDDEALERN } from '@scout/innehall-scener/rader';
 import { oppnaSida } from '../../../../../prov/rita.ts';
 import { dealrar as ord } from '../../../../../texter/dealrar.ts';
 import { dealerkorten, raderingensFoljder } from '../dealerkort.ts';

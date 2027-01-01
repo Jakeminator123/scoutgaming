@@ -146,8 +146,9 @@ test('konton, pengar och spel har inga läsare utom ägaren, och bara publicerin
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, [], tabell);
   }
   assert.deepEqual(GRANSER.tabeller['identity.operators']?.lasare, ['grund/publicering']);
-  // Dockorna läser vilka scener som har en dealer, för biblioteket och för att neka raderingen. Scenernas dörr går inte att använda:
-  // den mappen läser dockorna. Utkastet och namnet står i scenes, och de låsta versionerna i scene_versions.
+  // Dockorna läser scenerna av två skäl: vilka som har en dealer, för biblioteket och för att neka raderingen, och om en låst version
+  // pekar på en bakning, så att den aldrig ändras. Scenernas dörr går inte att använda: den mappen läser dockorna. Utkastet och namnet
+  // står i scenes, och de låsta versionerna i scene_versions.
   for (const tabell of ['studio.scenes', 'studio.scene_versions']) {
     assert.deepEqual(GRANSER.tabeller[tabell]?.lasare, ['grund/publicering', 'innehall/dockor'], tabell);
   }

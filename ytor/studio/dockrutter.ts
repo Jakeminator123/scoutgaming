@@ -13,3 +13,9 @@ export type Docksvaret = { dealer: { id: string }; jobb: { id: string } };
 
 /** Kroppen till POST /studio/api/dealrar/[id]/person. Svaret är Dealersvar. Samma fråga igen ändrar inget. */
 export type Knytfraga = { person: string };
+
+/**
+ * Svaret från POST /studio/api/dealrar/[id]/gor-klara, med kroppen {}. Jobbet gör alla rörelser för dockans senaste version. Två
+ * tryck ger samma jobb.
+ */
+export type Gorklarsvar = { jobb: { id: string } };

@@ -10,10 +10,12 @@ import type { Personlage } from '@scout/innehall-personer/format';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { BORDETS_TIDER, listansRad, STANDARD_1 } from './blackjack/standard-1.ts';
 import type {
-  Andrad, Direktivsvar, Klippkort, Klippmal, Klippref, Klipptider, Klippuppgift, Klippval, Kortkrav, Kortrad, Schemarad, Valfalt, Valrad, Valsvar,
+  Andrad, Direktivsvar, Kartklipp, Klippkort, Klippmal, Klippref, Klipptider, Klippuppgift, Klippval, Kortkrav, Kortrad, Schemarad, Schemasvar, Valfalt, Valrad,
+  Valsvar,
 } from './format.ts';
 import { arUppgift, forLanga, hogstMs, ospelbara, passar, provaSchema } from './kontroll.ts';
 import { SLUTORD } from './lasbar-rad.ts';
+import { type Dealernsval, type Listval, provaUrvalet, type Urval, type Urvalsklipp, urvalet } from './urval.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** Schemat ligger under blackjack/. Ett annat spel får ett eget argument när det finns. */
@@ -70,6 +72,23 @@ const somRad = ({ rad, rorelse }: Schema['rader'][number], position: number) => 
 const KOLUMNER = `position, level, action, required, motion_id, motion_version, seat, hand, card, direction, choice, frequency,
   description, mood, steerable, suffix, calm`;
 
+/** Skriver versionen med sina rader. Falskt när versionen redan finns, och då är inget skrivet. */
+async function laggInSchemat(tx: Tx, { id, version, namn, bordsform }: Omit<Schema, 'tider' | 'rader'>, rader: readonly ReturnType<typeof somRad>[]): Promise<boolean> {
+  // Skriver någon annan samma version väntar raden på den, och frysSchema läser sedan hela dess schema.
+  const { rows: nya } = await tx.query(
+    `INSERT INTO studio.motion_schedules (id, version, game_kind, label, table_shape) VALUES ($1, $2, $3, $4, $5)
+    ON CONFLICT (id, version) DO NOTHING RETURNING version`,
+    [id, version, SPEL, namn, bordsform],
+  );
+  if (nya.length === 0) return false;
+  await tx.query(
+    `INSERT INTO studio.motion_schedule_items (schedule_id, schedule_version, ${KOLUMNER})
+    SELECT $1, $2, ${KOLUMNER} FROM jsonb_populate_recordset(NULL::studio.motion_schedule_items, $3::jsonb)`,
+    [id, version, JSON.stringify(rader)],
+  );
+  return true;
+}
+
 /**
  * Fryser en version av schemat med alla rader. Allt prövas före första skrivningen. Samma innehåll en gång till ger `fanns`,
  * och annat innehåll på samma version ger inaktuell. En brist ger ogiltigt: i schemat, i vägen från vilan och tillbaka, mot
@@ -79,20 +98,7 @@ export async function frysSchema(tx: Tx, schema: Schema): Promise<'ny' | 'fanns'
   if (!harRattForm(schema) || !garAttSpela(schema.rader.map(({ rad }) => rad)) || !(await rorelsernaStammer(tx, schema))) throw new SakertFel('ogiltigt', 422);
   const { id, version, namn, bordsform } = schema;
   const rader = schema.rader.map(somRad);
-  // Skriver någon annan samma version väntar raden på den, och läsningen nedan ser hela dess schema.
-  const { rows: nya } = await tx.query(
-    `INSERT INTO studio.motion_schedules (id, version, game_kind, label, table_shape) VALUES ($1, $2, $3, $4, $5)
-    ON CONFLICT (id, version) DO NOTHING RETURNING version`,
-    [id, version, SPEL, namn, bordsform],
-  );
-  if (nya.length > 0) {
-    await tx.query(
-      `INSERT INTO studio.motion_schedule_items (schedule_id, schedule_version, ${KOLUMNER})
-      SELECT $1, $2, ${KOLUMNER} FROM jsonb_populate_recordset(NULL::studio.motion_schedule_items, $3::jsonb)`,
-      [id, version, JSON.stringify(rader)],
-    );
-    return 'ny';
-  }
+  if (await laggInSchemat(tx, schema, rader)) return 'ny';
   const { rows: [finns] } = await tx.query(
     'SELECT game_kind, label, table_shape FROM studio.motion_schedules WHERE id = $1 AND version = $2', [id, version],
   );
@@ -211,8 +217,26 @@ async function taKlippvalslas(tx: Tx, dealerId: string): Promise<Dealern> {
 }
 
 /** Läser ett filmklipp hos en dealer. innehall/filmklipp äger tabellen, så den som anropar skickar med läsningen. */
-export type LasFilm = (db: Las, val: { id: string; dealerId: string }) => Promise<{ uppgift: Klippuppgift; avtryck: string } | null>;
-type Klippet = { readonly uppgift: Klippuppgift; readonly avtryck: string; readonly paketets: boolean };
+export type LasFilm = (db: Las, val: { id: string; dealerId: string }) => Promise<{ uppgift: Klippuppgift; avtryck: string; underkant: boolean } | null>;
+type Klippet = { readonly uppgift: Klippuppgift; readonly avtryck: string; readonly paketets: boolean; readonly underkant: boolean };
+
+/** En rörelse med sin källa. Uppgiften är rörelsens egen, och `paketets` säger att ingen dealer äger den. */
+const KLIPPRADEN = `m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames AS rutor,
+      v.fps AS "bilderPerSekund", v.table_shape AS bordsform, v.rights AS rattighet, f.sha256 AS avtryck, m.dealer_id IS NULL AS paketets
+    FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id JOIN studio.assets f ON f.id = v.asset_id`;
+type Klippraden = Kortfalt & Pick<Klippuppgift, 'rutor' | 'bilderPerSekund' | 'bordsform' | 'rattighet'> & Pick<Klippet, 'avtryck' | 'paketets'> & {
+  start_anchor_version: string; end_anchor_version: string;
+};
+const klippetUr = (rad: Klippraden): Omit<Klippet, 'underkant'> => {
+  const { rutor, bilderPerSekund, bordsform, rattighet, avtryck, paketets } = rad;
+  return {
+    avtryck, paketets,
+    uppgift: {
+      slag: 'rorelse', handling: rad.action, mal: malet(rad), fran: { namn: rad.start_anchor, version: rad.start_anchor_version },
+      till: { namn: rad.end_anchor, version: rad.end_anchor_version }, rutor, bilderPerSekund, bordsform, kamera: null, rattighet,
+    },
+  };
+};
 
 /**
  * Klippet som dealern får välja, annars null. Dockans dealer väljer rörelser och filmdealern filmklipp. En rörelse är paketets
@@ -224,26 +248,12 @@ async function lasKlippet(tx: Tx, dealer: Dealern, klipp: Klippref, lasFilm: Las
     const film = await utanVarden(lasFilm(tx, { id: klipp.id, dealerId: dealer.id }));
     return film && { ...film, paketets: false };
   }
-  type Rorelserad = Kortfalt & Pick<Klippuppgift, 'rutor' | 'bilderPerSekund' | 'bordsform' | 'rattighet'> & Pick<Klippet, 'avtryck' | 'paketets'> & {
-    start_anchor_version: string; end_anchor_version: string;
-  };
-  const [rad] = await fraga<Rorelserad>(
+  const [rad] = await fraga<Klippraden>(
     tx,
-    `SELECT m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames AS rutor,
-      v.fps AS "bilderPerSekund", v.table_shape AS bordsform, v.rights AS rattighet, f.sha256 AS avtryck, m.dealer_id IS NULL AS paketets
-    FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id JOIN studio.assets f ON f.id = v.asset_id
-    WHERE v.motion_id = $1 AND v.version = $2 AND (m.dealer_id IS NULL OR m.dealer_id = $3)`,
+    `SELECT ${KLIPPRADEN} WHERE v.motion_id = $1 AND v.version = $2 AND (m.dealer_id IS NULL OR m.dealer_id = $3)`,
     [klipp.id, klipp.version, dealer.id],
   );
-  if (!rad) return null;
-  const { rutor, bilderPerSekund, bordsform, rattighet, avtryck, paketets } = rad;
-  return {
-    avtryck, paketets,
-    uppgift: {
-      slag: 'rorelse', handling: rad.action, mal: malet(rad), fran: { namn: rad.start_anchor, version: rad.start_anchor_version },
-      till: { namn: rad.end_anchor, version: rad.end_anchor_version }, rutor, bilderPerSekund, bordsform, kamera: null, rattighet,
-    },
-  };
+  return rad ? { ...klippetUr(rad), underkant: false } : null;
 }
 
 /** Paketets rörelser delar listans fil. En hel film har sitt eget avtryck, och en kedja får ett som räknas ur bitarna. */
@@ -302,7 +312,8 @@ async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad
  * Är raden redan som begärt är svaret `oforandrat` med raden som den är, också när revisionen är gammal.
  *
  * Ett okänt klipp, en annan dealers klipp och ett okänt kort ger saknas. En gammal revision, en rad som är tillbakadragen eller
- * raderad, och en rörelse som inte finns i dagens lista ger inaktuell. Raderas personen blir det PersonFel.
+ * raderad, en rörelse som inte finns i dagens lista, och förval eller variant på ett underkänt klipp ger inaktuell. Raderas
+ * personen blir det PersonFel.
  */
 export async function sparaKlippval(tx: Tx, ny: NyttKlippval, lasFilm: LasFilm): Promise<Valsvar> {
   const { dealerId, klipp } = ny;
@@ -329,6 +340,7 @@ export async function sparaKlippval(tx: Tx, ny: NyttKlippval, lasFilm: LasFilm):
   const gallande = gammalt && !gammalt.vilande && gammalt.lage === 'kvar' ? gammalt : null;
   const standard = lista?.val === 'forval' && gallande ? 'variant' : lista?.val ?? 'bortvald';
   const val = ny.val === null ? standard : ny.val ?? fore?.val;
+  if (klippet.underkant && val !== undefined && val !== 'bortvald') throw inaktuell();
   const arVariant = val === 'variant';
   if (val === undefined || (!arVariant && (ny.hurOfta ?? ny.slutord ?? null) !== null)) throw new SakertFel('ogiltigt', 422);
 
@@ -344,7 +356,9 @@ export async function sparaKlippval(tx: Tx, ny: NyttKlippval, lasFilm: LasFilm):
   if (val !== 'bortvald') {
     // Dockans ankare kommer ur listan. Filmens, och kameran, kommer ur klippet som är förval på kortet nu.
     const listans = klipp.slag === 'rorelse' ? LISTANS_KORT.get(nyckel) : undefined;
-    const forval = gallande && !listans ? (await lasKlippet(tx, dealer, gallande.klipp, lasFilm))?.uppgift : undefined;
+    const forvalet = gallande && !listans ? await lasKlippet(tx, dealer, gallande.klipp, lasFilm) : null;
+    // Ett underkänt förval spelas inte heller.
+    const forval = forvalet && !forvalet.underkant ? forvalet.uppgift : undefined;
     const besked = passar(uppgift, {
       ...kort, bordsform: MATT.form, kamera: forval?.kamera ?? null, hogstMs: hogstMs(kort, BORDETS_TIDER),
       versioner: listans ?? (forval ? { fran: forval.fran.version, till: forval.till.version } : null),
@@ -398,4 +412,143 @@ function arKant(onskat: Klippkort, { kort, val }: Awaited<ReturnType<typeof lasK
   const nyckel = kortnyckel(onskat);
   return LISTANS_KORT.has(nyckel) || (arUppgift(onskat) && ANKARNAMN.has(onskat.fran) && ANKARNAMN.has(onskat.till)) ||
     [...kort, ...val].some((rad) => rad.kort !== null && kortnyckel(rad.kort) === nyckel);
+}
+
+// Dealerns eget schema -----------------------------------------------------------------------------------------------------
+
+type Dealerlista = { readonly dealerId: string; readonly lista: { readonly id: string; readonly version: number } };
+
+/**
+ * Listans rörelser i ordning, och sedan dealerns: den senaste versionen av varje egen rörelse och allt som har ett val. En annan
+ * dealers rörelse är aldrig med. En egen rörelse utan val är ny, och ett bortval är ett underkännande. Paketets är godkända med
+ * sin lista.
+ */
+async function lasUnderlaget(db: Las, { dealerId, lista }: Dealerlista, { val }: Dealernsval): Promise<readonly Urvalsklipp[]> {
+  type Listraden = { niva: number } & Listval;
+  type Utanfor = { [falt in keyof Listraden]: null };
+  const rader = await fraga<Klippraden & { id: string; version: number } & (Listraden | Utanfor)>(
+    db,
+    `SELECT l.level AS niva, l.choice AS val, l.frequency AS "hurOfta", l.suffix AS slutord, l.description AS beskrivning, l.mood AS stamning,
+      l.steerable AS styrs, l.calm AS lugn, v.motion_id AS id, v.version, ${KLIPPRADEN}
+    LEFT JOIN studio.motion_schedule_items l ON l.schedule_id = $2 AND l.schedule_version = $3 AND l.motion_id = v.motion_id AND l.motion_version = v.version
+    WHERE (m.dealer_id IS NULL OR m.dealer_id = $1) AND (
+      l.position IS NOT NULL
+      OR EXISTS (SELECT FROM studio.clip_choices c WHERE c.dealer_id = $1 AND c.motion_id = v.motion_id AND c.motion_version = v.version)
+      OR m.dealer_id = $1 AND NOT EXISTS (SELECT FROM studio.motion_versions n WHERE n.motion_id = v.motion_id AND n.version > v.version)
+    )
+    ORDER BY l.position NULLS LAST, v.motion_id, v.version`,
+    [dealerId, lista.id, lista.version],
+  );
+  return rader.map((rad): Urvalsklipp => {
+    const klipp: Klippref = { slag: 'rorelse', id: rad.id, version: rad.version };
+    const { uppgift, avtryck, paketets } = klippetUr(rad);
+    const dagens = paketets ? listansRad(uppgift) : null;
+    const egen = val.find((ett) => sammaKlipp(ett.klipp, klipp));
+    return {
+      klipp, uppgift, avtryck: paketets ? dagens && listansAvtryck(dagens) : avtryck,
+      granskning: paketets || (egen && egen.val !== 'bortvald') ? 'godkand' : egen ? 'underkand' : 'ny',
+      niva: rad.niva ?? dagens?.niva ?? 1,
+      listans: rad.niva === null ? null : {
+        val: rad.val, hurOfta: rad.hurOfta, slutord: rad.slutord, beskrivning: rad.beskrivning, stamning: rad.stamning, styrs: rad.styrs, lugn: rad.lugn,
+      },
+    };
+  });
+}
+
+const provaListan = ({ dealerId, lista }: Dealerlista): void => {
+  if (!UUID.test(dealerId) || !UUID.test(lista.id) || !arVersion(lista.version)) throw new SakertFel('ogiltigt', 422);
+};
+
+/**
+ * Listans rörelser och dealerns egna, med det som gäller och det som följer med nästa låsta version. Samma räkning som
+ * `frysDealernsSchema`, så kartan visar det som låses. En okänd lista ger saknas. Dockans lista ger `lasDockansLista` i innehall/scener.
+ */
+export async function lasDealernsRorelser(db: Las, val: Dealerlista): Promise<readonly Kartklipp[]> {
+  provaListan(val);
+  if (!(await schematFinns(db, val.lista))) throw saknas();
+  const sparat = await lasKlippval(db, val.dealerId);
+  return urvalet(await lasUnderlaget(db, val, sparat), sparat).klipp;
+}
+
+/** Aldrig dealerns eller personens namn: raden ligger kvar när personen raderas. */
+const DEALERNS_NAMN = 'Dealerns egna val';
+
+/**
+ * Schemat som dealerns val ger, låst. **Anroparen har redan dealerns lås ensamt**, och personens före det: inget annat hindrar att
+ * ett val ändras under tiden eller att två tar samma nummer. Är brister svaret är inget skrivet.
+ *
+ * Utan egna val och direktiv, eller när de inte ändrar något, är svaret listan. Annars har schemat dealerns id. Ger valen samma rader
+ * som någon av dealerns tidigare versioner är svaret den, så att A, B och A igen blir två versioner. En låst version ändras aldrig.
+ *
+ * Till skillnad från i `frysSchema` får en rörelse som dealern har flyttat ha kortets handling i stället för sin egen. Resten av
+ * raden är läst ur rörelsen. Raderingen av personen tömmer texterna i schemat, för att dess id är dealerns.
+ */
+export async function frysDealernsSchema(tx: Tx, val: Dealerlista): Promise<Schemasvar> {
+  provaListan(val);
+  const { dealerId, lista: { id, version } } = val;
+  const listan: Schemasvar = { utfall: 'klar', schema: { id, version }, tomma: [] };
+  const sparat = await lasKlippval(tx, dealerId);
+  if (sparat.kort.length === 0 && sparat.val.length === 0) return listan;
+
+  const [listans] = await fraga<{ bordsform: string }>(
+    tx, 'SELECT table_shape AS bordsform FROM studio.motion_schedules WHERE id = $1 AND version = $2', [id, version],
+  );
+  if (!listans) throw saknas();
+  const { bordsform } = listans;
+  const underlag = await lasUnderlaget(tx, val, sparat);
+  const raderna = (urval: Urval): ReturnType<typeof somRad>[] =>
+    urval.rader.map((rad, position) => somRad({ rad, rorelse: { id: rad.klipp.id, version: rad.klipp.slag === 'rorelse' ? rad.klipp.version : 0 } }, position));
+  const urval = urvalet(underlag, sparat);
+  const rader = raderna(urval);
+  if (isDeepStrictEqual(rader, raderna(urvalet(underlag, { kort: [], val: [] })))) return listan;
+
+  const { brister, tomma } = provaUrvalet(urval, BORDETS_TIDER);
+  if (brister.length > 0) return { utfall: 'brister', brister };
+  // Inget av det här kan ett val orsaka: valen prövades när de sparades.
+  if (provaSchema(urval.rader).length > 0 || underlag.some(({ uppgift }, nr) => urval.klipp[nr]!.foljerMed && uppgift.bordsform !== bordsform)) {
+    throw new SakertFel('ogiltigt', 422);
+  }
+  const [sparad] = await fraga<{ samma: number | null; senaste: number | null }>(
+    tx,
+    `SELECT max(s.version) AS senaste, max(s.version) FILTER (WHERE s.game_kind = $2 AND s.table_shape = $3 AND (
+      SELECT jsonb_agg(to_jsonb(r) ORDER BY r.position)
+      FROM (SELECT ${KOLUMNER} FROM studio.motion_schedule_items i WHERE i.schedule_id = s.id AND i.schedule_version = s.version) r
+    ) = $4::jsonb) AS samma
+    FROM studio.motion_schedules s WHERE s.id = $1`,
+    [dealerId, SPEL, bordsform, JSON.stringify(rader)],
+  );
+  const schema = { id: dealerId, version: sparad!.samma ?? (sparad!.senaste ?? 0) + 1 };
+  if (sparad!.samma === null && !(await utanVarden(laggInSchemat(tx, { ...schema, namn: DEALERNS_NAMN, bordsform }, rader)))) throw inaktuell();
+  return { utfall: 'klar', schema, tomma };
+}
+
+// Listans rörelser -----------------------------------------------------------------------------------------------------------
+
+/**
+ * Rörelserna i den senaste låsta versionen av schemat, i listans ordning och var och en en gång. `rad` är dagens rad i paketet,
+ * och null när paketet inte har rörelsen: då har ankarna eller filmen bytts, eller så är rörelsen en dealers egen. Tom lista när
+ * schemat inte finns.
+ */
+export async function lasListansRorelser(db: Las, schemaId: string): Promise<readonly { id: string; version: number; rad: Schemarad | null }[]> {
+  if (!UUID.test(schemaId)) throw new SakertFel('ogiltigt', 422);
+  type Listans = Kortfalt & { id: string; version: number; start_anchor_version: string; end_anchor_version: string; frames: number; paketets: boolean };
+  const rader = await fraga<Listans>(
+    db,
+    `SELECT v.motion_id AS id, v.version, m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor,
+      v.end_anchor_version, v.frames, m.dealer_id IS NULL AS paketets
+    FROM (
+      SELECT motion_id, motion_version, min(position) AS plats FROM studio.motion_schedule_items
+      WHERE schedule_id = $1 AND schedule_version = (SELECT max(version) FROM studio.motion_schedules WHERE id = $1)
+      GROUP BY motion_id, motion_version
+    ) i JOIN studio.motion_versions v ON v.motion_id = i.motion_id AND v.version = i.motion_version JOIN studio.motions m ON m.id = v.motion_id
+    ORDER BY i.plats`,
+    [schemaId],
+  );
+  return rader.map(({ id, version, paketets, ...rad }) => ({
+    id, version,
+    rad: paketets ? listansRad({
+      handling: rad.action, mal: malet(rad), fran: { namn: rad.start_anchor, version: rad.start_anchor_version },
+      till: { namn: rad.end_anchor, version: rad.end_anchor_version }, rutor: rad.frames,
+    }) : null,
+  }));
 }

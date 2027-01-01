@@ -5,16 +5,17 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | Fil | Gör |
 |---|---|
 | `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna, `provaDealer` och `provaDockfil`, som säger vad som är fel på en dockas 3D-fil. Får läsas av webbläsaren |
-| `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, och `lattaVarianter` bara de två lätta filerna. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
+| `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, `lattaVarianter` bara de två lätta filerna, och `skapaDockbakare` ger bakaren som mottagningen och jobbet `baka-rorelser` delar. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
+| `bakjobb.ts` | Dörren `./bakjobb`: uppgiften (`lasBakjobb`), målet (`bakmal`) och stegen för jobbet `baka-rorelser`. Får läsas av webbläsaren |
 | `byggformat.ts` | Dörren `./byggformat`: dockbyggets källor, steg och filslag, `provaByggfil` och `gallandeFil`. Får läsas av webbläsaren |
-| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. `taEmotDockversion` körs av rollen `dealerworker`. Sedan dockbyggets dörrar, se [Dockbygget](#dockbygget), och sist bibliotekets, se [Ta ur listan och radera](#ta-ur-listan-och-radera). Når aldrig webbläsaren |
+| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. `taEmotDockversion` körs av rollen `dealerworker`. Sedan dockbyggets dörrar, se [Dockbygget](#dockbygget), [en rörelse i taget](#en-rörelse-i-taget), och sist bibliotekets, se [Ta ur listan och radera](#ta-ur-listan-och-radera). Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
 | `mapp.ts` | Dörren `./mapp`: dockmappens fil `docka.json` (`MAPPFIL`, `Dockmapp`) och `lasMappfil`, som ger `null` när något är fel |
 | `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem. Dörren `./prova-docka` är samma sak för ett annat urval: `provaDocka(val, kalla)`, och `delUr`, `franSkon` och `medNyckel` som gör rörelserna |
 
 ## Dealern
 
-- **En ny dealer är ett utkast** (`draft`) utan docka. Den hör till Scout och har ingen person: `person` är alltid `null`. `knytPerson` i [innehall/personer](../personer/LAS-MIG.md#knytningen) ger den en, med `sattDealerperson` som skrivning.
+- **En ny dealer är ett utkast** (`draft`) utan docka. Den hör till Scout och har ingen person: `person` är alltid `null`. `knytPerson` i [innehall/personer](../personer/LAS-MIG.md#knytningen) ger den en, med `sattDealerperson` som skrivning. Har dealern ett jobb i kön eller ett som går blir det `inaktuell`: jobbet köades utan person, och filerna det sparar hade saknat personens märke.
 - **`slug` räknas ur id:t,** aldrig ur namnet. Den går inte att ändra och står kvar när en person raderas.
 - **Samma id och slag en gång till ger `fanns`,** också när studion har bytt namnet. Ett annat slag ger felet `inaktuell`, och en brist ger `ogiltigt`.
 - **En ny dealer får aldrig samma namn som en person** som inte är raderad: då kommer `personens_namn`, vare sig bokstäverna är stora eller små. Raderingen når bara de dealrar som är knutna till personen, så namnet hade annars blivit kvar. Bara hela namnet jämförs, och bara när dealern skapas.
@@ -42,6 +43,23 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - Ett godkännande till ändrar varken vem eller när. En underkänd version och en dealer som är tagen ur bruk ger `inaktuell`: gör en ny version.
 - En transaktion skriver schemats rader före bakningen och scenen sist. Det är databasens låsordning.
 - `Bakrad` läses bara som typ ur riggen, så att three aldrig följer med hit.
+
+## En rörelse i taget
+
+Jobbet `baka-rorelser` sparar en ny rörelse när den är klar, och alla som görs om i ett steg. Den högsta bakningen är den som gäller.
+
+| Anrop | Gör |
+|---|---|
+| `oppenBakning` | Numret som en ny rad hamnar i: den högsta bakningen som ingen scen pekar på, annars nästa |
+| `laggTillBakad` | Lägger till en eller flera rörelser i ett steg. Finns alla redan med samma fil och mått blir det `fanns`, också i en låst bakning |
+| `lasBakade` | Den högsta bakningen och dess rader |
+| `lasRorelselage` | För skärmen: vad som är klart, vad som saknas, om det går att göra och det senaste jobbet. Listan är ett argument, för mappen får inte läsa `innehall/rorelsescheman` |
+
+- **Ett nytt nummer bär med sig det gamla.** Pekar en scen på den högsta bakningen, eller har den redan en annan rad för en av rörelserna, skrivs nästa nummer med de nya och kopior av alla andra rader. En rörelse försvinner därför aldrig innan den har en ersättare. Skicka alla som görs om i samma anrop, annars blir det ett nummer för var och en.
+- **Dealerns lås tas ensamt,** så två som sparar samtidigt ger ett nummer och en rad.
+- **En fil som är begärd bort räknas som saknad** och kopieras aldrig.
+- En underkänd version och en dealer ur bruk ger `inaktuell`. En person som raderas ger `ogiltigt`. Personens ja prövar den som anropar.
+- Proven mot databasen ligger i `tjanster/dealerworker/jobb/bakningar.test.ts`.
 
 ## Ta emot en färdig docka
 
@@ -154,7 +172,7 @@ Dealrarna i biblioteket. Typerna `Dealerpost`, `Dealerscen`, `Dealerradering` oc
 - **Ett utkast stoppar inte.** Scenen visas som ofullständig tills någon väljer en ny dealer.
 - **En raderad dealer är `retired` och heter `RADERAD_DEALER`** ur `@scout/innehall-personer/kontroll`, som efter `studio.erase_person`. Båda delarna är märket. Därför nekar `provaDealer` namnet för en ny dealer. Raderna ligger kvar, för annat pekar på dem.
 - **En dealer med en person raderas aldrig här:** då kommer `har_person`. *Radera allt om personen* tar också spelen, underlaget och leverantörernas kopior.
-- **Ett jobb som väntar eller går ger `jobb_pagar`,** för det kan spara en ny fil efteråt. Det hittas på dealerns id i målet eller på beställningens dealer.
+- **Ett jobb som väntar eller går ger `jobb_pagar`,** för det kan spara en ny fil efteråt. Det hittas på dealerns id i målet eller på beställningens dealer. Ett öppet köp vars jobb är slut stoppar inte än. Det måste det göra innan köp öppnas: punkt 11 under *Öppna spärren* i `grund/jobb/LAS-MIG.md`.
 - **Filerna är vyn `dealer_files` och det som `lasInlamnade` hittar.** En nekad fil och ett misslyckat bygge står aldrig i någon version. Den fil som en annan dealer har, eller som är inlämnad till den, ligger kvar tills också den dealern är raderad.
 - **Tillbaka ur listan** blir en docka `ready` när den har en godkänd version, och en filmdealer när den står i en låst scen. Annars blir den `draft`. Vägen ut och in godkänner aldrig något.
 - **Ordningen:** dealerns lås ensamt, sedan läses raden, scenerna och jobben, sedan filernas rader i id-ordning, och sist märket. `sattDealerlage` tar personens lås delat före dealerns. Den som låser en scen, köar ett jobb eller väljer dealern i ett utkast har dealerns lås, så den som kommer sist väntar och får svaret som gäller då.

@@ -2,7 +2,7 @@
 // Bara servern, som rollen studio eller dealerworker.
 //
 // Filernas id:n räknas ut, så listan i repot räcker för att hitta ett klipps fil och ingen rad pekar på den. Andra kan också
-// räkna ut dem, så en rutt som lämnar ut filer efter id ska neka de här. Studions gör det inte än, se LAS-MIG.md.
+// räkna ut dem, så en rutt som lämnar ut filer efter id ska neka de här. Studions gör det, se LAS-MIG.md.
 import { createHash } from 'node:crypto';
 import type { Las } from '@scout/grund-databas';
 import { type Fil, type Filpost, filsokvag, lasFil, type PrivatLager, provaFilpost } from '@scout/grund-filer';

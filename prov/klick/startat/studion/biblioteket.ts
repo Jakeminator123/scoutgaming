@@ -10,7 +10,7 @@ const LISTAN = `${STUDION}/bibliotek/dealrar`;
 /** Ur startinnehållet. Scenen ur lagg-ut.ts har den, och Scouts spel visar scenen. */
 const STANDARD = 'Standarddealern';
 const SCENEN = 'Provscen A';
-/** Ur film-hand.ts: två filer, och ingen scen. */
+/** Ur laggInDealern i film-hand.ts: två filer, och ingen scen. */
 const FILMDEALERN = 'Provdealer med klipp';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/i;
 

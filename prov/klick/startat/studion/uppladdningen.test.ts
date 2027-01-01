@@ -30,6 +30,7 @@ import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 import { type Dealerstudion, provaDealerkontona, provaDealerlaget, provaDealerraderingen } from './dealrarutterna.ts';
+import { provaDetSomInteGar, provaGorklarsKonton, provaGorklarsPerson, provaGorklarsTryck, type Rorelsestudion } from './gor-klara.ts';
 import {
   provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaSammaFil, provaStangdGrind, provaTrycken, type Studion,
 } from './mottagningen.ts';
@@ -101,6 +102,8 @@ const { POST: PROVRUNDA } = await studionsFil<{ POST: Rutt }>('app/api/provrunda
 const { POST: TAGNINGAR } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/route.ts');
 const { PUT: SNITTET } = await studionsFil<{ PUT: Rutt }>('app/api/tagningar/[id]/snitt/route.ts');
 const { POST: TAGNINGEN_BORT } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/[id]/radera/route.ts');
+const { POST: GORKLAR } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/gor-klara/route.ts');
+const { koaRorelserna } = await studionsFil<{ koaRorelserna: Rorelsestudion['koa'] }>('gor-klara.ts');
 
 /** Grinden, i den här processen. Varje prov börjar med den stängd. */
 const grinden = (varde?: string): void => {
@@ -1349,6 +1352,16 @@ test('klipp som visar tagningen nekar raderingen och står i svaret, och när kl
     [dealer, klipp, avtryck(nyttInnehall()), KONTON.scout]);
   assert.deepEqual(await svarade(await taBort('scout', id, { dealer })), JA);
 });
+
+// Rörelserna görs klara ------------------------------------------------------------------------------------------
+
+const rorelserna: Rorelsestudion = { ...studion, rutter: { GORKLAR, AVBRYT }, koa: koaRorelserna };
+
+// Först av de fyra: innan provlistan är inlagd är listan tom.
+test('en docka som inte går att göra rörelser för får nej innan något köas, och en som inte finns i listan ger samma svar som ett okänt id', () => provaDetSomInteGar(rorelserna));
+test('bara Scouts utvecklare gör en dockas rörelser klara, och ett nej säger aldrig vad som finns', () => provaGorklarsKonton(rorelserna));
+test('dubbla tryck på Gör om ger ett jobb, ett nytt först när det förra har slutat, och alltid för den senaste versionen', () => provaGorklarsTryck(rorelserna));
+test('en docka som visar en person kräver grinden och personens ja, och jobbet bär personen', () => provaGorklarsPerson(rorelserna));
 
 // Dealrarna i biblioteket ----------------------------------------------------------------------------------------
 
