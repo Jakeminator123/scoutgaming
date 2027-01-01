@@ -1,7 +1,7 @@
 import type { Tx } from '@scout/grund-databas';
 import { lasJobb } from '@scout/grund-jobb';
 import type { Mottagen } from '@scout/innehall-dockor/format';
-import { lasBildjobb, lasDockor, lasInlamnade } from '@scout/innehall-dockor/lagring';
+import { lasBildjobb, lasDockor, lasInlamnade, lasRorelselage } from '@scout/innehall-dockor/lagring';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { Lankknapp, Marke, Sektion, Sida, Tomt } from '@scout/visning-utseende';
@@ -11,18 +11,23 @@ import { jobbuppgift } from '../../../delar/jobblage.ts';
 import { Skal } from '../../../delar/skal.tsx';
 import { Stegnav } from '../../../delar/stegnav.tsx';
 import { lasFiler } from '../../../filer.ts';
+import { lasListan } from '../../../gor-klara.ts';
 import { skyddadSida } from '../../../sida.ts';
 import { studioadress } from '../../../steg.ts';
 import { dockan as ord } from '../../../texter/docka.ts';
 import { studio } from '../../../texter/studio.ts';
 import { Dockan, type Dockval } from './dockan.tsx';
 import { bildlaget } from './docksvaret.ts';
+import type { Rorelselaget } from './rorelselaget.ts';
+import { Rorelserna } from './rorelserna.tsx';
 
 const text = studio.steg['2-docka'];
 
 export const metadata: Metadata = { title: text.namn };
 
 type Uppgifter = { dockor: readonly Mottagen[]; vald: (Dockval & { id: string }) | 'saknas' | null };
+/** rorelser är null utan en vald docka, och innan hon har en version. */
+type Siddata = Uppgifter & { rorelser: Rorelselaget | null };
 
 /** Bildernas jobb. De görs efter dockans, så de kan vara kvar när hon är klar. */
 async function lasBilderna(tx: Tx, dealerId: string): Promise<Dockval['bilder']> {
@@ -61,11 +66,23 @@ async function las(tx: Tx, sok: URLSearchParams): Promise<Uppgifter> {
   return { dockor, vald: { id, namn, telefon, bilder, kontroll: jobbuppgift(jobb), fraga } };
 }
 
-export default skyddadSida<Uppgifter>('/2-docka', ({ aktor, data: { dockor, vald } }) => (
+/** Rörelserna som den valda dockan har och saknar, och det senaste jobbet som gör dem. Utan listan finns inget mer att läsa. */
+async function lasRorelserna(tx: Tx, { dockor, vald }: Uppgifter): Promise<Rorelselaget | null> {
+  const docka = vald === null || vald === 'saknas' ? undefined : dockor.find(({ id }) => id === vald.id);
+  if (!docka || docka.version === null) return null;
+  const lista = await lasListan(tx);
+  if (lista.length === 0) return { dealer: docka.id, klara: 0, alla: 0, kanGoras: false, jobb: null };
+  const laget = await lasRorelselage(tx, { dealerId: docka.id, version: docka.version, lista });
+  if (laget === null) return null;
+  const jobb = laget.jobb && (await lasJobb(tx, { id: laget.jobb.id })).at(0);
+  return { dealer: docka.id, klara: laget.klara.length, alla: lista.length, kanGoras: laget.kanGoras, jobb: jobb ? jobbuppgift(jobb) : null };
+}
+
+export default skyddadSida<Siddata>('/2-docka', ({ aktor, data: { dockor, vald, rorelser } }) => (
   <Skal aktor={aktor} aktuellt={2}>
     <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-8">
           {vald === null || vald === 'saknas' ? (
             <figure>
               <div className="overflow-hidden rounded-xl border border-linje [&>svg]:block [&>svg]:h-auto [&>svg]:w-full">
@@ -76,6 +93,7 @@ export default skyddadSida<Uppgifter>('/2-docka', ({ aktor, data: { dockor, vald
           ) : (
             <Dockan key={vald.id} docka={vald} bordet={{ bordsfil: lasFiler().bord, bord: BORDEN[0], sko: SKOR[0]!, slask: SLASKAR[0]! }} />
           )}
+          {rorelser === null ? null : <Rorelserna key={`${rorelser.dealer} rorelser`} laget={rorelser} />}
         </div>
         <Sektion rubrik={ord.lista} rad={vald === 'saknas' ? ord.okand : vald === null && dockor.length > 0 ? ord.valj : undefined}>
           {dockor.length === 0 ? (
@@ -97,7 +115,10 @@ export default skyddadSida<Uppgifter>('/2-docka', ({ aktor, data: { dockor, vald
       <Stegnav id="2-docka" />
     </Sida>
   </Skal>
-), (tx, _aktor, sok) => las(tx, sok));
+), async (tx, _aktor, sok) => {
+  const uppgifter = await las(tx, sok);
+  return { ...uppgifter, rorelser: await lasRorelserna(tx, uppgifter) };
+});
 
 /** Hela rutan är länken. Bara id:n står i adressen: dockans, och filens så länge kontrollen inte har gett någon version. */
 const Lanken = ({ docka: { id, namn, version, medPerson, fil }, visas }: { docka: Mottagen; visas: boolean }) => (

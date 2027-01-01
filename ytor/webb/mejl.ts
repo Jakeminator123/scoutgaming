@@ -3,6 +3,7 @@
 import { type Brev, type Mejl, skapaMejl } from '@scout/grund-konton';
 import { after } from 'next/server.js';
 import type { Miljo } from './miljo.ts';
+import { team } from './texter/team.ts';
 
 /** Meddelandet till startprogrammet på den egna datorn. Startprogrammet har samma typ, för webben är inget paket. */
 export type LokaltBrev = { typ: 'lokalt-brev'; till: string; adress: string };
@@ -14,11 +15,16 @@ const EGEN_DATOR = /^http:\/\/localhost(?::\d+)?$/;
 export function lasMejl({ MEJL_NYCKEL, MEJL_AVSANDARE }: Miljo, val: Dit & { hamta?: typeof fetch }): Mejl | null {
   if (!MEJL_NYCKEL || !MEJL_AVSANDARE) return null;
   try {
-    return skapaMejl({ nyckel: MEJL_NYCKEL, avsandare: MEJL_AVSANDARE, ...val });
+    const mejl = skapaMejl({ nyckel: MEJL_NYCKEL, avsandare: MEJL_AVSANDARE, ...val });
+    return Object.freeze({ skicka: (brev: Brev) => mejl.skicka(medRollord(brev)) });
   } catch {
     return null;
   }
 }
+
+const ROLLORD: Readonly<Record<string, string>> = team.roll;
+/** grund/bolag skriver rollen som kodens ord. Den som läser brevet får samma ord som i listan över teamet. */
+const medRollord = (brev: Brev): Brev => (brev.roll === undefined ? brev : { ...brev, roll: ROLLORD[brev.roll] ?? brev.roll });
 
 /** Bara på den egna datorn, och bara när startprogrammet har startat webben. Länken går till dess process, aldrig till en logg. */
 export function lokalBrevlada(

@@ -21,6 +21,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
 | `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer: kontraktet med webbläsaren och rutten. Se *Steg 1, Input* |
 | `dockrutter.ts`, `app/api/dockor/`, `app/api/dealrar/[id]/person/` | En färdig docka, och en dealer som får sin person: kontraktet med webbläsaren och de två rutterna. Se *Ta emot en docka* |
+| `gor-klara.ts`, `app/api/dealrar/[id]/gor-klara/` | Köar jobbet som gör dockans rörelser klara, i anroparens transaktion, och rutten som gör det. Bara för servern. Kontraktet står i `dockrutter.ts`. Se *Rörelserna* under *Steg 2, Docka* |
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `lagerval.ts` | Läser miljön och väljer fillager: det lokala, molnets eller inget. Ren kod, så att `proxy.ts` och `lager.ts` gör samma val. Se *Lagret* |
@@ -78,7 +79,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 | Fil i `app/(skapa-dealer)/1-input/` | Innehåll |
 |---|---|
 | `personer.tsx`, `personkort.tsx` | Listan med *Ny person*, och kortet med *Läs texten* och *Samtycket är lämnat* |
-| `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, knapparna och varför *Ta emot* är låst |
+| `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, knapparna och varför *Ta emot* är låst. Också personens beteckning, och de som går att välja till en docka |
 | `bevis.tsx` | *Lämna beviset*, i läget *Bevis saknas*: filen som visar att personen har sagt ja |
 | `knyt.tsx` | *Knyt en dealer*, i läget *Klar*: en dealer som finns men saknar person |
 | `personforsok.ts` | Försöket att spara, utan React: ett id per namn, samma id när svaret tappas, en fråga i taget |
@@ -122,9 +123,10 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 ### Radera en person
 
 - **Båda knapparna öppnar samma ruta,** för att ta tillbaka samtycket är en radering. Den säger det överst. *Ta tillbaka samtycket* finns när ett ja är lämnat. Ett ja till ett utkast syns inte i läget, så då finns knappen också på *Samtycke saknas*.
+- **Två personer får heta lika.** Därför står *Beteckning*, slutet av personens id, under namnet på kortet och alltid i rutan. I valet av person till en docka står den efter namnet när någon annan i listan heter likadant.
 - **Rutan öppnas när följden är läst,** och säger varje tal, också noll. Alla spel byter namn, så det finns inget att kryssa i. Saknas något i svaret visas bara ett fel, och inget går att radera.
 - **Kvittot skickas tillbaka oläst.** Svarar servern `andrad_plan` läses rutan om, namnet töms och rutan säger varför.
-- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. `raderad` är klart, inte ett fel.
+- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. Detsamma gäller när omförsöket får ett nej som inte avgör saken, till exempel att kontot är utloggat. Kortet säger då *Oklart* tills listan är omläst. `raderad` är klart, inte ett fel.
 - **Förloppet hör till personen.** `page.tsx` läser det senaste jobbet för den som raderas, så det finns kvar efter en omladdning. *Försök igen* öppnar rutan, för namnet krävs igen.
 - **Ett nytt slag att vänta in** är ett tal i jobbets framsteg, en rad i `KVAR` i `raderingen.ts` och en mening i `radera.kvar` i `texter/personer.ts`.
 
@@ -144,10 +146,17 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 - **Sidan läser jobbet först,** med `jobbuppgift()` i `delar/jobblage.ts`. Sedan frågar raden själv var tredje sekund, glesare när svaret uteblir, och slutar när jobbet är slut, när servern säger nej eller när sidan stängs.
 - **`avbryt` och `igen` ritas bara när de skickas med,** och när de gör något. `avbryt` är ett löfte som är klart när rutten har svarat.
 - **`onKlar` ropas en gång,** när jobbet blir klart medan raden syns.
+- **Tre fält till är valfria:**
+
+| Fält | Gör |
+|---|---|
+| `mataren` | Gör framsteget till `{ klara, alla, rad }`, och då ritas en mätare med talet bredvid i stället för raderna. Båda ligger utanför det som läses upp. Skärmläsaren får en mening när en, två och tre fjärdedelar är passerade. `null`: framsteget säger det inte |
+| `onSlut` | Ropas en gång när jobbet slutar medan raden syns, också när det misslyckades eller avbröts |
+| `felord` | Sidans egna ord för en felkod, när de i `texter/jobb.ts` är för allmänna |
 
 ## Steg 2, Docka
 
-Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syns hur kontrollen gick, och handstorleken när händerna inte kändes igen. Att granska och godkänna dockan kommer senare i etapp 6.
+Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syns hur kontrollen gick, och handstorleken när händerna inte kändes igen. Sist står kortet *Rörelserna*. Att granska och godkänna dockan kommer senare i etapp 6.
 
 `?dealer=<id>&fil=<id>`
 
@@ -157,6 +166,7 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 | `dockan.tsx` | Scenen, kontrollen, bilden som är kvar och valet av handstorlek |
 | `docksvaret.ts` | Jobbets sista framsteg som meningar, och hur det gick med bilderna. Ren kod |
 | `stilla.ts` | Ställningen utan rörelse: dockans egen hållning, på dealerns plats. Ren kod |
+| `rorelserna.tsx`, `rorelselaget.ts` | Kortet *Rörelserna*. `rorelselaget.ts` säger vad som står och ställer frågan till rutten, utan React. Se *Rörelserna* nedan |
 
 - **Dockan syns direkt,** ur filen som laddades upp, medan jobbet prövar den. När den har en version visas den lätta filen. En nekad fil visas aldrig.
 - **Handstorleken** skickas som samma fråga en gång till, med `handprofil`. Servern gör då ett nytt jobb, och adressen är densamma.
@@ -166,6 +176,32 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 - **Kontrollen läses bara när adressen har `fil`.** Länken i listan har den så länge dockan saknar version, så att den som väntar på en handstorlek går att hitta tillbaka till.
 - **Klickprovet läser** `data-docka` (`laddar`, `klar` eller `fel`) och `data-kontroll` (`pagar` eller `slut`). Det sista finns bara när adressen har `fil`.
 - **Vad sidan ritar** prövas utan webbläsare i `2-docka/prov/sidan.test.ts`. `oppnaSida` i `prov/rita.ts` kör en `page.tsx` i Node med en påhittad databas och ger texten som servern skickar. Den går att använda för andra sidor.
+
+### Rörelserna
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/dealrar/[id]/gor-klara`, med `{}` | `innehall.skriva` | Köar alla rörelser för dockans senaste version. Två tryck ger samma jobb. En docka med en person kräver grinden och personens ja |
+
+| Läge | Kortet säger | Knapp |
+|---|---|---|
+| Inget jobb än | Hur många som är klara | *Gör klara rörelserna*, eller *Gör om* när inget saknas |
+| Väntar eller pågår | *Rörelserna görs klara*, mätaren och *12 av 74* | *Avbryt* |
+| Det sista gick bra | *Alla 74 rörelser är klara.*, eller hur många som saknas, och hur många som inte gick att göra om | *Gör om* |
+| Avbrutet eller misslyckat, och några saknas | Hur många som är klara, och varför det inte gick | *Försök igen* |
+| *Gör om* avbrutet, och inget saknas | *Alla 74 rörelser är klara.*, som före trycket | *Gör om* |
+| *Gör om* misslyckat, och inget saknas | *Alla 74 rörelser är klara. Det gick inte att göra om alla.*, och varför | *Försök igen* |
+| Underkänd, eller utan den tunga filen | Hur många som är klara, och att de inte går att göra om | Ingen |
+| Listan är inte inlagd | Att rörelserna inte går att göra klara här än | Ingen |
+
+- **Utan version finns inget kort.**
+- **Alla tal kommer från servern.** *Alla är klara* läses ur de sparade raderna och sägs bara när inget saknas, aldrig för att jobbet heter klart. När jobbet slutar, och när servern har svarat på ett tryck, läses sidan om.
+- **En rörelse som inte gick att göra om** har sin gamla rad kvar och räknas som klar. Bara jobbets `gickInte` säger det. Den gröna bocken står när inget saknas och inget gick fel.
+- **Rutan som läses upp** finns hela tiden, tom medan jobbet går. Dölj den aldrig med `hidden`, för då läses inte slutet upp.
+- **Efter ett tappat svar läses sidan inte om,** för utan nät hade den försvunnit innan felet gick att läsa. Trycker någon igen blir det samma jobb.
+- **Alla tre knapparna ställer samma fråga.** Jobbet räknar bara ut det som saknas eller har ändrats, och *Gör om* säger det.
+- **Försvinner knappen som har fokus** tar kortet fokus, så att den som använder tangentbord är kvar.
+- **Orden** står i `texter/rorelserna.ts`, och `2-docka/prov/rorelserna.test.ts` ritar varje läge. Klickprovet söker på samma ord.
 
 ## Steg 3, Rörelser
 

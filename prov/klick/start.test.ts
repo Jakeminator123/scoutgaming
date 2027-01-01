@@ -51,6 +51,18 @@ test('med spelen stoppar en ofullständig dockmapp starten före bygget, och uta
   await assert.rejects(starta(false), framTillBygget);
 });
 
+test('--paket är en mapp, och en som inte finns stoppar starten före bygget med en mening utan sökvägen', async (t) => {
+  assert.deepEqual(lasFlaggor(['--paket', 'paketet', '--utan-bygge']), { bygg: false, medSpel: false, paket: 'paketet' });
+  for (const fel of [['--paket'], ['--paket', '--med-spel']]) assert.throws(() => lasFlaggor(fel), /--paket ska ha en mapp efter sig/, fel.join(' '));
+  assert.throws(() => lasFlaggor(['--paketet', 'paketet']), /--paketet finns inte\. Välj bland .*--paket,/);
+
+  const paket = await mkdtemp(join(tmpdir(), 'scout-paket-'));
+  t.after(() => rm(paket, { recursive: true, force: true }));
+  const starta = (mapp: string): Promise<unknown> => startaAllt({ paket: mapp, avbryt: AbortSignal.abort() });
+  await assert.rejects(starta(join(paket, 'finns-inte')), { message: 'Mappen i --paket finns inte.' });
+  await assert.rejects(starta(paket), { name: 'AbortError' });
+});
+
 test('utskriften säger var båda lobbyerna är, och hur de fylls när de är tomma', () => {
   const igang = { adress: 'http://localhost:4440', konton: [{ namn: 'prov', losenord: 'hittepå', vad: 'Scout' }], filer: { provbord: true, provrum: true, provdocka: true } };
   for (const medSpel of [false, true]) {
