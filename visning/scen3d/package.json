@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./tillbehorslista": "./tillbehorslista.ts"
+    "./tillbehorslista": "./tillbehorslista.ts",
+    "./inspelning": "./inspelning.ts"
   },
   "dependencies": {
     "@scout/innehall-bakgrunder": "0.0.0",

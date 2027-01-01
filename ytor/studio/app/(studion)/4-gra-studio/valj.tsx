@@ -72,7 +72,7 @@ function Bakgrunderna({ val, bakgrunder, andra }: { val: Scenval; bakgrunder: Ut
 const lista = (rader: readonly { readonly id: string; readonly namn: string }[]) => rader.map(({ id, namn }) => ({ varde: id, namn }));
 
 /** Filmdealrarna, och överst valet utan dealer. Listan finns när den första är skapad i steg 1. */
-function Filmdealrarna({ val, filmdealrar, andra }: { val: Scenval; filmdealrar: Utbud['filmdealrar']; andra: Andra }) {
+function Filmdealrarna({ val, filmdealrar, andra, om }: { val: Scenval; filmdealrar: Utbud['filmdealrar']; andra: Andra; om: string }) {
   if (filmdealrar.length === 0) return null;
   return (
     <Rullista
@@ -80,15 +80,17 @@ function Filmdealrarna({ val, filmdealrar, andra }: { val: Scenval; filmdealrar:
       val={[{ varde: 'film', namn: ord.baraEgna }, ...lista(filmdealrar)]}
       valt={val.dealer}
       onByt={(dealer) => andra({ dealer })}
-      hjalp={val.dealer === 'film' ? undefined : ord.filmdealernsKlipp}
+      hjalp={val.dealer === 'film' ? undefined : om}
     />
   );
 }
 
 const DEALRAR = DEALERSLAG.map(({ id }) => ({ varde: id, namn: ord.dealrar[id] }));
 
-/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `omDockan` är raden under Docka, och `provaFilm` visas under Film. */
-export function Valj({ val, utbud, andra, omDockan, provaFilm }: { val: Scenval; utbud: Utbud; andra: Andra; omDockan: string; provaFilm: ReactNode }) {
+type Valjs = { val: Scenval; utbud: Utbud; andra: Andra; omDockan: string; omFilmdealern: string; provaFilm: ReactNode };
+
+/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `omDockan` är raden under Docka, `omFilmdealern` den under en vald filmdealer, och `provaFilm` visas under Film. */
+export function Valj({ val, utbud, andra, omDockan, omFilmdealern, provaFilm }: Valjs) {
   // En vald filmdealer är också film. Då står dess id i valet.
   const film = val.dealer !== 'docka';
   // En länk med en annan sko eller slask ska inte gömma det.
@@ -99,7 +101,7 @@ export function Valj({ val, utbud, andra, omDockan, provaFilm }: { val: Scenval;
         <Segment etikett={ord.valjDealer} val={DEALRAR} valt={film ? 'film' : 'docka'} onByt={(dealer) => andra({ dealer })} />
         {film ? (
           <div className="mt-6 flex min-w-0 flex-col gap-6">
-            <Filmdealrarna val={val} filmdealrar={utbud.filmdealrar} andra={andra} />
+            <Filmdealrarna val={val} filmdealrar={utbud.filmdealrar} andra={andra} om={omFilmdealern} />
             {provaFilm}
           </div>
         ) : null}

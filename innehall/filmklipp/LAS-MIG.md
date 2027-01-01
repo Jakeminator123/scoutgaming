@@ -15,8 +15,9 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./matning` | `hoppMellan` säger hur mycket två rutor skiljer sig, med det gröna för sig. `upprepadeRutor` räknar upp rutorna i ett klipp som står stilla fast källan rör sig |
 | `./kortfoljd` | `kortUrFilm` räknar ut hur samma film ger ett kort till ett annat mål: rörelsen, kortspåret och hur långt handen ska flyttas i varje ruta |
 | `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
+| `./maskbild` | `maskbild` gör en ritad ruta utan bakgrund till bilden på svart med masken under |
 | `./uppgift` | `somUppgift` gör ett klipp till det som `passar` i [rorelsescheman](../rorelsescheman/LAS-MIG.md) prövar mot ett kort |
-| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är, se [Lagringen](#lagringen). Bara för servern |
+| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är. `sparaFilmdealerversion`, `godkannFilmdealerversion`, `filmdealernKlar` och `lasFilmdealrarnasKlipp` sparar och läser en filmdealers klipp. Se [Lagringen](#lagringen). Bara för servern |
 | `./filmuppgifter` | `filmuppgifter` säger vad som ska filmas för en dealer, och vad som redan finns, räknas fram eller ingår i något annat |
 | `./tagningsplan` | `planeraTagningar` lägger uppgifterna i så billiga tagningar som den hittar |
 | `./tagningspris` | `prisFor` räknar priset för en tagning och `summera` lägger ihop flera, i hela tal |
@@ -112,7 +113,7 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 - En skugga som ligger still hela tagningen och är svagare än omkring en femtedel, eller når bildens kant, syns bara i sin kant eller inte alls.
 - Är skärmen i skugga i mer än fyra femtedelar av det som syns räknas skuggan som rutans ljus.
 
-**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så friläggningen skriver den genom samma kurva baklänges. Kurvan står i `maskkurva.ts`, åt båda hållen, och är ingen dörr. `frilagg.ts` och `flytta-hand.ts` delar den. Ändras kurvan i den ena mappen ändras den i den andra och i `prov/frilagg.test.ts`.
+**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så friläggningen skriver den genom samma kurva baklänges. Kurvan står i `maskkurva.ts`, åt båda hållen, och är ingen dörr. `frilagg.ts`, `flytta-hand.ts` och `maskbild.ts` delar den. Ändras kurvan i den ena mappen ändras den i den andra och i `prov/frilagg.test.ts`.
 
 `gront.ts` säger när en punkt är grön. `frilagg.ts` och `matning.ts` delar den, och den är ingen dörr.
 
@@ -131,7 +132,7 @@ Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat 
 
 ## Lagringen
 
-`lasFilmuppgift` svarar null när klippet saknas, hör till en annan dealer eller har en beställning som gäller en annan dealer. Databasen har ingen regel för det sista, så den som sparar ett filmklipp ska också pröva det. Ett klipp utan beställning går igenom. Skrivningen av klippen finns inte än.
+`lasFilmuppgift` svarar null när klippet saknas, hör till en annan dealer eller har en beställning som gäller en annan dealer. Databasen har ingen regel för det sista, så den som sparar ett filmklipp ska också pröva det. Ett klipp utan beställning går igenom.
 
 **En tagning** är en rad i `studio.film_takes`, en rad per bild i `studio.film_take_stills` och en rad per version av snitten i `studio.film_take_cuts`. Ingen av dem ändras efteråt, utom att en tagning kan tas bort.
 
@@ -146,6 +147,19 @@ Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat 
 - **Filerna kan visa ett ansikte.** De är av slaget `filmklipp`, ligger i det privata lagret och bär dealerns person. Annars blir det `ogiltigt`.
 - `saknas` betyder att dealern, tagningen eller filen inte finns eller är borttagen, eller att beställningen gäller en annan dealer. Raderas personen blir det `ogiltig_data`, ur databasens egen spärr. Inget fel bär ett värde.
 - Det gröna har högst 4 096 fält, som ryms i databasens 65 536 tecken.
-- `studio.film_clips` har plats för tagningen, snittets version och ledets nummer. Ingen dörr fyller dem än.
+- `studio.film_clips` har plats för tagningen, snittets version och ledets nummer. Ingen dörr fyller dem än, inte heller `sparaFilmdealerversion`.
+
+**En filmdealers version** är en rad i `studio.film_dealer_versions`, en rad per klipp i `studio.film_clips` och klippens ordning i `studio.film_dealer_clips`.
+
+| Gör | Roll | Gäller |
+|---|---|---|
+| `sparaFilmdealerversion` | `studio` | Versionen sparas med sina klipp, alla som förval, och väntar på granskning. Samma innehåll en gång till ger `fanns`. Något annat på samma version, eller på ett klipp som finns, ger `inaktuell` |
+| `godkannFilmdealerversion` | `studio` | Godkänner en version som väntar. Dealerns status ändras inte: den äger `innehall/dockor` |
+| `filmdealernKlar` | `studio` | Säger om versionen är godkänd, och inget om filerna |
+| `lasFilmdealrarnasKlipp` | `studio` | Förvalen i varje filmdealers högsta godkända version, som `Dealerklipp` med filernas platser i lagret. Det som är spärrat, underkänt, raderat eller tillbakadraget är inte med |
+
+- Filmen och kortspåret är två filer av slaget `filmklipp`, och båda ligger i det **publika** lagret. En privat fil ger `ogiltigt`. Tagningen som klippen är kapade ur är privat.
+- En ändring blir en ny version. Ett klipp ur en tidigare version får vara med igen när det är samma klipp.
+- **Är dockan filmad** pekar ledet i tagningens snitt på den bakade filens SHA-256, eftersom en hel giv följer två av paketets filmer. `lageMotListan` känner inte igen den och svarar aldrig `passar`.
 
 Inga filmer ligger i Git: proven bygger sina egna i minnet. Proven av lagringen kräver provdatabasen, så `npm run prov` utan mapp hoppar över paketet. Kör `node verktyg/prov.ts innehall/filmklipp`.

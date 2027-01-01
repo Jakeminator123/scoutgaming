@@ -58,6 +58,7 @@ export type {
 export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
 export { matGront, matMask, TOLERANS } from './nyckel.ts';
+export { type Filmdealer, type Filmdealerled, filmlandningar, type Filmrorelse, skapaFilmdealer } from './filmdealer.ts';
 
 /** Läggs en gång före filmens eller dockans start, så att det första kortet inte får bilden att hacka. */
 const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };

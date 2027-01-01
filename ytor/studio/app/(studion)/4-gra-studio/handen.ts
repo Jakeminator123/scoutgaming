@@ -1,14 +1,15 @@
 // En hel hand, utan React. Servern avgör varje kort och utfallet och lämnar ett steg i taget, så det dolda kortet finns inte här
 // före steget där det vänds. Här väljs bara hur det visas: en rörelse som saknas, är trasig eller hänger stoppar aldrig handen.
 //
-// Klockan, hämtningen och dockan skickas in. Förlagan är prov/klick/sida/handen.ts.
+// Klockan, hämtningen och dockan skickas in. Förlagan är prov/klick/sida/handen.ts. Det som står om dockan gäller också filmdealern,
+// i filmhanden.ts: då är rörelsen en film i stället för en bakad fil.
 import type { Bakning } from '@scout/innehall-rigg/bakfil';
 import { avgjord } from '@scout/spel-blackjack-klient';
 import { type Steg, valjRorelser } from '@scout/spel-blackjack-klient/valj-rorelse';
-import type { Bordskort, Docka, Dockled, Uppspelare } from '@scout/visning-scen3d';
+import type { Bordsbild, Bordskort, Docka, Dockled, Uppspelare } from '@scout/visning-scen3d';
 import type { Provrundsbegaran, Provrundssvar } from '../../../provrundsrutter.ts';
 import type { Handlage, Handled, Handrad, Handval, Provhandval } from './handtyper.ts';
-import { landningarna, type Ljud } from './ljud.ts';
+import { type Landning, landningarna, type Ljud, ljudetAv } from './ljud.ts';
 
 /** Så länge väntar handen på dockan, i ms. Kommer hon senare är hon med från nästa steg. */
 const DOCKANS_TID = 10_000;
@@ -38,14 +39,23 @@ export type Handscen = {
   stoppa(): void;
 };
 
-export type Handdelar = {
+/** Ett led att spela. `R` är det som hämtas till ett klipp: dockans bakade fil, eller en film. */
+export type Handensled<R> = Steg<Handrad> & { readonly bakning: R | null };
+
+/** Den som spelar leden. `landningar` är rutorna där korten landar, för ljudet. Utan den räknas de som dockans. */
+export type Handdealer<R> = Pick<Docka, 'stall' | 'ruta' | 'rutor'> & {
+  spela(led: readonly Handensled<R>[], val: { readonly bord: Bordsbild; klar(): void }): void;
+  landningar?(led: readonly Handensled<R>[]): readonly Landning[];
+};
+
+export type Handdelar<R = Bakning> = {
   /** Null när dockan inte går att hämta. Frågas en gång per hand. */
-  readonly docka: () => Promise<Docka | null>;
+  readonly docka: () => Promise<Handdealer<R> | null>;
   readonly lagg: Uppspelare['lagg'];
   /** Null när servern inte svarar eller nekar. */
   readonly steg: (begaran: Provrundsbegaran, avbrott: AbortSignal) => Promise<Provrundssvar | null>;
   /** Null när filen saknas eller är trasig. */
-  readonly rorelse: (fil: string, avbrott: AbortSignal) => Promise<Bakning | null>;
+  readonly rorelse: (fil: string, avbrott: AbortSignal) => Promise<R | null>;
   readonly rader: readonly Handrad[];
   /** Kör `gor` efter så många ms. Svaret avbryter. */
   readonly efter: (ms: number, gor: () => void) => () => void;
@@ -55,23 +65,22 @@ export type Handdelar = {
 
 export const TOM_HAND: Handlage = { slag: 'tom', hand: null, steg: 0, kort: 0, led: [], utanDocka: false, utfall: [] };
 
-type Spelled = Steg<Handrad> & { readonly bakning: Bakning | null };
 /** Ett stegs led, och korten som ligger när det första börjar. */
-type Plan = { readonly kort: readonly Bordskort[]; readonly led: readonly Spelled[] };
+type Plan<R> = { readonly kort: readonly Bordskort[]; readonly led: readonly Handensled<R>[] };
 
 /** Samma led i halv fart. Bara när och hur fort det syns ändras, aldrig ett kort. */
 export const iHalvFart = <L extends { readonly tidigast: number; readonly fart: number }>(led: L): L =>
   ({ ...led, tidigast: led.tidigast * 2, fart: led.fart / 2 });
 
 /** Korten efter ett led. Det som tas försvinner först: ett vänt kort tas och läggs igen. */
-const efterLedet = (kort: readonly Bordskort[], { lagger, tar = [] }: Dockled): readonly Bordskort[] =>
+const efterLedet = (kort: readonly Bordskort[], { lagger, tar = [] }: Pick<Dockled, 'lagger' | 'tar'>): readonly Bordskort[] =>
   [...kort.filter(({ id }) => !tar.includes(id)), ...(lagger ? [lagger] : [])];
 
 /** Momenten som bara flyttar handen till och från ett kort. */
 const VAGARNA: ReadonlySet<string> = new Set(['till-skon', 'fran-skon', 'dra-kort', 'hand-hem']);
 
 /** Ledet så som raden under Rundan visar det: rörelsens egen uppgift, annars det som skulle göras. */
-function visat({ klipp, moment, satt }: Spelled, medDocka: boolean): Handled {
+function visat({ klipp, moment, satt }: Steg<Handrad>, medDocka: boolean): Handled {
   if (klipp) return { handling: klipp.handling as Handled['handling'], mal: klipp.mal, satt, fil: klipp.fil };
   const { handling, mal } = moment.find((ett) => !VAGARNA.has(ett.handling)) ?? moment[0]!;
   // Utan docka glider inget kort.
@@ -84,9 +93,9 @@ const utfallet = ({ lage, presentation }: Provrundssvar): Handlage['utfall'] =>
     .map(({ box, utfall }) => ({ plats: 7 - box, utfall }))
     .toSorted((a, b) => a.plats - b.plats);
 
-export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorelse, rader, efter, ljud, vidLage }: Handdelar): Handscen {
+export function skapaHanden<R = Bakning>({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorelse, rader, efter, ljud, vidLage }: Handdelar<R>): Handscen {
   /** Rörelserna som har kommit, till nästa hand. En som inte kom står inte här, och hämtas då igen. */
-  const lasta = new Map<string, Bakning>();
+  const lasta = new Map<string, R>();
 
   const varje = (ms: number, gor: () => void): (() => void) => {
     let av = efter(ms, function igen() {
@@ -99,12 +108,12 @@ export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorel
   function borja(hand: Provhandval, val: Handval): Pick<Handscen, 'nasta' | 'stoppa'> {
     let lage: Handlage = TOM_HAND;
     let stoppad = false;
-    let docka: Docka | null = null;
+    let docka: Handdealer<R> | null = null;
     let ligger: readonly Bordskort[] = [];
     /** Går förbi det som handen väntar på just nu. En hämtning går inte att gå förbi. */
     let forbi = (): void => {};
     const borta = new Set(val.bort);
-    const kommer = new Map<string, Promise<Bakning | null>>();
+    const kommer = new Map<string, Promise<R | null>>();
     const hamtas = new Set<AbortController>();
 
     const visa = (nytt: Partial<Handlage>): void => {
@@ -142,7 +151,7 @@ export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorel
         stada = starta(klar);
       });
 
-    const rorelsen = (fil: string): Promise<Bakning | null> => {
+    const rorelsen = (fil: string): Promise<R | null> => {
       const redan = lasta.get(fil) ?? kommer.get(fil);
       if (redan) return Promise.resolve(redan);
       const den = inom(RORELSENS_TID, (avbrott) => rorelse(fil, avbrott)).then((bakning) => {
@@ -154,12 +163,12 @@ export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorel
       return den;
     };
 
-    const utanRorelser = (svar: Provrundssvar): Plan => {
+    const utanRorelser = (svar: Provrundssvar): Plan<R> => {
       const { bord, steg } = valjRorelser<Handrad>({ ...svar, rader: [], ligger });
       return { kort: bord.kort, led: steg.map((ett) => ({ ...ett, bakning: null })) };
     };
     /** Spelets eget val. Det görs om utan rörelserna som inte kom, och till sist utan någon. */
-    const valj = async (svar: Provrundssvar): Promise<Plan> => {
+    const valj = async (svar: Provrundssvar): Promise<Plan<R>> => {
       const { promise: forSent, resolve } = Promise.withResolvers<null>();
       const av = efter(VALETS_TID, () => resolve(null));
       try {
@@ -179,21 +188,21 @@ export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorel
     const lat = (vilket: 'kort' | 'vand'): void => {
       if (val.ljud) ljud[vilket]();
     };
-    const visaLeden = ({ led }: Plan, medDocka: boolean): void =>
+    const visaLeden = ({ led }: Plan<R>, medDocka: boolean): void =>
       visa({ slag: 'spelar', led: [...lage.led, ...led.map((ett) => visat(ett, medDocka))], utanDocka: !medDocka });
 
     /** Dockan spelar steget. Svaret är planen som spelades. */
-    const medDockan = async (den: Docka, svar: Provrundssvar): Promise<Plan> => {
+    const medDockan = async (den: Handdealer<R>, svar: Provrundssvar): Promise<Plan<R>> => {
       let plan = await valj(svar);
       if (stoppad || plan.led.length === 0) return plan;
       const halv = val.halvFart;
       let framme = (): void => {};
-      const starta = (): readonly Dockled[] => {
+      const starta = (): readonly Handensled<R>[] => {
         const led = halv ? plan.led.map(iHalvFart) : plan.led;
         den.spela(led, { bord: { kort: plan.kort }, klar: () => framme() });
         return led;
       };
-      let led: readonly Dockled[];
+      let led: readonly Handensled<R>[];
       try {
         led = starta();
       } catch {
@@ -208,7 +217,8 @@ export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorel
       }
       visaLeden(plan, true);
 
-      const landningar = landningarna(led).values();
+      // Bara dockan räknas här, och hennes rörelser är bakade.
+      const landningar = (den.landningar?.(led) ?? landningarna(led as readonly Dockled[])).values();
       let nasta = landningar.next().value;
       const lyssna = (): void => {
         for (; nasta && nasta.ruta <= den.ruta(); nasta = landningar.next().value) lat(nasta.ljud);
@@ -236,7 +246,7 @@ export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorel
     };
 
     /** Utan docka läggs varje kort när dess led hade börjat, och hela stegets tid väntas ut. */
-    const utanDocka = async (svar: Provrundssvar): Promise<Plan> => {
+    const utanDocka = async (svar: Provrundssvar): Promise<Plan<R>> => {
       const plan = utanRorelser(svar);
       const halv = val.halvFart;
       visaLeden(plan, false);
@@ -247,7 +257,8 @@ export function skapaHanden({ docka: hamtaDockan, lagg, steg: hamtaSteget, rorel
           efter(ett.tidigast, () => {
             kort = efterLedet(kort, ett);
             lagg({ kort });
-            for (const { ljud: vilket } of landningarna([ett])) lat(vilket);
+            const vilket = ljudetAv(ett);
+            if (vilket) lat(vilket);
           }));
         const { startAt, endAt } = svar.presentation;
         tiderna.push(efter((endAt - startAt) * (halv ? 2 : 1), klar));

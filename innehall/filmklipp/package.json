@@ -22,7 +22,8 @@
     "./tagningspris": "./tagningspris.ts",
     "./tagningsjobb": "./tagningsjobb.ts",
     "./stillbilder": "./stillbilder.ts",
-    "./foljdval": "./foljdval.ts"
+    "./foljdval": "./foljdval.ts",
+    "./maskbild": "./maskbild.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0",
