@@ -73,7 +73,7 @@ export async function lasUnderlaget(db: Las, sok: URLSearchParams): Promise<Unde
 
 /**
  * Filmmodellens gränser och rörelselistans takt. `forsok` är sökningens storlek: med färre försök blir planen för dagens lista
- * dyrare, och med fler tar den bara längre tid. Provet i prov/klick/startat/sidan/tagningsplanen.test.ts faller om listans takt ändras.
+ * dyrare, och med fler tar den bara längre tid. Provet i prov/klick/startat/studion/tagningsplanen.test.ts faller om listans takt ändras.
  */
 export const REGLER: Omit<Filmregler, 'stilla'> = {
   bilderPerSekund: 30, filmtakt: 24, minstSekunder: 3, hogstSekunder: 28, hogstBilder: 8, forsok: 50_000,

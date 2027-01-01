@@ -1,5 +1,5 @@
 // Varje rutt mot sin rad, kropparna som rutterna tar emot och vilken fil som får lämnas ut. Rutterna mot en riktig databas provas i
-// prov/klick/startat/sidan/uppladdningen.test.ts.
+// prov/klick/startat/studion/uppladdningen.test.ts.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

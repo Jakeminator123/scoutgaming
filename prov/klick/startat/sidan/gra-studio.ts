@@ -1,4 +1,4 @@
-// Hjälpen till klickprovet av den grå studion i studion.test.ts: väntar på scenen, läser bilden och går med tangentbordet.
+// Hjälpen till klickprovet av den grå studion i ../studion/gra-studion.test.ts, och till några andra: väntar på scenen, läser bilden och går med tangentbordet.
 // Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';

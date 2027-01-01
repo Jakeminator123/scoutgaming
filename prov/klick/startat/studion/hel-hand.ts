@@ -1,10 +1,10 @@
-// Stegen på en hel hand i den grå studion, till studion.test.ts: i samma öppna sida direkt efter klicka-kort.ts, med provdockan.
+// Stegen på en hel hand i den grå studion, till gra-studion.test.ts: i samma öppna sida direkt efter klicka-kort.ts, med provdockan.
 // Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { DOCKFILER } from '../../startprogram/filerna.ts';
-import { bilden, tabbaTill } from './gra-studio.ts';
-import { brister } from './lobbyn.ts';
+import { bilden, tabbaTill } from '../sidan/gra-studio.ts';
+import { brister } from '../sidan/lobbyn.ts';
 
 /** Den kortaste av serverns händer: given, avräkningen där dealern vänder, och insamlingen. En hand på plats 2. */
 const HANDEN = { namn: 'Dealern har blackjack', steg: 3, kort: 4, utfall: 'Plats 2: förlust' };

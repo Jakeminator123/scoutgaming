@@ -1,6 +1,7 @@
 // Spelarens väg genom den startade webben: lobbyn, registreringen och bordet: node verktyg/prov.ts prov/klick/startat/sidan
-// Resten av startprogrammet står i start.test.ts och studion.test.ts, som startar var sitt eget. De tre ligger bredvid varandra i
-// bokstavsordning, så att de hamnar i var sitt jobb i CI. Lösenorden finns bara i minnet, och inget fel får visa dem.
+// Resten av startprogrammet står i start.test.ts och i ../studion, i två filer. Var och en startar sitt eget. De två i den här
+// mappen ligger bredvid varandra i bokstavsordning, så att de hamnar i var sitt jobb i CI. Lösenorden finns bara i minnet, och
+// inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -32,7 +33,7 @@ import { menyn, provaHistoriken, provaProfilen } from './spelaren.ts';
 import { ANNANS_BORD, anslut, bordetFor, handslag } from './spelet.ts';
 import { provaUtseendet } from './utseendet.ts';
 
-/** Egna portar, så att start.test.ts, studion.test.ts och ett startprogram för hand kan köra samtidigt. Fem arbetskopior får plats. */
+/** Egna portar, så att de andra filerna som startar allt och ett startprogram för hand kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4490, 4495, 4500, 4505, 4510];
 const {
   igang, adress, scout, bolagets, pool, stangPool, SLAG, skicka, loggaInMed, kakaFor, oppna, arKlar, nyttFonster, iChrome, framme, loggaUt,

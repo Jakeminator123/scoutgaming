@@ -1,5 +1,5 @@
 // Räkningen bakom tagningsplanen, utan databas. Vem som får se den och vad som läses provas mot en riktig databas i
-// prov/klick/startat/sidan/tagningsplanen.test.ts, och sökningen och priset i innehall/filmklipp.
+// prov/klick/startat/studion/tagningsplanen.test.ts, och sökningen och priset i innehall/filmklipp.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
