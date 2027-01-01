@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Bordsfas } from '../bordsvy.ts';
 import {
-  byttaPlats, dialogEfter, type Dialoglage, type Dialogval, fokusEfter, harFler, harMer, knappnyckel, type Knappyta, nyDialog, oppnaKnappar, SPARR_MS, tarEmot,
+  bordetTarEmot, byttaPlats, dialogEfter, type Dialoglage, type Dialogval, fokusEfter, harFler, harMer, knappnyckel, type Knappyta, nyDialog, oppnaKnappar, SPARR_MS, tarEmot,
 } from '../fokus.ts';
 import type { Kommandolage } from '../spela.ts';
 import type { Konsolbild } from '../tryck.ts';
@@ -15,6 +15,15 @@ test('ett pektryck på en knapp som kom där en annan stod väntar i 400 ms, men
     assert.equal(tarEmot({ pekare: false, bytt: 1000, nu }), true);
   }
   assert.equal(tarEmot({ pekare: true, bytt: -Infinity, nu: 0 }), true, 'en knapp som aldrig har bytt plats');
+});
+
+test('när scenen kommer eller faller tar konsolen emot direkt, och bara rutorna väntar. Ett dialogbyte gäller båda', () => {
+  const tar = (iRutan: boolean, nu: number, { scenbyte = -Infinity, dialogbyte = -Infinity }, pekare = true): boolean => bordetTarEmot({ pekare, iRutan, scenbyte, dialogbyte, nu });
+  const [scenen, dialogen, bada] = [{ scenbyte: 1000 }, { dialogbyte: 1000 }, { scenbyte: 1000, dialogbyte: 1300 }];
+  assert.deepEqual([tar(false, 1000, scenen), tar(true, 1000, scenen), tar(true, 1000 + SPARR_MS - 1, scenen), tar(true, 1000 + SPARR_MS, scenen)], [true, false, false, true]);
+  assert.deepEqual([tar(false, 1000, dialogen), tar(true, 1000, dialogen), tar(false, 1000 + SPARR_MS, dialogen)], [false, false, true]);
+  assert.deepEqual([tar(false, 1000 + SPARR_MS, bada), tar(true, 1000 + SPARR_MS, bada)], [false, false], 'det senaste bytet gäller');
+  assert.equal(tar(true, 1000, bada, false), true, 'tangentbordet hålls aldrig tillbaka');
 });
 
 test('spärren gäller knappen som täcker en annans plats, också till en del, och ingen annan', () => {

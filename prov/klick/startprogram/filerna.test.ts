@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
-import { BORDSFIL, DOCKFILER, type LokalaFiler, medFiler, oppnaFiler, RUMSBILDER } from './filerna.ts';
+import { BORDSFIL, DOCKFILER, laggTillPublika, type LokalaFiler, medFiler, oppnaFiler, PUBLIKT, RUMSBILDER } from './filerna.ts';
 
 type Svar = { status: number; typ: string | undefined; kropp: Buffer };
 
@@ -78,6 +78,26 @@ test('bara de fasta adresserna svarar: .., kodade tecken, okända id:n och andra
   for (const metod of ['HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS']) assert.equal((await hamta(BORDSFIL, metod)).status, 404, metod);
   for (const vag of ['/', '/studio/4-gra-studio?bakgrund=venedig', '/lokala-filerna', '/x/lokala-filer/bord.glb', '/lokala-filer.txt']) {
     assert.deepEqual(await hamta(vag), { status: 299, typ: undefined, kropp: Buffer.from('vidare') }, vag);
+  }
+});
+
+test('det publika lagrets filer svarar med sin typ så snart de är tillagda, och allt annat under vägen ger 404', async (t) => {
+  const filer = await oppnaFiler();
+  const hamta = await oppna(t, filer);
+  const [id, avtryck] = ['0f9b1c1e-6a52-4a0e-9d2b-6f1f5f0c7a11', 'a'.repeat(64)];
+  const [docka, rorelse] = [`dockor/${id}/${avtryck}.glb`, `rorelser/${id}/${avtryck}.gz`];
+  assert.equal((await hamta(`${PUBLIKT}/${docka}`)).status, 404);
+
+  laggTillPublika(filer, [[docka, Buffer.from('dockan')], [rorelse, Buffer.from('rörelsen')]]);
+  assert.deepEqual(await hamta(`${PUBLIKT}/${docka}`), { status: 200, typ: 'model/gltf-binary', kropp: Buffer.from('dockan') });
+  assert.deepEqual(await hamta(`${PUBLIKT}/${rorelse}`), { status: 200, typ: 'application/gzip', kropp: Buffer.from('rörelsen') });
+  for (const vag of [
+    PUBLIKT, `${PUBLIKT}/`, `${PUBLIKT}/dockor`, `${PUBLIKT}/dockor/${id}`, `${PUBLIKT}/${docka}/`, `${PUBLIKT}/${docka}.gz`, `${PUBLIKT}//${docka}`,
+    `${PUBLIKT}/dockor/../${docka}`, `${PUBLIKT}/%64ockor/${id}/${avtryck}.glb`, `${PUBLIKT}/../../package.json`, `/lokala-filer/${docka}`,
+  ]) assert.equal((await hamta(vag)).status, 404, vag);
+
+  for (const path of ['bord.glb', `dockor/${id}/../${avtryck}.glb`, `dockor/${id}/${avtryck}.exe`, `rigg/${id}/${avtryck}.json`]) {
+    assert.throws(() => laggTillPublika(filer, [[path, Buffer.from('')]]), /inte är lagrets/, path);
   }
 });
 

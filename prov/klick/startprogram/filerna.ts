@@ -1,8 +1,10 @@
-// Bordets fil, rummens bilder och dockan med hennes rörelser på den egna datorn, framför fördelaren. De riktiga ligger aldrig i
-// Git: de läses ur tre mappar som den som startar pekar ut. Utan mapparna används provbordet, ritade provrum och provdockan.
+// Bordets fil, rummens bilder, dockan med hennes rörelser och den publika lagringens filer på den egna datorn, framför
+// fördelaren. De riktiga ligger aldrig i Git: de läses ur tre mappar som den som startar pekar ut. Utan mapparna används
+// provbordet, ritade provrum och provdockan.
 import { readFile, realpath } from 'node:fs/promises';
 import type { RequestListener } from 'node:http';
 import { crc32, deflateSync } from 'node:zlib';
+import { FILTYPER, lasFilsokvag } from '@scout/grund-filer/format';
 import { RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { oppnaDockmapp } from '../dockmappen.ts';
 import { inneIMappen, lasUtpekad } from '../paketet.ts';
@@ -14,26 +16,28 @@ const ROT = '/lokala-filer';
 export const BORDSFIL = `${ROT}/bord.glb`;
 export const RUMSBILDER = `${ROT}/rum/`;
 export const DOCKFILER = `${ROT}/docka/`;
+/** Webben får den här som FILVAG, och lägger till filens sökväg i det publika lagret. */
+export const PUBLIKT = `${ROT}/publikt`;
 
 export type Filmappar = {
   /** Mappen med bord.glb. */
   filer?: string | undefined;
   /** Mappen med rummens originalbilder. */
   bilder?: string | undefined;
-  /** Mappen med den lätta dockan och de bakade rörelserna, samma som provsidan tar. */
+  /** Mappen med den lätta dockan och de bakade rörelserna, samma som provsidan tar. Studions karta och Dealerbordet visar henne. */
   docka?: string | undefined;
 };
 export type LokalaFiler = {
-  /** Allt som lämnas ut utom rörelserna, efter hela adressen. */
-  svar: ReadonlyMap<string, { typ: string; innehall: Uint8Array }>;
-  /** Dockans rörelser, efter hela adressen. Provdockans görs först när de hämtas. */
+  /** Allt som lämnas ut utom rörelserna under DOCKFILER, efter hela adressen. Filer läggs bara till, också medan servern går. */
+  svar: Map<string, { typ: string; innehall: Uint8Array }>;
+  /** Dockans rörelser till studions karta, efter hela adressen. Provdockans görs först när de hämtas. */
   rorelser: ReadonlyMap<string, () => Promise<Uint8Array | null>>;
   provbord: boolean;
   provrum: boolean;
   provdocka: boolean;
 };
 
-async function oppnaMapp(mapp: string, flagga: string): Promise<string> {
+export async function oppnaMapp(mapp: string, flagga: string): Promise<string> {
   const rot = await realpath(mapp).catch(() => null);
   if (rot === null) throw new Error(`Mappen i ${flagga} finns inte.`);
   return rot;
@@ -69,6 +73,16 @@ export async function oppnaFiler({ filer, bilder, docka: dockmapp }: Filmappar =
     svar, rorelser: new Map([...rorelser].map(([namn, fil]) => [DOCKFILER + namn, fil])),
     provbord: filer === undefined, provrum: rot === null, provdocka: dockmapp === undefined,
   };
+}
+
+/** Lämnar ut filer ur det publika lagret, efter sökvägen där. En sökväg som lagret inte kan ha gett stoppar utläggningen. */
+export function laggTillPublika({ svar }: Pick<LokalaFiler, 'svar'>, filer: Iterable<readonly [path: string, innehall: Uint8Array]>): void {
+  for (const [path, innehall] of filer) {
+    const slut = lasFilsokvag(path)?.filslut;
+    const typ = Object.keys(FILTYPER).find((ett) => FILTYPER[ett] === slut);
+    if (typ === undefined) throw new Error('En fil i det publika lagret har en sökväg som inte är lagrets.');
+    svar.set(`${PUBLIKT}/${path}`, { typ, innehall });
+  }
 }
 
 /** Svarar på de fasta adresserna och ger 404 på allt annat under dem. Resten går vidare. Adressen blir aldrig ett filnamn. */

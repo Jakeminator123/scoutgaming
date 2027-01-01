@@ -192,13 +192,13 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | `app/spelbolag/spelval.ts` | Det som följer dealern, det som skickas, kortet i lobbyn och försöken. Utan React |
 | `app/spelbolag/spelval.tsx`, `valbild.tsx` | Formuläret, och bilden i ett val |
 | `app/spelbolag/publicera.ts` | Enda vägen i webben till ett nytt spel och en ny version |
-| `delar/lager.ts` | Filens adress. Lagrets värd är inte känd i webben än, så bordets filt och bakgrundens färg ritas i stället för bilden |
+| `delar/lager.ts` | Filens adress. `lageradress` känner inte till lagrets värd, så bordets filt och bakgrundens färg ritas i stället för bilden. Bordets scen använder `lasLager`, se *Spelbordet* |
 
 - **Bakgrund, bord och namn följer dealern** tills bolaget har ändrat dem. Scenens egna skickas som `null`.
 - **Nyckeln** i begäran är ny för varje försök, utom efter ett oklart svar (`okant` och `lagring`). Då är fälten låsta, och *Försök igen* skickar exakt samma begäran, så att det aldrig blir två spel. Låset släpper vid ett nej som visar att spelet inte finns (`AVGJORT` i `spelval.ts`).
 - **Gränserna** skickas som nivåns nyckel, aldrig som belopp. Sidan läser bara `@scout/spel-blackjack/kontrakt/`, aldrig `./spelbord`.
 - **En dealer med flera scener** får den första som klarar prövningen. Klarar ingen den står dealern i text under raden och går inte att välja. En stillbild är märkt *Utan dealer än*.
-- **Lobbyn och bordet visar inte valen än,** och det står vid kortet. Den PR som ritar dem stryker `lobbyn.rad` i `texter/spelbolag/nytt.ts`.
+- **Lobbyn visar inte valen än,** och bordet bara när det finns ett lager. Det står vid kortet. Den PR som ritar dem stryker `lobbyn.rad` i `texter/spelbolag/nytt.ts`.
 - **Efter ett ja** öppnas *Era spel* med `?utlagt=<spelets adress>`, och överst står att spelet är öppet, med en länk till lobbyn. Sidan visar bara ett öppet spel som den själv har läst (`utlagt` i `spelen.ts`).
 
 ## Ändra ett spel
@@ -308,7 +308,14 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 - Ingen `loading.tsx` här heller, av samma skäl som i lobbyn.
 - Bordet och raden under det är på spelets språk, beskeden på besökarens.
 - `bordet.tsx` väljer klienten ur `spelklienter.ts`. **En ny speltyp är en rad där**, med `lazy`, så att ett bord bara hämtar sitt eget spel. `prov/spelklienter.test.ts` jämför raderna med speltyperna och med mapparna `spel/*/klient`.
-- Bordet är platt: `scen` är alltid `null` tills sidan läser scenen.
+
+**Scenen bakom bordet**
+
+- `lasBordsstart` ger scenens id, version och bolagets val av bakgrund och bord, ur spelets version. De stannar på servern: bara den färdiga scenen går till webbläsaren.
+- `bordsscen.ts` läser scenen med `lasKalla`, i `rita`, alltså efter prövningen av spelaren. Anropa den aldrig i sidans egen läsning: där fäller ett fel hela sidan.
+- **`null` är platt bord,** och bordet går att spela som vanligt. Det blir det utan lager (då ställs ingen fråga), när scenen inte går att visa, när läsningen faller och när den tar mer än 2 sekunder. De två sista ger en rad i loggen.
+- `lasLager` i `delar/lager.ts` säger var filerna ligger, ur `FILVARD` eller `FILVAG`. Bara filer i det publika lagret får en adress.
+- `hamtaScen` svarar `null`: scenen från öppningen gäller hela besöket, också när bolaget lägger ut en ny version.
 
 ## Inställningar
 
@@ -318,6 +325,8 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 | `PUBLIK_ADRESS` | Webbens egen adress | Som ovan, och hälsan säger `klar: false` |
 | `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` | Vägen till spelservern | Produktionens bygge stannar, se nedan. Annars saknas bara spelet |
 | `INGRESS_LAGE` | `lokalt` när webben och spelservern går på den egna datorn, se [ingressen](../../grund/ingress/LAS-MIG.md). Sätts aldrig i molnet | Som vanligt: bara adresser på nätet godtas |
+| `FILVARD` | Det publika lagrets värd, utan `https://`, samma som i studion. Bordets scen hämtar sina filer där | Bordet är platt. Ett trasigt värde räknas som inget |
+| `FILVAG` | En väg på den egna adressen i stället för lagret, till exempel `/lokala-filer/publikt`. Gäller bara när `INGRESS_LAGE` är `lokalt`, och bara utan `FILVARD` | Som ovan |
 | `STUDIO_ADRESS` | Studions egen adress, med `https://` och utan snedstreck sist. Sätts sist, när studion svarar | Studion är inte öppen. Resten fungerar |
 
 - **Inloggningen kräver de två första, i webbens miljö på servern.** `PUBLIK_ADRESS` ska vara exakt den adress som besökaren använder, med `https://` och utan snedstreck sist. Är den en annan svarar inloggningen nej fast hälsan är grön. Databasen ska ha schemat och Scouts första konto.
@@ -334,6 +343,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 
 - `proxy.ts` sätter `Content-Security-Policy` på varje svar utom studions, med en ny nonce varje gång. Reglerna räknas ut i `visning/utseende/csp.ts`. Lägg aldrig en till i `next.config.ts`: där står bara de fyra andra säkerhetsrubrikerna.
 - Bara ett spelbords adress får kanalens värd i regeln, `wss:` till värden i `PUBLIK_ADRESS`: äldre Safari räknar inte in den i `'self'`. Regeln hör till sidan som laddades, så gå till ett bord med en vanlig länk, aldrig med Nexts `Link`.
+- Bara ett spelbords adress får det som 3D behöver (`blob:` och `'wasm-unsafe-eval'`) och lagrets värd, och bara när `lasLager` ger ett lager. Annars är regeln som på de andra sidorna.
 - Next sätter noncen på sina egna skript, och det går bara när sidan ritas per anrop. Därför läser layouten, `oppenSida` och `skyddadSida` huvudena. Bygget ska inte märka någon sida som statisk.
 - Ett eget `<script>` utan nonce stoppas. Stilar får skrivas direkt, för dialogen och rullistan gör det.
 - `frame-ancestors 'self'` hindrar en annan sajt från att visa våra sidor i en ram och lura någon att trycka på knapparna.

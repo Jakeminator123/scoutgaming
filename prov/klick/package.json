@@ -32,6 +32,8 @@
     "@scout/grund-filer": "0.0.0",
     "@scout/innehall-personer": "0.0.0",
     "@scout/spel-blackjack-klient": "0.0.0",
-    "@scout/visning-klippvaljare": "0.0.0"
+    "@scout/visning-klippvaljare": "0.0.0",
+    "@scout/innehall-dockor": "0.0.0",
+    "@scout/innehall-rorelsescheman": "0.0.0"
   }
 }
