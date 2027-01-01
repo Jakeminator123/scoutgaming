@@ -16,6 +16,7 @@ Prov som spelar en hel hand genom hela kedjan: webbens signering, realtidskanale
 | `historiken.test.ts` | En vunnen och en förlorad hand mot det som sidan Historik läser, med webbens egen fil, spelarens kaka och kedjans klocka |
 | `pausen.test.ts` | Bolaget pausar spelet mitt i en runda och öppnar det igen: nekat val, stängd anslutning, en enda avräkning och ingen ny runda under pausen. Ett fall |
 | `rapporten.test.ts` | En vunnen, en förlorad och en lika hand hos Bolag A och en hand hos Bolag B, mot bolagets rapport, chefens rapport och översikten: samma tal som i `play.settlements` och `play.ledger`. En pågående hand räknas inte |
+| `rorelsen.test.ts` | *En rörelse ändrar aldrig pengar*: samma sko tre gånger, utan scen, med en hel och med en som kastar och hänger. Saldo, journal, avräkning och kvitton är samma rader |
 | `sparren.test.ts` | En spelare spärras mitt i en hand, och en gång till med bara insatsen lagd: klockan spelar klart, handen avgörs en gång och nya insatser nekas |
 | `stangningen.test.ts` | Chefen pausar spelet, stänger bolaget eller tar bort ett av dem mitt i en given hand: draget nekas, klockan avgör handen en gång, och varken en insats eller en hand håller kontot kvar. Läser bordets rad i databasen, för ingen släpps in för att titta på ett stängt spel |
 
@@ -63,6 +64,16 @@ Fixturen har två spelare hos Bolag A, så `fullt-bord.test.ts` lägger till en 
 `delat-bord.test.ts` läser facit ur databasen när korten är givna: varje kort efter sin plats i skon, också de som inte är dragna. Sedan söks varje ram igenom. Ett kort får bara stå på en plats som skon har dragit, och kortet på den dolda platsen får bara stå i presentationen när alla har spelat.
 
 Kvittot `me.lastSettlement` prövas för sig. Det bär den bokförda rundans kort, också dealerns dolda, och står kvar under nästa runda, som kan dras ur en annan sko. Det jämförs därför med facit för sin egen runda, och får aldrig gälla en runda som pågår.
+
+## Scenen och pengarna
+
+`rorelsen.test.ts` spelar samma hand, med en dubbling och en delning, mot var sin databas. Scenspelaren är klientens riktiga och hör till samma bord som trycken. Ritytan, dockan och de bakade filerna är påhittade i provet, för 3D-koden går inte att köra utan webbläsare.
+
+- **Det som jämförs** är hela rader ur `play.players`, `play.ledger`, `play.settlements`, `play.wallet_reservations` och `play.table_receipts`. Bara id:n, tider och avtryck är borttagna. Får en tabell en ny kolumn är den med av sig själv: är den ny varje gång läggs den till bland de borttagna.
+- **Varje tryck** ska skickas i samma stund som det görs, vad scenen än håller på med.
+- **Sett falla:** när klientens `tryck` väntade på att dealern skulle synas kom det första trycket aldrig i väg i den trasiga scenen.
+
+Så spelar ägaren samma sak själv: [Spela vid Dealerbordet](../klick/LAS-MIG.md#spela-vid-dealerbordet).
 
 ## Det mappen aldrig gör
 

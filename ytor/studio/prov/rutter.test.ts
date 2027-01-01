@@ -8,10 +8,12 @@ import { pathToFileURL } from 'node:url';
 import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
 import type { Personlage } from '@scout/innehall-personer/format';
+import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { lasNyDealer } from '../app/api/dealrar/indata.ts';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
 import { lasUtlamnad } from '../app/api/filregler.ts';
 import { lasNyPerson, lasRadering, lasSamtycke } from '../app/api/personer/indata.ts';
+import { provrundan } from '../app/api/provrunda/indata.ts';
 import type { Ruttrad } from '../app/api/ruttrad.ts';
 import { lasLage, lasNyScen, lasSparning } from '../app/api/scener/indata.ts';
 import { TILLATNA } from '../filrutter.ts';
@@ -153,4 +155,17 @@ test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma s
   // Fel form och okänt id.
   for (const id of ['', 'x', ID.toUpperCase().replace('8', 'A')]) await assert.rejects(lasUtlamnad(med('dockor'), id), saknas, id);
   await assert.rejects(lasUtlamnad({ query: async () => ({ rows: [] }) } as unknown as Las, ID), saknas);
+});
+
+test('kroppen till provrundan har exakt en hand som finns och ett steg som handen har', () => {
+  for (const { id: hand, antalSteg } of PROVHANDER) {
+    for (let steg = 1; steg <= antalSteg; steg++) assert.deepEqual(provrundan({ steg, hand }), { hand, steg });
+    for (const steg of [0, -1, antalSteg + 1, 1.5, NaN, Infinity, '1', null, [1]]) assert.equal(provrundan({ hand, steg }), null, `${hand} ${String(steg)}`);
+  }
+  const ratt = { hand: PROVHANDER[0]!.id, steg: 1 };
+  const trasiga: unknown[] = [
+    null, [], {}, 'vinst', { hand: ratt.hand }, { steg: 1 }, { ...ratt, startAt: 0 }, { ...ratt, kort: 'A' }, { ...ratt, hand: '' }, { ...ratt, hand: null },
+    { ...ratt, hand: [ratt.hand] }, { ...ratt, hand: 'constructor' }, { ...ratt, hand: PROVHANDER[0]!.namn }, { ...ratt, hand: `${ratt.hand} ` },
+  ];
+  for (const ra of trasiga) assert.equal(provrundan(ra), null, JSON.stringify(ra));
 });

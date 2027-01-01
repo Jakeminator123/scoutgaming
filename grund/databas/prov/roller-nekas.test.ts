@@ -348,6 +348,34 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
     assert.deepEqual((await db.som('studio').query(godkann)).rows, [{ review: 'approved' }]);
   });
 
+  await t.test('tagningen: dealerworkern lägger till filerna, studion sparar snitt, ett klipp och borttagningen, aldrig tvärtom', async () => {
+    const [worker, studio] = [db.som('dealerworker'), db.som('studio')];
+    const [take_id, original, dockfilm, bild] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    for (const id of [original, dockfilm, bild]) {
+      await laggIn(worker, 'studio.assets', { id, kind: 'filmklipp', store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'video/mp4' });
+    }
+    const av = { created_by: ID.konton.scout };
+    const tagning = {
+      id: take_id, dealer_id: FILMDEALER, camera: 'kamera-1', table_shape: 'halvcirkel', method: 'genererad-dockfilm', quality: 'prov',
+      original_asset_id: original, processed_asset_id: dockfilm, frames: 240, fps: 24, width: 1280, height: 720, cards: 'syns-inte', measured: '{}', ...av,
+    };
+    const stillbild = { take_id, dealer_id: FILMDEALER, frame: 0, asset_id: bild };
+    const snitt = (version: number): Record<string, unknown> => ({ take_id, dealer_id: FILMDEALER, version, cuts: '{}', ...av });
+    const taBort = 'UPDATE studio.film_takes SET removed_at = now(), removed_by = $2 WHERE id = $1';
+
+    await assert.rejects(laggIn(studio, 'studio.film_takes', tagning), { code: NEKAD });
+    await assert.rejects(laggIn(worker, 'studio.film_takes', { ...tagning, removed_at: '2026-01-01', removed_by: ID.konton.scout }), { code: NEKAD });
+    await laggIn(worker, 'studio.film_takes', tagning);
+    await assert.rejects(laggIn(studio, 'studio.film_take_stills', stillbild), { code: NEKAD });
+    await laggIn(worker, 'studio.film_take_stills', stillbild);
+    await laggIn(worker, 'studio.film_take_cuts', snitt(1));
+    await laggIn(studio, 'studio.film_take_cuts', snitt(2));
+    await nyttKlipp(studio, randomUUID(), { take_id, cut_version: 2, cut_position: 1, original_asset_id: original, processed_asset_id: dockfilm });
+    await assert.rejects(worker.query(taBort, [take_id, ID.konton.scout]), { code: NEKAD });
+    await studio.query(taBort, [take_id, ID.konton.scout]);
+    assert.deepEqual((await studio.query('SELECT removed_by FROM studio.film_takes WHERE id = $1', [take_id])).rows, [{ removed_by: ID.konton.scout }]);
+  });
+
   const person_id = randomUUID();
   const personfil = (id: string, person: string | null): Record<string, unknown> =>
     ({ id, kind: 'personer', store: 'blob', path: `prov/${id}`, sha256: HEX64, bytes: 1, content_type: 'image/webp', person_id: person });

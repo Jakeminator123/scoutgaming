@@ -8,9 +8,10 @@ import { rutnummer } from './skarm.ts';
 import type { Kommandolage } from './spela.ts';
 import { type Bordstexter, felord } from './texter.ts';
 import type { Markval, Tryck } from './tryck.ts';
+import { Utseende, type Utseendet } from './Utseende.tsx';
 
-/** Det varje del av konsolen får. vidTryck gör inget medan ett annat tryck är på väg. */
-export type Konsoldel = Readonly<{ bild: Bordsbild; kommando: Kommandolage; ansluten: boolean; ord: Bordstexter; vidTryck(t: Tryck): void }>;
+/** Det varje del av konsolen får. vidTryck gör inget medan ett annat tryck är på väg. utseende är bara bild, och går aldrig den vägen. */
+export type Konsoldel = Readonly<{ bild: Bordsbild; kommando: Kommandolage; ansluten: boolean; ord: Bordstexter; vidTryck(t: Tryck): void; utseende?: Utseendet | null }>;
 /** Konsolen håller reda på dialogen, för den stänger den, spärrar pektrycken och tar hand om fokus. */
 type Dialogdel = Konsoldel & Readonly<{ dialog: Dialoglage | null; vidDialog(val: Dialogval | null): void }>;
 
@@ -92,7 +93,7 @@ function Dialogknapp({ tryck, children, del: { bild, kommando, vidTryck }, onCli
   );
 }
 
-/** Påfyllningen, pausen med sin fråga, och Lämna bordet. */
+/** Påfyllningen, pausen med sin fråga, Lämna bordet, och sist bakgrunden och bordet. */
 export function Mer(del: Dialogdel): ReactElement | null {
   const { bild, kommando, ansluten, ord, vidTryck, dialog, vidDialog } = del, { konsol, valuta, sprak } = bild;
   if (!ansluten || !harMer(konsol)) return null;
@@ -107,6 +108,7 @@ export function Mer(del: Dialogdel): ReactElement | null {
           {konsol.paus ? <Dialogknapp tryck={{ slag: 'paus' }} del={del} onClick={() => { if (kommando.lage === 'ledig') vidDialog('paus'); }}>{ord.mer.paus}</Dialogknapp> : null}
           {konsol.lamna ? <Dialogknapp tryck={{ slag: 'lamna' }} del={del}>{ord.konsol.lamna}</Dialogknapp> : null}
         </div>
+        {del.utseende ? <Utseende {...del.utseende} ord={ord.utseende} vidValt={stang} /> : null}
       </Dialog>
       <Bekrafta
         oppen={dialog?.val === 'paus'} rubrik={ord.paus.fraga} foljder={ord.paus.text} knapp={ord.paus.ja} avbryt={ord.paus.avbryt} slag="fara" sprak={sprak}

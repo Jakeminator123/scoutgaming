@@ -1,5 +1,5 @@
-// Kör alla provfiler: node verktyg/prov.ts [mapp] [--del 1/2]
-// Med --del körs varannan (eller var n:te) fil i mappen, så att CI kan dela en mapp på flera jobb.
+// Kör alla provfiler: node verktyg/prov.ts [mapp eller provfiler] [--del 1/2]
+// Med --del körs varannan (eller var n:te) fil i mappen, så att CI kan dela en mapp på flera jobb. Med provfiler körs just de.
 // Utan mapp hoppas paketen med en egen körare över, se harEgenKorare.
 // Prov räknas, inte bara filer: en provfil utan ett enda kört prov är ett fel, och det är också ett prov som hoppas över.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -81,6 +81,17 @@ export function hittaProv(rot: string, start?: string): { filer: string[]; egna:
 }
 
 /**
+ * Provfilerna i ett anrop: en mapp, eller en eller flera provfiler med hela sökvägen. Ett jobb i CI som räknar upp sina filer har
+ * samma filer också när mappen får en till. ci.test.ts kräver att varje provfil ändå har ett jobb.
+ */
+export function valdaProv(rot: string, valda: readonly string[]): ReturnType<typeof hittaProv> {
+  if (valda.length < 2 && !valda[0]?.endsWith('.test.ts')) return hittaProv(rot, valda[0]);
+  const filer = [...new Set(valda.map((fil) => posix.normalize(fil)))].sort();
+  const fel = filer.filter((fil) => !fil.endsWith('.test.ts') || !existsSync(posix.join(rot, fil)));
+  return { filer, egna: [], fel: fel.map((fil) => `${fil} är ingen provfil som finns. Ange högst en mapp, eller bara provfiler.`) };
+}
+
+/**
  * Del i av n: var n:te fil ur den sorterade listan, från plats i. Delarna 1 till n tar tillsammans varje fil precis en
  * gång. Null för en del som inte går att läsa.
  */
@@ -115,20 +126,23 @@ export async function korProv(filer: string[], tid = langstaTid(Boolean(process.
 }
 
 if (import.meta.main) {
-  const [vald, flagga, del, ...fler] = process.argv.slice(2);
-  if (fler.length > 0 || (flagga !== undefined && (flagga !== '--del' || del === undefined)) || vald?.startsWith('--')) {
-    console.error('Ange högst en mapp, och efter den högst --del 1/2. Utan mapp körs alla prov.');
+  const argument = process.argv.slice(2);
+  const flagga = argument.indexOf('--del');
+  const [, del, ...fler] = flagga < 0 ? [] : argument.slice(flagga);
+  const valda = (flagga < 0 ? argument : argument.slice(0, flagga)).map((vald) => vald.replaceAll('\\', '/').replace(/\/+$/, ''));
+  if (fler.length > 0 || (flagga >= 0 && (valda.length === 0 || del === undefined)) || valda.some((vald) => vald.startsWith('--'))) {
+    console.error('Ange högst en mapp, eller provfiler, och efter det högst --del 1/2. Utan mapp körs alla prov.');
     process.exit(1);
   }
-  const start = vald?.replaceAll('\\', '/').replace(/\/+$/, '');
-  if (start !== undefined && !existsSync(start)) {
-    console.error(`Mappen ${start} finns inte.`);
+  const saknas = valda.find((vald) => !existsSync(vald));
+  if (saknas !== undefined) {
+    console.error(`${saknas} finns inte.`);
     process.exit(1);
   }
-  const { filer, egna, fel } = hittaProv(process.cwd().replaceAll('\\', '/'), start);
+  const { filer, egna, fel } = valdaProv(process.cwd().replaceAll('\\', '/'), valda);
   if (egna.length > 0) console.log(`${egna.length} provfiler med databas körs inte här. De körs med: node prov/databas/kor.ts`);
   let attKora = filer;
-  for (const { mapp, kors } of start === undefined ? BARA_MED_MAPP : []) {
+  for (const { mapp, kors } of valda.length === 0 ? BARA_MED_MAPP : []) {
     const antal = attKora.filter((fil) => fil.startsWith(mapp)).length;
     if (antal === 0) continue;
     console.log(`Provfiler i ${mapp} som inte körs här: ${antal}. De körs med: ${kors}`);
@@ -136,12 +150,12 @@ if (import.meta.main) {
     if (attKora.length === 0) fel.push('Hittade inga andra provfiler.');
   }
   if (del !== undefined && fel.length === 0) {
-    const valda = valjDel(attKora, del);
-    if (valda === null || valda.length === 0) fel.push(valda === null ? `Ogiltig del: ${del}. Skriv till exempel --del 1/2.` : `Del ${del} har inga provfiler.`);
-    else console.log(`Del ${del}: ${valda.length} av ${attKora.length} provfiler.`);
-    attKora = valda ?? [];
+    const delens = valjDel(attKora, del);
+    if (delens === null || delens.length === 0) fel.push(delens === null ? `Ogiltig del: ${del}. Skriv till exempel --del 1/2.` : `Del ${del} har inga provfiler.`);
+    else console.log(`Del ${del}: ${delens.length} av ${attKora.length} provfiler.`);
+    attKora = delens ?? [];
   }
-  if (fel.length === 0) fel.push(...(await korProv(attKora, langstaTid(Boolean(process.env.CI), start !== undefined))));
+  if (fel.length === 0) fel.push(...(await korProv(attKora, langstaTid(Boolean(process.env.CI), valda.length > 0))));
   if (fel.length > 0) {
     console.error(`\n${fel.join('\n')}`);
     process.exitCode = 1;

@@ -5,11 +5,15 @@ import { egetBevis, type SpelarAktor } from '@scout/grund-konton';
 import { spelarkonto } from '@scout/grund-planbok/rapport';
 import { lasAktuellVersion, lasSpelstart, PubliceringsFel, slaUppAdress, type Speltyp } from '@scout/grund-publicering';
 import { lasBordForSpel } from '@scout/grund-spelbord/uppslag';
+import type { Scenbyte } from '@scout/innehall-scener/format';
 import { VAGHUVUD } from '../../../../texter/sprak.ts';
 
-/** Bara oppen bär bordets id. */
+/** Bara oppen bär bordets id. `scen` pekar ut scenen med spelets bolag och bolagets val, och stannar på servern. */
 export type Bordsstart =
-  | { lage: 'oppen'; bordId: string; spelareId: string; spel: Speltyp; sprak: 'sv' | 'en' }
+  | {
+    lage: 'oppen'; bordId: string; spelareId: string; spel: Speltyp; sprak: 'sv' | 'en';
+    scen: { bolagId: string; sceneId: string; version: number; val: Scenbyte };
+  }
   | { lage: 'finns_inte' }
   | { lage: 'nekad'; skal: 'konto' | 'spelare_stangd' };
 
@@ -74,7 +78,12 @@ export async function lasBordsstart(tx: Tx, aktor: SpelarAktor, vag: string, kal
   if (!tilltrade.ok) return NEJ[tilltrade.kod];
 
   const bord = await kalla.lasBordForSpel(tx, start.gameId);
-  return bord ? { lage: 'oppen', bordId: bord.bordId, spelareId: konto.id, spel: start.spel, sprak: start.sprak } : FINNS_INTE;
+  if (!bord) return FINNS_INTE;
+  const { spel, sprak, sceneId, sceneVersion, backgroundId, tableDesignId } = start;
+  return {
+    lage: 'oppen', bordId: bord.bordId, spelareId: konto.id, spel, sprak,
+    scen: { bolagId: start.operatorId, sceneId, version: sceneVersion, val: { bakgrund: backgroundId, bord: tableDesignId } },
+  };
 }
 
 // Inre -----------------------------------------------------------------------------------------------------------

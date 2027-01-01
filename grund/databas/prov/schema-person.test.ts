@@ -95,6 +95,15 @@ const NY_RAD: Readonly<Record<string, (fragare: Fragare, p: Person, nr: number) 
     await kopiera(f, 'studio.film_dealer_versions', `r.dealer_id = '${p.filmdealer}' AND r.version = 1`, { version: nr });
     await laggIn(f, 'studio.film_dealer_clips', { dealer_id: p.filmdealer, dealer_version: nr, position: 1, clip_id: p.klipp });
   },
+  film_take_cuts: (f, p, nr) => kopiera(f, 'studio.film_take_cuts', `r.take_id = '${p.tagning}' AND r.version = 1`, { version: nr }),
+  film_take_stills: (f, p, nr) => kopiera(f, 'studio.film_take_stills', `r.take_id = '${p.tagning}' AND r.frame = 10`, { frame: nr }),
+  // Originalet är en av personens privata filer som ingen tagning har. En ny fil hade nekats av sin egen spärr.
+  film_takes: (f, p, nr) => f.query(`
+    INSERT INTO studio.film_takes SELECT (jsonb_populate_record(r, jsonb_build_object('id', $2::text, 'original_asset_id', ledig.id))).*
+    FROM studio.film_takes r CROSS JOIN LATERAL (
+      SELECT a.id FROM studio.assets a WHERE a.person_id = $1 AND a.store = 'blob' AND a.id <> r.processed_asset_id
+        AND NOT EXISTS (SELECT FROM studio.film_takes t WHERE t.original_asset_id = a.id) ORDER BY a.id LIMIT 1) AS ledig
+    WHERE r.id = $3`, [p.person, p.id(nr), p.tagning]),
   jobs: (f, p, nr) => jobb(f, 0, { id: p.id(nr), person_id: p.person }),
   motion_bakes: (f, p, nr) => kopiera(f, 'studio.motion_bakes', `r.dealer_id = '${p.dealer}' AND r.motion_id = '${p.rorelse}' AND r.bake_version = 1`, { bake_version: nr }),
   // Dealerns eget schema har dealerns id. Version 1 finns sedan innan.
@@ -708,7 +717,7 @@ const DELAR = {
   ],
   film: [
     'anchor_dock dockruta', 'anchor_image ankarbild', 'card_track spar', 'film film', 'film_original tagning', 'film_processed bearbetad',
-    'film_reference referens', 'still filmstillbild',
+    'film_reference referens', 'still filmstillbild', 'take_original tagning', 'take_processed bearbetad', 'take_still tagningsbild',
   ],
 };
 const personens = async (fragare: Fragare, p: Person): Promise<unknown[]> =>

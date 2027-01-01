@@ -1,4 +1,4 @@
-// Stegen för att spara en scen, till studion.test.ts: spara i steg 4 med bara tangentbordet, omladdningen, Ångra, kortet i Dina
+// Stegen för att spara en scen, till gra-studion.test.ts: spara i steg 4 med bara tangentbordet, omladdningen, Ångra, kortet i Dina
 // scener, och krocken i två flikar. Inga egna prov. Stegen väntar på text och val, aldrig på 3D-scenen eller en tid.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

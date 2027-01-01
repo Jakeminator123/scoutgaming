@@ -203,7 +203,7 @@ jobs:
       - run: node verktyg/prov.ts prov/klick/startat/bordet --del 2/2
 
   # Resten av webbläsarproven, och de två filerna som bygger webben och startar sin egen databas: start och spelaren.
-  # Tre jobb med var tredje fil. De två är längst och hamnar i var sitt jobb.
+  # Fyra jobb med var fjärde fil. De två är längst och hamnar i var sitt jobb.
   klick-sidan-1:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-1')
@@ -217,7 +217,7 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 1/3
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 1/4
 
   klick-sidan-2:
     needs: plan
@@ -232,7 +232,7 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 2/3
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 2/4
 
   klick-sidan-3:
     needs: plan
@@ -247,13 +247,11 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 3/3
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 3/4
 
-  # Studions klickprov: hela studion i Chrome, och dess rutter mot en databas. Ett eget jobb, så att proven inte delar maskinen med
-  # provsidans scener. Budgeten är 200 sekunder, och tiderna står i prov/klick/LAS-MIG.md.
-  klick-studion:
+  klick-sidan-4:
     needs: plan
-    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-studion')
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-4')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -264,7 +262,41 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/studion
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 4/4
+
+  # Studions klickprov: studion i Chrome, och dess rutter mot en databas. Egna jobb, så att proven inte delar maskinen med provsidans
+  # scener. Två jobb, för båda filerna som startar allt ryms inte i ett: den grå studion i det andra, och resten av studion i det första.
+  # Filerna räknas upp. En ny fil i mappen skrivs in här och i verktyg/ciplan.ts. Budgeten är 200 sekunder för varje jobb, och
+  # tiderna står i prov/klick/LAS-MIG.md.
+  klick-studion-1:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-studion-1')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
+
+  klick-studion-2:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-studion-2')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts prov/klick/startat/studion/klippvalen.test.ts prov/klick/startat/studion/scenrutterna.test.ts prov/klick/startat/studion/tagningsplanen.test.ts prov/klick/startat/studion/uppladdningen.test.ts
 
   # Proven av filmen i dealerworkern. FFmpeg är Ubuntus eget paket i en låst version: finns inte just den blir jobbet
   # rött. Bara Ubuntus egna källor läses, så att ett fel hos någon annan inte stoppar CI.
@@ -312,7 +344,7 @@ jobs:
   # samma commit, och den är provad ihop med den andra grenens kod.
   slut:
     name: CI
-    needs: [plan, kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet-1, klick-bordet-2, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-studion, klick-film, spelserver]
+    needs: [plan, kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet-1, klick-bordet-2, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-studion-1, klick-studion-2, klick-film, spelserver]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
