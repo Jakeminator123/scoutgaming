@@ -129,6 +129,26 @@ test('ett flyttat klipp spelas med sin egen fil också som granne till ett annat
   assert.deepEqual([led!.fil, led!.lagger?.id, led!.tar], ['vila.A1-A1', 'DC2', ['DC2']]);
 });
 
+test('grannarna hoppar över en ruta som dealern har valt bort, och spelar aldrig listans väg när hon har en egen', () => {
+  const foljden = (falt: Partial<Kartklipp>, slut = 'A2.3') => {
+    const { rutor } = kartanFor(somKarta(DOCKAN, FORSTA_RADERNA.map((rad) => inlagt(rad, rad === GIVEN ? falt : {}))));
+    const [ettan, trean] = ['ge-kort.p1.h1.k1', 'ge-kort.p3.h1.k1'].map((id) => rutan(rutor, id)) as [Ruta, Ruta];
+    const vald = { ruta: ettan, vag: ettan.vagar.find(({ fran, till }) => fran === slut && till === slut)! };
+    const { efter } = grannarna(rutor, vald, ALLT);
+    return {
+      granne: efter!.ruta.id, inlagd: efter!.vag.klipp.some(({ rad }) => rad), lagger: planera([vald, efter!]).led.map(({ lagger }) => lagger?.id),
+      foreTrean: grannarna(rutor, { ruta: trean, vag: forstaVagen(trean, ALLT)! }, ALLT).fore!.ruta.id,
+    };
+  };
+  const over = { granne: 'ge-kort.p3.h1.k1', inlagd: true, lagger: ['P1H1C1', 'P3H1C1'], foreTrean: 'ge-kort.p1.h1.k1' };
+  assert.deepEqual(foljden({ val: 'bortvald', foljerMed: false }), over);
+  assert.deepEqual(foljden({ val: 'variant' }), over);
+  const med = { granne: GIVENS_RUTA, inlagd: true, lagger: ['P1H1C1', 'P2H1C1'], foreTrean: GIVENS_RUTA };
+  assert.deepEqual(foljden({}), med);
+  // Det valda slutar vid handbytet, där bara listans vägar till nästa kort börjar. Dealerns egen spelas ändå.
+  assert.deepEqual(foljden({}, 'A2M'), med);
+});
+
 test('grannen är aldrig ett bortvalt klipp i stället för ett förval utan rörelse', () => {
   const hemat = FORSTA_RADERNA.find(({ handling }) => handling === 'fran-skon')!;
   /** Klippet före vändningen, när dealern har ett eget förval utan rörelse på vägen från skon. */

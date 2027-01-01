@@ -3,7 +3,7 @@
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
 import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
-import { halskal, harRorelse, iUrvalet, type Ruta, type Urval, type Vag } from './karta.ts';
+import { dealernsVagar, halskal, harRorelse, iUrvalet, type Ruta, type Urval, type Vag } from './karta.ts';
 
 /** `fil` är filen på klippet som ska spelas. Utan den tar `planera` i leden.ts filen på klippet som vägen visar. */
 export type Vald = { readonly ruta: Ruta; readonly vag: Vag; readonly fil?: string | null };
@@ -11,8 +11,12 @@ export type Vald = { readonly ruta: Ruta; readonly vag: Vag; readonly fil?: stri
 /** Den första vägen som gör att rutan finns. Är rutan ett hål visas den första som har klipp, och utan klipp ingen. */
 export const forstaVagen = (ruta: Ruta, urval: Urval): Vag | null => spelbara(ruta, urval)[0] ?? ruta.vagar[0] ?? null;
 
-/** Vägarna som har ett förval inom nivån. */
-const spelbara = (ruta: Ruta, urval: Urval): readonly Vag[] => ruta.vagar.filter((vag) => halskal({ ...ruta, vagar: [vag] }, urval) === null);
+/**
+ * Vägarna som har ett förval inom nivån. Har dealern klipp på rutan är det bara hennes: en väg för sig vet inte att rutan har andra,
+ * så listans förval hade annars räknats också när hon har valt bort sitt.
+ */
+const spelbara = (ruta: Ruta, urval: Urval): readonly Vag[] =>
+  dealernsVagar(ruta.vagar).filter((vag) => halskal({ ...ruta, vagar: [vag] }, urval) === null);
 
 /** Tal för tal: det första som skiljer avgör. */
 type Nyckel = readonly number[];
