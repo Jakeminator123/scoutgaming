@@ -1,4 +1,4 @@
-// Stegen på studions tagningsplan, till start.test.ts: från första sidan till planen, och byte av dealer. Inga egna prov.
+// Stegen på studions tagningsplan, till dealern.test.ts: från första sidan till planen, och byte av dealer. Inga egna prov.
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { DIREKTIVEN, FILMDEALER } from '../../startprogram/filmdealern.ts';

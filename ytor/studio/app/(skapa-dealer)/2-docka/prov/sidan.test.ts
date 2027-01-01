@@ -1,5 +1,5 @@
 // Steg 2 som sidan ritas av servern, med en påhittad databas som bara kan de frågor som sidan ställer. Frågorna mot en riktig databas
-// prövas i prov/klick/startat/studion/uppladdningen.test.ts, och det som händer i webbläsaren i gra-studion.test.ts.
+// prövas i prov/klick/startat/studion/uppladdningen.test.ts, och det som händer i webbläsaren i dealern.test.ts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Rad, Tx } from '@scout/grund-databas';
