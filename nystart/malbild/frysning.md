@@ -141,7 +141,7 @@ Knappen Ta bort GPU-plats körs av workern och nekar dessutom Mauds och Veras pl
 
 1. **Visar www fel sida ändå:** välj Instant Rollback i Vercels panel till `dpl_…` från steg 1. Efter det får nya `main`-byggen inte domänen förrän någon befordrar ett bygge för hand (`ENVIRONMENT-RESTORATION.md:27`). Det måste hävas i etapp 7.
 2. **Har motorn fått fel kod:** kör `render-deploy.mjs` med den frysta SHA:n från verktygslådan. Verktyget kräver att commiten finns i `origin/main` (rad 176). Det gör den, eftersom stommen är en vanlig merge och inte skriver om historiken.
-3. **Ska dagens kod tillbaka på `main`:** gör en PR från `jakob/*` med `git revert -m 1 <stommens merge-commit>`. Använd aldrig force-push. En fristående kopia finns på D: enligt protokollet.
+3. **Ska dagens kod tillbaka på `main`:** gör en PR från `jakob/*` med `git revert -m 1 <stommens merge-commit>`. Använd aldrig force-push. En fristående kopia finns enligt protokollet.
 
 Fyra saker som annars stoppar den återgången:
 

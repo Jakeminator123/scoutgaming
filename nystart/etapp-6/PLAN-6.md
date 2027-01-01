@@ -18,7 +18,7 @@
 |---:|---|---|---|
 | **0** | 6.8-1 (inne) · 6.7-0 (inne) | Rörelseprovet. Den klickbara visningen. **Din första titt** | Inget. Går först |
 | 0 | 6.4-F1→(6.4-F2→F3→F4 · 6.3-F1→F3, som också väntar på 6.4-F2) · 6.3-F2 · 6.1-F1, F2 · 6.5-F1 · 6.7-F1. Sedan 6.2-F1 · 6.3-F4 · 6.4-F5 · 6.8-F1→F2. Alla inne utom 6.4-F4 | – | Inget, utom 6.4-F4: datorn saknar ett containerprogram, och hur den provas avgörs senare |
-| 1 | 6.6-F1→F3 · 6.6-F2 (alla inne) | – | Bara 6.6-F2 väntar: 5.1 PR 2 |
+| 1 | 6.6-F1→F3 · 6.6-F2 (alla inne) | – | Inget: 5.1 PR 2, som 6.6-F2 väntade på, är inne |
 | 2 | 6.1-F5→6.1-1 (byggs)→6.7-8 | Spara en scen. Studions första sida | 5.0 PR 4, 5.1 PR 3 |
 | 2 | (6.1-F3→6.2-F3 · 6.3-1)→6.3-2 · 6.3-F5 (alla inne) | Personer och samtycke. **Radera allt om en person** | 5.0 PR 4, 5.3 PR 1 |
 | 3 | 6.1-2→(6.1-3 · 6.1-4) | **Lägg ut (stopp A).** Bolaget väljer själv. Riktiga bilder på scenerna | 5.1 PR 5a, 5.3 PR 3a, hela etapp 4 steg 6 |

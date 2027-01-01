@@ -1,6 +1,6 @@
 # Kontroll av återläsningen av games (`ef1210e`)
 
-**Slutsats: talen håller.** Omkörd bakning gav exakt samma filer, och kopian på D: har kvar sitt innehåll. Ingen persons docka har använts och rapporten har inga personnamn. Men **raden "Inget personmaterial kopierades" stämmer inte fullt ut**: rörelserna och grunddockans mått kommer till stor del från två filmade dealers, här kallade filmdealer 1 och 2. Ledaren behöver ta ställning till det före etapp 5.
+**Slutsats: talen håller.** Omkörd bakning gav exakt samma filer, och säkerhetskopian har kvar sitt innehåll. Ingen persons docka har använts och rapporten har inga personnamn. Men **raden "Inget personmaterial kopierades" stämmer inte fullt ut**: rörelserna och grunddockans mått kommer till stor del från två filmade dealers, här kallade filmdealer 1 och 2. Ledaren behöver ta ställning till det före etapp 5.
 
 ## 1. Det som stämde
 
@@ -8,10 +8,10 @@
 |---|---|---|
 | Tre bakade GLB-filer, omkörda | byte för byte lika | mätt |
 | Återläsningen (`matning.json`) och lätta formatet, 81 och 114 leder | byte för byte lika | mätt |
-| 51 givspår i nivå 1, omräknade | alla lika kopians. Övriga 21 räknades inte om, men är lika filerna på D: | mätt |
+| 51 givspår i nivå 1, omräknade | alla lika kopians. Övriga 21 räknades inte om, men är lika säkerhetskopians filer | mätt |
 | Python | 111 prov: 108 gröna, 0 röda, 3 överhoppade | mätt |
 | Node | 150 prov: 136 gröna, 1 rött, 13 överhoppade. Rapporten har 137/1/12; filmer har städats bort sedan dess, vilket troligen förklarar skillnaden | mätt |
-| Det röda provet | faller på en saknad film. Alla 215 filmer och 616 bilder finns i kopian på D: | mätt; provet är inte kört med dem |
+| Det röda provet | faller på en saknad film. Alla 215 filmer och 616 bilder finns i säkerhetskopian | mätt; provet är inte kört med dem |
 | Telefonprovets klipp | 4 av 7 lika. Handleden skiljer högst 70,8 mm i de andra tre, och **pekfingret 107 mm** | mätt |
 | `bakaDealer` drar in 64 filer, 14 ur `studio/` och 15 ur `spel/` | stämmer | mätt |
 
@@ -29,7 +29,7 @@
 
 Allt är mätt. Ingen nod för kortet finns i filen, som rapporten säger. Filen har också en extra animation, `sta_vila`, som följer med från källan.
 
-### Kopian på D:
+### Säkerhetskopian
 
 | Kontroll | Utfall (mätt) |
 |---|---|

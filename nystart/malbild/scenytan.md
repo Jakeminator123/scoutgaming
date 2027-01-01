@@ -221,7 +221,7 @@ Underlag inför etapp 5. Källor: casino `27cce132d`, games `ef1210e`, scoutgami
 | `lagret/filmregister.ts` | 1 200 | hämta bara fälten | `innehall/filmklipp/format.ts` |
 | `studion/sidor/lib/{vilospel,spelet,spelmarker}.ts` | 620 | dela: vilans signal (33-38), netto, fas och `oppnarVid` (115-119, 157-174) och `markerPaBordet` (47-64) läser spelets läge; resten blir neutral, och namnregler blir *lugn* | `spel/blackjack/klient`, `visning/scen3d` |
 | `studion/sidor/lib/spelbild.ts`, `kortvila.ts`, `spelljud.ts` | 221 | flytta; ny regel för kort 8 och senare | `visning/scen3d` |
-| `studion/server/kast.ts` | 35 | bind om till trappans andra steg; banorna räknas vid intaget (`dockan/verktyg/grundkast.ts:18-31`) | `visning/scen3d` |
+| `studion/server/kast.ts` | 35 | bind om till trappans andra steg; banorna räknas vid intaget (`dockan/verktyg/grundkast.ts:18-31`) | `visning/klippvaljare` (`trappa`, inne) |
 | `filmen/efterarbete/{kortlager,insamlingslager}.ts`, `studion/server/markerspar.ts` | 545 | bind om; de räknar spår i förväg och läser disken. Ur den första bara takten (52-55), resten startar andra program (30-41). | `innehall/filmklipp` |
 | `studion/sidor/components/spelet/SpelView.tsx` | 1 292 | skriv om; bryt ut 302-359 och 459-640 | `visning/scen3d`, `ytor/studio` |
 | `scenen/film.ts`, `studion/sidor/lib/spelfilm.ts`, `studion/entre/giv.mjs` | 825 | bind om till en filmspelare | `visning/scen3d` |
@@ -328,8 +328,8 @@ Av 54 fynd är inget avvisat i sin helhet. De här delarna förs inte in:
 
 | Fynd | Avvisad del | Skäl |
 |---|---|---|
-| kritik-jakob 2 | Meningen "de andra tre täcker 4 till 36 %" | Egen räkning gav ett annat svar: en av dem har klipp i registret för alla 146 grundsteg. Avsnitt 1 har de nya talen. |
-| kritik-jakob 11 | Flytta den nya mappen från avsnitt 1 till avsnitt 6 | Ägaren har sagt ja till trädet, så ändringen ska synas först (kritik-jakob 3). Den är kort. |
+| ägarkritiken 2 | Meningen "de andra tre täcker 4 till 36 %" | Egen räkning gav ett annat svar: en av dem har klipp i registret för alla 146 grundsteg. Avsnitt 1 har de nya talen. |
+| ägarkritiken 11 | Flytta den nya mappen från avsnitt 1 till avsnitt 6 | Ägaren har sagt ja till trädet, så ändringen ska synas först (ägarkritiken 3). Den är kort. |
 | kritik-regler 6 | Alternativet att kärnan lämnar ut en händelselista | Kärnan ändras inte (protokollet, ledarens tolkning 29 december). Översättaren räknar händelserna ur läget före och efter. |
 | kritik-regler 8 | Fem nya tabeller, alltså 50 | `film_dealers` utgår enligt kritik-regler 11, så det blir fyra och 49. |
 | kritik-bygge 2 | Reserv ur en landning högst 5 cm bort | Den kräver ny styrkod och kan vrida kortet upp till 37 grader. Kasten har färdiga banor till 69 av de 83 platserna (`casino: dockan/verktyg/grundkast.ts:18-33`). |

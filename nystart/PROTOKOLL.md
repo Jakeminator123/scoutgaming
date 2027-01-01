@@ -8,7 +8,7 @@ Scoutgaming byggs om från en ren stomme i samma repo. Protokollet säger var vi
 
 | Etapp | Vad | Vikt | Klart | Klart när |
 |---|---|---:|---:|---|
-| 0 | Ren arbetsyta | 2 % | 100 % | Lokal klon är lika med GitHubs `main` och kopian på D: är provläst |
+| 0 | Ren arbetsyta | 2 % | 100 % | Lokal klon är lika med GitHubs `main` och säkerhetskopian är provläst |
 | 1 | Inventering | 8 % | 100 % | Varje spårad fil har en dom, casino och games är kartlagda och domarna är motgranskade |
 | 2 | Målbild | 8 % | 100 % | Ägaren har sett det nya mappträdet och de nya reglerna och sagt ja |
 | 3 | Ny stomme på `main` | 6 % | 100 % | `main` innehåller bara stommen: regler, CI, verktyg och tomma ytor |
@@ -79,7 +79,7 @@ Ledarens val, gäller tills ägaren säger annat:
 
 - **Ren stomme i samma repo, inget nytt GitHub-repo.** Historiken, PR:erna och kopplingarna till Vercel, Render och GitHub finns kvar.
 - **Standard är att radera.** En fil kommer in i den nya strukturen bara om den har en levande läsare och en plats i målprodukten. Den skrivs i TypeScript när den flyttas in.
-- **Det gamla finns kvar i historiken** på commit `09a3002b` och i säkerhetskopian `Scoutgaming-sakerhetskopia-20261229` på den stationära datorns D:-disk. Ingen mapp med gammal kod ligger kvar i trädet.
+- **Det gamla finns kvar i historiken** på commit `09a3002b` och i säkerhetskopian `Scoutgaming-sakerhetskopia-20261229` på den stationära datorn. Ingen mapp med gammal kod ligger kvar i trädet.
 - *(Överspelad 29 december, se [målbilden](MALBILD.md) avsnitt 14.)* **Produktionen fryses på dagens bygge från etapp 3 till etapp 7.** Annars visar den publika sajten en tom stomme så fort den hamnar på `main`. Vercels automatiska produktionsbygge stängs av i stommens första ändring och slås på igen i etapp 7. Spelmotorn på Render har redan automatiken avstängd. Jobbworkern `scoutgaming-studio-worker` på Render bygger `main` av sig själv; den automatiken stängs av före stommens merge, efter ägarens ja.
 - **Stommens första PR behåller checkarna `CI` och `Foreign branch guard`,** som är obligatoriska på `main`, och tar bort de schemalagda flödena som annars blir röda varje natt.
 - **Skyddsnätet behålls.** Prov för spelregler, pengar, behörighet, bolagsisolering, samtidighet och sparning flyttas in med koden de provar. Övriga prov raderas.
@@ -125,9 +125,9 @@ Avgörs i etapp 2, med inventeringen som underlag:
 
 Ägaren, samma kväll: "Du får tömma neon och blob. ingen spelar i alla fall."
 
-- **Neon och Blob är tömda.** Kvittot står i [tomning.md](tomning.md). Spelmotorn på Render är pausad. Den gamla produkten går inte att starta igen; koden finns i historiken och i kopian på D:.
+- **Neon och Blob är tömda.** Kvittot står i [tomning.md](tomning.md). Spelmotorn på Render är pausad. Den gamla produkten går inte att starta igen; koden finns i historiken och i säkerhetskopian.
 - **Följd för frysningen:** det finns ingen fungerande gammal sajt att skydda längre. Stommen kan därför visa en enkel sida på den publika adressen från etapp 3, och den nya databasen läggs i den tömda `scoutgaming_main`.
-- *(Ändrad 29 december sen natt, se längre ned: koden läses nu ur en ny fryst kopia på `4819a13`, och `material/` ur den här kopian.)* **Games hämtas ur kopian på D:,** `Games-sakerhetskopior\Games-20261229-ef1210e\games` (commit `ef1210e`, med mappen `material`). Det är samma commit som kartan och kravrapporten lästes på. Ägaren arbetar vidare med småförbättringar i games, och de läggs in efteråt. Ingen arbetar i kopian; den läses bara.
+- *(Ändrad 29 december sen natt, se längre ned: koden läses nu ur en ny fryst kopia på `4819a13`, och `material/` ur den här kopian.)* **Games hämtas ur säkerhetskopian** (commit `ef1210e`, med mappen `material`). Det är samma commit som kartan och kravrapporten lästes på. Ägaren arbetar vidare med småförbättringar i games, och de läggs in efteråt. Ingen arbetar i kopian; den läses bara.
 - **Bara ägaren ändrar `main`** i nuläget. Grenvakten släpper bara in hans konto.
 - **Scouts spelare får spela vid andra bolags bord.** Scouts lobby är den gemensamma. Ledarens tolkning, tills ägaren säger annat: ett bolags egna spelare spelar bara hos sitt bolag, avräkningen sparar både spelarens och spelets bolag, och chefens siffror räknas på spelets bolag.
 
@@ -326,7 +326,7 @@ Molnet, 31 december, efter ägarens ja: en ny databas (PostgreSQL 18, Frankfurt)
 
 ## Etapper
 
-**0. Ren arbetsyta.** Klar. Den gamla lokala kopian är raderad, en färsk klon av `main` (`09a3002b`) ligger på samma plats och en provläst kopia ligger på D:. Miljöfiler och annat som bara fanns lokalt ligger i kopians mapp `gamla-klonen-lokalt`.
+**0. Ren arbetsyta.** Klar. Den gamla lokala kopian är raderad, en färsk klon av `main` (`09a3002b`) ligger på samma plats och en provläst kopia ligger på en annan disk. Miljöfiler och annat som bara fanns lokalt ligger i kopians mapp `gamla-klonen-lokalt`.
 
 **1. Inventering.** Körfilen startar 22 läsare, 6 granskare och ett sista led som letar luckor. De 18 områdena i scoutgaming täcker alla 2 764 spårade filer exakt en gång. Varje fil hamnar i en grupp med domen IN, RADERA eller OSAKER. Fyra kartor beskriver innehållet (dealrar, bord, bakgrunder), casinos frontend, resten av casino och games. Resultatet skrivs till `nystart/inventering/`, en JSON-fil per område. Ledaren räknar sedan om täckningen mot `git ls-files`.
 
@@ -517,7 +517,7 @@ Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvud
 - 29 dec 2026: Sessionen startades om mitt i körningen. Körfilen återupptogs med samma körnings-id; 15 färdiga områden låg kvar i cachen och 7 kördes om. De tre djupläsarna återupptogs och skrev sina `krav-*.md`.
 - 29 dec 2026: Alla 22 läsare klara. Ledarens egen räkning mot `git ls-tree` på `09a3002b`: 2 764 av 2 764 filer i exakt en grupp, inga dubbletter, inga okända sökvägar. Domar före motgranskning: IN 556, RADERA 647, OSAKER 1 561.
 - 29 dec 2026: Ägaren sa ja till ledarens fyra val och lade till uppdelningen per spel och per innehållsslag (se Beslut).
-- 29 dec 2026: Etapp 1 klar. 29 agenter, 0 fel. Sex granskare läste 250 stickprov och ändrade domen på 496 filer; två granskare var oense om en fil, som står kvar som OSAKER. En fristående granskning av PR:en räknade om alla domar med eget skript och fick samma svar. Mappen `material` i games (26 GB utanför Git, enda källan till rörelser och dockor) finns i ägarens kopia på D: från samma dag.
+- 29 dec 2026: Etapp 1 klar. 29 agenter, 0 fel. Sex granskare läste 250 stickprov och ändrade domen på 496 filer; två granskare var oense om en fil, som står kvar som OSAKER. En fristående granskning av PR:en räknade om alla domar med eget skript och fick samma svar. Mappen `material` i games (26 GB utanför Git, enda källan till rörelser och dockor) finns i ägarens säkerhetskopia från samma dag.
 - 29 dec 2026: Etapp 1 mergad till `main` som PR #1335 (`84e9bc44f`). Ägaren lade till att nästan alla prov och hela CI görs om.
 - 29 dec 2026: Etapp 2 startad med körfilen: 3 arkitekter, 5 underlag och 3 domare, 11 agenter.
 - 29 dec 2026: Ägaren svarade på de fem frågorna (se Beslut). `scoutgaming-studio-worker` på Render har nu automatiskt bygge av (`autoDeploy=no`, läst tillbaka). Tjänsten var redan pausad, liksom `scoutgaming-preview-engine`; inga betalda studiojobb kan alltså köra i dag.
@@ -526,9 +526,9 @@ Sökvägarna är absoluta och gäller den dator som kör. Agenterna läser huvud
 - 29 dec 2026: Importkontrollen körd mot domarna: 663 importer går från en IN-fil till en fil som inte är IN, och 97 filer med domen RADERA läses av minst en IN-fil. Slutdomarna startade med 18 områden och 18 motläsare.
 - 29 dec 2026: Neon och Blob tömda efter ägarens ja, se [tomning.md](tomning.md). Spelmotorn `croupier-v3` pausad på Render.
 - 29 dec 2026: Målbilden skrivs av ett eget arbetsflöde: en skribent med ledarens avgöranden, en läsare som tar fram vad som ändrats i games, fyra kritiker och en slutversion. Två prov körs vid sidan av: facit (dagens skyddsprov körda på `09a3002b` i arbetskopian `scoutgaming-arbete/facit-09a3002b`, resultat i `nystart/facit/`) och telefonprovet (en lätt, bakad docka mätt i en telefons webbläsare, rapport i `nystart/malbild/telefonprov.md`).
-- 29 dec 2026: Etapp 2b klar: 36 agenter, 0 fel. Slutdomar IN 503, RADERA 2 261, OSAKER 0. Ägaren svarade på två frågor ur slutdomarna och bestämde att games hämtas ur kopian på D: (se Beslut).
-- 29 dec 2026: Målbilden skriven. Arbetsflödet körde 7 agenter utan fel: utkast, läsning av games, fyra kritiker och en slutversion. Ledaren läste hela målbilden, förde in ägarens besked (Scouts spelare vid andra bolags bord, bara ägaren ändrar `main`, games ur kopian på D:) och räknade om domarna: IN 500, RADERA 2 264.
-- 29 dec 2026: Games-agenten meddelade genom ägaren att `c639131` är pushad och att ännu en ändring ligger lokalt. Målbilden står kvar vid kopian på D: (`ef1210e`); det nyare tas in som egna uppdrag.
+- 29 dec 2026: Etapp 2b klar: 36 agenter, 0 fel. Slutdomar IN 503, RADERA 2 261, OSAKER 0. Ägaren svarade på två frågor ur slutdomarna och bestämde att games hämtas ur säkerhetskopian (se Beslut).
+- 29 dec 2026: Målbilden skriven. Arbetsflödet körde 7 agenter utan fel: utkast, läsning av games, fyra kritiker och en slutversion. Ledaren läste hela målbilden, förde in ägarens besked (Scouts spelare vid andra bolags bord, bara ägaren ändrar `main`, games ur säkerhetskopian) och räknade om domarna: IN 500, RADERA 2 264.
+- 29 dec 2026: Games-agenten meddelade genom ägaren att `c639131` är pushad och att ännu en ändring ligger lokalt. Målbilden står kvar vid säkerhetskopian (`ef1210e`); det nyare tas in som egna uppdrag.
 - 29 dec 2026: De två sidoproven klara. Facit: 200 provfiler körda på `09a3002b`, alla gröna, 82 körningar med fasta frön identiska två gånger; ett fall som CI alltid hoppar över är rött (en stängd spelare som inte ska kunna öppnas igen har aldrig provats). Resultat och skript i [facit/](facit/LAS-MIG.md). Telefonprovet: 60 bilder per sekund med processorn strypt sex gånger och 2,1 MB hämtning, men grafikkortet ströps inte och en riktig telefon är omätt ([malbild/telefonprov.md](malbild/telefonprov.md)).
 - 29 dec 2026: En fristående granskning av etapp 2 gav 15 fynd, alla åtgärdade. Körfilerna för etapp 1 till 2d ligger nu i `korfiler/`.
 - 29 dec 2026: Etapp 2d klar: 40 agenter, 0 fel. 1 484 raderingsdomar öppnade, 22 fällda, 0 filer tillbaka och 20 krav sparade. Flyttlistan täcker alla 500 filer. Slutliga tal: IN 500 (flytta 84, bind om 263, skriv om 153), RADERA 2 264. Etapp 2 står på 95 % och väntar på ägarens ja.

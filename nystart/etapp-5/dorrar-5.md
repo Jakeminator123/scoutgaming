@@ -245,7 +245,7 @@ Planen i sista kolumnen är rättad. Rad 31 till 38 kom ur granskningen, rad 39 
 | 2 | Steg 1 och 2, som är inne | 5.1 F6, F7, F8 och F12 är inne | Inget nytt |
 | 3 | Steg 4 är inne. Steg 7 del B är inne | 5.0 PR 2 och PR 2b är inne, med bolagets provkonto | 404-sidan. Provkontona finns |
 | 4 | Steg 3 och 5, som är inne | **Inne:** 5.2 PR 2 (lobbyn) och 5.1 PR 3a (lagringen). **Byggs:** **5.0 PR 3a och PR 4**, före allt annat i vågen. PR 4 går in efter 3a. **Kvar:** 5.1 F11, och 5.1 F16 när en leverans behöver rörelsepaketets filer i molnet | Inloggning, rollval och studions fem steg. Lobbyn |
-| 4, forts. | – | 5.0 PR 3b och PR 5. 5.3 PR 1, sedan PR 2, 4 och 5, och PR 6 efter 2. 5.2 PR 5. 5.1 PR 3b och PR 5a, sedan PR 4b, 5b, 5c och 5d (inne), sedan PR 5e (inne) och PR 7 | Chefens och bolagets sidor. Bord, bakgrunder och film i studion, och kartan över klippen |
+| 4, forts. | – | 5.0 PR 3b och PR 5. 5.3 PR 1, sedan PR 2, 4 och 5, och PR 6 efter 2. 5.2 PR 5. 5.1 PR 3b och PR 5a, sedan PR 4b och 5d (inne), 5b och 5c, sedan PR 5e (inne) och PR 7 | Chefens och bolagets sidor. Bord, bakgrunder och film i studion, och kartan över klippen |
 | 5 | Steg 6, som byggs som ett steg. `provaRegler` kommer med det | 5.2 PR 0 och PR 2b. 5.3 PR 3a, sedan 3b | Demospel i lobbyn. Bolaget lägger ut ett eget |
 | 6 | Steg 6, och steg 7 del A | 5.1 PR 6a, sedan PR 6b och PR 8 | En hel hand i studion, med docka och med film |
 | 7 | Steg 7 | 5.2 PR 1, PR 3, **PR 4a: första handen**. Sedan PR 4b och PR 6, sedan PR 6b och PR 7. Sist 5.3 PR 7 | Spela själv, först platt, sedan med docka och film. Byta bakgrund och bord |
