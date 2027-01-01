@@ -50,6 +50,7 @@ const LITET: Record<string, string> = {
   'prov/klick/package.json': paket('prov-klick', [], { devDependencies: { '@scout/bild': '*', '@scout/webb': '*' } }),
   'prov/klick/start.ts': "export const WEBBEN = join(import.meta.dirname, '../../ytor/webb');\n",
   'prov/klick/startat/bordet/bord.test.ts': "import '@scout/bild';\n",
+  'prov/klick/startat/bordet/kort.test.ts': '\n',
   'prov/klick/startat/film/film.test.ts': "import '@scout/ljud';\n",
   'prov/klick/startat/sidan/a.test.ts': "import '../../start.ts';\n",
   'prov/klick/startat/sidan/b.test.ts': "import './hjalp.ts';\n",
@@ -92,13 +93,13 @@ test('ett jobb körs när ändringen ligger i något det läser, i alla led', (t
     ['tjanster/server/start.ts', ['kod', 'spelserver']],
     ['tjanster/server/Dockerfile', ['kod', 'spelserver']],
     ['ytor/webb/sida.tsx', ['kod', 'bygg', 'klick-sidan-1']],
-    ['visning/bild/index.ts', ['kod', 'klick-bordet']],
+    ['visning/bild/index.ts', ['kod', 'klick-bordet-1']],
     ['visning/ljud/index.ts', ['kod', 'klick-film']],
     ['prov/databas/kluster.ts', ['kod', ...DATABASEN]],
   ];
   for (const [fil, jobb] of fall) assert.deepEqual(plan([fil]).jobb, jobb, fil);
-  assert.deepEqual(plan(['visning/bild/index.ts', 'visning/ljud/index.ts', 'nystart/PLAN.md']).jobb, ['kod', 'klick-bordet', 'klick-film']);
-  assert.equal(plan(['visning/bild/index.ts']).skal['klick-bordet'], 'visning/bild/index.ts');
+  assert.deepEqual(plan(['visning/bild/index.ts', 'visning/ljud/index.ts', 'nystart/PLAN.md']).jobb, ['kod', 'klick-bordet-1', 'klick-film']);
+  assert.equal(plan(['visning/bild/index.ts']).skal['klick-bordet-1'], 'visning/bild/index.ts');
 });
 
 test('varje fil i ett paket som nås räknas, också en ny, en borttagen och en som inte är kod', (t) => {
@@ -159,7 +160,7 @@ test('en fil som läser sin egen mapp utan att namnge den räknar hela mappen', 
 
 test('ett prov räknas bara av jobbet som kör det', (t) => {
   const plan = planen(t);
-  assert.deepEqual(plan(['prov/klick/startat/bordet/bord.test.ts']).jobb, ['kod', 'klick-bordet']);
+  assert.deepEqual(plan(['prov/klick/startat/bordet/bord.test.ts']).jobb, ['kod', 'klick-bordet-1']);
   // Webben och servern läser bokningen, men aldrig dess prov.
   assert.deepEqual(plan(['grund/bokning/prov/b1.test.ts']).jobb, ['kod', ...DATABASEN]);
 });
@@ -200,8 +201,8 @@ test('granser.json och dokument utanför paketen räknas av jobben som namnger d
 
 test('en ändrad låsfil ger jobben för våra egna paket i den, och annars allt', (t) => {
   const plan = planen(t);
-  assert.deepEqual(plan(['package-lock.json'], ['visning/bild']).jobb, ['kod', 'klick-bordet']);
-  assert.deepEqual(plan(['package-lock.json', 'visning/ljud/index.ts'], ['visning/bild']).jobb, ['kod', 'klick-bordet', 'klick-film']);
+  assert.deepEqual(plan(['package-lock.json'], ['visning/bild']).jobb, ['kod', 'klick-bordet-1']);
+  assert.deepEqual(plan(['package-lock.json', 'visning/ljud/index.ts'], ['visning/bild']).jobb, ['kod', 'klick-bordet-1', 'klick-film']);
   assert.deepEqual(plan(['package-lock.json'], null).jobb, ALLA);
   assert.deepEqual(plan(['package-lock.json']).jobb, ALLA);
   // Ett paket som inte finns i repot går inte att följa.
@@ -303,15 +304,15 @@ const nyPlan = (rot: string): void => skriv(rot, { 'nystart/PLAN.md': 'ny plan\n
 test('en PR mot main ger jobben för PR:ens egen ändring, också när main har gått vidare', (t) => {
   const { rot } = sammanslagning(t, nyBild);
   assert.deepEqual(andradeFiler(rot, PR), ['visning/bild/index.ts']);
-  assert.deepEqual(planFor(rot, PR), ['kod', 'klick-bordet']);
+  assert.deepEqual(planFor(rot, PR), ['kod', 'klick-bordet-1']);
   assert.deepEqual(planFor(sammanslagning(t, nyPlan).rot, PR), ['kod']);
 });
 
 test('en flyttad fil räknas där den låg och där den hamnar', (t) => {
   const { rot } = sammanslagning(t, (mapp) => renameSync(join(mapp, 'visning/ljud/index.ts'), join(mapp, 'visning/bild/ljud.ts')));
-  assert.deepEqual(planFor(rot, PR), ['kod', 'klick-bordet', 'klick-film']);
+  assert.deepEqual(planFor(rot, PR), ['kod', 'klick-bordet-1', 'klick-film']);
   const { rot: ut } = sammanslagning(t, (mapp) => renameSync(join(mapp, 'nystart/PLAN.md'), join(mapp, 'visning/bild/PLAN.md')));
-  assert.deepEqual(planFor(ut, PR), ['kod', 'klick-bordet']);
+  assert.deepEqual(planFor(ut, PR), ['kod', 'klick-bordet-1']);
 });
 
 test('en PR mot en annan gren än main ger allt, också när den bara ändrar dokument', (t) => {
@@ -321,7 +322,7 @@ test('en PR mot en annan gren än main ger allt, också när den bara ändrar do
 
 test('en mergad PR på main riktas mot main före mergen', (t) => {
   const { rot, git } = sammanslagning(t, nyBild);
-  assert.deepEqual(planFor(rot, push(git('rev-parse', 'HEAD^1'))), ['kod', 'klick-bordet']);
+  assert.deepEqual(planFor(rot, push(git('rev-parse', 'HEAD^1'))), ['kod', 'klick-bordet-1']);
 });
 
 test('allt annat på main ger allt', (t) => {
@@ -379,7 +380,7 @@ test('låsfilen jämförs mellan basen och sammanslagningen', (t) => {
   egen.git('commit', '--quiet', '-am', 'eget paket');
   egen.git('checkout', '--quiet', 'main');
   egen.git('merge', '--quiet', '--no-ff', '-m', 'nästa', 'nasta');
-  assert.deepEqual(planFor(egen.rot, PR), ['kod', 'klick-bordet']);
+  assert.deepEqual(planFor(egen.rot, PR), ['kod', 'klick-bordet-1']);
 });
 
 /** Kör programmet som jobbet plan gör, i en hämtning med två commits. */
