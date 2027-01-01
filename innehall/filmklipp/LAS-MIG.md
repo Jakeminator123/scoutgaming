@@ -10,13 +10,13 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./foljd` | `motas` säger om två klipp går att spela efter varandra. `iFoljd` ordnar klippen som en hand och räknar upp dem som blev utanför |
 | `./paketet` | `klippUrPaketet` känner igen en film ur ägarens rörelsepaket på filens SHA-256. Drar med sig hela paketlistan, så hämta den först när en fil har valts |
 | `./filmfil` | `lasFilmfil` läser storlek, antal rutor och takt ur en MP4, utan att läsa bilderna. Den nekas alltid med ett `Filmfel`, vars mening går att visa |
-| `./tagning` | Formatet för en version av snitten i en tagning. `provaSnitt` prövar den, `foreslaSnitt` räknar fram det första förslaget, `rorelserutaVid` läser knutarna och `lageMotListan` säger om ett led fortfarande passar i en rörelselista |
+| `./tagning` | Formatet för en tagning och för en version av dess snitt. `provaTagning` och `provaSnitt` prövar dem, `foreslaSnitt` räknar fram det första förslaget, `rorelserutaVid` läser knutarna och `lageMotListan` säger om ett led fortfarande passar i en rörelselista |
 | `./frilagg` | `skapaGronmatning` mäter det rena gröna över en tagning, en ruta i taget. `skapaFrilaggning` gör en ruta mot grönt till bilden på svart med masken under, och säger om spärren mot hål slog till |
 | `./matning` | `hoppMellan` säger hur mycket två rutor skiljer sig, med det gröna för sig. `upprepadeRutor` räknar upp rutorna i ett klipp som står stilla fast källan rör sig |
 | `./kortfoljd` | `kortUrFilm` räknar ut hur samma film ger ett kort till ett annat mål: rörelsen, kortspåret och hur långt handen ska flyttas i varje ruta |
 | `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
 | `./uppgift` | `somUppgift` gör ett klipp till det som `passar` i [rorelsescheman](../rorelsescheman/LAS-MIG.md) prövar mot ett kort |
-| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, som rollen `studio`. Bara för servern |
+| `./lagring` | `lasFilmuppgift` läser klippets uppgift och filmens SHA-256, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, se [Lagringen](#lagringen). Bara för servern |
 
 ## Det här gäller
 
@@ -107,4 +107,19 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 
 `lasFilmuppgift` svarar null när klippet saknas, hör till en annan dealer eller har en beställning som gäller en annan dealer. Databasen har ingen regel för det sista, så den som sparar ett filmklipp ska också pröva det. Ett klipp utan beställning går igenom. Skrivningen av klippen finns inte än.
 
-Inga filmer ligger i Git: proven bygger sina egna i minnet. Provet av lagringen kräver provdatabasen, så `npm run prov` utan mapp hoppar över paketet. Kör `node verktyg/prov.ts innehall/filmklipp`.
+**En tagning** är en rad i `studio.film_takes`, en rad per bild i `studio.film_take_stills` och en rad per version av snitten i `studio.film_take_cuts`. Ingen av dem ändras efteråt, utom att en tagning kan tas bort.
+
+| Gör | Roll | Gäller |
+|---|---|---|
+| `sparaTagning` | `dealerworker` | En film är en tagning. Samma innehåll en gång till ger `fanns` och samma id, så ett jobb går att köra om. Något annat på samma film ger `inaktuell` |
+| `sparaStillbilder` | `dealerworker` | En bild per ruta. Rutan ska finnas i filmen. En annan bild på samma ruta ger `inaktuell` |
+| `sparaSnitt` | `studio`, `dealerworker` | Versionen är den som läsaren såg, plus ett. Hann någon före blir det `inaktuell`: läs om |
+| Läsningarna | `studio`, `dealerworker` | `lasSnitt` ger den senaste versionen om ingen anges, och prövar den igen. En borttagen tagning går att läsa och har då `borttagen` |
+
+- Den som anropar äger transaktionen, prövar kontot och skriver journalen. Skrivningen tar personens och dealerns lås delat, i den ordningen. Den som raderar personen tar personens ensamt, och den som tar bort tagningen tar dealerns ensamt.
+- **Filerna kan visa ett ansikte.** De är av slaget `filmklipp`, ligger i det privata lagret och bär dealerns person. Annars blir det `ogiltigt`.
+- `saknas` betyder att dealern, tagningen eller filen inte finns eller är borttagen, eller att beställningen gäller en annan dealer. Raderas personen blir det `ogiltig_data`, ur databasens egen spärr. Inget fel bär ett värde.
+- Det gröna har högst 4 096 fält, som ryms i databasens 65 536 tecken.
+- `studio.film_clips` har plats för tagningen, snittets version och ledets nummer. Ingen dörr fyller dem än.
+
+Inga filmer ligger i Git: proven bygger sina egna i minnet. Proven av lagringen kräver provdatabasen, så `npm run prov` utan mapp hoppar över paketet. Kör `node verktyg/prov.ts innehall/filmklipp`.
