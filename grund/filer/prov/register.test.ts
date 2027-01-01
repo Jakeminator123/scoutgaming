@@ -135,7 +135,7 @@ test('en fil med egen sökväg går att läsa: riggen i repot och en äldre rad'
   assert.deepEqual([bild?.store, bild?.path], ['public', 'prov/scen-1.webp']);
 });
 
-test('de nyaste privata filerna: nyast först, id avgör lika tid, och bara filer som finns i det privata lagret', async (t) => {
+test('de nyaste privata filerna: nyast först, lägst id av dem med samma tid, och bara det privata lagret', async (t) => {
   const { pool, som } = await nyPglite(t);
   const [studio, worker] = [som('studio'), som('dealerworker')];
   assert.deepEqual(await nyastePrivata(worker, 20), []);
@@ -147,8 +147,9 @@ test('de nyaste privata filerna: nyast först, id avgör lika tid, och bara file
     return fil;
   };
   const sist = await laggIn(911, 1);
-  const lika2 = await laggIn(914, 2);
-  const lika1 = await laggIn(913, 2);
+  await laggIn(914, 2);
+  const lagst = await laggIn(913, 2);
+  await laggIn(915, 2);
   const nyast = await laggIn(912, 3);
   // Nyare än alla andra, så de hade kommit först.
   await laggIn(921, 9, { store: 'repo', path: 'prov/egen.webp' });
@@ -159,10 +160,24 @@ test('de nyaste privata filerna: nyast först, id avgör lika tid, och bara file
   await studio.query('UPDATE studio.assets SET deleted_at = now() WHERE id = $1', [borta.id]);
 
   for (const db of [studio, worker]) {
-    assert.deepEqual(await nyastePrivata(db, 20), [nyast, lika1, lika2, sist]);
-    assert.deepEqual(await nyastePrivata(db, 2), [nyast, lika1]);
+    assert.deepEqual(await nyastePrivata(db, 20), [nyast, lagst, sist]);
+    assert.deepEqual(await nyastePrivata(db, 2), [nyast, lagst]);
     assert.deepEqual(await nyastePrivata(db, 1), [nyast]);
   }
+});
+
+test('en omgång som registrerades i en transaktion skymmer inte de äldre filerna', async (t) => {
+  const { pool, som } = await nyPglite(t);
+  const [studio, worker] = [som('studio'), som('dealerworker')];
+  const aldre = await registrera(studio, nyFil({ id: nyttId(950) }));
+  await pool.query('UPDATE studio.assets SET created_at = $2 WHERE id = $1', [aldre.id, new Date(Date.UTC(2026, 0, 1))]);
+  // Fler än taket, som när ett jobb sparar raderna för en omgång bilder och dör innan den första filen är uppe.
+  const omgang = Array.from({ length: 25 }, (_, nr) => nyFil({ id: nyttId(951 + nr) }));
+  await transaktion(worker, async (tx) => {
+    for (const fil of omgang) await registreraFil(tx, fil);
+  });
+
+  assert.deepEqual(await nyastePrivata(worker, 20), [omgang[0], aldre]);
 });
 
 test('ett felaktigt antal nyaste filer nekas utan en fråga till databasen', async () => {

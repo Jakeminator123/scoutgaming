@@ -13,7 +13,9 @@ Lagret för dockor, bilder, film och andra filer, registret över dem och tillst
 | `@scout/grund-filer/bildform` | `lasBildform` och `STORSTA_SIDA`: en stillbilds slag och mått, lästa ur innehållet. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/pekare` | `lasFilerForPekare`: låser filernas rader innan en ny rad pekar på dem. `lasScenensFiler`: låser filerna i en ny låst scen | `lagring.ts` i `innehall/*`, bara på servern |
 
-`nyastePrivata(db, antal)` ger de senast registrerade filerna i det privata lagret, nyast först och högst 20, utan dem som är begärda bort. Den läser bara registret, och finns för att en tjänst vid start ska kunna pröva att lagret är det som registret pekar på.
+`nyastePrivata(db, antal)` ger de senast registrerade filerna i det privata lagret, nyast först och högst 20, utan dem som är begärda bort. Av filer som registrerades i samma transaktion kommer bara en med. Den läser bara registret, och finns för att en tjänst vid start ska kunna pröva att lagret är det som registret pekar på.
+
+Jobben och kommandona sparar raden före filen, så efter ett avbrott kan en rad sakna sin fil. Ett 404 på en enskild rad visar därför inte att lagret är fel. I ett litet register kan till och med varje rad vara ett avbrutet försök, så den som nekar när alla svarar 404 behöver en väg vidare.
 
 ## En bakgrund hör aldrig till ett bolag
 
