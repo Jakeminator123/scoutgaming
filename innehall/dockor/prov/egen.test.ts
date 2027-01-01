@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Stallning } from '@scout/innehall-rigg/bakfil';
 import { HANDPROFILER as HANDMATT } from '@scout/innehall-rigg/format';
+import { PROVSPAR } from '@scout/prov-klick/provdocka';
+import { MathUtils, Matrix4, Vector3 } from 'three';
 import type { Egenbesked, Egenbrist } from '../format.ts';
 import { provaEgenDocka, rorelsernaPassar, STORSTA_DOCKFIL } from '../kontroll.ts';
 import { taEmotDocka } from '../ta-emot.ts';
@@ -165,6 +167,53 @@ test('standardens rörelser passar en docka med mindre händer, längre armar el
     centimeter: [med((dok) => { for (const nod of dok.nodes) if (nod.translation) nod.translation = nod.translation.map((x: number) => x * 100); noden(dok, 'Hips').scale = [0.01, 0.01, 0.01]; }), false],
     prefix: [med((dok) => { for (const nod of dok.nodes) nod.name = PREFIX[3] + nod.name; }), true],
     'ett annat namn bland de extra uppgifterna': [med((dok) => { noden(dok, 'LeftHand').extras = { name: 'hand' }; }), false],
+  };
+  for (const [namn, [fil, passar]] of Object.entries(fall)) assert.equal(rorelsernaPassar(fil, vila), passar, namn);
+});
+
+/** Vrider leden `grader` runt z utan att flytta någon led i sin förälder: i noden, i bindmatriserna (ledens egen, eller också de under) eller båda. */
+function medBindrotation(led: string, grader: number, { nod = true, bundna }: { nod?: boolean; bundna: 'ingen' | 'leden' | 'alla' }): Uint8Array {
+  const halv = MathUtils.degToRad(grader / 2);
+  const fil = med((dok) => { if (nod) noden(dok, led).rotation = [0, 0, Math.sin(halv), Math.cos(halv)]; });
+  const dok = dokumentet(fil);
+  const [skin] = dok.skins;
+  const nr = dok.nodes.indexOf(noden(dok, led));
+  const under = (en: number): number[] => [en, ...(dok.nodes[en].children ?? []).flatMap(under)];
+  const vrids = bundna === 'alla' ? under(nr) : bundna === 'leden' ? [nr] : [];
+  const vy = new DataView(fil.buffer);
+  const start = 28 + vy.getUint32(12, true) + dok.bufferViews[dok.accessors[skin.inverseBindMatrices].bufferView].byteOffset;
+  const plats = (en: number): number => start + skin.joints.indexOf(en) * 64;
+  const matris = (en: number): Matrix4 => new Matrix4().fromArray(Array.from({ length: 16 }, (_, i) => vy.getFloat32(plats(en) + i * 4, true)));
+  // Runt ledens plats i grundläget, och åt andra hållet: en bindmatris är inversen av ledens läge.
+  const mitt = new Vector3().setFromMatrixPosition(matris(nr).invert());
+  const tillbaka = new Matrix4().makeRotationZ(-2 * halv).setPosition(mitt).multiply(new Matrix4().makeTranslation(mitt.negate()));
+  for (const en of vrids) matris(en).multiply(tillbaka).elements.forEach((tal, i) => vy.setFloat32(plats(en) + i * 4, tal, true));
+  return fil;
+}
+
+test('en led som huden är bunden vid med en annan vridning passar inte, fast alla leder sitter på samma plats', () => {
+  // Vilan är en ställning med böjda armar. Dess vridningar är inte standardens bindrotation och säger inget om filen.
+  const { leder, ...resten } = vilaUr(docka());
+  const vridningar = PROVSPAR.vila.rutor[0]!.vridningar;
+  const vila: Stallning = { ...resten, leder: Object.fromEntries(Object.entries(leder).map(([led, lagen]) => [led, { ...lagen, vridning: [...(vridningar[led] ?? [0, 0, 0, 1])] }])) };
+  const fall: Record<string, readonly [Uint8Array, boolean]> = {
+    'samma docka': [docka(), true],
+    'mindre händer': [docka(HANDMATT.profiler.kvinna!), true],
+    'armen och allt under den': [medBindrotation('LeftArm', 90, { bundna: 'alla' }), false],
+    'bara armens egen bindmatris': [medBindrotation('LeftArm', 90, { nod: false, bundna: 'leden' }), false],
+    'underarmen och allt under den': [medBindrotation('RightForeArm', 90, { bundna: 'alla' }), false],
+    'ett finger': [medBindrotation('RightHandIndex1', 90, { bundna: 'alla' }), false],
+    'ett ben': [medBindrotation('LeftUpLeg', 90, { bundna: 'alla' }), false],
+    'halsen': [medBindrotation('neck', 90, { bundna: 'alla' }), false],
+    'bara armens egen bindmatris, 10 grader': [medBindrotation('LeftArm', 10, { nod: false, bundna: 'leden' }), true],
+    'armen och allt under den, en avrundning': [medBindrotation('LeftArm', 0.1, { bundna: 'alla' }), true],
+    // Scenen skriver över nodens vridning, så huden hamnar på samma ställe som standardens.
+    'bara noden': [medBindrotation('LeftArm', 90, { bundna: 'ingen' }), true],
+    'hela dockan vriden och i en annan skala': [med((dok) => {
+      const hoft = dok.nodes.indexOf(noden(dok, 'Hips'));
+      const nr = dok.nodes.push({ name: 'Armature', children: [hoft], rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], scale: [0.01, 0.01, 0.01] }) - 1;
+      dok.scenes[0].nodes = dok.scenes[0].nodes.map((en: number) => (en === hoft ? nr : en));
+    }), true],
   };
   for (const [namn, [fil, passar]] of Object.entries(fall)) assert.equal(rorelsernaPassar(fil, vila), passar, namn);
 });
