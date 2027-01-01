@@ -1,5 +1,5 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas, en hel hand med dockan och med film, och att spara en scen. Uppladdningen av en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand med dockan och med film, och att spara en scen. Att ta emot en egen docka, på steg 1 och 2, prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns ingen
 // person, och en filmdealer först efter handen med film. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ import { provaFilmhanden } from './film-hand.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { INPUTSTEGET } from './personerna.ts';
-import { DOCKSTEGET, gronDocka } from './ta-emot.ts';
+import { DOCKSTEGET, gronDocka, provaHandstorlek, provaTaEmot } from './ta-emot.ts';
 import { provaScenerna } from './scenerna.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
@@ -280,5 +280,23 @@ test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaScenerna(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, och hon står stilla bakom bordet också efter en omladdning', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaTaEmot(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1 och 2: känns händerna inte igen är den närmaste handstorleken vald, och valet når servern', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaHandstorlek(sida, adress, igang.databas);
   assert.deepEqual(riktiga(fel), []);
 });

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { RUMMEN, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
-import { lasFiler } from '../filer.ts';
+import { lasFiler, lasSparen } from '../filer.ts';
 import { byggUtbud } from '../utbud.ts';
 
 const STUDION = join(import.meta.dirname, '..');
@@ -63,4 +63,9 @@ test('utan lagrets värd hämtas filerna bara från den egna adressen, och en to
   for (const varde of ['', '/', '//ond.exempel.invalid/a', '/\\ond.exempel.invalid', 'https://ond.exempel.invalid/a', 'bord.glb', '/a b', '/a?b', '/a#b', '/a\n']) {
     assert.deepEqual(lasFiler({ BORDSFIL: varde, RUMSBILDER: varde, DOCKFILER: varde, FILMFILER: varde }), inga, JSON.stringify(varde));
   }
+});
+
+test('bara rörelserna i inställningen har ett spår, och utan den har ingen det', () => {
+  assert.deepEqual(lasSparen({ DOCKSPAR: 'vila.A1-A1 ge-kort.p2.h1.k3.A2.3-A2.3' }), ['vila.A1-A1', 'ge-kort.p2.h1.k3.A2.3-A2.3']);
+  for (const miljo of [{}, { DOCKSPAR: '' }, { DOCKSPAR: ' ../hemligt /rot https://ond.exempel.invalid/a ' }]) assert.deepEqual(lasSparen(miljo), [], JSON.stringify(miljo));
 });

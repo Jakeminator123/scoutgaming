@@ -2,8 +2,9 @@
 import { createHash } from 'node:crypto';
 import type { Ankare, Rorelse } from '@scout/innehall-rorelser/format';
 import { provdocka, PROVSPAR, type SparId } from '@scout/prov-klick/provdocka';
+import { Vector3 } from 'three';
 import { baknyckel, type Docka } from '../baka.ts';
-import { provperson, rutaUr, type Ruta } from './gor-facit.ts';
+import { provperson, provposer, rutaUr, type Ruta } from './gor-facit.ts';
 
 export const LAGEN = ['docka', 'person'] as const;
 export const LANGD_CM = 173;
@@ -36,6 +37,31 @@ export function rorelseUr(frames: Ruta[], andrat: Partial<Omit<Rorelse, 'id' | '
 /** Ett av provdockans spår, eller en del av det. */
 export const rutorUr = (id: SparId, fran = 0, till = PROVSPAR[id].rutor.length - 1): Ruta[] =>
   Array.from({ length: till - fran + 1 }, (_, i) => rutaUr(id, fran + i));
+
+export const pose = (namn: string): Ruta => provposer().find((p) => p.namn === namn)!.ruta;
+const medHoger = (ruta: Ruta, flytta: (p: number[]) => number[]): Ruta => {
+  const { R } = ruta;
+  const arm = { ...R, e: flytta(R.e), w: flytta(R.w), p: R.p.map(flytta) };
+  return { ...ruta, R: arm };
+};
+/** Höger hand vriden runt underarmen, i grader. */
+export function vriden(ruta: Ruta, grader: number): Ruta {
+  const handled = new Vector3().fromArray(ruta.R.w);
+  const langs = handled.clone().sub(new Vector3().fromArray(ruta.R.e)).normalize();
+  return medHoger(ruta, (p) => new Vector3().fromArray(p).sub(handled).applyAxisAngle(langs, (grader * Math.PI) / 180).add(handled).toArray());
+}
+/** Höger hand så högt att den aldrig kommer nära filten. */
+export const upp = (ruta: Ruta): Ruta => medHoger(ruta, ([x, y, z]) => [x!, y! + 0.15, z!]);
+
+/** Vänster hand går fort lågt över sargen till skon, nuddar den mitt i klippet och går samma väg tillbaka. */
+export function overSargen(): Rorelse {
+  const skon = pose('vid skon');
+  return rorelseUr(Array.from({ length: 21 }, (_, n): Ruta => {
+    const del = Math.min(1, Math.max(0, Math.abs(n - 10) - 1) / 6);
+    const flytta = (p: number[]): number[] => [p[0]! - 0.2 * del, p[1]! - 0.02 * del, p[2]! + 0.06 * del];
+    return { ...skon, card: null, L: { ...skon.L, e: flytta(skon.L.e), w: flytta(skon.L.w), p: skon.L.p.map(flytta) } };
+  }));
+}
 
 /** Vänster hand lagd så lågt att handledens undersida hamnar under filten, fast fingrarna är över. */
 export function lagHandled(ruta: Ruta): Ruta {

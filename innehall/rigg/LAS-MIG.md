@@ -7,7 +7,7 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 | `./format` | Typerna, och ledlistan, mimiken och handprofilerna med typ | Ja |
 | `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel | Ja |
 | `./figur` | Laddar en docka, ställer den i en pose och läser av hur den står | Nej. Spelarens sidor och bordets klient når den aldrig |
-| `./baka` | Bakar rörelser för en docka. `medDokument` ger en kopia av en GLB med ett ändrat dokument | Nej. Samma regel som för `./figur` |
+| `./baka` | Bakar rörelser för en docka. Ställer också en ruta i taget och mäter en justering på samma docka. `medDokument` ger en kopia av en GLB med ett ändrat dokument | Nej. Samma regel som för `./figur` |
 | `./matjustering` | Mäter en justering på dockan: hur mycket som blev av det begärda, och om en hand eller handled blev sämre | Nej. Samma regel som för `./figur` |
 | `./handprov` | Säger vad som är fel på en hand (`handFaults`) eller en handled (`handledensFel`), och handledens gränser (`HANDLED`) | Nej. Bara studion. Webben, bordets klient och uppspelaren når den aldrig |
 | `./bakfil` | Den bakade filens form: packar, läser och räknar ut ställningen vid en viss tid | Ja. Dockspelaren läser den |
@@ -65,6 +65,17 @@ Det här gäller filen:
 
 Filen är packad med gzip: huvudets längd, huvudet som JSON och sedan talen. Varje kanal har 16 bitar i sitt eget spann, och talen ligger som skillnader mellan rutorna.
 
+## En ruta i taget
+
+Studion visar en rörelse medan den ändras, innan den är bakad. `skapaBakare(docka)` har två funktioner till för det:
+
+- **`ruta(rorelse, nr)`** svarar med rutans ställning, ställd som `bakad` ställer den: med personens tillägg och med händerna lyfta över filten. Ställningen går att skicka direkt till uppspelaren. Ett vanligt id räcker.
+- **`mat(fore, efter)`** är `matJustering` på bakarens docka, med samma tillägg.
+- **Ordningen spelar ingen roll.** Dockan nollställs före varje ruta. Vrids en hand förbi ett halvt varv inom ett klipp kan bakningens rutor ändå vara ställda på ett annat sätt, för bakningen minns rutan före.
+- **Saker på bordet nekas**, som i `bakad`. En rörelse med marker går alltså inte att visa så här än.
+- **Id:t byts sist.** `justera` och `provaRorelse` vill ha ett vanligt id, och `bakad` vill ha `baknyckel(...)`. Räkna och mät först, och byt id på rörelsen som ska bakas.
+- **Tillägget sparas per rörelse.** Ändra aldrig en rörelse som har visats, gör en ny.
+
 ## Visa en pose som inte är bakad
 
 `avlasare(figur)` i `./figur` ger en funktion som läser av figuren som den står, med samma lednamn och former som i en bakad fil. Studion ställer figuren med `figur.pose(poseOfFrame(...))`, läser av den och skickar ställningen till uppspelaren. Uppspelaren når aldrig figurmodellen själv. Bakningen läser av med samma funktion.
@@ -77,7 +88,7 @@ Filen är packad med gzip: huvudets längd, huvudet som JSON och sedan talen. Va
 `matJustering(figur, fore, efter)` ställer dockan före och efter och svarar med ett utfall per ändring i receptet. Blev mindre än hälften av det begärda är `racker` falskt.
 
 - **Dockan står kvar i den sista posen.** Ställ den på nytt innan den visas.
-- **En person mäts med sitt eget tillägg till posen.** Utan `tillagg` mäts den neutrala dockan, och där följer armbågen med mycket mer.
+- **En person mäts med sitt eget tillägg till posen.** Utan `tillagg` mäts den neutrala dockan, och där följer armbågen med mycket mer. `mat` på bakaren lägger till det själv.
 - **`samre` jämför med källan.** Ett fel som källan redan har räknas bara till den del det har vuxit. Ett kort som spåret säger inte syns räknas inte.
 
 ## Mäta armbågen
