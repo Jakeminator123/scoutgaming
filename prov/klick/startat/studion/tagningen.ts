@@ -11,9 +11,9 @@ import type { Snittled } from '@scout/innehall-filmklipp/tagning';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Locator, Page } from 'playwright-core';
 import { FILMDEALER } from '../../startprogram/filmdealern.ts';
-import { tabbaTill, valdI } from './gra-studio.ts';
+import { tabbaTill, valdI } from '../sidan/gra-studio.ts';
+import { brister } from '../sidan/lobbyn.ts';
 import { KARTSTEGET } from './kartan.ts';
-import { brister } from './lobbyn.ts';
 
 const SIDAN = `${KARTSTEGET}/tagning`;
 const TAKT = 24;

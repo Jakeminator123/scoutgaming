@@ -1,12 +1,12 @@
-// Stegen på att klicka ett kort i den grå studion, till studion.test.ts: tre kort med tangentbordet, och en rörelse som saknas, med
+// Stegen på att klicka ett kort i den grå studion, till gra-studion.test.ts: tre kort med tangentbordet, och en rörelse som saknas, med
 // provdockan. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import type { Page } from 'playwright-core';
 import { DOCKFILER } from '../../startprogram/filerna.ts';
-import { bilden, GRA_STUDION, nyBild, sparaBilden, tabbaTill, valen, vantaPaScenen } from './gra-studio.ts';
-import { brister } from './lobbyn.ts';
+import { bilden, GRA_STUDION, nyBild, sparaBilden, tabbaTill, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
+import { brister } from '../sidan/lobbyn.ts';
 
 const rutan = (plats: number): string => `ge-kort.p${plats}.h1.k1`;
 const given = (plats: number): string => `${rutan(plats)}.A2.3-A2.3`;

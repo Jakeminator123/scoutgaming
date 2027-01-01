@@ -8,7 +8,7 @@ import type { Spellage } from '../../3-rorelser/dockscen.ts';
 import type { Vald } from '../../3-rorelser/grannar.ts';
 import { filnamn, VILANS_FIL } from '../../3-rorelser/leden.ts';
 import { kartunderlag } from '../../3-rorelser/underlag.ts';
-import { skapaDockan } from '../dockan.ts';
+import { lasRorelse, skapaDockan } from '../dockan.ts';
 
 const { rutor } = kartunderlag();
 const giv = (plats: number): Vald => {
@@ -92,4 +92,46 @@ test('stang tar bort dockan och korten men aldrig scenen, också en docka som bl
   await pagar;
   assert.deepEqual(sen.hant.slice(1), ['0 kort', 'dockan bort']);
   assert.deepEqual([sen.spelat, sen.lagen], [[], [{ slag: 'hamtar' }]]);
+});
+
+test('kort och hand delar en docka: den som tog henne sist ritar, och den andra gör inget mer', async () => {
+  const r = rigga();
+  const [forsta, andra] = await Promise.all([r.docka.tillHanden(), r.docka.tillHanden()]);
+  await r.docka.spela([TREAN]);
+  forsta!.spela([]);
+  andra!.spela([]);
+  assert.deepEqual(r.spelat.map((led) => led.map(({ lagger }) => lagger?.id)), [['P3H1C1']]);
+  const sista = await r.docka.tillHanden();
+  sista!.spela([]);
+  forsta!.spela([]);
+  assert.equal(r.spelat.length, 2);
+  // En andra docka på scenen hade tagit bort den första.
+  assert.deepEqual(r.hant, ['dockan ur /filer/docka/docka.glb']);
+  r.docka.stang();
+  assert.deepEqual(r.hant.slice(1), ['dockan bort', '0 kort']);
+});
+
+test('ett kort som hämtas när handen börjar ritar inte över den, och säger inget mer', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const r = rigga({ framme: promise });
+  const kortet = r.docka.spela([FYRAN]);
+  while (r.hant.length === 0) await nasta();
+  const handens = r.docka.tillHanden();
+  resolve();
+  await kortet;
+  (await handens)!.spela([{ bakning: null, lagger: null }]);
+  assert.deepEqual(r.spelat, [[{ bakning: null, lagger: null }]]);
+  assert.deepEqual(r.lagen, [{ slag: 'hamtar' }, { slag: 'tom' }]);
+  // Handen är avbruten, och kortet får henne tillbaka.
+  await r.docka.spela([FYRAN]);
+  assert.deepEqual([r.spelat.length, r.lagen.at(-1)?.slag, r.hant.length], [2, 'spelar', 1]);
+});
+
+test('en rörelse som nekas, är trasig eller avbryts är null, och svaret lämnas aldrig öppet', async () => {
+  const inte = new AbortController().signal;
+  for (const svar of [new Response('finns inte', { status: 404 }), new Response('trasig')]) {
+    assert.equal(await lasRorelse('/filer/docka/prov', inte, async () => svar), null);
+    assert.ok(svar.bodyUsed);
+  }
+  assert.equal(await lasRorelse('/filer/docka/prov', AbortSignal.abort(), async (_, val) => (val!.signal!.throwIfAborted(), new Response())), null);
 });

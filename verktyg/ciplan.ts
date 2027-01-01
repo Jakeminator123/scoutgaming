@@ -13,7 +13,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import process from 'node:process';
 import { lasImporter } from './granser.ts';
-import { hittaProv, valjDel } from './prov.ts';
+import { hittaProv, valdaProv, valjDel } from './prov.ts';
 import { repotsFiler } from './repo.ts';
 
 const DATABASKORAREN = 'prov/databas/kor.ts';
@@ -29,6 +29,9 @@ export const JOBB: Readonly<Record<string, string>> = {
   'klick-sidan-2': 'node verktyg/prov.ts prov/klick/startat/sidan --del 2/4',
   'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/4',
   'klick-sidan-4': 'node verktyg/prov.ts prov/klick/startat/sidan --del 4/4',
+  // Filerna räknas upp: studion och gra-studion startar var sitt av allt, och med --del hade en ny fil i mappen kunnat flytta ihop dem.
+  'klick-studion-1': 'node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts',
+  'klick-studion-2': 'node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts prov/klick/startat/studion/klippvalen.test.ts prov/klick/startat/studion/tagningsplanen.test.ts prov/klick/startat/studion/uppladdningen.test.ts',
   'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
   spelserver: 'node verktyg/avbild.ts',
 };
@@ -163,8 +166,9 @@ type Start = { filer: readonly string[]; paket: readonly string[] };
 export function starten(repo: Repo, kommando: string): Start {
   if (kommando === 'npm run bygg') return { filer: [], paket: [...repo.paket].filter(([, { bygg }]) => bygg).map(([mapp]) => mapp) };
   if (kommando === 'node verktyg/avbild.ts') return { filer: ['verktyg/avbild.ts'], paket: [] };
-  const [, program, mapp, del] = /^node (\S+)(?: (?!--)(\S+))?(?: --del (\S+))?$/.exec(kommando) ?? [];
-  const alla = program === DATABASKORAREN && mapp === undefined ? repo.databasproven() : program === 'verktyg/prov.ts' && mapp !== undefined ? hittaProv(repo.rot, mapp).filer : [];
+  const [, program, valt = '', del] = /^node (\S+)((?: (?!--)\S+)*)(?: --del (\S+))?$/.exec(kommando) ?? [];
+  const valda = valt.split(' ').slice(1);
+  const alla = program === DATABASKORAREN && valda.length === 0 ? repo.databasproven() : program === 'verktyg/prov.ts' && valda.length > 0 ? valdaProv(repo.rot, valda).filer : [];
   const filer = del === undefined ? alla : (valjDel(alla, del) ?? []);
   if (filer.length === 0) throw new Error(`Planen vet inte vilka prov det här kör: ${kommando}`);
   return { filer: program === DATABASKORAREN ? [...filer, DATABASKORAREN] : filer, paket: [] };

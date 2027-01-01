@@ -35,6 +35,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, dealerns filslag | 067 |
 | Etapp 6, raderingens spel | 068 |
 | Etapp 6, tagningar | 069 |
+| Etapp 6, dockbyggen | 070 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -89,6 +90,9 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Stillbilderna och snitten (`studio.film_take_stills`, `studio.film_take_cuts`) är helt fasta och bär tagningens dealer, eftersom spärrarna läser dealern ur raden. En stillbild kan visa ett ansikte. Nya snitt är en ny version, och nyckeln nekar den andra av två som sparar samma (`film_take_cuts_pkey`).
 - Alla tagningens filer ligger i det privata lagret (`film_take_files_private`), och har spärrarna ur `062` och `067`. När dealern får sin person nekas en fil ur paketets rörelser av `shared_take_file_has_no_person`, med regeln `file_has_one_person`.
 - Ett klipp ur en tagning säger `take_id`, `cut_version` och `cut_position`, alla tre eller ingen (`film_clips_cut_whole`). Nyckeln har dealern med, så det är aldrig en annan dealers tagning. Databasen prövar inte att klippets original är tagningens. Dealerworkern får ännu inte fylla kolumnerna.
+- Ett dockbygge (`studio.doll_builds`, `070`) har dealerns person från starten, också när den saknas (`build_person_follows_dealer`). Ett bygge ur en persons underlag kräver en person. En dealer har högst ett öppet bygge (`doll_builds_one_open`), och ett stängt öppnas aldrig igen.
+- Byggets filer (`studio.doll_build_files`) ligger i det privata lagret (`doll_build_files_private`) och har spärrarna ur `062` och `067`. Högst en fil är vald per slag och vy (`doll_build_files_one_chosen`). En fil till ett stängt bygge sparas: den kan vara betald, och utan rad hittar raderingen den inte.
+- Inget i de två tabellerna är fri text: slag, vy och handprofil är koder. Skriv aldrig ett namn där. Raderna ligger därför kvar efter en radering, och filerna tas genom `studio.dealer_files`.
 - `publish.older_versions_in_use` säger vilka äldre spelversioner som ett bord eller en oavgjord runda använder. Bara `studio` kör den, och svaret är bara spel och version. Ett stilla bord räknas så länge det står kvar i sin gamla version. Det byter först när ett nytt insatsfönster öppnas.
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.

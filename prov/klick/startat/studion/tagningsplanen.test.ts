@@ -1,4 +1,4 @@
-// Studions tagningsplan, mot en riktig databas: node --test prov/klick/startat/sidan/tagningsplanen.test.ts
+// Studions tagningsplan, mot en riktig databas: node --test prov/klick/startat/studion/tagningsplanen.test.ts
 // Det är sidans eget beslut och egen läsning som körs, genom studions egen miljo.ts och som rollen studio, med riktiga
 // inloggningar. Varken webben, studion eller Chrome startas. Räkningen provas i innehall/filmklipp och ytor/studio/prov. Här
 // provas vem som kommer in, och vilken dealers uppgifter som läses.

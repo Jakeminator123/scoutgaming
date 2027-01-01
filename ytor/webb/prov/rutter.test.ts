@@ -1,4 +1,4 @@
-// Varje rutt mot sin rad, och kontots tre rutter utan databas: vad de tar emot och vad de svarar när inget är inställt.
+// Varje rutt mot sin rad, och kontots fem rutter utan databas: vad de tar emot och vad de svarar när inget är inställt.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -11,6 +11,8 @@ tomMiljo();
 const { POST: loggaIn } = await import('../app/api/konto/logga-in/route.ts');
 const { POST: loggaUt } = await import('../app/api/konto/logga-ut/route.ts');
 const { POST: registrera } = await import('../app/api/konto/registrera/route.ts');
+const { POST: nyttLosenord } = await import('../app/api/konto/nytt-losenord/route.ts');
+const { POST: valjLosenord } = await import('../app/api/konto/valj-losenord/route.ts');
 
 const APP = join(import.meta.dirname, '../app');
 const filer = readdirSync(APP, { recursive: true, encoding: 'utf8' });
@@ -37,13 +39,17 @@ test('varje rutt har sin egen rad med samma väg, metod och skydd som koden', as
 
 const NAMN = 'prov@exempel.invalid';
 const LOSENORD = ['bara', 'ett', 'prov', 'i', 'minnet'].join('-');
+const KOD = 'k'.repeat(43);
 const EGEN = 'http://localhost:3000';
 const UPPGIFTER = { namn: NAMN, losenord: LOSENORD } as const;
-const RATT = { in: UPPGIFTER, ut: { yta: 'scout' }, ny: UPPGIFTER } as const;
+const RATT = { in: UPPGIFTER, ut: { yta: 'scout' }, ny: UPPGIFTER, lank: { namn: NAMN }, val: { nyckel: KOD, losenord: LOSENORD } } as const;
 const JSONTYP = { 'Content-Type': 'application/json' };
 
 type Vad = keyof typeof RATT;
-const KONTORUTTER = { in: ['logga-in', loggaIn], ut: ['logga-ut', loggaUt], ny: ['registrera', registrera] } as const;
+const KONTORUTTER = {
+  in: ['logga-in', loggaIn], ut: ['logga-ut', loggaUt], ny: ['registrera', registrera],
+  lank: ['nytt-losenord', nyttLosenord], val: ['valj-losenord', valjLosenord],
+} as const;
 const ALLA = Object.keys(KONTORUTTER) as Vad[];
 
 const skicka = (vad: Vad, kropp: unknown = RATT[vad], huvuden: Record<string, string> = {}, sok = '') =>
@@ -73,7 +79,12 @@ test('rutterna tar exakt sina fält', async (t) => {
     ['in', { namn: '', losenord: LOSENORD }], ['in', { namn: NAMN, losenord: '' }],
     ['ut', {}], ['ut', { ...rattUt, kontoId: 'x' }], ['ut', { yta: 'admin' }], ['ut', { yta: 'toString' }], ['ut', { yta: ['scout'] }], ['ut', { yta: null }],
     ['ny', {}], ['ny', { namn: NAMN }], ['ny', { losenord: LOSENORD }], ['ny', { namn: NAMN, losenord: 1 }], ['ny', { namn: [NAMN], losenord: LOSENORD }],
+    ['lank', {}], ['lank', { namn: null }], ['lank', { namn: [NAMN] }], ['lank', { epost: NAMN }],
+    ['val', {}], ['val', { nyckel: KOD }], ['val', { losenord: LOSENORD }], ['val', { nyckel: [KOD], losenord: LOSENORD }], ['val', { nyckel: KOD, losenord: 1 }],
+    ['val', { nyckel: KOD, losenord: 'kort' }],
   ];
+  // Vem det gäller, vart länken går och upprepningen kan aldrig komma ur kroppen.
+  for (const falt of ['kontoId', 'yta', 'till', 'epost', 'lankvag', 'upprepat']) fel.push(['lank', { ...RATT.lank, [falt]: 'x' }], ['val', { ...RATT.val, [falt]: 'x' }]);
   // Pengarna, bolaget, språket och upprepningen kan aldrig komma ur kroppen.
   const extra = { saldo: 1, startkredit: 1, valuta: 'EUR', bolagId: 'x', bolag: 'x', spelarId: 'x', sprak: 'en', upprepat: LOSENORD, yta: 'scout', till: '/lobby' };
   for (const [falt, varde] of Object.entries(extra)) fel.push(['ny', { ...RATT.ny, [falt]: varde }]);
@@ -98,7 +109,14 @@ test('ett anrop från en annan sajt, ett vanligt formulär eller en okänd sökf
   for (const sok of [...dubbla, '?bolag=a-bolaget&startkredit=1', '?bolagId=x', '?sprak=en']) {
     await nej(await skicka('ny', RATT.ny, {}, sok), 400, 'felformad', sok);
   }
-  for (const vad of ['in', 'ut'] as const) await nej(await skicka(vad, RATT[vad], {}, '?bolag=a-bolaget'), 400, 'felformad', vad);
+  for (const vad of ['in', 'ut', 'lank', 'val'] as const) await nej(await skicka(vad, RATT[vad], {}, '?bolag=a-bolaget'), 400, 'felformad', vad);
+});
+
+test('koden ur länken tas bara ur kroppen, och en kod med fel form är samma nej som en använd', async (t) => {
+  const logg = tyst(t);
+  for (const vad of ['lank', 'val'] as const) await nej(await skicka(vad, RATT[vad], {}, `?t=${KOD}`), 400, 'felformad', vad);
+  for (const nyckel of ['', 'x', `${KOD}k`, `${KOD} `, `${'k'.repeat(42)}/`]) await nej(await skicka('val', { nyckel, losenord: LOSENORD }), 404, 'saknas', nyckel);
+  assert.ok(!JSON.stringify(logg.mock.calls.map(({ arguments: rad }) => rad)).includes(KOD));
 });
 
 test('ett bolag som inte går att läsa ur adressen nekas före databasen, och blir aldrig Scout', async (t) => {
@@ -113,6 +131,8 @@ test('ett bolag som inte går att läsa ur adressen nekas före databasen, och b
 
 test('utan inställningar svarar alla 503 med bara en kod, och varken svaret eller loggen har ett värde', async (t) => {
   const logg = tyst(t);
+  // Svaret på en begäran väntar ut sin fasta tid, också när det är ett nej. Provet låter den gå direkt.
+  const vantan = t.mock.method(globalThis, 'setTimeout', ((gor: () => void) => setImmediate(gor)) as unknown as typeof setTimeout);
   const vard = 'db.exempel.invalid';
   const lagen = [{}, { PUBLIK_ADRESS: 'https://prov.exempel.invalid' }, { WEBB_DATABAS_URL: databasadress('webb') }];
   try {
@@ -122,7 +142,7 @@ test('utan inställningar svarar alla 503 med bara en kod, och varken svaret ell
       for (const [vad, sok] of [...ALLA.map((en) => [en, ''] as const), ['ny', '?bolag=provbolaget'] as const]) {
         const svar = await skicka(vad, RATT[vad], {}, sok);
         const text = await svar.clone().text();
-        for (const ord of ['PUBLIK_ADRESS', 'WEBB_DATABAS_URL', 'nställning', vard, 'prov.exempel.invalid', 'provbolaget', NAMN, LOSENORD]) assert.ok(!text.includes(ord), ord);
+        for (const ord of ['PUBLIK_ADRESS', 'WEBB_DATABAS_URL', 'nställning', vard, 'prov.exempel.invalid', 'provbolaget', NAMN, LOSENORD, KOD]) assert.ok(!text.includes(ord), ord);
         await nej(svar, 503, 'lagring', vad);
       }
     }
@@ -131,5 +151,6 @@ test('utan inställningar svarar alla 503 med bara en kod, och varken svaret ell
   }
   const rader = JSON.stringify(logg.mock.calls.map(({ arguments: rad }) => rad));
   assert.match(rader, /WEBB_DATABAS_URL/);
-  for (const ord of [vard, 'provbolaget', NAMN, LOSENORD]) assert.ok(!rader.includes(ord), ord);
+  assert.equal(vantan.mock.calls.filter(({ arguments: [, tid] }) => tid === 1500).length, lagen.length);
+  for (const ord of [vard, 'provbolaget', NAMN, LOSENORD, KOD]) assert.ok(!rader.includes(ord), ord);
 });
