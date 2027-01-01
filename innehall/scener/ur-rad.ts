@@ -7,6 +7,7 @@ import type {
   Scenpost, Scenutkast, Scenval, Sparadscen, Spelscen,
 } from './format.ts';
 import { provaBordsscen, provaSpelscen, provaUtkast } from './kontroll.ts';
+import { ritat } from './rader.ts';
 
 type Fil = { readonly store: 'repo' | 'blob' | 'public'; readonly path: string };
 
@@ -129,8 +130,8 @@ function utkastUr(rad: Scenrad, adress: Filadress) {
     mattversion,
     platsversion,
     bakgrund: visningUr(rad.bakgrund, adressTill(filer?.background), adressTill(filer?.background_mobile)),
-    sko: rad.sko,
-    slask: rad.slask,
+    sko: ritat(rad.sko),
+    slask: ritat(rad.slask),
     stol: rad.stol,
     stillbild: adressTill(filer?.still),
   };
@@ -216,7 +217,7 @@ export function scenvalUr(rader: readonly Listrad[], adress: Filadress): readonl
 }
 
 /**
- * Bolagets val. Raderna står i den ordning bolaget fick scenerna, och den första scenen med en dealer, en bakgrund eller ett
+ * Bolagets val. Raderna har scenen som bolaget fick senast först, och den första scenen med en dealer, en bakgrund eller ett
  * bord gäller. En scen som inte går att visa ger inga val. En scen som är spärrad, eller vars dealer inte är klar, ger bakgrund
  * och bord men ingen dealer.
  *
