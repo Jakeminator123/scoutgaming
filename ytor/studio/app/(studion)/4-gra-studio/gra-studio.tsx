@@ -26,7 +26,7 @@ import { medScenen } from './scenminnet.ts';
 import { Spara } from './spara.tsx';
 import { Handvalen, Spela } from './spela.tsx';
 import { Tackning } from './tackning.tsx';
-import { matTakten } from './takt.ts';
+import { glesningen, matTakten } from './takt.ts';
 import { Utfallt } from './utfallt.tsx';
 import { Valj } from './valj.tsx';
 
@@ -73,11 +73,14 @@ function dealernsFilm(filmer: Filmunderlag | null, vald: string): Filmunderlag |
   return filmer && klipp.length > 0 ? { ...filmer, klipp } : null;
 }
 
-/** Bilder per sekund för den egna dockan, mätt medan något rör sig. Null tills det finns ett tal för just det svaret. */
-function useTakten(svar: Egenlage['svar'], ror: boolean): number | null {
-  const [takt, setTakt] = useState<{ readonly svar: Egenlage['svar']; readonly bilder: number } | null>(null);
-  useEffect(() => (ror ? matTakten((bilder) => setTakt((fore) => (fore?.svar === svar && fore.bilder === bilder ? fore : { svar, bilder }))) : undefined), [svar, ror]);
-  return takt?.svar === svar ? takt.bilder : null;
+/** Bilder per sekund för den egna dockan, mätt medan något rör sig. Null tills det finns ett tal för just det svaret och den nivån. */
+function useTakten(svar: Egenlage['svar'], niva: Niva, ror: boolean): number | null {
+  const [takt, setTakt] = useState<{ readonly svar: Egenlage['svar']; readonly niva: Niva; readonly bilder: number } | null>(null);
+  useEffect(() => {
+    if (!ror) return;
+    return matTakten((bilder) => setTakt((fore) => (fore?.svar === svar && fore.niva === niva && fore.bilder === bilder ? fore : { svar, niva, bilder })), glesningen(niva));
+  }, [svar, niva, ror]);
+  return takt?.svar === svar && takt.niva === niva ? takt.bilder : null;
 }
 
 /** Steg 4: scenen och platserna runt den. Valen bor här och i adressen. Fliken minns dem bara till nästa besök. */
@@ -107,7 +110,7 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
   const egenStilla = dockaVald && egen.framme && egen.docka === null;
   const dockan = useDockan({ uppspelare, dockfiler, vald: dockaVald && !egenStilla, egen: egen.docka, film, rader, val: handval });
   const ror = egen.svar?.besked === 'ror-sig' || dockan.hand.lage.slag === 'spelar' || dockan.lage.slag === 'spelar';
-  const takt = useTakten(egen.svar, egen.framme && ror);
+  const takt = useTakten(egen.svar, niva, egen.framme && ror);
   const nagonHarFilm = utbud.filmdealrar.some(({ id }) => dealernsFilm(filmer, id));
   const utanDealer = egenStilla ? ord.handenEgenDocka : dockaVald || film ? null : val.dealer !== 'film' ? ord.handenUtanKlipp : nagonHarFilm ? ord.handenValjFilmdealer : ord.handenFilm;
   const handens = { hallare: dockan.hand, hander, hand, medFilm: film !== null };

@@ -10,7 +10,7 @@ import type { Docka, Modell, Uppspelare } from '@scout/visning-scen3d';
 import { VILANS_FIL } from '../../3-rorelser/leden.ts';
 import { skapaEgenDocka, STORSTA_EGNA } from '../egen-docka.ts';
 import { type Filprov, type Filsvar, PROVETS_TID, skapaFilprov } from '../filprovet.ts';
-import { matTakten } from '../takt.ts';
+import { glesningen, matTakten } from '../takt.ts';
 
 const DOCKFILER = '/filer/docka/';
 const matt = { byte: 1, trianglar: 2, leder: 3, rorelser: 0 };
@@ -321,7 +321,7 @@ test('arbetaren stängs av svaret, tiden, avbrottet och ett fel, och startar den
 test('takten är bilderna per sekund, och mätningen slutar när den stoppas', () => {
   let visa: ((nu: number) => void) | null = null;
   const takter: number[] = [];
-  const av = matTakten((bilder) => void takter.push(bilder), {
+  const av = matTakten((bilder) => void takter.push(bilder), 0, {
     requestAnimationFrame: (gor) => ((visa = gor), 1),
     cancelAnimationFrame: () => void (visa = null),
   });
@@ -329,4 +329,20 @@ test('takten är bilderna per sekund, och mätningen slutar när den stoppas', (
   assert.deepEqual(takter, [50]);
   av();
   assert.equal(visa, null);
+});
+
+test('takten räknar bilderna som scenen ritar, inte varje gång webbläsaren säger till', () => {
+  const taktVid = (hertz: number, glesast: number): number[] => {
+    let visa: ((nu: number) => void) | null = null;
+    const takter: number[] = [];
+    matTakten((bilder) => void takter.push(bilder), glesast, { requestAnimationFrame: (gor) => ((visa = gor), 1), cancelAnimationFrame() {} });
+    // Lite över tre sekunder, så att avrundningen i klockan inte tar bort det sista talet.
+    for (let bild = 0; bild <= 3.2 * hertz; bild++) visa!((bild * 1000) / hertz);
+    return takter;
+  };
+  assert.deepEqual([glesningen('dator'), glesningen('telefon')], [0, 0]);
+  assert.deepEqual(taktVid(60, glesningen('enkel')), [30, 30, 30]);
+  assert.deepEqual(taktVid(60, glesningen('dator')), [60, 60, 60]);
+  // En långsam dator visas inte som snabbare än den är.
+  assert.deepEqual(taktVid(20, glesningen('enkel')), [20, 20, 20]);
 });

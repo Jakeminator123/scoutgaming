@@ -355,7 +355,7 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `handrader.ts`, `handtyper.ts` | Raderna som valet av rörelser läser, räknade på servern. Och typerna som delarna har gemensamt |
 | `prova-docka.tsx` | Rutan för en egen docka, under valet *Docka*: knappen, beskedet, det som saknas och *Mer om filen*. Läget kommer utifrån |
 | `egen-docka.ts`, `filprovet.ts`, `arbetaren.ts` | Den egna dockan utan React: storleken, provet i en webbarbetare, scenen, avbrott och ett nytt val |
-| `takt.ts` | Bilder per sekund, mätt medan något rör sig |
+| `takt.ts` | Bilder per sekund som scenen ritar, mätt medan något rör sig. På *Enkel* ritar scenen högst 30, och `GLESAST` här ska vara samma tal som i `visning/scen3d/index.ts` |
 
 Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första trycket på *Spela en hel hand* eller ett kort, och raden där säger om något som en runda kräver saknas. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Har dealern klipp delar hon en hel hand med dem. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
 
