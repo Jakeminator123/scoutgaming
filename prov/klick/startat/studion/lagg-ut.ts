@@ -1,5 +1,5 @@
 // Stegen för att lägga ut en scen, till gra-studion.test.ts: från steg 4 till Scouts lobby med bara tangentbordet. Inga egna prov.
-// Stegen väntar på text och val, aldrig på 3D-scenen eller en tid.
+// 3D-scenen visas först i steg 5, där bilden av den tas. Stegen väntar på text, val och scenens läge, aldrig på en tid.
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -21,7 +21,7 @@ const SCOUTS_LOBBY = '/lobby?bolag=scout';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/i;
 const DELARNA = join(import.meta.dirname, '../../../../ytor/studio/.next/static/chunks');
 
-/** Startinnehållet med provdockan, som en scen behöver för att gå att lägga ut. Filerna sparas inte: här ritas ingen dealer. */
+/** Startinnehållet med provdockan, som en scen behöver för att gå att lägga ut. Filerna sparas inte: studion visar startprogrammets egna. */
 export async function laggInProvdockan({ databas, konton: [scout] }: Pick<Startat, 'databas' | 'konton'>, pool: Databaspool): Promise<void> {
   const { rows: [konto] } = await pool.query<{ id: string }>('SELECT account_id AS id FROM identity.account_logins WHERE name_key = $1', [scout!.namn]);
   const docka = await mkdtemp(join(tmpdir(), 'scout-provdocka-'));
@@ -33,24 +33,39 @@ export async function laggInProvdockan({ databas, konton: [scout] }: Pick<Starta
   }
 }
 
-/** 3D-kodens filer i bygget hålls inne, som i scenerna.ts. Scenen i steg 4 har egna prov, och står här kvar på Hämtar scenen. */
-async function hallInne3d(sida: Page): Promise<void> {
+/** 3D-kodens filer i bygget hålls inne, som i scenerna.ts, tills svaret körs. Scenen i steg 4 har egna prov, och står här kvar på Hämtar scenen. */
+async function hallInne3d(sida: Page): Promise<() => Promise<void>> {
   const filer = (await readdir(DELARNA)).filter((fil) => fil.endsWith('.js'));
   const tunga: string[] = [];
   for (const fil of filer) if ((await readFile(join(DELARNA, fil), 'utf8')).includes('WebGLRenderer')) tunga.push(fil);
   assert.ok(tunga.length > 0, '3D-koden finns inte i bygget');
   for (const fil of tunga) await sida.context().route(`**/${fil}`, () => {});
+  return async () => {
+    for (const fil of tunga) await sida.context().unroute(`**/${fil}`);
+  };
+}
+
+/** Spelets kort i lobbyn har scenens egen bild, i måttet som studion tog den i. En bild som inte laddar har bredden 0. */
+async function bildenPaKortet(sida: Page): Promise<void> {
+  const bilden = sida.getByRole('main').getByRole('listitem').filter({ hasText: NAMN }).locator('img');
+  await bilden.scrollIntoViewIfNeeded();
+  const matt = await bilden.evaluate(async (en) => {
+    const bild = en as unknown as { decode(): Promise<void>; naturalWidth: number; naturalHeight: number };
+    await bild.decode().catch(() => {});
+    return [bild.naturalWidth, bild.naturalHeight];
+  });
+  assert.deepEqual(matt, [1280, 720], 'scenens bild i lobbyn');
 }
 
 /** Kräver en inloggad utvecklare och provdockan ur laggInProvdockan. Lämnar en utlagd scen och ett öppet spel hos Scout efter sig. */
 export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
   const adresser: string[] = [];
-  const utlagda: string[] = [];
+  const skickat: string[] = [];
   sida.on('request', (fraga) => {
     adresser.push(decodeURIComponent(fraga.url()));
-    if (fraga.method() === 'POST' && fraga.url().endsWith('/lagg-ut')) utlagda.push(new URL(fraga.url()).pathname.replace(/[0-9a-f-]{36}/, '…'));
+    if (fraga.method() === 'POST' && /\/(?:stillbild|lagg-ut)$/.test(fraga.url())) skickat.push(new URL(fraga.url()).pathname.replace(/[0-9a-f-]{36}/, '…'));
   });
-  await hallInne3d(sida);
+  const slapp3d = await hallInne3d(sida);
   const innehall = sida.getByRole('main');
   const tryck = async (mal: Locator, vad: string, tangent = 'Enter'): Promise<void> => {
     await tabbaTill(sida, mal, vad);
@@ -60,7 +75,7 @@ export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
 
   // Steg 4: ett namn och en annan färg bakom bordet, och Spara.
   const spara = innehall.getByRole('button', { name: 'Spara', exact: true });
-  // 3D-filerna hålls inne för alltid. Begärs de före load kommer load aldrig, så inget steg här väntar på den.
+  // 3D-filerna hålls inne så länge sidan finns. Begärs de före load kommer load aldrig, så inget steg här väntar på den.
   await sida.goto(`${adress}${GRA_STUDION}?bakgrund=${FASTA[0].id}`, { waitUntil: 'domcontentloaded' });
   await aktiv(spara);
   await tabbaTill(sida, innehall.getByLabel('Scenens namn'), 'Scenens namn');
@@ -70,6 +85,8 @@ export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
   await tryck(spara, 'Spara');
   await innehall.getByText('Sparat', { exact: true }).waitFor();
 
+  // Härifrån får 3D-koden komma: steg 5 är en egen sida, och den ska få visa scenen med en tom konsol.
+  await slapp3d();
   // Steg 5 känner scenen ur fliken. Scout är förvalt, och ett bolag till väljs med mellanslag.
   await tryck(innehall.getByRole('link', { name: 'Nästa: Lägg ut' }), 'Nästa: Lägg ut');
   await sida.waitForURL(`${adress}${STEG_5}`, { waitUntil: 'commit' });
@@ -91,6 +108,12 @@ export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
   };
   await smalt('före trycket');
 
+  // Bilden tas bara när dealern, bordet och bakgrunden syns.
+  const scenen = innehall.locator('canvas[data-scen="klar"], canvas[data-scen="ingen"]');
+  await scenen.waitFor();
+  assert.equal(await scenen.getAttribute('data-scen'), 'klar', 'scenen i steg 5');
+  assert.equal(await innehall.getByText('Scenen läggs ut utan egen bild.').count(), 0);
+
   // Dubbelt Enter är ett tryck. Rubriken tar över fokus från knappen, och kvittot säger utläggningens nummer.
   await tryck(innehall.getByRole('button', { name: 'Lägg ut', exact: true }), 'Lägg ut');
   await sida.keyboard.press('Enter');
@@ -98,7 +121,7 @@ export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
   await innehall.getByText('Utläggning 1', { exact: true }).waitFor();
   await innehall.getByText(`Scout har ett nytt spel, ${NAMN}. Det är öppet nu.`).waitFor();
   assert.deepEqual(await innehall.getByRole('heading', { name: 'De här bolagen har scenen' }).locator('xpath=..').getByRole('listitem').allInnerTexts(), ['Scout', PROVBOLAG.namn]);
-  assert.deepEqual(utlagda, ['/studio/api/scener/…/lagg-ut']);
+  assert.deepEqual(skickat, ['/studio/api/scener/…/stillbild', '/studio/api/scener/…/lagg-ut']);
   const texten = await innehall.innerText();
   assert.doesNotMatch(texten, UUID);
   assert.doesNotMatch(texten, /version/i);
@@ -108,5 +131,6 @@ export async function provaLaggUt(sida: Page, adress: string): Promise<void> {
   await tryck(innehall.getByRole('link', { name: 'Till Scouts lobby', exact: true }), 'Till Scouts lobby');
   await sida.waitForURL(`${adress}${SCOUTS_LOBBY}`, { waitUntil: 'commit' });
   await sida.getByRole('main').getByText(NAMN, { exact: true }).first().waitFor();
+  await bildenPaKortet(sida);
   assert.deepEqual(adresser.filter((en) => en.includes('Provscen')), []);
 }

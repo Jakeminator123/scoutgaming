@@ -18,8 +18,9 @@ import type { Scenkort } from './(studion)/bibliotek/scener/scenkort.ts';
 type Uppgifter = { utbud: Utbud; senaste: readonly Senastkort[]; nu: Date };
 
 const las = async (tx: Tx): Promise<Uppgifter> => {
-  const utbud = byggUtbud(lasFiler().rum, await lasFilmdealrar(tx));
-  return { utbud, senaste: senasteArbetet(await lasScenposter(tx), utbud), nu: new Date() };
+  const { rum, film: lagret } = lasFiler();
+  const utbud = byggUtbud(rum, await lasFilmdealrar(tx));
+  return { utbud, senaste: senasteArbetet(await lasScenposter(tx), utbud, lagret), nu: new Date() };
 };
 
 export default skyddadSida<Uppgifter>('/', ({ aktor, data: { utbud, senaste, nu } }) => (
@@ -69,11 +70,11 @@ const TON: Readonly<Record<Scenkort['lage'], Ton>> = { utkast: 'neutral', utlagd
 function Senaste({ korten, utbud, nu }: { korten: readonly Senastkort[]; utbud: Utbud; nu: Date }) {
   return (
     <ul aria-label={studio.senaste.rubrik} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {korten.map(({ id, namn, lage, brister, utkast, lank, sparad }) => (
+      {korten.map(({ id, namn, lage, brister, utkast, bild, lank, sparad }) => (
         // Texten överst och knappen nederst, så att korten i samma rad linjerar.
         <li key={id} className="min-w-0 [&>article>div]:content-between">
           <Bildkort
-            bild={<Utkastbild utkast={utkast} utbud={utbud} />}
+            bild={<Utkastbild utkast={utkast} utbud={utbud} bild={bild} />}
             rubrik={namn}
             rad={[studio.senaste.sparad(sparad, nu), ...brister.map((brist) => scenord.brister[brist])].join(' ')}
             lage={{ ord: scenord.lagen[lage], ton: TON[lage] }}

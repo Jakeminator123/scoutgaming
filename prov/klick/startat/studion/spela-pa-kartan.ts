@@ -1,4 +1,4 @@
-// Stegen till start.test.ts: spela det valda klippet och dess grannar på kartan i steg 3, med provdockan. Filen har inga egna prov.
+// Stegen till dealern.test.ts: spela det valda klippet och dess grannar på kartan i steg 3, med provdockan. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { KARTSTEGET } from './kartan.ts';

@@ -34,17 +34,18 @@ export function utseendelistan(scen: Spelscen, val: Pick<Bolagsval, 'bakgrunder'
 }
 
 /**
- * null: inget menyval. Utan en docka att visa ställs ingen fråga. `bolagId` är spelets bolag ur lasBordsstart, aldrig spelarens
- * och aldrig något ur webbläsaren. Anropa den i sidans rita, som lasBordsscen.
+ * `lista` är null när det inte finns något att välja mellan. Utan en docka eller en filmdealer att visa ställs ingen fråga. Svaret
+ * är null när läsningen faller eller dröjer: då vet ingen vad som går att välja. `bolagId` är spelets bolag ur bordsstart.ts, aldrig
+ * spelarens och aldrig något ur webbläsaren. Anropas genom lasScenpaket.
  */
 export async function lasBordsval(
   bolagId: string,
   scen: Spelscen | null,
   { lager = lasLager(), las = lasKalla, gransMs = GRANS_MS }: Val = {},
-): Promise<Utseendelista | null> {
-  if (!lager || scen?.dealer.slag !== 'docka' || scen.filer.bord === null) return null;
+): Promise<{ lista: Utseendelista | null } | null> {
+  if (!lager || !scen || scen.dealer.slag === 'stillbild' || scen.filer.bord === null) return { lista: null };
   return inomGransen(LISTAN, gransMs, async () => {
     const val = await las(LISTAN, (tx) => lasBolagsval(tx, bolagId, lager.adress));
-    return val && utseendelistan(scen, val);
+    return val && { lista: utseendelistan(scen, val) };
   });
 }

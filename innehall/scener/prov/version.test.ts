@@ -1,7 +1,7 @@
 // Det sparade utkastet som en låst version: sparaScenversion, som rollen studio. Att lägga ut till bolag och spel, och låsen med två
 // anslutningar, provas med rutten i prov/klick/startat/studion.
 import assert from 'node:assert/strict';
-import { type TestContext, test } from 'node:test';
+import { test } from 'node:test';
 import { type Databaspool, SakertFel, transaktion } from '@scout/grund-databas';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { MATT } from '@scout/innehall-bord/matt';
@@ -9,41 +9,17 @@ import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { ID, NU } from '@scout/prov-fixtur';
 import type { Scenutkast } from '../format.ts';
 import { FILMBRIST, provaScen } from '../kontroll.ts';
-import { lasBordsformer, lasPublikScen, lasScenunderlag, skapaUtkast, sparaScenversion, sparaUtkast, type Versionssvar } from '../lagring.ts';
+import { lasBordsformer, lasPublikScen, lasScenunderlag, skapaUtkast, sparaScenversion, type Versionssvar } from '../lagring.ts';
 import { fastId } from '../rader.ts';
+import { DEALERN, LISTAN, medUtkast, nyDocka, SCEN, sparaUtkastet as spara, VALEN } from './hjalp-utlagt.ts';
 import {
-  baraPublikt, FILMDEALER, fixturdocka, granska, kopiera, laggIn, laggInFilm, medScener, nyFil, nyScen, nyttBord, nyttId, nyttRum, publikDocka, raden,
+  baraPublikt, FILMDEALER, fixturdocka, granska, kopiera, laggIn, laggInFilm, nyFil, nyScen, nyttBord, nyttId, nyttRum, raden,
   rorelsensRatt, SOM_STILLBILD, somFilm, taBortFil,
 } from './hjalp.ts';
 
 const { scen1 } = ID.scener;
-const SCEN = '00000000-0000-4000-8000-0000000021ab';
-const DEALERN = fastId('dealer', 'standard');
-const LISTAN = fastId('schema', 'standard-1');
-const VALEN: Scenutkast = { dealer: 'docka', bakgrund: 'gron', bord: 'grafit', sko: 'klar', slask: 'klar' };
 const TIDER = { insatsMs: 20_000, beslutMs: 15_000, ledMs: 2_000, kortMs: 1_500 };
 const ETT_ID = /[0-9a-f]{8}-[0-9a-f]{4}/;
-
-/** En godkänd version av Standarddealern med egna publika filer, se publikDocka. */
-const nyDocka = async (pool: Databaspool, nr: number, version: number, bakade?: readonly string[]): Promise<void> =>
-  publikDocka(pool, nr, DEALERN, version, { fran: await fixturdocka(pool, 1), ...(bakade && { bakade }) });
-
-/** Standarddealern i version 2 med publika filer, standardlistan med fixturens två rörelser, och en sparad scen. */
-async function medUtkast(t: TestContext, utkast: Scenutkast = VALEN) {
-  const { pool, webb, studio } = await medScener(t);
-  await laggIn(pool, 'studio.dealers', { id: DEALERN, kind: 'docka', slug: 'standard', label: 'Standarddealern', status: 'ready' });
-  await nyDocka(pool, 2000, 2);
-  const { id } = await raden(pool, 'studio.motion_schedules', 'version = 1');
-  await kopiera(pool, 'studio.motion_schedules', `r.id = '${String(id)}'`, { id: LISTAN });
-  await kopiera(pool, 'studio.motion_schedule_items', `r.schedule_id = '${String(id)}'`, { schedule_id: LISTAN });
-  await transaktion(studio, (tx) => skapaUtkast(tx, { sceneId: SCEN, namn: 'Provscen', utkast, skapadAv: ID.konton.scout, nu: NU }));
-  return { pool, webb, studio };
-}
-
-const spara = async (studio: Databaspool, expectedRevision: number, utkast: Scenutkast, namn = 'Provscen'): Promise<void> => {
-  const { utfall } = await transaktion(studio, (tx) => sparaUtkast(tx, { sceneId: SCEN, namn, utkast, expectedRevision, nu: NU }));
-  assert.equal(utfall, 'sparat');
-};
 
 class Tillbaka extends Error {}
 /** Som Lägg ut: sparaScenversion och provaScen i en transaktion, och en brist rullar tillbaka allt. */

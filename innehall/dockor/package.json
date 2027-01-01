@@ -10,7 +10,9 @@
     "./lagring": "./lagring.ts",
     "./latt": "./latt.ts",
     "./mapp": "./mapp.ts",
-    "./prova-docka": "./prova-docka.ts"
+    "./prov/docka": "./prov/hjalp.ts",
+    "./prova-docka": "./prova-docka.ts",
+    "./ta-emot": "./ta-emot.ts"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",

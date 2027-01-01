@@ -30,9 +30,10 @@ export const JOBB: Readonly<Record<string, string>> = {
   'klick-sidan-3': 'node verktyg/prov.ts prov/klick/startat/sidan --del 3/5',
   'klick-sidan-4': 'node verktyg/prov.ts prov/klick/startat/sidan --del 4/5',
   'klick-sidan-5': 'node verktyg/prov.ts prov/klick/startat/sidan --del 5/5',
-  // Filerna räknas upp: studion och gra-studion startar var sitt av allt, och med --del hade en ny fil i mappen kunnat flytta ihop dem.
+  // Filerna räknas upp: studion, gra-studion och dealern startar var sitt av allt, och med --del hade en ny fil kunnat flytta ihop dem.
   'klick-studion-1': 'node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts',
   'klick-studion-2': 'node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts prov/klick/startat/studion/klippvalen.test.ts prov/klick/startat/studion/scenrutterna.test.ts prov/klick/startat/studion/tagningsplanen.test.ts prov/klick/startat/studion/uppladdningen.test.ts',
+  'klick-studion-3': 'node verktyg/prov.ts prov/klick/startat/studion/dealern.test.ts',
   'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
   spelserver: 'node verktyg/avbild.ts',
   dealerworker: 'node tjanster/dealerworker/prov/avbild.ts',

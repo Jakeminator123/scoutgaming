@@ -2,7 +2,10 @@
 // anslutningar som väntar på varandra. Har inga egna prov. Databasen och anropen kommer in som argument.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as vanta } from 'node:timers/promises';
@@ -18,7 +21,9 @@ import { HANDLINGAR } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { speltider } from '@scout/spel-blackjack/kontrakt/tider';
 import { provaRegler } from '@scout/spel-blackjack/spelbord';
 import { laggInStartinnehallet } from '../../demo/startinnehall.ts';
+import { medBilderna } from '../../startprogram/bilderna.ts';
 import { skrivDockmapp } from '../../startprogram/dockmapp.ts';
+import { type LokalaFiler, medFiler, PUBLIKT } from '../../startprogram/filerna.ts';
 import type { Databas } from '../../startprogram/typer.ts';
 
 /** Ett utkast som går att lägga ut: startinnehållets docka, en egen färg och utbudets egna koder. */
@@ -33,6 +38,45 @@ export async function laggInDealern(databas: Databas): Promise<void> {
   } finally {
     await rm(mapp, { recursive: true, force: true });
   }
+}
+
+// Scenens bild ---------------------------------------------------------------------------------------------------------------
+
+/** En JPEG med riktigt huvud i rätt mått. `tecken` är bildens innehåll, så att två går att skilja åt. */
+export function provbild(tecken: number, { bredd = 1280, hojd = 720, antal = 8 } = {}): string {
+  const ram = Buffer.from([0xff, 0xc0, 0, 11, 8, 0, 0, 0, 0, 1, 1, 0x11, 0]);
+  ram.writeUInt16BE(hojd, 5);
+  ram.writeUInt16BE(bredd, 7);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]), ram, Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]), Buffer.alloc(antal, tecken), Buffer.from([0xff, 0xd9]),
+  ]).toString('base64');
+}
+
+/**
+ * Startprogrammets sida för scenernas bilder, utan resten av det. `fore` körs innan en bild tas emot, och där kan provet göra något
+ * emellan. `miljo` är det som studion får.
+ */
+export async function oppnaBildlagret() {
+  const filer: Pick<LokalaFiler, 'svar' | 'rorelser'> = { svar: new Map(), rorelser: new Map() };
+  const nyckel = 'n'.repeat(43);
+  const lage: { fore: (() => Promise<void>) | null } = { fore: null };
+  const svara = medBilderna(medFiler((_fraga, ut) => void ut.writeHead(404).end(), filer), filer, nyckel);
+  const server = createServer(async (fraga, ut) => {
+    if (fraga.method === 'PUT') await lage.fore?.();
+    svara(fraga, ut);
+  }).listen(0, 'localhost');
+  await once(server, 'listening');
+  return {
+    lage,
+    miljo: { FILLAGER: `http://localhost:${(server.address() as AddressInfo).port}/lokala-filer/lager`, FILLAGER_NYCKEL: nyckel, FILMFILER: PUBLIKT },
+    /** Sökvägarna som ligger i lagret, i ordning. */
+    sokvagar: (): string[] => [...filer.svar.keys()].map((adress) => adress.slice(PUBLIKT.length + 1)).sort(),
+    async stang(): Promise<void> {
+      server.close();
+      server.closeAllConnections();
+      await once(server, 'close');
+    },
+  };
 }
 
 type Spelval = { lage?: 'draft' | 'live' | 'paused' | 'removed'; scenversion?: number; bakgrund?: string | null; bord?: string | null };

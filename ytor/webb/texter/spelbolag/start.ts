@@ -29,6 +29,8 @@ export const start = {
   andra: 'Ändra',
   /** Raden och knappen på ett spel vars dealer är borttagen. Öppna kommer tillbaka när en ny dealer är sparad. */
   nyDealer: { rad: 'Välj en ny dealer.', knapp: 'Välj dealer' },
+  /** Bolagets bord har en annan form än den nya dealerns. Länken, till borden i Ändra spel, är bara för administratören. */
+  bordBytt: { rad: 'Bordet är bytt för att passa den nya dealern.', lank: 'Välj bord.' },
 } as const;
 
 /** Knappen för läget på varje kort. Den som pausar ska veta vad som händer med dem som spelar. */

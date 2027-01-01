@@ -15,10 +15,15 @@ export const nytt = {
     etikett: (valuta: string) => `Gräns för insatsen, i ${valuta === 'SEK' ? 'kronor' : valuta}`,
     franTill: (minst: string, mest: string) => `${minst} till ${mest}`,
   },
-  /** rad tas bort när lobbyn och spelbordet visar det som bolaget har valt. */
+  /**
+   * rad står vid ett ritat kort, och tas bort när lobbyn visar det som bolaget har valt. Spelbordet gör det redan. medBild står vid
+   * scenens riktiga bild, och egnaVal när dealern har en bild men bolaget har valt en annan bakgrund eller ett annat bord.
+   */
   lobbyn: {
     rubrik: 'Så ser det ut i lobbyn',
-    rad: 'Bilden är ett exempel. Dealer, bakgrund och bord sparas med spelet, men spelarna ser dem inte än.',
+    rad: 'Bilden är ett exempel. Dealern, bakgrunden och bordet syns vid spelbordet, inte i lobbyn.',
+    medBild: 'Bilden visar dealern med sin egen bakgrund och sitt eget bord.',
+    egnaVal: 'I lobbyn visas dealern med sin egen bakgrund och sitt eget bord. Det ni har valt syns vid spelbordet.',
     utanNamn: 'Namn saknas',
   },
   publicera: 'Publicera',

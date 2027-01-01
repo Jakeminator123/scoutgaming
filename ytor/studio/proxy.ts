@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { csp } from '@scout/visning-utseende/csp';
 import { NextResponse, type NextRequest } from 'next/server.js';
 import { lasLagret } from './filer.ts';
+import { uppladdningsadress } from './lagerval.ts';
 import { SIDOR } from './sidor.ts';
 import { studioadress } from './steg.ts';
 import { publikaHuvuden, ursprung } from './varden.ts';
@@ -14,14 +15,22 @@ const arVart = (namn: string): boolean => /^(?:x-scout-|x-nonce$|content-securit
 /** Ett svar från en rutt är aldrig en sida. Next behåller proxyns regel framför ruttens egen, så den måste stå här. */
 const RUTTREGEL = "default-src 'none'; frame-ancestors 'none'; sandbox";
 
+/** Filen går direkt från webbläsaren till leverantören. Adressen är en konstant ur grund/filer, aldrig ett värde ur miljön. */
+const medUppladdning = (regel: string, adress: string | null): string =>
+  adress === null ? regel : regel.replace(/(?<=^|; )connect-src [^;]*/, (del) => `${del} ${adress}`);
+
 export function proxy(fraga: NextRequest): NextResponse {
   const { pathname, search } = fraga.nextUrl;
   const nonce = randomBytes(16).toString('base64');
   // En adress som inte står i listan får den stränga regeln.
-  const tredimension = SIDOR.some((sida) => sida.vag === pathname && sida.tredimension);
-  const lager = tredimension ? lasLagret() : null;
+  const sidan = SIDOR.find((sida) => sida.vag === pathname);
+  const tredimension = sidan?.tredimension ?? false;
+  // Utan tredimension släpper csp() fram värden bara för bilder.
+  const lager = tredimension || sidan?.bilder ? lasLagret() : null;
   const rutt = pathname.startsWith('/api/');
-  const regel = rutt ? RUTTREGEL : csp({ nonce, utveckling: process.env.NODE_ENV === 'development', tredimension, ...(lager !== null && { lager }) });
+  const sidregel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development', tredimension, ...(lager !== null && { lager }) });
+  // Alla sidor i listan, för regeln följer med när man går vidare till en annan sida utan att ladda om.
+  const regel = rutt ? RUTTREGEL : medUppladdning(sidregel, sidan ? uppladdningsadress() : null);
 
   // Rutterna prövar begärans egen värd, och bakom webben är den studions. Sidorna skriver om den själva, i sida.ts.
   // Utan webbens adress nekar ruttapp() allt.

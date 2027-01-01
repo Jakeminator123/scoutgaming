@@ -1,14 +1,12 @@
 'use client';
 
-import { MATT } from '@scout/innehall-bord/matt';
-import { PLATSVERSION } from '@scout/innehall-bord/platser';
-import type { Bordsscen } from '@scout/innehall-scener/format';
 import type { Niva, Uppspelare } from '@scout/visning-scen3d';
 import { Fel, Knapp, Segment, Tomt, Vantar } from '@scout/visning-utseende';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { graStudio as ord } from '../../../texter/gra-studio.ts';
 import type { Utbud } from '../../../utbud.ts';
-import { type Scenval, visningen } from '../../../valen.ts';
+import type { Scenval } from '../../../valen.ts';
+import { delarna, forstaScenen } from './delarna.ts';
 
 const NIVAER = (['dator', 'telefon', 'enkel'] as const).map((varde) => ({ varde, namn: ord.nivaer[varde] }));
 
@@ -21,17 +19,6 @@ const FORM: Readonly<Record<Niva, string>> = {
 
 /** Scenens egna fel går att visa som de är. */
 const meningen = (fel: unknown): string => (fel instanceof Error && fel.message ? fel.message : ord.ingenScen);
-
-function delarna({ bakgrund, bord, sko, slask }: Scenval, utbud: Utbud) {
-  const urLista = <T extends { readonly id: string }>(lista: readonly T[], id: string): T => lista.find((rad) => rad.id === id) ?? lista[0]!;
-  return {
-    visning: visningen(bakgrund, utbud) ?? { slag: 'studio' as const },
-    bakgrundsnamn: utbud.bakgrunder.find(({ id }) => id === bakgrund)?.namn ?? ord.egenFarg,
-    bord: urLista(utbud.bord, bord),
-    sko: urLista(utbud.skor, sko),
-    slask: urLista(utbud.slaskar, slask),
-  };
-}
 
 type Lage = { slag: 'laddar' } | { slag: 'klar' } | { slag: 'fel'; mening: string };
 
@@ -49,10 +36,7 @@ function Ritad({ val, utbud, bordsfil, niva, vidScen, igen }: Omit<Scenens, 'bor
   const [rumsforsok, setRumsforsok] = useState(0);
 
   // Bakgrunden läggs på efteråt, av samma kod som vid ett byte. Då går det att veta när rummet syns.
-  const [borjan] = useState<Bordsscen>(() => ({
-    sceneId: 'studion', version: 1, dealer: { slag: 'stillbild' }, bord, mattversion: MATT.version, platsversion: PLATSVERSION,
-    bakgrund: { slag: 'studio' }, sko, slask, stol: null, stillbild: null,
-  }));
+  const [borjan] = useState(() => forstaScenen({ bord, sko, slask }));
 
   useEffect(() => {
     let kvar = true;

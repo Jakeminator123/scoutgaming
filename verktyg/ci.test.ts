@@ -191,7 +191,7 @@ test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () =
   }
   // Studions jobb räknar upp sina filer. Att varje fil har ett jobb prövas för sig, nedan.
   const utanStudion = [...perKommando.keys()].filter((grund) => !grund.includes(' prov/klick/startat/studion/'));
-  assert.equal(perKommando.size - utanStudion.length, 2);
+  assert.equal(perKommando.size - utanStudion.length, 3);
   assert.deepEqual(utanStudion.sort(), ['node prov/databas/kor.ts', 'node tjanster/dealerworker/prov/avbild.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'npm run bygg']);
 });
 
@@ -287,10 +287,10 @@ test('två provfiler som startar allt hamnar aldrig i samma klickjobb', () => {
 
 // Filerna letas upp i mappen, inte i jobben: en startfil som inget jobb kör finns annars inte med i provet ovan. Talet fäller en
 // startfil som tas bort eller slås ihop med en annan, och ett prov som inte längre hittar dem.
-test('varje provfil som startar allt har ett eget klickjobb, och de är fem', () => {
+test('varje provfil som startar allt har ett eget klickjobb, och de är sex', () => {
   const alla = hittaProv(REPOT, 'prov/klick/startat').filer.filter((fil) => startarAllt(fil));
   assert.deepEqual(STARTAR_ALLT.flatMap(({ startar }) => startar).sort(), alla, 'Varje startfil ska köras av ett jobb i verktyg/ciplan.ts.');
-  assert.equal(alla.length, 5, `${alla.join(', ')}. En ny startfil kostar omkring en minut till i CI: ändra talet här och skriv in filen i prov/klick/LAS-MIG.md.`);
+  assert.equal(alla.length, 6, `${alla.join(', ')}. En ny startfil kostar omkring en minut till i CI: ändra talet här och skriv in filen i prov/klick/LAS-MIG.md.`);
 });
 
 // Budgeten ur nystart/etapp-6/plan-6-1.md, avsnitt 6. Den prövas mot tiderna som är mätta i CI, aldrig mot klockan: en långsam maskin
@@ -376,9 +376,9 @@ test('allt som styr proven själva ger alla jobb, och det gör också ett nytt p
   for (const fil of ['nytt/paket/index.ts', 'grund/nytt/index.ts', '.github/actions/ny/action.yml']) assert.deepEqual(valjJobb(repot, [fil]).jobb, alla, fil);
 });
 
-test('varje fil i studion startar båda studions klickjobb, varje steg i proven startar minst ett, och spelarens steg inget av dem', () => {
+test('varje fil i studion startar studions alla klickjobb, varje steg i proven startar minst ett, och spelarens steg inget av dem', () => {
   const studions = Object.keys(JOBB).filter((id) => id.startsWith('klick-studion-'));
-  assert.equal(studions.length, 2);
+  assert.equal(studions.length, 3);
   const filer = (repot.filerI.get('ytor/studio') ?? []).filter((fil) => !/\.test\.ts$|\/prov\//.test(fil));
   assert.ok(filer.length > 0);
   for (const fil of [...filer, 'ytor/studio/ny.ts']) {

@@ -4,21 +4,23 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 
 | Fil | Gör |
 |---|---|
-| `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna `Dealer` och `Filmdealer`, och `provaDealer`. Får läsas av webbläsaren |
+| `format.ts`, `kontroll.ts` | Dörrarna `./format` och `./kontroll`: typerna, `provaDealer` och `provaDockfil`, som säger vad som är fel på en dockas 3D-fil. Får läsas av webbläsaren |
+| `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, och `lattaVarianter` bara de två lätta filerna. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
 | `byggformat.ts` | Dörren `./byggformat`: dockbyggets källor, steg och filslag, `provaByggfil` och `gallandeFil`. Får läsas av webbläsaren |
-| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. Sist dockbyggets dörrar, se [Dockbygget](#dockbygget). Når aldrig webbläsaren |
+| `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. `taEmotDockversion` körs av rollen `dealerworker`. Sist dockbyggets dörrar, se [Dockbygget](#dockbygget). Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
 | `mapp.ts` | Dörren `./mapp`: dockmappens fil `docka.json` (`MAPPFIL`, `Dockmapp`) och `lasMappfil`, som ger `null` när något är fel |
 | `prova-docka.ts` | Kommandot som bakar rörelser på en riktig docka och mäter dem. Dörren `./prova-docka` är samma sak för ett annat urval: `provaDocka(val, kalla)`, och `delUr`, `franSkon` och `medNyckel` som gör rörelserna |
 
 ## Dealern
 
-- **En ny dealer är ett utkast** (`draft`) utan docka. Den hör till Scout och har ingen person än: `person` är alltid `null` tills samtycket går att pröva.
+- **En ny dealer är ett utkast** (`draft`) utan docka. Den hör till Scout och har ingen person: `person` är alltid `null`. `knytPerson` i [innehall/personer](../personer/LAS-MIG.md#knytningen) ger den en, med `sattDealerperson` som skrivning.
 - **`slug` räknas ur id:t,** aldrig ur namnet. Den går inte att ändra och står kvar när en person raderas.
 - **Samma id och slag en gång till ger `fanns`,** också när studion har bytt namnet. Ett annat slag ger felet `inaktuell`, och en brist ger `ogiltigt`.
 - **En ny dealer får aldrig samma namn som en person** som inte är raderad: då kommer `personens_namn`, vare sig bokstäverna är stora eller små. Raderingen når bara de dealrar som är knutna till personen, så namnet hade annars blivit kvar. Bara hela namnet jämförs, och bara när dealern skapas.
 - **Två anropar `skapaDealer`:** startinnehållet i dealerworkern, med standarddealern, och studions rutt `POST dealrar`, med en filmdealer. Vid `fanns` skriver rutten ingen rad i journalen.
 - **`lasFilmdealrar` är listan att välja en filmdealer ur,** den nyaste först, med bara id och namn. En dealer som är tagen ur bruk är inte med, och inte heller en vars person raderas eller är raderad. Listan är bara för Scouts utvecklare.
+- **`lasDockor` är samma lista för dockorna,** med den senaste versionens nummer och dess lätta fil för telefonen. Båda är `null` innan det finns en version, och då är `fil` den som senast lämnades in, ur jobbets mål. `lasDealrarUtanPerson` ger dockorna och filmdealrarna som går att knyta till en person.
 - Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts` och `dockscener.test.ts`, och ruttens i `prov/klick/startat/studion/uppladdningen.test.ts`. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
 
 ## Dockans version och bakningen
@@ -26,6 +28,8 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | Anrop | Gör |
 |---|---|
 | `sparaDockversion` | En version av dockan: riggen, den tunga källan, de två lätta filerna och måtten ur bakningen (`Bakrad`). Den väntar alltid på granskning |
+| `taEmotDockversion` | Samma sak för en mottagen docka, som väljer riggen och numret själv. Samma källa, filer och mått ger samma nummer, annars det högsta plus ett. `lasDocknummer` säger vilket det blir just nu |
+| `lasDockkalla` | Den tunga filen och måtten som en version har, till att göra om de lätta filerna |
 | `sparaBakning` | En hel bakning av versionen, med alla rörelser i ett steg |
 | `godkannDockversion` | Godkänner en version som väntar, och gör dealern klar (`ready`) |
 | `dockanKlar` | Är versionen godkänd, och finns bakningen? Säger inget om filerna eller täckningen. Det prövar `provaScen` |
@@ -38,6 +42,32 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - Ett godkännande till ändrar varken vem eller när. En underkänd version och en dealer som är tagen ur bruk ger `inaktuell`: gör en ny version.
 - En transaktion skriver schemats rader före bakningen och scenen sist. Det är databasens låsordning.
 - `Bakrad` läses bara som typ ur riggen, så att three aldrig följer med hit.
+
+## Ta emot en färdig docka
+
+`provaDockfil(fil)` körs först i fliken, så att den som laddar upp får svar direkt, och sedan i dealerworkern, där svaret räknas. Den kastar aldrig.
+
+| Svar | Betyder | Blir en version |
+|---|---|---|
+| `olaslig` | Inte en hel GLB 2, något ligger utanför filen, eller den är över 256 MiB | Nej |
+| `ror-sig-inte` | Filen är hel, men en led saknas, finns två gånger eller sitter i fel kedja, eller huden saknar rätta vikter | Nej |
+| `for-tung` | De lätta filerna blir över [gränserna](#gränserna). Märks först i dealerworkern | Nej |
+| `handstorlek` | Ingen handprofil passar. Någon väljer storlek, och jobbet körs igen med den | När någon har valt |
+| `ogon-mun` | Blick, blinkning eller käke saknas. Dockan går att titta på men inte att använda | Ja |
+
+- **Händerna mäts, på båda sidor.** Handryggen är från handleden till långfingrets knoge, ur lederna. Längden och bredden är huden längs handens riktning. Måtten räknas om till `referensMm` med dockans egen höjd. En profil passar när handrygg och längd är inom 3 mm på båda händerna. Det som filen säger om sin handprofil används aldrig.
+- **`taEmotDocka` gör allt i en ordning:** kontrollen, handstorleken, ledernas namn, tvätten, måtten (`Bakrad`) och de två lätta filerna. Datorns bilder är högst 2048 punkter och telefonens 1024. Har dockan inga större bilder är det samma fil.
+- **Tvätten gäller en docka av en person** och skriver om GLB-filens dokument: alla fria namn, copyright, generator och extra uppgifter försvinner. Det som riggen läser är kvar, och bara som tal, sant eller falskt och korta koder. `namnBort` är sant när personens namn, eller en del av det på minst tre bokstäver, stod i det som togs bort.
+- **Tvätten läser inte bilderna.** Ett namn som står i en textur, eller i bildens egna uppgifter, är kvar i den tunga källan. De lätta filerna får nya bilder utan uppgifter.
+- **Ledernas namn rättas i källan,** för bakningen och de lätta filerna läser dem därifrån, och scenen hittar bara en led som heter exakt lika i båda. Armbågarnas mått följer med.
+  - En led som riggen känner får riggens namn: prefixet `mixamorig:`, som vissa program sätter framför, stryks.
+  - En led som riggen inte känner får alltid ett nummer, `led-<nod>`, också utan person: svaret kan vara fel, och namnen följer med till spelaren.
+  - Ledens andra namn, `extras.name`, tas bort. Ett program som sparar med three lägger det där, och three läser det före ledens namn.
+- **Utan person är källan filen som den kom** när alla leder redan har rätt namn, och `tvattad` är `null`. Annan fri text i den tvättas inte, och inte heller när dockan får en person senare. Källan är privat och raderas med personen.
+- **En nekad fil ligger kvar i det privata lagret.** `lasInlamnade` säger var varje inlämnad fil står, en docka eller en film till en filmdealer: hos dealern, utanför eller i väntan på ett svar. Rutten som knyter lägger dem som står utanför i personens underlag.
+- **`lasBildjobb` hittar bilderna som följde med dockan,** ur fältet `dealer` i jobbet `tvatta-bild`.
+- Dockan i proven görs av `prov/hjalp.ts`, som också är dörren `./prov/docka`. Bara prov får läsa den.
+- Proven mot databasen ligger i `tjanster/dealerworker/jobb/mottagningen.test.ts`.
 
 ## Dockbygget
 

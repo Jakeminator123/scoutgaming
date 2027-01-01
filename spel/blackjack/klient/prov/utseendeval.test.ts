@@ -84,7 +84,7 @@ async function rundan(byten: Byten | null) {
   const bordets = await spela(async (h) => {
     const ytan = provyta(() => h.bord.scenen.nu());
     const spelare = skapaScenspelare({
-      kalla: h.bord.scenen, scen: SCENEN, telefon: false, lugn: false, tid: h.tid, synlig: () => true, vidLage() {},
+      kalla: h.bord.scenen, scen: SCENEN, klipp: [], telefon: false, lugn: false, tid: h.tid, synlig: () => true, vidLage() {},
       oppna: async () => ytan.yta, hamta: async (adress) => filen(adress),
     }, las);
     scen = { ...ytan, spelare };

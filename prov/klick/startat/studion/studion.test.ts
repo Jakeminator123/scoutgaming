@@ -1,26 +1,24 @@
-// Studion i Chrome, genom den startade webben: de fem stegen, personerna, dealern, kartan, tagningsplanen, och webben när studion
-// saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
-// Ett nytt fall för studion läggs här, men ett för den grå studion i gra-studion.test.ts. Chefen och bolaget står i start.test.ts
-// och spelaren i spelaren.test.ts, i ../sidan. Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
+// Studion i Chrome, genom den startade webben: de fem stegen, personerna och en ny filmdealer på steg 1, valen på dockans klipp i steg 3
+// och 4, utloggningen, och webben när studion saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
+// Dockan, rörelserna och filmen står i dealern.test.ts, och den grå studion i gra-studion.test.ts. Var ett nytt fall läggs står i
+// prov/klick/LAS-MIG.md. Chefen och bolaget står i start.test.ts och spelaren i spelaren.test.ts, i ../sidan. Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { oppnaWebben } from '../../start.ts';
-import { laggInFilmdealern } from '../../startprogram/filmdealern.ts';
 import { STUDION } from '../../startprogram/matris.ts';
+import { laggInProvklipp } from '../../startprogram/provklipp.ts';
 import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from '../sidan/allt.ts';
 import { provaFilmdealern } from './filmdealern.ts';
 import { GRA_STUDION } from '../sidan/gra-studio.ts';
-import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
-import { provaJustera } from './justera.ts';
+import { KARTSTEGET } from './kartan.ts';
+import { laggInProvdockan } from './lagg-ut.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
-import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
-import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
-import { provaTagningen, provaTagningensGrans } from './tagningen.ts';
+import { provaRundansVal, provaValen } from './valen-pa-kartan.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4540, 4545, 4550, 4555, 4560];
-const { igang, adress, scout, bolagets, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt, pool } = await startaProvet({ port: PORTAR });
+const { igang, adress, scout, kakaFor, oppna, nyttFonster, fonster, framme, loggaUt, pool } = await startaProvet({ port: PORTAR });
 const { databas } = igang;
 
 test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress som inte finns ger 404', async () => {
@@ -35,7 +33,6 @@ test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress so
 });
 
 const STEGEN = ['1-input', '2-docka', '3-rorelser', '4-gra-studio', '5-lagg-ut'] as const;
-const DOCKSTEGET = `${STUDION}/2-docka`;
 
 test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, och ut, i dator- och telefonbredd', async () => {
   for (const [width, height] of [[1280, 800], [390, 844]] as const) {
@@ -50,12 +47,10 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
       const knappar = await innehall.locator('button:enabled, input, select, textarea').count();
       // Kartan och den grå studion är byggda, och har egna prov av sina knappar.
       if (vag === KARTSTEGET || vag === GRA_STUDION) assert.ok(knappar > 0, `${vag} har inget att välja`);
-      // Uppladdningen av en egen docka har också ett eget prov, i gra-studion.test.ts. Innan en fil är vald finns bara en knapp.
-      else if (vag === DOCKSTEGET) assert.equal(await innehall.getByRole('button', { name: 'Välj fil' }).count(), 1);
-      // Steg 1 likaså. Innan den första personen finns går bara de två att trycka på, och de är låsta tills sidans kod är igång.
+      // Steg 1 har också egna prov. Innan den första personen finns går bara de tre att trycka på, och de är låsta tills sidans kod är igång.
       else if (vag === INPUTSTEGET) {
-        for (const name of ['Ny person', 'Ny filmdealer']) await innehall.getByRole('button', { name }).and(sida.locator(':enabled')).waitFor();
-        assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 2, `${vag} har mer än Ny person och Ny filmdealer att trycka på`);
+        for (const name of ['Ny person', 'Ta emot en docka', 'Ny filmdealer']) await innehall.getByRole('button', { name }).and(sida.locator(':enabled')).waitFor();
+        assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 3, `${vag} har mer än Ny person, Ta emot en docka och Ny filmdealer att trycka på`);
       } else assert.equal(knappar, 0, `${vag} har en knapp eller ett fält som inget gör`);
       // En rad med ram runt om ser ut som ett val. Då ska den också leda någonstans.
       const utanLank = await innehall.locator('li').evaluateAll((rader) => rader.filter((rad) =>
@@ -74,7 +69,7 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     for (const [plats, steg] of STEGEN.entries()) {
       await provaSidan(`${STUDION}/${steg}`);
       rubriker.push(await sidrubrik(sida));
-      // Steg 1 och 3 är byggda och har ingen bild, och steg 4 är byggt och visar scenen. De andra visar en bild av hur steget ska se ut.
+      // Steg 1 och 3 har ingen bild, och steg 4 visar scenen. Steg 2 har en ritad bild innan den första dockan finns, och steg 5 innan det är byggt.
       const byggt = `${STUDION}/${steg}` === GRA_STUDION;
       assert.equal(await innehall.getByRole('img').count(), plats === 0 || plats === 2 || byggt ? 0 : 1, steg);
       assert.equal(await innehall.getByRole('figure', { name: /^Bordet .+ med bakgrunden / }).count(), byggt ? 1 : 0, steg);
@@ -184,52 +179,27 @@ test('steg 1: Ny filmdealer med bara tangentbordet ger en dealer, som går att v
   assert.deepEqual(riktiga(fel), []);
 });
 
-test('steg 3: summan är stadiernas, en ruta väljs med bara tangentbordet, ett hål säger varför, och ett bolag ser inget', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await provaKartan(sida, adress);
-  await provaKartansGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord));
-  assert.deepEqual(riktiga(fel), []);
+// De två är de sista av studions egna, för det första lägger in startinnehållet. Dockans dealer finns först då. Det andra läser valen
+// som det första lämnar.
+test('steg 3: klippen godkänns, väljs och ångras med bara tangentbordet, och ett tryck utan nät lämnar sidan kvar', async (t) => {
+  const loggaIn = async () => {
+    const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+    t.after(stangFonster);
+    await fyllOchSkicka(sida, scout.namn, scout.losenord);
+    await framme(sida, '/logga-in/roll');
+    return { sida, fel };
+  };
+  // Provdockan görs i kod, så den läggs in under inloggningen. Provklippen står på hennes lista.
+  const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool).then(() => laggInProvklipp(igang))]);
+  await provaValen(sida, adress, () => riktiga(fel));
 });
 
-test('steg 3: det valda klippet och dess grannar spelas med dockan, inget hämtas före trycket, och en rörelse som saknas stör inte kartan', async (t) => {
+test('steg 4: Rundan har samma val som kartan, och ett val där börjar inte om handen', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
-  await provaSpelaPaKartan(sida, adress, () => riktiga(fel));
-});
-
-test('steg 3: Justera med bara tangentbordet: handen flyttas, talet säger vad som blev, Ångra och Klar, och inget sparas', async (t) => {
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await provaJustera(sida, adress);
-  assert.deepEqual(riktiga(fel), []);
-});
-
-test('tagningsplanen: från studions första sida, byte till filmdealern visar direktiven, och inget går att köpa, också i 390 punkter', async (t) => {
-  await laggInFilmdealern(igang);
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await provaTagningsplanen(sida, adress);
-  assert.deepEqual(riktiga(fel), []);
-});
-
-test('steg 3: Ladda upp en tagning med bara tangentbordet, en trasig film ger en mening, en som duger köas, och en tagning visar sina bilder och snitt', async (t) => {
-  await laggInFilmdealern(igang);
-  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  const vag = await provaTagningen(sida, adress, pool, scout.namn);
-  await provaTagningensGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord), vag);
-  assert.deepEqual(riktiga(fel), []);
+  await provaRundansVal(sida, adress, () => riktiga(fel));
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

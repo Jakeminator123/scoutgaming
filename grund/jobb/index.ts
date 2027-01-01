@@ -4,11 +4,11 @@ export { JobbFel, type JobbFelKod } from './fel.ts';
 export { farRullasUt, hamta, klart, livstecken, vanta } from './ko.ts';
 export { begarAvbrott, koa } from './koa.ts';
 export { godkannKop, kopLage } from './kop.ts';
-export { lasBestallningar, lasJobb, lasKop } from './las.ts';
+export { lasBestallningar, lasJobb, lasKop, lasLetuppgift, lasPayload } from './las.ts';
 export { planera } from './leverantorer.ts';
 export { lasOppnaMappar, oppnaMapp, svaraTom } from './mappar.ts';
 export type { Andamal, Personbevis } from './personbevis.ts';
-export { avslutaKop, redUt } from './red-ut.ts';
+export { avslutaKop, redUt, sparaHittad } from './red-ut.ts';
 export { skickaKop } from './skicka.ts';
 export {
   type Bestallning,
@@ -26,6 +26,7 @@ export {
   KOPLAGEN,
   type Koplage,
   type Koputfall,
+  type Letuppgift,
   type Leverantorssvar,
   type Plan,
   SATT,

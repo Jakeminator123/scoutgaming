@@ -2,7 +2,8 @@
 // glömma det.
 import type { Tx } from '@scout/grund-databas';
 import { FilFel, lasFil } from '@scout/grund-filer';
-import { JobbFel, skickaKop } from '@scout/grund-jobb';
+import { JobbFel, type Koder, type Kop, skickaKop } from '@scout/grund-jobb';
+import { lasBygge } from '@scout/innehall-dockor/lagring';
 import { PersonFel } from '@scout/innehall-personer/fel';
 import { dealerbevis, lasFilensPersonlage } from '@scout/innehall-personer/lagring';
 import { personfilerOppna } from '../miljo.ts';
@@ -11,6 +12,12 @@ import type { Leverantor } from './typer.ts';
 
 /** Nyckeln är leverantörens namn på köpet. */
 export type Leverantorer = Readonly<Record<string, Leverantor>>;
+
+/**
+ * Sant när filen är beviset för någons ja, också ett återkallat. Svaret ska komma ur innehall/personer, och den dörren finns inte än.
+ * Bara proven har en.
+ */
+export type Bevisprov = (tx: Tx, filId: string) => Promise<boolean>;
 
 /** Koden som jobbet slutar med när inget skickades. Andra fel går ut som de är. */
 function somStopp(fel: unknown): unknown {
@@ -22,20 +29,35 @@ function somStopp(fel: unknown): unknown {
 }
 
 /**
+ * De valda vyerna i bygget som payloaden pekar ut. Inga när det är stängt eller hör till en annan dealer än köpets. Läses i
+ * transaktionen som sparar köpet: valet kan ha ändrats sedan jobbet läste det.
+ */
+async function valdaVyer(tx: Tx, { bygge: id }: Koder, dealerId: string): Promise<ReadonlySet<string>> {
+  const bygge = typeof id === 'string' ? await lasBygge(tx, id) : null;
+  if (bygge?.stangt !== null || bygge.dealerId !== dealerId) return new Set();
+  return new Set(bygge.filer.filter(({ slag, vald }) => slag === 'vy' && vald).map(({ filId }) => filId));
+}
+
+/**
  * Bara privata filer som finns, och bara köpets person. En fil utan märke kan ändå vara någons, genom underlaget, samtycket eller
  * en dealer, och ingen har sagt ja till att skicka den.
  *
- * Inget av slaget personer skickas. Där ligger beviset för personens ja, med namn och underskrift eller röst, och ja:et gäller
- * aldrig det. Beviset går inte att skilja från personens bilder förrän innehall/personer svarar på det, se LAS-MIG.md.
+ * Av slaget personer går bara en vald vy i köpets eget bygge, för en människa har godkänt den. Allt annat av slaget nekas. Där ligger
+ * beviset för personens ja, med namn och underskrift eller röst, och ja:et gäller aldrig det. Någon kan ha valt beviset som en vy,
+ * så arBevis frågas också. Saknas den går ingen fil av slaget.
  */
-async function kravFiler(tx: Tx, filer: readonly string[], personId: string | null): Promise<void> {
+async function kravFiler(
+  tx: Tx, filer: readonly string[], payload: Koder, { dealerId, personId }: Kop, arBevis: Bevisprov | undefined,
+): Promise<void> {
+  const vyer = await valdaVyer(tx, payload, dealerId);
   for (const id of filer) {
     const fil = await lasFil(tx, id).catch((fel: unknown) => {
       throw fel instanceof FilFel ? new Jobbstopp('underlag') : fel;
     });
     if (fil.store !== 'blob') throw new Jobbstopp('underlag');
     const duger = fil.personId === null ? (await lasFilensPersonlage(tx, id)) === null : fil.personId === personId;
-    if (!duger || fil.slag === 'personer') throw new Jobbstopp('samtycke');
+    if (!duger) throw new Jobbstopp('samtycke');
+    if (fil.slag === 'personer' && (!vyer.has(id) || !arBevis || (await arBevis(tx, id)))) throw new Jobbstopp('samtycke');
   }
 }
 
@@ -52,15 +74,16 @@ async function kravFiler(tx: Tx, filer: readonly string[], personId: string | nu
 export async function skickaTillLeverantor(
   { db, hamtat, avbryt }: Pick<Parameters<Jobbkod>[0], 'db' | 'hamtat' | 'avbryt'>,
   leverantorer: Leverantorer,
-  nu: () => Date = () => new Date(),
+  { arBevis, nu = () => new Date() }: { readonly arBevis?: Bevisprov; readonly nu?: () => Date } = {},
 ): Promise<string> {
   let vald: { readonly leverantor: Leverantor; readonly referens: string } | undefined;
   const svar = await skickaKop(db, hamtat, {
-    prova: async (tx, { id, dealerId, personId, leverantor: namn }) => {
+    prova: async (tx, kop) => {
+      const { id, dealerId, personId, leverantor: namn } = kop;
       const leverantor = Object.hasOwn(leverantorer, namn) ? leverantorer[namn] : undefined;
       if (!leverantor || (personId !== null && !personfilerOppna())) throw new Jobbstopp('leverantor');
       const bevis = await dealerbevis(tx, { dealerId, andamal: 'leverantor', nu: nu() });
-      await kravFiler(tx, leverantor.filer(hamtat.payload), personId);
+      await kravFiler(tx, leverantor.filer(hamtat.payload), hamtat.payload, kop, arBevis);
       vald = { leverantor, referens: id };
       return bevis;
     },

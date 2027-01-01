@@ -14,6 +14,7 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 |---|---|---|
 | `lasPersoner(db, nu)` | Ett kort per person: `id`, `namn` och `lage`. Den nyaste först, också de raderade | `studio` |
 | `lasFilensPersonlage(db, filId)` | Läget för den person som filen hör till, också när filen saknar eget märke. `null` när den inte är någons eller inte finns | `studio` |
+| `arSamtyckesbevis(tx, filId)` | Sant när filen är beviset för någons ja, annars falskt, se *Samtycket*. Ger aldrig mer än det svaret, och kastar när det inte går att svara | `studio`, `dealerworker` |
 | `skapaPerson` | Ny person. Slug görs av id:t, aldrig av namnet | `studio` |
 | `lamnaSamtycke` | Sparar ett ja. `ny` är sant bara när raden skrevs nu, och bara då skriver rutten i journalen | `studio` |
 | `draTillbaka` | Tar tillbaka `leverantor` | `studio` |
@@ -23,9 +24,11 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | `lasRaderingsspel(db, personId)` | Spelen på personens scener, per bolag, med namn. Alla byter namn och adress | `studio` |
 | `lasRaderingsjobb(db, personId)` | Det senaste jobbet `radera-person`, för förloppet. `null` när ingen har tryckt | `studio` |
 | `borjaRadera` | Trycket på knappen. Köar jobbet `radera-person` | `studio` |
+| `sparaUnderlag` | Lägger en fil i personens underlag (`studio.person_inputs`), så att raderingen når den. Samma fil en gång till ger ingen ny rad. `image` är en tvättad bild med personens märke, `scan` en inlämnad docka och `film` en inlämnad film som inte är en del av någon dealer. De får sakna märke | `dealerworker` med `image`, `studio` med `scan` och `film` |
 | `korRadering` | Ett varv av jobbet. Enda anropet av `studio.erase_person` | `dealerworker` |
 | `knytPerson` | Ger en dealer och dess filer en person i efterhand | `studio` |
 | `taPersonlas`, `taDealerlas` | Låsen. `lage` är `'ensamt'` eller `'delat'` | alla som sparar något om dem |
+| `taFillas` | Filens lås, alltid ensamt | den som läser vem en fil hör till och sedan lämnar in den till en dealer |
 
 Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De läser [filerna](../../grund/filer/LAS-MIG.md) och [kön](../../grund/jobb/LAS-MIG.md).
 
@@ -46,7 +49,12 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 
 - `bygga-och-visa` är det första och krävs för allt. `leverantor` gäller material som skickas till en yttre leverantör, och bara så länge det första gäller.
 - Ett ja gäller när det är lämnat, inte är återkallat och har en bevisfil som inte är på väg bort. Utan bevisfil sparas det men ger inget bevis.
-- Bevisfilen är av slaget `personer` och har personens märke. Registreras den i samma transaktion som ja:et: ta `taPersonlas(tx, personId, 'ensamt')` allra först.
+- Bevisfilen är av slaget `personer` och har personens märke. **Registrera den i samma transaktion som ja:et**, med `taPersonlas(tx, personId, 'ensamt')` allra först. Ligger den i registret utan ett ja är den en vanlig fil av slaget, och `arSamtyckesbevis` svarar falskt.
+- **`arSamtyckesbevis` skiljer beviset från personens bilder**, som har samma slag och märke. Den svarar sant för varje fil som ett ja pekar på, också när ja:et är återkallat, ersatt av ett nytt eller gäller ett utkast, och när filen är begärd bort. Falskt är allt annat, också beviset när filen är borta ur lagret fast raden om ja:et står kvar.
+- **Ett fel blir aldrig falskt.** Ett id med fel form, en läsande transaktion och databasens nej kastar. Den som frågar ska då neka: fånga aldrig felet för att gå vidare.
+- **Falskt betyder aldrig att filen får skickas**, bara att den inte är ett bevis. Resten prövar den som frågar. Den håller också personens lås först, för dörren tar inget, och annars kan ett ja sparas efter svaret.
+- **En kopia av beviset känns inte igen.** Samma papper en gång till har ett eget id och är en vanlig bild för dörren. Då skyddar bara att en människa väljer vyerna.
+- **Ingen kod använder dörren än.** Den som ger den till köpen öppnar det fjärde låset, se *Öppna spärren* i [kön](../../grund/jobb/LAS-MIG.md).
 - **Ett ja till ett utkast räknas aldrig.** Börjar `textversion` med `utkast-` sparas raden, men den ger inget bevis och kortet säger `samtycke-saknas`. Regeln står i `LAMNADE` i `lagring.ts`.
 - **Texten är ett utkast tills ägaren har godkänt den.** Vid godkännandet får `SAMTYCKESTEXT` en version utan `utkast-`. Efter det ändras texten aldrig under samma version, för raden i databasen bär bara versionen. En ny text får en ny version, och den gamla texten ligger kvar i filen så länge någon har sagt ja till den.
 - **Texten lovar aldrig mer än raderingen gör.** Den lovar att varje spel där personen syns eller har synts får ett nytt namn och en ny adress, också hos andra bolag. `prov/spel.test.ts` prövar löftet mot en riktig radering. Ändras raderingen: ändra texten också, med en ny version.
@@ -78,21 +86,23 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 ## Knytningen
 
 - `knytPerson` är för en dealer som fick svaret att ingen person syns, när svaret var fel. Den kräver personens `bygga-och-visa`.
-- Tabellen `studio.dealers` ägs av `innehall/dockor`, som läser den här mappen. Därför skickar anroparen med skrivningen. Efteråt läses att varje dealer fick personen.
+- Tabellen `studio.dealers` ägs av `innehall/dockor`, som läser den här mappen. Därför skickar anroparen med skrivningen, `sattDealerperson` ur `@scout/innehall-dockor/lagring`. Efteråt läses att varje dealer fick personen.
 - Dealrar som delar en rörelse eller en fil knyts i samma anrop. Glöms en av dem kommer nejet **först vid commit**, som databasens eget fel med regeln `motion_copy_follows_dealer` eller `file_person_follows_dealer`. Inget är då sparat. Fånga det runt `transaktion`, inte runt `knytPerson`.
+- `knytPerson` märker bara dealerns egna filer. En docka eller en film som lämnades in men nekades är ingen del av dealern: rutten lägger den i underlaget med `sparaUnderlag`.
 - En dealer med en fil som också står i paketets rörelser går inte att knyta (`file_has_one_person`, `067`). Den filen är allas, så raderingen hade svarat klart med den kvar. Raderna är fasta, så personen får i stället en ny dealer med egna filer.
 
 ## Låsen
 
-- Det är samma lås som spärrarna i [databasen](../../grund/databas/LAS-MIG.md) tar (`062`): klass 10 är en person och klass 11 en dealer. Kod och spärrar väntar därför på varandra.
+- Det är samma lås som spärrarna i [databasen](../../grund/databas/LAS-MIG.md) tar (`062`): klass 9 är en fil, klass 10 en person och klass 11 en dealer. Kod och spärrar väntar därför på varandra.
 - **Delat** tar den som sparar något om personen eller dealern. Flera kan ha det samtidigt.
 - **Ensamt** tar den som ändrar det som de andra räknar med: personens status eller ja, dealerns person, nästa nummer på en version, eller det som läggs ut.
-- **Ordningen är bolag, person, dealer.** Den som anropar håller den, för låsen prövar den inte. Gäller det flera personer eller flera dealrar tas de i id-ordning. I en annan ordning kan två transaktioner vänta på varandra, och databasen fäller då den ena med `40P01`.
+- **Ordningen är bolag, person, dealer, fil och sist filens rad.** Den som anropar håller den, för låsen prövar den inte. Gäller det flera personer eller flera dealrar tas de i id-ordning. I en annan ordning kan två transaktioner vänta på varandra, och databasen fäller då den ena med `40P01`.
+- **Filens lås tas före filens rad** (`lasFilerForPekare`), för knytningen tar dem så: spärren på dealern tar låset, och sedan låses raden ensamt. Med raden först väntar de två på varandra. Den som sparar en version eller ett underlag håller raden delat när spärren tar låset, och det går ihop med att den som har låset läser raden delat. Ta bara en fil per transaktion.
 - Ta låsen först i transaktionen, före första skrivningen. Spärrarna tar dem annars när raden skrivs, och då kan ordningen bli fel.
 - Behövs låset ensamt någon gång i transaktionen: ta det ensamt från början. Två som har det delat och båda vill ha det ensamt väntar på varandra. `kravPerson` tar det delat, så den får komma efter `'ensamt'` men aldrig före.
 - Läs personen eller dealern i en egen fråga efter låset. En fråga som både låser och läser ser det som gällde före väntan.
 - Låset släpps när transaktionen tar slut, också när den rullas tillbaka. Ta det före en sparpunkt: rullas den tillbaka släpps ett lås som togs efter den.
-- Låset kräver ingen rätt på en tabell. Därför kan `webb` och `dealerworker` ta det, fast de inte får låsa raderna.
+- Låset kräver ingen rätt på en tabell. Därför kan `webb` och `dealerworker` ta alla tre, fast de inte får låsa raderna.
 
 ## Fel
 

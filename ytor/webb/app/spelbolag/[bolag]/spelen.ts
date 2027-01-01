@@ -42,6 +42,8 @@ export type Spelkortet = {
   href: string | null;
   /** Kontrollera kortleken, också för en läsare. null för ett spel som aldrig har lagts ut. */
   kortleken: string | null;
+  /** Spelet visar dealerns bord, för bolagets eget har en annan form. Bara ja eller nej. Nej när det först behövs en ny dealer. */
+  bordBytt: boolean;
   fakta: readonly { namn: string; varde: string }[];
 };
 
@@ -88,13 +90,15 @@ export function kortet(spel: Bolagetsspel, bolag: Pick<Bolag, 'slug' | 'hus'>, r
   const { kort } = start;
   const { franTill, spraknamn } = lobby.sv.kort;
   const { id, namn, adress, valuta, publicerat } = spel;
+  const lage = spellage(spel);
   return {
     id,
     namn,
     adress,
-    lage: spellage(spel),
+    lage,
     href: lobbykortet(spel, bolag),
     kortleken: publicerat && kortlekensSida(bolag.slug, adress),
+    bordBytt: lage !== 'pausat_radering' && publicerat !== null && publicerat.ownTableDesignId !== null,
     fakta: [
       ...(publicerat
         ? [

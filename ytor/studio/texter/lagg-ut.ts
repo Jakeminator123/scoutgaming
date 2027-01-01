@@ -48,6 +48,7 @@ export const laggUt = {
   spelen: lista,
   nyttBord: (spelen: readonly string[]): string => `Bordet byts till scenens på ${lista(spelen)}. Bolagets eget passar inte dealern.`,
 
+  utanBild: 'Scenen läggs ut utan egen bild. På korten visas en ritad bild.',
   knapp: 'Lägg ut',
   hinder: {
     brister: 'Rätta det som saknas först.',

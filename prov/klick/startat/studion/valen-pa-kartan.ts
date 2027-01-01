@@ -1,6 +1,5 @@
-// Stegen på valen, till gra-studion.test.ts: ett korts klipp på kartan i steg 3, och samma val under Rundan i steg 4. Dockans steg går
-// med bara tangentbordet.
-// Filen har inga egna prov.
+// Stegen på valen: ett korts klipp på kartan i steg 3, och samma val under Rundan i steg 4. Dockans steg, till studion.test.ts, går med
+// bara tangentbordet. Filmklippets, till dealern.test.ts, går efter handen med film. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { DOCKFILER } from '../../startprogram/filerna.ts';
@@ -38,10 +37,8 @@ export async function provaFilmklippet(sida: Page, adress: string, dealern: stri
   await klippet('variant').waitFor();
 }
 
-/**
- * Kräver en inloggad utvecklare, startinnehållet och provklippen. `fel` är det som har stått i konsolen. Lämnar dockans kort utan förval.
- */
-export async function provaValen(sida: Page, adress: string, fel: () => readonly string[]): Promise<void> {
+/** Det som stegen på dockans klipp delar, på en sida: trycken med tangentbordet och klippens lägen. */
+function medTangenterna(sida: Page) {
   const innehall = sida.getByRole('main');
   const tryck = async (mal: Locator, vad: string): Promise<void> => {
     await tabbaTill(sida, mal, vad);
@@ -68,17 +65,15 @@ export async function provaValen(sida: Page, adress: string, fel: () => readonly
     }
     assert.equal(await innehall.locator('[data-klipp]').count(), lagen.length);
   };
+  return { innehall, tryck, tryckFore, knappen, vantaPaFokus, vantaPa };
+}
 
-  /** Ur en rullista. Fokus flyttas strax efter trycket, så provet väntar på nästa namn. Annars går det förbi det rätta. */
-  const valj = async (lista: string, namn: string): Promise<void> => {
-    await tryck(innehall.getByRole('combobox', { name: lista }), lista);
-    const medFokus = sida.locator('[role="option"]:focus');
-    for (let nu = await medFokus.innerText(); nu !== namn; nu = await medFokus.innerText()) {
-      await sida.keyboard.press('ArrowDown');
-      await medFokus.and(sida.getByRole('option', { name: nu, exact: true })).waitFor({ state: 'detached' });
-    }
-    await sida.keyboard.press('Enter');
-  };
+/**
+ * Steg 3. Kräver en inloggad utvecklare, startinnehållet och provklippen, som ingen har granskat. `fel` är det som har stått i konsolen.
+ * Lämnar det andra klippet som förval och listans som variant, till provaRundansVal.
+ */
+export async function provaValen(sida: Page, adress: string, fel: () => readonly string[]): Promise<void> {
+  const { innehall, tryck, tryckFore, knappen, vantaPaFokus, vantaPa } = medTangenterna(sida);
 
   /** Kortets ruta, ett steg ned från den första. Servern ritar kartan, så det första trycket upprepas tills sidans kod är igång. */
   const oppnaRutan = async (): Promise<void> => {
@@ -122,7 +117,25 @@ export async function provaValen(sida: Page, adress: string, fel: () => readonly
     assert.deepEqual(await brister(sida), [], `kartan i ${width} punkter`);
   }
 
-  // Steg 4, i 390 punkter: handen delas till det första stoppet, och kortets rad under Rundan har samma val.
+  // Trycket utan nät ger ett fel. Inget annat har gått fel.
+  assert.deepEqual(fel().filter((rad) => !rad.includes('ERR_INTERNET_DISCONNECTED')), []);
+}
+
+/** Steg 4. Kräver en inloggad utvecklare och klippen som provaValen lämnar dem. Lämnar dockans kort utan förval. */
+export async function provaRundansVal(sida: Page, adress: string, fel: () => readonly string[]): Promise<void> {
+  const { innehall, tryck, tryckFore, knappen, vantaPaFokus, vantaPa } = medTangenterna(sida);
+  /** Ur en rullista. Fokus flyttas strax efter trycket, så provet väntar på nästa namn. Annars går det förbi det rätta. */
+  const valj = async (lista: string, namn: string): Promise<void> => {
+    await tryck(innehall.getByRole('combobox', { name: lista }), lista);
+    const medFokus = sida.locator('[role="option"]:focus');
+    for (let nu = await medFokus.innerText(); nu !== namn; nu = await medFokus.innerText()) {
+      await sida.keyboard.press('ArrowDown');
+      await medFokus.and(sida.getByRole('option', { name: nu, exact: true })).waitFor({ state: 'detached' });
+    }
+    await sida.keyboard.press('Enter');
+  };
+
+  // I 390 punkter: handen delas till det första stoppet, och kortets rad under Rundan har samma val.
   await oppnaEnkel(sida, adress);
   assert.ok(!(await sida.content()).includes('kallor'), 'det som bara servern ska läsa följde med till sidan');
   await tryckFore(innehall.getByRole('button', { name: 'Visa mer', exact: true }), 'Visa mer');
@@ -149,6 +162,6 @@ export async function provaValen(sida: Page, adress: string, fel: () => readonly
   assert.deepEqual([await stoppet.count(), await raden.getAttribute('aria-expanded')], [1, 'true'], 'handen eller raden började om');
   assert.equal(await iKorten.getAttribute('data-lage'), 'saknas', 'Korten visar listans lista, inte dealerns val');
   assert.deepEqual(await brister(sida), [], 'Rundan i 390 punkter');
-  // Provdockan har bara en del av rörelserna. Varje 404 är en av dem, och trycket utan nät ger ett fel. Inget annat har gått fel.
-  assert.deepEqual(fel().filter((rad) => !(rad.includes(DOCKFILER) && /\b404\b/.test(rad)) && !rad.includes('ERR_INTERNET_DISCONNECTED')), []);
+  // Provdockan har bara en del av rörelserna, och varje 404 är en av dem. Inget annat har gått fel.
+  assert.deepEqual(fel().filter((rad) => !(rad.includes(DOCKFILER) && /\b404\b/.test(rad))), []);
 }

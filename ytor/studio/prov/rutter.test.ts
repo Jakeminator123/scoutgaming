@@ -9,7 +9,9 @@ import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
 import type { Personlage } from '@scout/innehall-personer/format';
 import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
-import { lasNyDealer } from '../app/api/dealrar/indata.ts';
+import { lasKnytning, lasNyDealer } from '../app/api/dealrar/indata.ts';
+import { lasDockfraga } from '../app/api/dockor/indata.ts';
+import { lasKlarfraga } from '../app/api/filer/[tillstand]/klar/indata.ts';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
 import { lasUtlamnad } from '../app/api/filregler.ts';
 import { lasNyPerson, lasRadering, lasSamtycke } from '../app/api/personer/indata.ts';
@@ -24,7 +26,7 @@ const mappar = (namn: RegExp) => filer.filter((fil) => namn.test(fil)).map(dirna
 const RUTTER = mappar(/(?:^|[\\/])route\.[jt]sx?$/);
 
 test('varje rutt har sin egen rad med samma väg, metod och skydd som koden', async () => {
-  assert.ok(RUTTER.length >= 9);
+  assert.ok(RUTTER.length >= 19);
   assert.deepEqual(mappar(/(?:^|[\\/])rutt\.ts$/), RUTTER);
   for (const mapp of RUTTER) {
     const { RUTT } = (await import(pathToFileURL(join(APP, mapp, 'rutt.ts')).href)) as { RUTT: Ruttrad };
@@ -56,7 +58,10 @@ test('kroppen till tillståndet har exakt fem fält, och bara det som står i ta
   ];
   for (const ra of trasiga) assert.equal(lasTillstandsfraga(ra), null, JSON.stringify(ra));
   // Annars gick grinden att gå runt.
-  assert.throws(() => lasTillstandsfraga({ ...RATT, slag: 'personer', typ: 'image/png' }), { kod: 'felformad' });
+  for (const slag of ['personer', 'bevis']) {
+    assert.throws(() => lasTillstandsfraga({ ...RATT, slag, typ: 'image/png' }), { kod: 'felformad' }, slag);
+    assert.equal(lasTillstandsfraga({ ...RATT, slag, typ: 'image/png', person: PERSON })?.slag, slag);
+  }
   for (const typ of ['image/svg+xml', 'text/html', 'image/png', 'toString', '']) assert.throws(() => lasTillstandsfraga({ ...RATT, typ }), { kod: 'fel_typ' }, typ);
   assert.throws(() => lasTillstandsfraga({ ...RATT, bytes: TILLATNA.dockor.hogst + 1 }), { kod: 'for_stor' });
   assert.ok(lasTillstandsfraga({ ...RATT, bytes: TILLATNA.dockor.hogst }));
@@ -104,6 +109,35 @@ test('kroppen för en ny dealer har exakt tre fält, slaget är film och namnet 
   for (const ra of trasiga) assert.equal(lasNyDealer(ra), null, JSON.stringify(ra));
 });
 
+test('kroppen till slutanropet är tom eller bär ett bevis med textens version, och inget annat', () => {
+  assert.deepEqual(lasKlarfraga({}), {});
+  const bevis = { textversion: 'text-1' };
+  assert.deepEqual(lasKlarfraga({ bevis }), { bevis });
+  const trasiga: unknown[] = [
+    null, [], 'bevis', { bevis: null }, { bevis: undefined }, { bevis: {} }, { bevis: [bevis] }, { bevis: 'text-1' }, { bevis: { textversion: 'Text 1' } },
+    { bevis: { ...bevis, person: PERSON } }, { bevis, person: PERSON }, { textversion: 'text-1' },
+  ];
+  for (const ra of trasiga) assert.equal(lasKlarfraga(ra), null, JSON.stringify(ra));
+});
+
+test('kroppen för en egen docka har exakt sex fält, och bilder kräver en person', () => {
+  const ID = (nr: number): string => `${PERSON.slice(0, -1)}${nr}`;
+  const utan = { id: ID(2), namn: 'Provdocka 1', fil: ID(3), person: null, bilder: [], handprofil: null };
+  const med = { ...utan, person: PERSON, bilder: [ID(4), ID(5), ID(6)], handprofil: 'kvinna' };
+  for (const ny of [utan, med, { ...med, bilder: [] }]) assert.deepEqual(lasDockfraga({ ...ny, namn: '  Provdocka   1 ' }), ny);
+  const { handprofil: _, ...utanProfil } = utan;
+  const trasiga: unknown[] = [
+    null, [], {}, utanProfil, { ...utan, slag: 'docka' }, { ...utan, id: 'x' }, { ...utan, id: null }, { ...utan, fil: null }, { ...utan, fil: [ID(3)] }, { ...utan, namn: ' ' },
+    { ...utan, person: '' }, { ...utan, person: undefined }, { ...utan, handprofil: 'stor' }, { ...utan, handprofil: ['man'] }, { ...utan, handprofil: undefined },
+    { ...utan, bilder: [ID(4)] }, { ...med, bilder: null }, { ...med, bilder: { length: 0 } }, { ...med, bilder: ['x'] }, { ...med, bilder: [ID(4), ID(4)] },
+    { ...med, bilder: [ID(4), ID(5), ID(6), ID(7)] },
+  ];
+  for (const ra of trasiga) assert.equal(lasDockfraga(ra), null, JSON.stringify(ra));
+
+  assert.deepEqual(lasKnytning({ person: PERSON }), { person: PERSON });
+  for (const ra of [null, [], {}, { person: null }, { person: 'x' }, { person: [PERSON] }, { person: PERSON, dealer: ID(2) }]) assert.equal(lasKnytning(ra), null, JSON.stringify(ra));
+});
+
 test('kropparna för en scen har exakt sina fält, och namnet kommer ut rensat', () => {
   const utkast = { dealer: 'docka', bakgrund: 'farg-1a2b3c', bord: 'grafit', sko: 'sko', slask: 'slask' };
   const [ny, sparning] = [{ id: PERSON, namn: 'Provscen 1', utkast }, { namn: 'Provscen 1', utkast, revision: 3 }];
@@ -148,8 +182,8 @@ test('tabellen har bara typer som lagret tar emot', () => {
 test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma saknas', async () => {
   const ID = '00000000-0000-4000-8000-000000000002';
   const TYP: Partial<Record<Slag, string>> = { dockor: 'model/gltf-binary', rorelser: 'model/gltf-binary', filmklipp: 'video/mp4' };
-  const med = (slag: Slag, { store = 'blob', lage = null as Personlage | null } = {}): Las => {
-    const content_type = TYP[slag] ?? 'image/png';
+  const med = (slag: Slag, { store = 'blob', lage = null as Personlage | null, typ = TYP[slag] ?? 'image/png' } = {}): Las => {
+    const content_type = typ;
     const rad = { id: ID, kind: slag, store, path: filsokvag(slag, ID, RATT.sha256, content_type), sha256: RATT.sha256, bytes: 5, content_type, person_id: null };
     const query = async (sql: string) => ({
       rows: sql.includes('FROM studio.assets WHERE id') ? [rad] : sql.includes('FROM studio.person_files') && lage !== null ? [{ lage }] : [],
@@ -162,6 +196,10 @@ test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma s
   const saknas = { kod: 'saknas', status: 404 };
   for (const slag of ['bord', 'bakgrunder', 'scener'] as const) await assert.rejects(lasUtlamnad(med(slag), ID), saknas, slag);
   await assert.rejects(lasUtlamnad(med('dockor', { store: 'public' }), ID), saknas);
+  // Rörelsepaketets spår och filmer ligger under samma slag som en uppladdad rörelse. Bara den typ som går att ladda upp lämnas ut.
+  for (const typ of Object.keys(FILTYPER)) {
+    if (typ !== TYP.rorelser) await assert.rejects(lasUtlamnad(med('rorelser', { typ }), ID), saknas, typ);
+  }
   // Filerna saknar personens märke. Det är läget i databasens lista som nekar.
   for (const lage of ['erasing', 'erased'] as const) {
     for (const slag of ['personer', 'dockor'] as const) await assert.rejects(lasUtlamnad(med(slag, { lage }), ID), saknas, `${slag} ${lage}`);

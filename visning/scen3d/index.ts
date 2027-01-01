@@ -14,6 +14,7 @@ import { placera, skapaKortlager } from './kortlager.ts';
 import { matGront } from './nyckel.ts';
 import { skarmpunkt, tillSkarm } from './platser.ts';
 import { NIVAER, skapaGrund } from './scen.ts';
+import { taStillbild } from './stillbild.ts';
 import { skapaStudio } from './studio.ts';
 import { skapaTillbehor } from './tillbehor.ts';
 import {
@@ -59,6 +60,7 @@ export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
 export { matGront, matMask, TOLERANS } from './nyckel.ts';
 export { type Filmdealer, type Filmdealerled, filmlandningar, type Filmrorelse, skapaFilmdealer } from './filmdealer.ts';
+export { arTom } from './stillbild.ts';
 
 /** Läggs en gång före filmens eller dockans start, så att det första kortet inte får bilden att hacka. */
 const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };
@@ -241,6 +243,19 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   };
 
   let filmen: Film | null = null;
+  /** Stoppar filmen som går. Bilden ligger kvar tills nästa film har visat sin första, så att dealern inte blinkar mellan två. */
+  let lamnaFilmen = (): void => {};
+  /** Ytan med filmbilden som syns. */
+  let filmbild: ReturnType<typeof skapaFilmyta> | null = null;
+  const slappFilmbilden = (): void => {
+    filmbild?.slapp();
+    filmbild = null;
+  };
+  const stangFilmen = (): void => {
+    lamnaFilmen();
+    slappFilmbilden();
+    grund.rita();
+  };
   const startaFilm = ({ led, huvud, kort, klar: vidSlutet }: Filmval): Film => {
     kravLed(led);
     const filmyta = skapaFilmyta(grund.scen, MATT.kamera);
@@ -259,14 +274,18 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
         return true;
       },
       visa(nr, ledet, ruta) {
-        if (nr !== null) filmyta.visa(nr);
+        if (nr !== null) {
+          filmyta.visa(nr);
+          if (filmbild !== filmyta) slappFilmbilden();
+          filmbild = filmyta;
+        }
         const forst = lagda === null;
         if (forst) {
           visaKort(PROVKORT);
           grund.nySkugga();
           grund.rita();
         }
-        const bild = kort(ledet, ruta);
+        const bild = kort(ledet, ruta, nr !== null);
         const nya = bild !== lagda;
         if (nya) {
           lagda = bild;
@@ -283,30 +302,24 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       nasta = spelare.gar() ? webb.requestAnimationFrame(slinga) : null;
       spelare.tick(nu);
     };
-    const slapp = (): void => {
+    lamnaFilmen = () => {
       if (nasta !== null) webb.cancelAnimationFrame(nasta);
       spelare.stang();
-      filmyta.slapp();
-      grund.rita();
+      if (filmbild !== filmyta) filmyta.slapp();
     };
-    let redo: Promise<void>;
-    try {
-      redo = Promise.resolve(spelare.forbered());
-    } catch (fel) {
-      slapp();
-      throw fel;
-    }
+    const redo = Promise.resolve(spelare.forbered());
     const film: Film = {
       redo,
       spela() {
-        spelare.spela();
+        // Samma klocka som bildernas.
+        spelare.spela(performance.now());
         if (nasta === null && spelare.gar()) nasta = webb.requestAnimationFrame(slinga);
       },
       stall: spelare.stall,
       stang() {
         if (filmen !== film) return;
         filmen = null;
-        slapp();
+        stangFilmen();
       },
     };
     filmen = film;
@@ -350,8 +363,14 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     minne: grund.minne,
     film(filmval) {
       if (stangd || !bordet) throw new Error('Filmen kan inte starta förrän bordet är klart.');
-      filmen?.stang();
-      return startaFilm(filmval);
+      if (filmen) lamnaFilmen();
+      filmen = null;
+      try {
+        return startaFilm(filmval);
+      } catch (fel) {
+        stangFilmen();
+        throw fel;
+      }
     },
     async docka(dockval) {
       if (stangd || !bordet) throw new Error('Dealern kan inte ställas fram förrän bordet är klart.');
@@ -380,6 +399,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       const punkt = del === 'blick' ? dockans?.pose()?.blick : sida && dockan.punkt(POSELEDER[del][sida]);
       return punkt ? skarmpunkt(punkt, yta, MATT.kamera) : null;
     },
+    stillbild: async (matt) => (stangd || !bordet ? null : taStillbild(grund, MATT.kamera, matt)),
     stang() {
       if (stangd) return;
       filmen?.stang();

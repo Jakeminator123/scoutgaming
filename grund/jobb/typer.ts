@@ -1,7 +1,9 @@
 // Dörren @scout/grund-jobb/typer: ren, och det enda i mappen som skärmen når. Den får inte läsa något annat.
 
-/** De kostnadsfria typerna. En ny är ett ord här och en rad i jobbtyper.ts. */
-export const JOBBTYPER = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning'] as const;
+/** En ny typ är ett ord här och en rad i jobbtyper.ts. Där står också vilka som är betalda. */
+export const JOBBTYPER = [
+  'radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning', 'kopa-vyer', 'kopa-yta',
+] as const;
 export type Jobbtyp = (typeof JOBBTYPER)[number];
 
 /** Sätten att göra en beställning. */
@@ -128,6 +130,7 @@ export type Kop = {
   readonly leverantor: string;
   /** Krediter. */
   readonly hogst: number;
+  /** null tills köpet är slut. På ett misslyckat köp med nummer betyder null att beloppet är okänt, aldrig 0. */
   readonly debiterat: number | null;
   readonly lage: Koplage;
   /** Leverantörens nummer på köpet. null tills svaret är sparat. */
@@ -137,8 +140,22 @@ export type Kop = {
   readonly slut: Date | null;
 };
 
-/** Så slutade köpet. aldrig_skickat gäller bara ett köp utan nummer. */
-export type Koputfall = { readonly lage: 'lyckat' | 'misslyckat'; readonly krediter: number } | { readonly lage: 'aldrig_skickat' };
+/** Så slutade köpet. krediter är null bara när leverantören säger misslyckat utan ett belopp som går att läsa. aldrig_skickat gäller bara ett köp utan nummer. */
+export type Koputfall =
+  | { readonly lage: 'lyckat'; readonly krediter: number }
+  | { readonly lage: 'misslyckat'; readonly krediter: number | null }
+  | { readonly lage: 'aldrig_skickat' };
+
+/** Det som sökningen hos leverantören behöver om ett oklart köp utan nummer, och inget mer. */
+export type Letuppgift = {
+  /** Köpets id, som följde med beställningen. */
+  readonly referens: string;
+  readonly leverantor: string;
+  /** Jobbtypen som köpte. string som i Jobb. */
+  readonly typ: string;
+  /** När köpets jobb startade. Köpet skickades aldrig tidigare. */
+  readonly skickatEfter: Date;
+};
 
 /**
  * nekad är ett säkert nej: inget är köpt, och ingetKvar säger att leverantören inte har kvar något av det som skickades.

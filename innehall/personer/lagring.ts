@@ -1,11 +1,12 @@
 // Personen i databasen: låsen, listan, samtycket, beviset, raderingen och knytningen. Bara för servern.
 //
-// Rollen studio kör allt utom korRadering, som är dealerworkerns. kravPerson och dealerbevis kör båda. Ingen funktion prövar
-// kontot: det gör rutten, och den skriver också journalen. Varje fråga går genom fraga, så att ett fel aldrig bär ett namn.
+// Rollen studio kör allt utom korRadering och sparaUnderlag, som är dealerworkerns. kravPerson, dealerbevis och arSamtyckesbevis
+// kör båda. Ingen funktion prövar kontot: det gör rutten, och den skriver också journalen. Varje fråga går genom fraga, så att
+// ett fel aldrig bär ett namn.
 //
 // Det är samma lås som spärrarna i grund/databas/schema/062-person.sql tar, så kod och spärrar väntar på varandra. Den som
 // sparar något om personen eller dealern tar låset delat. Den som ändrar det som de andra räknar med tar det ensamt.
-// Ordningen är bolag, person, dealer. Den håller anroparen själv, annars kan två vänta på varandra.
+// Ordningen är bolag, person, dealer, fil och sist raderna. Den håller anroparen själv, annars kan två vänta på varandra.
 import { innehallshash, Lagringsfel, type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { begarPersonensRadering, markeraDealerfiler } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
@@ -20,8 +21,8 @@ export type { Raderingsfoljd, Raderingslage, Raderingsspel } from './format.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** Klass 10 är en person och klass 11 en dealer. */
-async function taLas(tx: Tx, klass: 10 | 11, id: string, lage: 'ensamt' | 'delat'): Promise<void> {
+/** Klass 9 är en fil, klass 10 en person och klass 11 en dealer. */
+async function taLas(tx: Tx, klass: 9 | 10 | 11, id: string, lage: 'ensamt' | 'delat'): Promise<void> {
   // En läsande transaktion är en ögonblicksbild. Efter väntan hade den ändå visat det som gällde före.
   if (tx.lage !== 'skriv') throw new Lagringsfel('ogiltig_transaktion');
   if (!UUID.test(id)) throw new SakertFel('ogiltigt', 422);
@@ -37,9 +38,21 @@ export async function taPersonlas(tx: Tx, personId: string, lage: 'ensamt' | 'de
   await taLas(tx, 10, personId, lage);
 }
 
-/** Dealerns lås. Som `taPersonlas`, men tas sist: efter bolagets och personens. */
+/** Dealerns lås. Som `taPersonlas`, men efter bolagets och personens. */
 export async function taDealerlas(tx: Tx, dealerId: string, lage: 'ensamt' | 'delat'): Promise<void> {
   await taLas(tx, 11, dealerId, lage);
+}
+
+/**
+ * Filens lås, för den som först läser vem filen hör till och sedan lämnar in den till en dealer. Alltid ensamt, som i spärrarna.
+ *
+ * Tas efter personens och dealerns, och före filens rad (`lasFilerForPekare`). Knytningen tar det i samma ordning: spärren på
+ * dealern tar låset, och sedan låser `markeraDealerfiler` raden ensamt. Med raden först hade de två väntat på varandra. De som
+ * sparar en version eller ett underlag håller raden delat när spärren tar låset. Det går ihop med att läsa raden delat här.
+ * Ta bara en fil per transaktion: spärrarna tar flera i nummerordning, och den håller inte den här.
+ */
+export async function taFillas(tx: Tx, filId: string): Promise<void> {
+  await taLas(tx, 9, filId, 'ensamt');
 }
 
 // Det som alla funktioner delar -----------------------------------------------------------------------------------------
@@ -121,6 +134,27 @@ export async function lasFilensPersonlage(db: Las, filId: string): Promise<Perso
   const id = kravId(filId, 'filId');
   const [rad] = await fraga<{ lage: Personlage }>(db, 'SELECT person_status AS lage FROM studio.person_files WHERE asset_id = $1', [id]);
   return rad?.lage ?? null;
+}
+
+/**
+ * Sant när filen är beviset för någons ja, vems det än är: också ett ja som är återkallat eller gäller ett utkast, och en fil som
+ * är begärd bort men inte borta. Falskt för allt annat, också en raderad fil och en som inte finns. Kastar när det inte går att
+ * svara, så att den som frågar nekar. Falskt betyder aldrig att filen får skickas. Håll personens lås först.
+ */
+export async function arSamtyckesbevis(tx: Tx, filId: string): Promise<boolean> {
+  const id = kravId(filId, 'filId');
+  // En ögonblicksbild kan missa ett ja som just sparades, och då hade svaret blivit falskt.
+  if (tx.lage !== 'skriv') throw new Lagringsfel('ogiltig_transaktion');
+  const [rad] = await fraga<{ bevis: boolean }>(
+    tx,
+    `SELECT EXISTS (
+       SELECT FROM studio.person_consents c JOIN studio.assets a ON a.id = c.document_asset_id
+       WHERE c.document_asset_id = $1 AND a.deleted_at IS NULL
+     ) AS bevis`,
+    [id],
+  );
+  if (!rad) throw new Lagringsfel('otillganglig');
+  return rad.bevis;
 }
 
 // Personen och samtycket ------------------------------------------------------------------------------------------------
@@ -245,6 +279,34 @@ export async function dealerbevis(tx: Tx, val: { dealerId: string; andamal: 'byg
   // En person byts aldrig, men ett tomt värde går att fylla. Personens lås får inte tas efter dealerns, så då är det nej.
   if (personId === null && (await lasDealerperson(tx, dealerId)) !== null) throw new PersonFel('annan_person', { falt: 'dealerId' });
   return bevis;
+}
+
+// Underlaget ------------------------------------------------------------------------------------------------------------
+
+/** Filens slag i registret, per slag av underlag. */
+const UNDERLAG = { image: 'personer', scan: 'dockor', film: 'filmklipp' } as const;
+
+/**
+ * Lägger en fil i personens underlag, så att raderingen når den. Raden får filens id, så samma fil en gång till ger ingen ny rad.
+ * Personens ja har anroparen prövat med `kravPerson` i samma transaktion.
+ *
+ * `image` är en tvättad bild, som rollen dealerworker, och den ska bära personens märke. `scan` är en docka och `film` en film som
+ * lämnades in men inte är en del av någon dealer, som rollen studio. De får sakna märke: en registrerad fil märks bara genom sin
+ * dealer. Fel slag i registret ger saknas, och en annan persons fil annan_person.
+ */
+export async function sparaUnderlag(tx: Tx, val: { personId: string; filId: string; slag: keyof typeof UNDERLAG }): Promise<void> {
+  const personId = kravId(val.personId, 'personId');
+  const filId = kravId(val.filId, 'filId');
+  if (!Object.hasOwn(UNDERLAG, val.slag)) throw new PersonFel('felformad', { falt: 'slag' });
+  await taPersonlas(tx, personId, 'delat');
+  await kravAktiv(tx, personId);
+  const [fil] = await lasFilerForPekare(tx, [{ id: filId, slag: UNDERLAG[val.slag] }]);
+  if (fil?.personId !== personId && !(val.slag !== 'image' && fil?.personId === null)) throw new PersonFel('annan_person', { falt: 'filId' });
+  await fraga(
+    tx,
+    'INSERT INTO studio.person_inputs (id, person_id, kind, asset_id) VALUES ($1, $2, $3, $1) ON CONFLICT (id) DO NOTHING',
+    [filId, personId, val.slag],
+  );
 }
 
 // Raderingen ------------------------------------------------------------------------------------------------------------
