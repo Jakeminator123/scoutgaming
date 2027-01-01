@@ -3,9 +3,10 @@
 import { randomBytes } from 'node:crypto';
 import { IngressFel, lasIngress, lasLokalIngress, signera, signeradVag, type Ingress } from '@scout/grund-ingress';
 import { lasSpeladress } from '@scout/grund-publicering/adress';
-import { csp } from '@scout/visning-utseende/csp';
+import { csp, type Cspval } from '@scout/visning-utseende/csp';
 import { NextResponse, type NextRequest } from 'next/server.js';
 import { arStudions } from './adress.ts';
+import { lasLager } from './delar/lager.ts';
 import { egnaKakor } from './kakor.ts';
 import { studionsAdress } from './studion.ts';
 import { ursprung } from './ursprung.ts';
@@ -77,6 +78,13 @@ function kanalen(stig: string): { bord?: string } {
   return egen ? { bord: new URL(egen).host } : {};
 }
 
+/** Bara ett bord ritar i 3D, och bara när det finns ett lager att hämta filerna ur. Annars är regeln den vanliga. */
+function scenen(stig: string): Pick<Cspval, 'tredimension' | 'lager'> {
+  const lager = lasSpeladress(stig) ? lasLager() : null;
+  if (!lager) return {};
+  return { tredimension: true, ...(lager.vard !== null && { lager: lager.vard }) };
+}
+
 export function proxy(fraga: NextRequest): NextResponse {
   const vag = fraga.nextUrl.pathname + fraga.nextUrl.search;
   const huvuden = tvattade(fraga.headers);
@@ -85,7 +93,8 @@ export function proxy(fraga: NextRequest): NextResponse {
   if (studion) return studion;
 
   const nonce = randomBytes(16).toString('base64');
-  const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development', ...kanalen(fraga.nextUrl.pathname) });
+  const stig = fraga.nextUrl.pathname;
+  const regel = csp({ nonce, utveckling: process.env.NODE_ENV === 'development', ...kanalen(stig), ...scenen(stig) });
 
   let svar = tillSpelservern(fraga.method, vag, huvuden);
   if (!svar) {

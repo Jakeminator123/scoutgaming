@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Spelkort } from '@scout/innehall-rorelser/format';
 import { kortIRuta, kortsparUr, type Stodpunkt } from '../kortspar.ts';
-import { provaSnitt, rorelserutaVid, type Snitt, type Snittled } from '../tagning.ts';
+import { provaSnitt, provaTagning, rorelserutaVid, type Snitt, type Snittled, type Tagningsuppgift } from '../tagning.ts';
 
 const TAGNING = { rutor: 200 };
 const ankare = (namn: string, version = 'v1') => ({ namn, version });
@@ -187,4 +187,55 @@ test('med två knutar är det samma ruta som kortspåret visar, i två takter', 
       if (horn && vantad !== null) assert.ok(Math.abs(horn.reduce((summa, [x]) => summa + x, 0) * 25 - vantad) < 1e-9, `ruta ${ruta}`);
     }
   }
+});
+
+const FARGER = [0, 177, 64, 3, 180, 66];
+const UPPGIFT: Tagningsuppgift = {
+  metod: 'filmad-person', kvalitet: null, kamera: 'kamera-1', bordsform: 'halvcirkel', rutor: 200, bilderPerSekund: 24,
+  bild: { bredd: 1920, hojd: 1080 }, kort: 'syns', gront: { form: 1, kolumner: 2, rader: 1, farger: FARGER },
+};
+
+test('en hel tagning godkänns, också utan grön bakgrund och ur databasen', () => {
+  assert.deepEqual(provaTagning(UPPGIFT), []);
+  assert.deepEqual(provaTagning(JSON.parse(JSON.stringify(UPPGIFT))), []);
+  assert.deepEqual(provaTagning({ ...UPPGIFT, metod: 'genererad-ankarbild', kvalitet: 'slutlig', kort: 'syns-inte', gront: null }), []);
+});
+
+test('tagningens fält har databasens gränser, och det gröna bär bara tal', () => {
+  const gront = (andrat: object) => ({ gront: { ...UPPGIFT.gront, ...andrat } });
+  const fall: readonly (readonly [andring: object, brist: RegExp])[] = [
+    [{ metod: 'annan' }, /metoden/],
+    [{ kvalitet: 'prov' }, /Tagningen: bara en genererad film/],
+    [{ metod: 'genererad-dockfilm' }, /Tagningen: en genererad film ska ha/],
+    [{ kamera: 'x'.repeat(41) }, /kameran/],
+    [{ bordsform: '' }, /bordets form/],
+    [{ rutor: 0 }, /antalet rutor/],
+    [{ bilderPerSekund: 29.97 }, /bilder per sekund/],
+    [{ bild: { bredd: 1920 } }, /Bilden: höjden/],
+    [{ kort: true }, /korten ska vara/],
+    [{ dealer: 'x' }, /Tagningen: "dealer" får inte finnas/],
+    [{ gront: undefined }, /Det gröna saknas/],
+    [gront({ form: 2 }), /Det gröna: formen/],
+    [gront({ rader: 2 }), /Det gröna: färgerna/],
+    [gront({ farger: FARGER.with(4, 256) }), /Det gröna: färgerna/],
+    [gront({ farger: [...FARGER.slice(1), 'text'] }), /Det gröna: färgerna/],
+    [gront({ farger: Array(6) }), /Det gröna: färgerna/],
+    [gront({ namn: 'x' }), /Det gröna: "namn" får inte finnas/],
+    [gront({ kolumner: 4097 }), /högst 4096 fält/],
+  ];
+  for (const [andring, brist] of fall) {
+    const brister = provaTagning({ ...UPPGIFT, ...andring });
+    assert.equal(brister.length, 1, `${brist}: ${brister.join(' ') || 'godkändes'}`);
+    assert.match(brister[0]!, brist);
+  }
+  for (const v of [undefined, null, 'text', 7, [], {}, 1n]) assert.notDeepEqual(provaTagning(v), []);
+  for (const falt of Object.keys(UPPGIFT)) {
+    for (const v of [undefined, '', -1, [], {}, 1n]) assert.notDeepEqual(provaTagning({ ...UPPGIFT, [falt]: v }), [], falt);
+  }
+});
+
+test('det största gröna ryms i databasens 65 536 tecken', () => {
+  const storst = { form: 1, kolumner: 32, rader: 128, farger: Array<number>(32 * 128 * 3).fill(255) };
+  assert.deepEqual(provaTagning({ ...UPPGIFT, gront: storst }), []);
+  assert.ok(jsonb(storst).length <= 65_536, `${jsonb(storst).length} tecken`);
 });

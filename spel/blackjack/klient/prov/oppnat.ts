@@ -27,12 +27,13 @@ export function oppnat(svara: (nr: number, anrop: Anrop) => Response | Promise<R
     removeEventListener(slag: string) { this.hand.delete(slag); }
     close() { this.readyState = 3; }
   }
+  /** Samma klocka åt den som ritar en scen. */
+  const tid = {
+    satt(gor: () => void, ms: number): number { timrar.set(++nr, { gor, vid: nu + ms }); return nr; },
+    rensa(id: unknown): void { timrar.delete(id as number); },
+  };
   const bord = oppnaBordet({
-    ursprung: 'https://spel.invalid', bordId: BORD, spelareId: JAG, WebSocket: Kontakten, lokalt: () => nu,
-    tid: {
-      satt(gor, ms) { timrar.set(++nr, { gor, vid: nu + ms }); return nr; },
-      rensa(id) { timrar.delete(id as number); },
-    },
+    ursprung: 'https://spel.invalid', bordId: BORD, spelareId: JAG, WebSocket: Kontakten, lokalt: () => nu, tid,
     vackare: { natet: { addEventListener: (slag, gor) => void natet.set(slag, gor), removeEventListener: (slag) => void natet.delete(slag) } },
     nyttId: () => nyttId(++nummerNr),
     async hamta(adress, { body, signal }) {
@@ -60,5 +61,5 @@ export function oppnat(svara: (nr: number, anrop: Anrop) => Response | Promise<R
     nu = till;
   }
   const hand = (slag: string, handelse: unknown): void => kontakter.at(-1)!.hand.get(slag)!(handelse);
-  return { bord, kontakter, timrar, natet, anrop, ga, gaLugnt, hand, lage: (lage: Bordslage, presentation?: Presentation) => hand('message', { data: ramtext(lage, presentation) }), antalNummer: () => nummerNr };
+  return { bord, tid, kontakter, timrar, natet, anrop, ga, gaLugnt, hand, lage: (lage: Bordslage, presentation?: Presentation) => hand('message', { data: ramtext(lage, presentation) }), antalNummer: () => nummerNr };
 }

@@ -10,7 +10,7 @@ Underlaget är scoutgaming på commit `09a3002b`, games och casino. Allt är lä
 
 `bord/` är kort för `services/game/games/blackjack/table/`.
 
-**Tillägg från ledaren, 29 december kväll.** Jakob har svarat ja på fråga 1 i avsnitt 6: Scouts spelare får spela vid andra bolags bord. [MALBILD.md](../MALBILD.md) avsnitt 7 gäller före den här filen, och fyra ställen här ändras:
+**Tillägg från ledaren, 29 december kväll.** Ägaren har svarat ja på fråga 1 i avsnitt 6: Scouts spelare får spela vid andra bolags bord. [MALBILD.md](../MALBILD.md) avsnitt 7 gäller före den här filen, och fyra ställen här ändras:
 
 - `table_members` och `settlements` får spelarens bolag och spelets bolag i var sin kolumn, utan krav på att de är lika. Varje kolumn har sin egen främmande nyckel, mot `players` och mot `tables` eller `games`. Kolumnnamnen bestäms när grundschemat skrivs.
 - Databasen nekar inte längre en spelare vid ett annat bolags bord. Spelservern prövar tillträdet: spelarens bolag är spelets bolag eller Scout, båda bolagen är aktiva och spelet går i spelarens valuta. Det nya provet i avsnitt 3 blir därför ett prov av spelservern: Scouts spelare släpps in, ett annat bolags spelare får nej.
@@ -61,7 +61,7 @@ Läsregler för tabellerna nedan:
 | `operator_memberships` | `operator_id`, `account_id`, `role text`, `status text`, `revision`, `created_at` | PK (`operator_id`, `account_id`). Index `account_id`. `role` är admin eller member. `status` är invited, active eller suspended. | Vem som arbetar åt bolaget. Vad en roll får göra står i koden. |
 | `journal` | `id bigint identity`, `at`, `operator_id null`, `actor_id uuid`, `action text`, `subject_kind text`, `subject_id text`, `revision_before bigint null`, `revision_after bigint null`, `detail jsonb`, `request_id uuid null` | Fast. Index (`operator_id`, `id`) och (`subject_kind`, `subject_id`, `id`). | En enda journal över vem som ändrade vad. `operator_id` är tomt för Scouts egna åtgärder. |
 
-**Bedömning:** dagens tabell med egna roller per bolag (`operator_roles`) ersätts av två fasta roller. Jakob vill ha en enklare variant för bolagen, och en tabell kan läggas till senare utan att något rivs.
+**Bedömning:** dagens tabell med egna roller per bolag (`operator_roles`) ersätts av två fasta roller. Ägaren vill ha en enklare variant för bolagen, och en tabell kan läggas till senare utan att något rivs.
 
 ### 1.3 Spelare och plånbok (`play`)
 
@@ -267,12 +267,12 @@ Var mappen ligger bestäms av mappträdet. Innehållet är tre delar: migreringa
 
 | # | Fråga | Mitt förslag tills någon säger annat |
 |---|---|---|
-| 1 | Får Scouts spelare spela vid andra bolags bord? I dag kan en vanlig spelare gå in i alla bolags rum (`inventering/krav-scout-roller-publicering-ekonomi.md`, avsnitt 2). | **Jakob svarade ja 29 december; se tillägget överst.** Förslaget var: Nej. Spelaren ser och spelar vid sitt eget bolags bord, och databasen vaktar det. Säger Jakob ja behöver `table_members` och `settlements` både bordets och spelarens bolag, vilket är en större ändring senare än nu. |
+| 1 | Får Scouts spelare spela vid andra bolags bord? I dag kan en vanlig spelare gå in i alla bolags rum (`inventering/krav-scout-roller-publicering-ekonomi.md`, avsnitt 2). | **Ägaren svarade ja 29 december; se tillägget överst.** Förslaget var: Nej. Spelaren ser och spelar vid sitt eget bolags bord, och databasen vaktar det. Säger ägaren ja behöver `table_members` och `settlements` både bordets och spelarens bolag, vilket är en större ändring senare än nu. |
 | 2 | Hur får ett bolags spelare ett konto när startlänkar och nycklar inte är med? | Spelaren registrerar sig på bolagets egen lobbyadress och får det bolaget. |
 | 3 | Scenversioner ändras aldrig, men en person ska kunna raderas helt. Vad gäller? | Raderingen går före. Dealerns filer och fotounderlag tas bort, versionsraden blir kvar utan fil, och spel som använder dealern pausas. Det är enda gången något redan publicerat ändras i efterhand. |
 | 4 | Har ett bolag en eller flera valutor? | En förvald valuta per bolag, som nya spelare får. Schemat tillåter flera. |
 | 5 | Hur länge sparas kvitton, klockhändelser och speljournal? | Allt sparas i första versionen. Ledger och avräkning raderas aldrig. |
-| 6 | Får rörelser vars ursprung och rättighet inte är klarlagda användas? | `rights` står på unclear tills Jakob svarat. Ett spel med sådana klipp kan byggas men inte publiceras. |
+| 6 | Får rörelser vars ursprung och rättighet inte är klarlagda användas? | `rights` står på unclear tills ägaren svarat. Ett spel med sådana klipp kan byggas men inte publiceras. |
 | 7 | Vem loggar in spelaren, webben eller motorn? | Webben. Motorn läser bara sessionen. |
 
 **Det jag inte kunde avgöra**

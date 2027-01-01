@@ -5,12 +5,14 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
+import { lasDockfiler } from '@scout/tjanster-dealerworker/jobb/dockan';
 import { taPort } from './provsida.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
+import { DEALERBORDET, laggUtDealerbordet } from './startprogram/dealerbordet.ts';
 import { startaDealerworker } from './startprogram/dealerworker.ts';
 import { geEgnaScener } from './startprogram/egna-scener.ts';
-import { type LokalaFiler, medFiler, oppnaFiler } from './startprogram/filerna.ts';
+import { type LokalaFiler, medFiler, oppnaFiler, oppnaMapp } from './startprogram/filerna.ts';
 import { oppnaFillagret } from './startprogram/fillagret.ts';
 import { laggInFilmdealern } from './startprogram/filmdealern.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
@@ -18,6 +20,7 @@ import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/for
 import { startaKanalen } from './startprogram/kanalen.ts';
 import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
+import { geRumsscener } from './startprogram/rumsscener.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
 import { startaSpelservern } from './startprogram/spelservern.ts';
 import { personerTasEmot, startaStudion } from './startprogram/studion.ts';
@@ -88,15 +91,19 @@ export async function oppnaWebben(
 
 /**
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
- * medSpel fyller lobbyn med påhittade spelbord, ger Provbolaget scener till Nytt spel och lägger in en filmdealer i studions
- * tagningsplan. avbryt stoppar starten mellan två steg.
+ * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, ger Provbolaget
+ * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan. Studions karta visar samma docka, också utan
+ * medSpel. avbryt stoppar starten mellan två steg.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat> {
   const { bygg = true, medSpel = false, avbryt, port, ...mappar } = val;
-  // Före bygget: en mapp som saknas ska sägas på en gång.
+  // Före bygget: en mapp som saknas eller inte duger ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
+  const dockmapp = mappar.docka === undefined ? undefined : await oppnaMapp(mappar.docka, '--docka');
+  // Kartan nöjer sig med de rörelser som finns. Dealerbordet kräver hela mappen, med samma prövning som när dockan läggs in.
+  if (medSpel && dockmapp !== undefined) await lasDockfiler(dockmapp);
   const attStanga: (() => Promise<void>)[] = [];
   let stangning: Promise<void> | undefined;
   /** I omvänd ordning. Ett steg som faller hindrar inte de andra. */
@@ -139,6 +146,8 @@ export async function startaAllt(
     const igang = { adress, konton, filer, databas: { migrator, webb, studio, spelserver: spelserverns, ca } };
     if (medSpel) {
       await laggUtSpelen(igang);
+      // Före de egna scenerna: den som bolaget får sist är förvald i Nytt spel.
+      await laggUtDealerbordet(igang, { docka: dockmapp });
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
       await laggInFilmdealern(igang);
     }
@@ -160,21 +169,23 @@ export function lasFlaggor(alla: readonly string[]): Flaggor {
   return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
 }
 
-/** Det som skrivs ut när allt är igång: vart man går, och kontona. */
+/** Det som skrivs ut när allt är igång: vart man går, och kontona. Demospelet har spelbord men inget Dealerbord. */
 export function besked(
   { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Pick<LokalaFiler, 'provbord' | 'provrum' | 'provdocka'> },
   medSpel: boolean,
+  dealerbordet = medSpel,
 ): string {
   return [
     `\nÖppna: ${adress}`,
     `Lobbyn: ${adress}/lobby`,
     `${PROVBOLAG.namn}s egen lobby: ${adress}/${PROVBOLAG.slug}`,
     ...(medSpel ? [] : ['Båda är tomma. Starta med --med-spel för att se dem med spelbord.']),
+    ...(dealerbordet ? [`${DEALERBORDET.namn}, med dealern: ${adress}/${PROVBOLAG.slug}/blackjack/${DEALERBORDET.adress}`] : []),
     `Studions scen: ${adress}/studio/4-gra-studio`,
     `Studions karta: ${adress}/studio/3-rorelser`,
     ...(filer.provbord ? ['Bordet är ett enkelt provbord. Starta med --filer <mapp med bord.glb> för att se det riktiga.'] : []),
     ...(filer.provrum ? ['Rummen är ritade provrum. Starta med --bilder <mapp med rummens bilder> för att se de riktiga.'] : []),
-    ...(filer.provdocka ? ['Dockan på kartan är en enkel provdocka. Starta med --docka <mapp med den lätta dockan och de bakade filerna> för att se den riktiga.'] : []),
+    ...(filer.provdocka ? [`${dealerbordet ? 'Dealern vid Dealerbordet och dockan på kartan' : 'Dockan på kartan'} är en enkel provdocka. Starta med --docka <mapp med den lätta dockan och de bakade filerna> för att se den riktiga.`] : []),
     '',
     ...konton.map(({ namn, losenord, vad }) => `${vad}\n  Användarnamn: ${namn}\n  Lösenord: ${losenord}`),
     '\nStäng med Ctrl+C. Då försvinner allt som sparats.',
@@ -197,6 +208,13 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
   try {
     console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
     const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal });
+    // Inte i startaAllt: proven räknar Provbolagets scener.
+    try {
+      if (medSpel) await geRumsscener(igang, { slug: PROVBOLAG.slug });
+    } catch (fel) {
+      await stang().catch((orsak: unknown) => console.error(orsak));
+      throw fel;
+    }
     console.log(besked(igang, medSpel));
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);

@@ -1,5 +1,5 @@
 // Spelarens väg genom den startade webben: lobbyn, registreringen och bordet: node verktyg/prov.ts prov/klick/startat/sidan
-// Resten av startprogrammet står i start.test.ts och i ../studion/studion.test.ts, som startar var sitt eget. De två i den här
+// Resten av startprogrammet står i start.test.ts och i ../studion, i två filer. Var och en startar sitt eget. De två i den här
 // mappen ligger bredvid varandra i bokstavsordning, så att de hamnar i var sitt jobb i CI. Lösenorden finns bara i minnet, och
 // inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -18,6 +18,7 @@ import {
 } from './allt.ts';
 import { provaAngra } from './angra.ts';
 import { laggSko, matRutorna, noteraNar, sedda, syns } from './bordet.ts';
+import { provaDealern } from './dealern.ts';
 import {
   bokfort, enter, fokus, harLamnat, iMer, knappen, matKonsolen, noteraUtfall, peka, raden, rundansSlut, rutan, sammaPunkt, styrNatet, upptagna, utanNat,
   utfallen,
@@ -30,8 +31,9 @@ import {
 } from './registreringen.ts';
 import { menyn, provaHistoriken, provaProfilen } from './spelaren.ts';
 import { ANNANS_BORD, anslut, bordetFor, handslag } from './spelet.ts';
+import { provaUtseendet } from './utseendet.ts';
 
-/** Egna portar, så att start.test.ts, studion.test.ts och ett startprogram för hand kan köra samtidigt. Fem arbetskopior får plats. */
+/** Egna portar, så att de andra filerna som startar allt och ett startprogram för hand kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4490, 4495, 4500, 4505, 4510];
 const {
   igang, adress, scout, bolagets, pool, stangPool, SLAG, skicka, loggaInMed, kakaFor, oppna, arKlar, nyttFonster, iChrome, framme, loggaUt,
@@ -759,6 +761,10 @@ test('sidoinsatsen, Mer och pausfrågan, och delade händer och försäkring i f
 test('händerna som är spelade ovan har samma tal i bolagets rapport och hos chefen', async (t) => provaRapporten(await iChrome(t), igang, pool));
 
 test('en omladdning efter Rensa: Ångra finns kvar och lägger tillbaka insatsen', async (t) => provaAngra(await iChrome(t), igang, pool));
+
+test('utan dealerns fil är bordet platt och går att spela vid, och med den har hon bordets egna kort mitt i en giv', async (t) => provaDealern(await iChrome(t), igang));
+
+test('bakgrunden och bordet byts under Mer mitt i en giv och ligger kvar, och ett annat bolags val ger förvalet', async (t) => provaUtseendet(await iChrome(t), igang, pool));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);

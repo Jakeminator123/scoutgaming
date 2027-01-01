@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { BORDEN } from '@scout/innehall-bord/filtar';
 import {
-  FILT, HANDLUFT, handmatt, handsteg, INSATSER, KANT, KONSOL, KORTHOJD, KORTSTEG, MARK, MINSTA_RUTA, platslage, PLATSER, RADLUFT, RUTMITT, SUMMA_PA,
-  SUMMA_UNDER, TELEFON, TVA_RADER_UNDER, UTFALL, YTA,
+  FILT, HANDLUFT, handmatt, handsteg, INSATSER, KANT, KONSOL, KORTHOJD, KORTSTEG, MARK, MINSTA_RUTA, platslage, PLATSER, RADLUFT, ringlage, RUTMITT, SCENRUTA, SUMMA_PA,
+  SUMMA_UNDER, summalagen, TELEFON, TVA_RADER_UNDER, UTFALL, YTA,
 } from '../matt.ts';
+import { faltfarg } from '../utseendeval.ts';
 
 type Yta = { namn: string; x: number; y: number; b: number; h: number };
 const RUTOR = [0, 1, 2, 3, 4, 5, 6];
@@ -123,23 +125,27 @@ test('insatserna, sidoinsatserna och försäkringen ryms under rutan på dator, 
   }
 });
 
-test('texten på bordets gröna når 4,5:1, och rutornas och händernas kanter 3:1', () => {
+test('texten på bordets gröna och på varje filts fält når 4,5:1, och rutornas och händernas kanter 3:1', () => {
   const stil = readFileSync(new URL(import.meta.resolve('@scout/visning-utseende/stil.css')), 'utf8');
   const farger = new Map([...stil.matchAll(/--color-([a-z-]+):\s*#([0-9a-f]{6});/g)].map(([, namn, hex]) => [namn!, [0, 2, 4].map((i) => Number.parseInt(hex!.slice(i, i + 2), 16))]));
-  const gron = farger.get('bordsgron')!;
+  const kanaler = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  // Ett bolags eget bord kan ha vilken färg som helst. De fyra som finns behåller sin nyans.
+  const falt = new Map([['bordsgron', farger.get('bordsgron')!], ...[...BORDEN.map(({ filt }) => filt), '#ffffff', '#ffe600', '#00ff00', '#ff0000', '#0000ff', '#000000']
+    .map((filt) => [filt, kanaler(faltfarg(filt))] as const)]);
+  assert.deepEqual(['#2c2b29', '#1a3266', '#000000'].map(faltfarg), ['#2c2b29', '#1a3266', '#000000'], 'en mörk filt är sig själv');
   const ljushet = (farg: readonly number[]): number => {
     const [r = 0, g = 0, b = 0] = farg.map((del) => (del / 255 <= 0.04045 ? del / 255 / 12.92 : ((del / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const kontrast = (namn: string, tackning: number): number => {
-    const farg = farger.get(namn)!.map((del, i) => del * tackning + gron[i]! * (1 - tackning)), [mork = 0, ljus = 0] = [ljushet(farg), ljushet(gron)].sort((a, b) => a - b);
+  const kontrast = (under: readonly number[], namn: string, tackning: number): number => {
+    const farg = farger.get(namn)!.map((del, i) => del * tackning + under[i]! * (1 - tackning)), [mork = 0, ljus = 0] = [ljushet(farg), ljushet(under)].sort((a, b) => a - b);
     return (ljus + 0.05) / (mork + 0.05);
   };
   const klasser = `${lasFilen('PlattBord.tsx')}${lasFilen('Delning.tsx')}`.matchAll(/(?<![\w-])(text|border)-([a-z-]+)(?:\/(\d+))?(?![\w-])/g);
   // pa-accent ligger på en ljus knapp, aldrig på det gröna.
   const anvanda = [...klasser].filter(([, , namn]) => farger.has(namn!) && namn !== 'pa-accent');
   assert.ok(anvanda.length >= 10, `hittade bara ${anvanda.length} färger`);
-  assert.deepEqual(anvanda.map(([klass, slag, namn, tackning = '100']) => [klass, kontrast(namn!, Number(tackning) / 100), slag === 'text' ? 4.5 : 3] as const)
+  assert.deepEqual([...falt].flatMap(([filten, under]) => anvanda.map(([klass, slag, namn, tackning = '100']) => [`${klass} på ${filten}`, kontrast(under, namn!, Number(tackning) / 100), slag === 'text' ? 4.5 : 3] as const))
     .filter(([, fick, minst]) => fick < minst).map(([klass, fick, minst]) => `${klass}: ${fick.toFixed(2)}:1, minst ${minst}:1`), []);
 });
 
@@ -198,4 +204,71 @@ test('klasserna har samma tal som matt.ts, och inga andra brytpunkter', () => {
   assert.ok(markerna.includes(`size-[${MARK.vanlig}px] `) && markerna.includes(`:size-[${MARK.smal}px]'`), 'markernas storlek');
   assert.ok(markerna.includes(` gap-[${MARK.luft}px] `) && markerna.includes(`:gap-[${MARK.smalLuft}px]'`), 'luften mellan markerna');
   assert.match(sidan, / px-4 /, 'luften som gränsen räknar med');
+});
+
+/** Händerna 1 till och med den sista, med antalet kort i var och en. */
+const scenhander = (antal: readonly number[]) => antal.map((kort, i) => ({ handNr: (i + 1) as 1 | 2 | 3 | 4, antal: kort }));
+
+test('i scenen ligger varje summa vid sin egen hands kort: över ringen, på dealerns sida, och fri från andras ringar', () => {
+  // Ytan är två gånger så bred som hög. Avstånden mäts i procent av bredden.
+  const avstand = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, (a.y - b.y) / 2);
+  const summalage = (ruta: number, antal: number) => summalagen(ruta, scenhander([antal])).get(1)!;
+  const ringar = RUTOR.map(ringlage);
+  assert.deepEqual(ringar.map(({ x }) => x), ringar.map(({ x }) => x).toSorted((a, b) => a - b), 'ruta 6 längst till höger, som på det platta bordet');
+  for (const ruta of RUTOR) {
+    const ring = ringlage(ruta);
+    assert.ok([ring.x, ring.y].every((del) => del > 0 && del < 100), `ring ${ruta}`);
+    for (const antal of [1, 2, 3, 5]) {
+      const summa = summalage(ruta, antal);
+      assert.ok(summa.y > 0 && summa.y < ring.y, `ruta ${ruta}, ${antal} kort: ovanför ringen`);
+      if (antal < 5) assert.equal(RUTOR.toSorted((a, b) => avstand(ringlage(a), summa) - avstand(ringlage(b), summa))[0], ruta, `ruta ${ruta}, ${antal} kort: närmast sin egen ring`);
+      // Brickan är halva 44 px bred på den smalaste datorn, och ringen lika stor.
+      for (const annan of RUTOR) if (annan !== ruta && antal < 5) assert.ok(avstand(ringlage(annan), summa) * 8.29 > 22, `ruta ${ruta}, ${antal} kort, mot ring ${annan}`);
+    }
+    // Fler kort flyttar summan, så att den följer handen.
+    assert.notDeepEqual(summalage(ruta, 2), summalage(ruta, 5));
+  }
+});
+
+test('i scenen täcker inga två summor i samma ruta varandra, med två till fyra händer i alla sju rutor', () => {
+  for (const bredd of BREDDER) {
+    for (const hander of [[2, 2], [3, 2], [5, 4], [1, 2, 2], [2, 2, 2], [4, 3, 2], [2, 2, 2, 2], [4, 3, 2, 3], [5, 5, 5, 5]]) {
+      for (const ruta of RUTOR) {
+        const lagen = summalagen(ruta, scenhander(hander));
+        assert.equal(lagen.size, hander.length);
+        // Den bredaste summan är som 10/20. Brickorna flyttas lika mycket åt sidan och uppåt, så bara avstånden räknas.
+        const ytor = [...lagen].map(([handNr, { x, y }]): Yta => ({ namn: `summa ${ruta}:${handNr}`, x: (x / 100) * bredd, y: (y / 200) * bredd, b: BRICKA.b(5), h: BRICKA.h }));
+        assert.deepEqual(krockar(ytor), [], `${hander} kort, bordet ${bredd} px`);
+        assert.ok(ytor.every(({ y }) => y > 0), 'på bordet');
+        // Handen närmast spelaren har sin summa kvar på korten, som när den är ensam.
+        const narmast = [...lagen.values()].reduce((a, b) => (b.y > a.y ? b : a));
+        assert.ok(hander.some((antal, i) => summalagen(ruta, [{ handNr: (i + 1) as 1, antal }]).get((i + 1) as 1)!.y === narmast.y));
+      }
+    }
+  }
+});
+
+test('medan scenen syns går dealerns kort och den stora handen att läsa i båda bredderna', () => {
+  const bordet = lasFilen('PlattBord.tsx');
+  // Dealerns kortrad är aldrig gömd, och den stora handen är gömd på dator bara utan scen.
+  assert.match(bordet, /<Kortrad kort=\{bild\?\.dealer\.kort \?\? \[\]\} ord=\{ord\} \/>/);
+  assert.ok(bordet.includes(`syns ? STOR_I_SCENEN : 'min-[${TELEFON + 1}px]:hidden')`));
+  const kortbredd = (namn: string): string[] => [...new RegExp(`const ${namn} = '([^']*)'`).exec(bordet)![1]!.matchAll(/--kort:([\d.]+(?:px|cqw))/g)].map(([, bredd]) => bredd!);
+  const [pa, dator] = kortbredd('DEALERN_I_SCENEN'), [stor] = kortbredd('STOR_I_SCENEN');
+  // Valören är en tredjedel av kortets bredd: minst 11 px, som bordets minsta text.
+  const text = (bredd: string): number => ((bredd.endsWith('cqw') ? (Number.parseFloat(bredd) * BREDDER[0]!) / 100 : Number.parseFloat(bredd)) * 21) / 64;
+  for (const bredd of [pa!, dator!, stor!]) assert.ok(text(bredd) >= 11, bredd);
+  // Fem kort, summan och luften ryms i scenens ruta på telefon, ovanför bordet i bilden.
+  assert.ok(8 + 24 + 4 + Number.parseFloat(pa!) * KORTHOJD <= SCENRUTA.telefon / 2);
+});
+
+test('scenens höjd och luften under den är desamma vad scenen än gör, så att konsolen ligger still', () => {
+  const bordet = lasFilen('PlattBord.tsx');
+  assert.ok(bordet.includes(`scen ? <div className="relative -mt-4 flex h-[${SCENRUTA.telefon}px] `), 'rutan på telefon beror bara på om bordet har en scen');
+  assert.ok(bordet.includes(`, scen && 'min-[${TELEFON + 1}px]:mb-[${SCENRUTA.under}px] `), 'luften på dator');
+  // Insatserna under den lägsta ringen når inte konsolen.
+  for (const bredd of BREDDER) {
+    const halva = Math.max(MINSTA_RUTA, bredd * 0.045) / 2, lagst = Math.max(...RUTOR.map((ruta) => ringlage(ruta).y));
+    assert.ok((lagst / 100) * (bredd / 2) + halva + INSATSER.h <= bredd / 2 + SCENRUTA.under + KONSOL.luft, `bordet ${bredd} px`);
+  }
 });

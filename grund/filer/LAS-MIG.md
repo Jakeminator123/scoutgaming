@@ -9,6 +9,7 @@ Lagret för dockor, bilder, film och andra filer, registret över dem och tillst
 | `@scout/grund-filer` | `skapaPrivatLager`, `skapaPubliktLager`, `aterprova`, `registreraFil`, `lasFil`, uppladdningens steg, `sistaTillstand`, raderingens steg, `FilFel`, typerna och allt i `./format` | Servern |
 | `@scout/grund-filer/format` | `SLAG`, `FILTYPER`, `STORSTA_FIL`, `filsokvag`, `lasFilsokvag`, `provaFilpost`, `sammaFiltyp`, `publikAdress`. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/lokal` | `skapaLokalKlient`, en filklient som lagrar i en mapp på den egna datorn. Kastar i `production` | Lokal körning och prov |
+| `@scout/grund-filer/blob` | `skapaPrivatKlient` och `skapaPublikKlient`, filklienterna mot leverantören i molnet. Bara den här dörren laddar paketet `@vercel/blob` | Tjänsterna i molnet, aldrig webbläsaren |
 | `@scout/grund-filer/bildform` | `lasBildform` och `STORSTA_SIDA`: en stillbilds slag och mått, lästa ur innehållet. Ren kod | Alla, också webbläsaren |
 | `@scout/grund-filer/pekare` | `lasFilerForPekare`: låser filernas rader innan en ny rad pekar på dem. `lasScenensFiler`: låser filerna i en ny låst scen | `lagring.ts` i `innehall/*`, bara på servern |
 
@@ -145,9 +146,27 @@ Varje fel är ett `FilFel` med en fast kod och en status, se `fel.ts`. `lamnaUt`
 | `cache.ts` | Nedladdade filer på disk, högst 400 MB. En fil som används rensas aldrig |
 | `utlamning.ts` | Svaret: delar av filen, 304, CSP med sandbox, och bilaga för allt utom bild, film och GLB |
 | `leverantor.ts` | Tidsgränserna, prövningen av leverantörens svar och felens diagnos |
+| `blob.ts` | Översätter `BlobKlient` till `@vercel/blob`. Prövar sökvägen, lagret och nyckeln före varje anrop |
 
 - En fil som inte ryms i cachen läses tillbaka utan att skrivas på disk när den sparas. `lamnaUt` och `medProvadFil` skriver alltid filen på disk, så en stor fil kräver en tjänst med egen disk.
 - Lokalt räcker `{ klient: async () => skapaLokalKlient(mapp), nyckel: () => 'lokal' }`. Nyckeln får inte vara tom.
+
+### Lagret i molnet
+
+Inget är inkopplat i någon tjänst än. En tjänst skapar lagren så här, med en nyckel per lager ur sin egen miljö:
+
+```ts
+const privat = skapaPrivatLager({ klient: async () => skapaPrivatKlient(), nyckel: () => privatNyckel });
+const publikt = skapaPubliktLager({ klient: async () => skapaPublikKlient(), nyckel: () => publikNyckel });
+```
+
+- När en fil sparas eller läses sitter åtkomsten i funktionen. Den privata klienten ber alltid om privat åtkomst och den publika alltid om publik. Ber anroparen om det andra lagret blir det `nekad`, utan anrop.
+- **När en fil prövas eller tas bort avgör bara nyckeln vilket lager det gäller.** Leverantörens `head` och `del` har ingen åtkomst att ange. Med det andra lagrets nyckel svarar `taBort` att filen är borta fast den ligger kvar, och `markeraRaderad` skriver det för alltid. En tjänst som tar bort filer ska därför vid varje start spara, läsa och ta bort en påhittad fil i varje lager, innan städningen och `radera-person` slås på. Inkopplingen bygger det, med ett prov där nycklarna är förväxlade.
+- Använd klienten bara genom lagren. Ett fel direkt ur klienten bär paketets text och ibland en adress, så det loggas aldrig. Lagren gör om det till ett `FilFel`, och `vidFel` får en diagnos utan text.
+- En publik fil kan ligga kvar hos andra efter `taBort`, tills livslängden har gått ut.
+- Paketet gör själv om ett anrop som leverantören inte kunde svara på, men aldrig en läsning av filen. En hel fil skickas då igen, en ström aldrig.
+- **Ett fel ur `spara` säger inte om filen sparades.** Tappas svaret, eller kommer avbrottet eller tidsgränsen när filen redan ligger hos leverantören, blir det `lagring` eller `avbruten` och filen ligger kvar. Den går då inte att spara igen på samma id. Den som sparar en privat fil från en tjänst skriver därför en rad med sökvägen före `spara`, som uppladdningen gör med sitt tillstånd. Annars hittar varken städningen eller raderingen av en person filen.
+- Paketet läser själv `BLOB_READ_WRITE_TOKEN`, `VERCEL_BLOB_API_URL`, `VERCEL_BLOB_RETRIES` och `DEBUG` ur miljön. **De två första sätts aldrig i en tjänst:** den första är en nyckel som paketet tar till på egen hand, och den andra skickar nyckeln och filerna till en annan värd. Samma sak gör `NEXT_PUBLIC_VERCEL_BLOB_API_URL`.
 
 ## Det mappen aldrig gör
 
