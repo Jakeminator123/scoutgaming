@@ -13,6 +13,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
+| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och rutten. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de fyra rutterna. Se *Spara scenen* |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
@@ -171,6 +172,27 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Räkningen** står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md): vad som behövs, hur det läggs i tagningar och priset.
 - **Bilder och omtagningar är inte med i priset,** och sidan säger det.
 
+## Ladda upp en tagning
+
+`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och bilder ur den med snitten märkta. Länken dit står överst i steg 3. Här går det inte att flytta ett snitt, kapa eller radera.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/tagningar`, med `Tagningsfraga` | `innehall.skriva` | Köar jobbet `las-tagning` för en film som redan är uppe. Svarar med `jobb`, eller `tagning` när filmen redan är läst. Samma fråga igen ger samma svar |
+
+| Fil i `app/(studion)/3-rorelser/tagning/` | Innehåll |
+|---|---|
+| `page.tsx` | Väljer på servern vad som visas: dealern, förloppet, tagningen eller uppladdningen |
+| `ladda-upp.tsx`, `inlasning.ts` | Frågorna och uppladdningen. `inlasning.ts` prövar filmen före uppladdningen och frågar rutten, utan React |
+| `foljden-val.tsx`, `foljden.ts` | Vad dealern gör, i ordning. `foljden.ts` räknar vad som går att välja, utan React |
+| `forloppet.tsx` | Jobbet medan filmen läses, och vad filmen ska uppfylla när den inte duger |
+| `oppnad.tsx` | Tagningen. Remsan rullar i sin egen ram, också med piltangenterna |
+
+- **Adressen bär allt:** `?dealer=<id>`, och `jobb` eller `tagning`. Sidan går att ladda om medan filmen läses. Bara id:n, aldrig ett namn.
+- **En dealer som är en verklig person** får ett besked i stället för uppladdningen när grinden är stängd eller personens ja saknas.
+- **Följden är frivillig.** Utan den, eller när rörelserna inte går ihop, sparas tagningen utan snitt och sidan säger det.
+- **Webbläsarens prov är en hjälp.** Jobbet i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md) prövar filmen igen, och är det som gäller.
+
 ## Steg 4, Grå studio
 
 Bordet i 3D med vald bakgrund, bord, sko och slask. Dealern är dockan, som delar en hel hand eller det kort man trycker på, eller egna filmklipp. Valen står i adressen, så en skickad länk ger samma scen. Överst får scenen ett namn och sparas, se *Spara scenen*.
@@ -301,6 +323,7 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 | `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en rörelse, ett filmklipp eller en persons fil, också i delar |
 
 - **På en sida:** `<Filmottagning slag rubrik personer onKlar />` i en fil med `'use client'`, se `2-docka/egen-docka.tsx`. `onKlar` ropas en gång, efter serverns ja. Med tom lista i `personer` går bara *Nej* att skicka. På ett steg som inte är byggt läggs den som barn till `Stegsida`, och hamnar före *Förra* och *Nästa*.
+- **Tre fält är frivilliga.** `sort` byter ut orden om filens sort, på en sida som tar emot färre än slaget. `prova(fil)` ger en mening som stoppar filen före uppladdningen, eller `null`. `person` är id:t på den som filen hör till: då ställs frågan aldrig.
 - **Slag och typer** står i `TILLATNA` i `filrutter.ts`: en rad per slag, med tak 250 MB. Ett nytt slag är en ny rad. Ska det gå att hämta läggs det också i `SLAPPS_UT` i `app/api/filregler.ts`.
 - **En fil som inte får lämnas ut** ger alltid samma `saknas`: okänt id, fel form, fel slag, begärd bort, utanför det privata lagret, eller en person som inte är aktiv. Den som saknar rätten får sitt nej innan filen slås upp.
 - **Personens läge läses ur filens id,** med `lasFilensPersonlage` i `innehall/personer/lagring`. Den ser också en fil utan eget märke, som står i personens underlag, är beviset eller hör till dealern. När raderingen har börjat ger en sådan fil samma `saknas`.

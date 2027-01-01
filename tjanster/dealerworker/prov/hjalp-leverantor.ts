@@ -38,6 +38,23 @@ export function grinden(t: TestContext): (oppen: boolean) => void {
   return (oppen) => satt(oppen ? 'ja' : undefined);
 }
 
+/** En påhittad person som har sagt ja till det som står i listan. Beviset är ett foto av ett papper, med id:t nyttId(nr + 50). */
+export async function nyPersonMedJa(
+  { admin, studio }: { readonly admin: Databaspool; readonly studio: Databaspool }, nr: number, namn: string,
+  samtycken: readonly ('bygga-och-visa' | 'leverantor')[],
+): Promise<string> {
+  const [personId, filId, sha256, nu] = [nyttId(nr), nyttId(nr + 50), 'ab'.repeat(32), new Date(Date.now() - 60_000)];
+  const kontoId = ID.konton.scout;
+  await transaktion(studio, (tx) => skapaPerson(tx, { id: personId, namn, kontoId, nu }));
+  await transaktion(admin, (tx) => registreraFil(tx, {
+    id: filId, slag: 'personer', store: 'blob', sha256, bytes: 4, contentType: 'image/jpeg', personId, path: filsokvag('personer', filId, sha256, 'image/jpeg'),
+  }));
+  for (const samtycke of samtycken) {
+    await transaktion(studio, (tx) => lamnaSamtycke(tx, { personId, samtycke, textversion: 'text-1', satt: 'papper', bevisFilId: filId, kontoId, nu }));
+  }
+  return personId;
+}
+
 /** Taket gäller leverantören i namn. Utan lager faller ett prov som läser en fil. */
 export async function varld(t: TestContext, { namn: taket = NAMN, lager = false }: { namn?: string; lager?: boolean } = {}) {
   const rot = await mkdtemp(join(tmpdir(), 'scout-leverantor-'));
@@ -65,21 +82,8 @@ export async function varld(t: TestContext, { namn: taket = NAMN, lager = false 
       }
       return id;
     },
-    /** En påhittad person som har sagt ja till det som står i listan. Beviset är ett foto av ett papper, med id:t nyttId(nr + 50). */
-    async person(nr: number, samtycken: readonly ('bygga-och-visa' | 'leverantor')[]): Promise<string> {
-      const [personId, filId, sha256, nu] = [nyttId(nr), nyttId(nr + 50), 'ab'.repeat(32), new Date(Date.now() - 60_000)];
-      const kontoId = ID.konton.scout;
-      const namn = `Provperson ${String.fromCharCode(65 + personer)}`;
-      personer += 1;
-      await transaktion(studio, (tx) => skapaPerson(tx, { id: personId, namn, kontoId, nu }));
-      await transaktion(admin, (tx) => registreraFil(tx, {
-        id: filId, slag: 'personer', store: 'blob', sha256, bytes: 4, contentType: 'image/jpeg', personId, path: filsokvag('personer', filId, sha256, 'image/jpeg'),
-      }));
-      for (const samtycke of samtycken) {
-        await transaktion(studio, (tx) => lamnaSamtycke(tx, { personId, samtycke, textversion: 'text-1', satt: 'papper', bevisFilId: filId, kontoId, nu }));
-      }
-      return personId;
-    },
+    person: (nr: number, samtycken: readonly ('bygga-och-visa' | 'leverantor')[]): Promise<string> =>
+      nyPersonMedJa({ admin, studio }, nr, `Provperson ${String.fromCharCode(65 + personer++)}`, samtycken),
     /** En fil i registret och i lagret. personId är märket. lagrat är det som ligger i lagret, och med null ligger inget där. */
     async fil(nr: number, val: { personId?: string; store?: Fil['store']; typ?: string; innehall?: Uint8Array; lagrat?: Uint8Array | null } = {}): Promise<string> {
       const { personId = null, store = 'blob', typ = 'image/png', innehall = Buffer.from(`prov ${nr}`) } = val;

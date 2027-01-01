@@ -8,16 +8,24 @@ import type { Klarsvar, Uppladdningsslag } from '../filrutter.ts';
 import { uppladdning as ord } from '../texter/uppladdning.ts';
 import { provaFil, skapaUppladdning, type Uppladdningsfel, type Uppladdningssteg, valbara } from './uppladdning.ts';
 
-type Lage = { lage: 'valjer' | 'avbruten' | 'klar' } | { lage: 'fel'; fel: Uppladdningsfel } | ({ lage: 'laddar' } & Uppladdningssteg);
+type Lage =
+  | { lage: 'valjer' | 'provar' | 'avbruten' | 'klar' } | { lage: 'duger-inte'; mening: string }
+  | { lage: 'fel'; fel: Uppladdningsfel } | ({ lage: 'laddar' } & Uppladdningssteg);
 
 /**
  * Tar emot en fil: välj eller dra, svara på om en verklig person syns, och ladda upp. personer är de som går att välja, och
  * onKlar får filen och personen när servern har sagt ja. Skärmen frågar bara. Servern avgör, också om svaret här är fel.
  */
-export function Filmottagning({ slag, rubrik, personer, onKlar }: {
+export function Filmottagning({ slag, rubrik, personer, person: fastPerson, sort, prova, onKlar }: {
   slag: Uppladdningsslag;
   rubrik: string;
   personer: readonly { id: string; namn: string }[];
+  /** Id:t på den verkliga person som alltid hör till filen här. Då ställs ingen fråga, och personer läses inte. */
+  person?: string;
+  /** Vad filen är, när sidan tar emot färre sorter än slaget: «en film i MP4 eller MOV». Det är prova som stoppar resten. */
+  sort?: string;
+  /** Läser filen innan den går att ladda upp, och ger en mening när den inte duger. Utan den prövas bara filens sort och storlek. */
+  prova?: (fil: File) => Promise<string | null>;
   onKlar(fil: Klarsvar['fil'], person: string | null): void;
 }) {
   const id = useId();
@@ -25,18 +33,21 @@ export function Filmottagning({ slag, rubrik, personer, onKlar }: {
   const valjare = useRef<HTMLInputElement>(null);
   const startknapp = useRef<HTMLButtonElement>(null);
   const besked = useRef<HTMLOutputElement>(null);
+  /** Filen som valdes sist. */
+  const senast = useRef<File>(undefined);
   const [fil, setFil] = useState<File | null>(null);
   const [svar, setSvar] = useState<'ja' | 'nej'>('ja');
-  const [person, setPerson] = useState<string | null>(null);
+  const [valdPerson, setValdPerson] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [lage, setLage] = useState<Lage>({ lage: 'valjer' });
   const [uppladdning] = useState(() => skapaUppladdning({ visa: (steg) => setLage({ lage: 'laddar', ...steg }) }));
 
   const laddar = lage.lage === 'laddar';
-  // Slaget personer är alltid en verklig person, så där ställs ingen fråga.
-  const fragas = slag !== 'personer';
+  // Slaget personer är alltid en verklig person, så där ställs ingen fråga. Det gör det inte heller när sidan vet vem det är.
+  const fragas = slag !== 'personer' && fastPerson === undefined;
   const medPerson = !fragas || svar === 'ja';
-  const redo = !medPerson || personer.some((en) => en.id === person);
+  const person = fastPerson ?? valdPerson;
+  const redo = !medPerson || fastPerson !== undefined || personer.some((en) => en.id === person);
 
   // Lämnas sidan avbryts uppladdningen.
   useEffect(() => () => uppladdning.avbryt(), [uppladdning]);
@@ -49,15 +60,22 @@ export function Filmottagning({ slag, rubrik, personer, onKlar }: {
   }, [lage.lage]);
 
   /** Varje ny fil får frågan på nytt, med Ja förvalt. Ett Nej för förra filen gäller aldrig nästa. */
-  const ta = (ny: File | undefined) => {
+  const ta = async (ny: File | undefined) => {
     if (!ny || laddar) return;
     const fel = provaFil(ny, slag);
     // Beskedet töms nu, och en tom rad ska inte ha kvar fokus.
     besked.current?.blur();
-    setFil(fel ? null : ny);
+    senast.current = ny;
+    setFil(fel || prova ? null : ny);
     setSvar('ja');
-    setPerson(null);
-    setLage(fel ? { lage: 'fel', fel } : { lage: 'valjer' });
+    setValdPerson(null);
+    setLage(fel ? { lage: 'fel', fel } : { lage: prova ? 'provar' : 'valjer' });
+    if (fel || !prova) return;
+    const mening = await prova(ny);
+    // En annan fil valdes medan den här lästes.
+    if (senast.current !== ny) return;
+    setFil(mening === null ? ny : null);
+    setLage(mening === null ? { lage: 'valjer' } : { lage: 'duger-inte', mening });
   };
 
   const starta = async () => {
@@ -79,7 +97,7 @@ export function Filmottagning({ slag, rubrik, personer, onKlar }: {
     if (har || !handelse.defaultPrevented) handelse.dataTransfer.dropEffect = har ? 'copy' : 'none';
     handelse.preventDefault();
     setOver(har && handelse.type === 'dragover');
-    if (har && handelse.type === 'drop') ta(handelse.dataTransfer.files[0]);
+    if (har && handelse.type === 'drop') void ta(handelse.dataTransfer.files[0]);
   });
   useEffect(() => {
     const flytta = (handelse: DragEvent) => dra(handelse);
@@ -110,7 +128,7 @@ export function Filmottagning({ slag, rubrik, personer, onKlar }: {
           const ny = target.files?.[0];
           // Annars går samma fil inte att välja igen.
           target.value = '';
-          ta(ny);
+          void ta(ny);
         }}
       />
       {/* inert medan filen skickas: då kan varken filen eller svaret bytas. */}
@@ -121,14 +139,14 @@ export function Filmottagning({ slag, rubrik, personer, onKlar }: {
             over && 'border-accent bg-accent/10',
           )}
         >
-          <p className={klassnamn('max-w-full text-md text-pretty wrap-break-word', !fil && 'text-svag')}>{fil ? fil.name : ord.vad(slag)}</p>
+          <p className={klassnamn('max-w-full text-md text-pretty wrap-break-word', !fil && 'text-svag')}>{fil ? fil.name : ord.vad(slag, sort)}</p>
           <Knapp onClick={() => valjare.current?.click()}>{fil ? ord.valjAnnan : ord.valj}</Knapp>
         </div>
         {fil && fragas ? (
           <Segment etikett={ord.fragan} val={[{ varde: 'ja', namn: ord.ja }, { varde: 'nej', namn: ord.nej }]} valt={svar} onByt={setSvar} />
         ) : null}
-        {fil && medPerson && personer.length > 0 ? (
-          <Rullista etikett={ord.vem} tomt={ord.valjPerson} val={personer.map((en) => ({ varde: en.id, namn: en.namn }))} valt={person} onByt={setPerson} />
+        {fil && medPerson && fastPerson === undefined && personer.length > 0 ? (
+          <Rullista etikett={ord.vem} tomt={ord.valjPerson} val={personer.map((en) => ({ varde: en.id, namn: en.namn }))} valt={valdPerson} onByt={setValdPerson} />
         ) : null}
       </div>
       {fil ? (
@@ -162,16 +180,17 @@ export function Filmottagning({ slag, rubrik, personer, onKlar }: {
       ) : null}
       {/* Finns från början, så att skärmläsaren läser det som kommer. Tom tar den ingen plats. Procenten läses ur förloppet, annars avbryter varje steg. */}
       <output ref={besked} tabIndex={-1} className="flex min-w-0 items-center gap-2 text-md text-pretty empty:absolute">
+        {lage.lage === 'provar' ? ord.steg.laser : null}
         {laddar ? ord.steg[lage.steg] : null}
         {laddar && lage.steg === 'skickar' ? <span aria-hidden className="font-tal text-svag">{Math.floor(lage.andel * 100)} %</span> : null}
         {lage.lage === 'avbruten' ? ord.avbruten : null}
         {lage.lage === 'klar' ? <Klarikon aria-hidden className="size-5 shrink-0 text-godkant" /> : null}
         {lage.lage === 'klar' ? ord.klar : null}
       </output>
-      {lage.lage === 'fel' ? (
+      {lage.lage === 'fel' || lage.lage === 'duger-inte' ? (
         <p role="alert" className="flex min-w-0 items-start gap-2 text-md text-pretty text-fel">
           <Varningsikon aria-hidden className="mt-0.5 size-5 shrink-0" />
-          <span className="min-w-0">{ord.fel[lage.fel](slag)}</span>
+          <span className="min-w-0">{lage.lage === 'fel' ? ord.fel[lage.fel](slag, sort) : lage.mening}</span>
         </p>
       ) : null}
     </section>
