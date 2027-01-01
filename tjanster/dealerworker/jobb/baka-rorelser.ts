@@ -1,0 +1,125 @@
+// Räknar ut rörelserna för en dockas version: alla i listan, eller de valda. En i taget. En som saknades sparas när den är klar. De
+// som görs om byts i ett enda steg sist, så att den gamla går att spela tills den nya finns. Ett avbrott lämnar det som är klart
+// läsbart, och nästa försök gör resten.
+//
+// Det som är kvar att göra läses varje gång ur databasen, så jobbet har inget eget minne. Bakningen är förutsägbar: samma docka och
+// rörelse ger samma fil och samma rad.
+import { setImmediate as andas } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { SakertFel } from '@scout/grund-databas';
+import { type Baksteg, lasBakjobb } from '@scout/innehall-dockor/bakjobb';
+import { type Bakad, laggTillBakad, lasBakade, lasDockkalla, type Listrorelse } from '@scout/innehall-dockor/lagring';
+import { skapaDockbakare } from '@scout/innehall-dockor/ta-emot';
+import { kravPerson } from '@scout/innehall-personer/lagring';
+import type { Bakare } from '@scout/innehall-rigg/baka';
+import { type Bakning, packaBakning } from '@scout/innehall-rigg/bakfil';
+import { LISTA } from '@scout/innehall-rorelser/paket/lista';
+import type { Paketspar } from '@scout/innehall-rorelser/paket/spar';
+import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
+import { lasListansRorelser } from '@scout/innehall-rorelsescheman/lagring';
+import { fastId } from '@scout/innehall-scener/rader';
+import { type Jobbkod, Jobbstopp, type Resultat } from '../typer.ts';
+import { kravDealer } from './dockversion.ts';
+import { arFilensFel, lasInnehall, lasPost, medStopp, skriv, sparaFil, type Val } from './filer.ts';
+import { provenUr } from './gor-docka.ts';
+import { arPaketfel, oppnaSparkalla, type Sparkalla } from './sparkalla.ts';
+
+/** Listan som varje docka får, samma som Lägg ut tar. */
+const LISTAN = fastId('schema', 'standard-1');
+
+/** Lagringens nej: dealern är tagen ur bruk, versionen är underkänd, eller så är något borta. Databasens egna fel har andra koder. */
+const NEJ: ReadonlySet<string> = new Set(['ogiltigt', 'saknas', 'inaktuell']);
+
+/** Ett nej från lagringen eller paketet blir underlag. Allt annat går ut som i de andra jobben, också fel i databasen. */
+const medUnderlag = <T>(arbete: () => Promise<T>): Promise<T> => medStopp(async () => {
+  try {
+    return await arbete();
+  } catch (fel) {
+    throw arPaketfel(fel) || (fel instanceof SakertFel && NEJ.has(fel.kod)) ? new Jobbstopp('underlag') : fel;
+  }
+});
+
+/**
+ * Null när just den här rörelsen inte går att göra: ett av dess klipp är borta eller fel, eller så går handen under filten. Svarar
+ * inte lagret eller databasen går felet ut, för då gäller det alla.
+ */
+async function gorBakning(bakare: Bakare, rad: Schemarad, lasSparen: () => Promise<Paketspar>): Promise<Bakning | null> {
+  let spar: Paketspar;
+  try {
+    spar = await lasSparen();
+  } catch (fel) {
+    if (arPaketfel(fel) || arFilensFel(fel)) return null;
+    throw fel;
+  }
+  try {
+    const [prov] = provenUr([rad], LISTA, spar);
+    return (await bakare.bakad(prov!.rorelse)).bakning;
+  } catch {
+    return null;
+  }
+}
+
+/** Raderna sist, så att en rad aldrig pekar på en fil som inte är uppe. */
+const sparaRader = ({ hamtat: { personId }, db }: Val, docka: { dealerId: string; version: number }, rorelser: readonly Bakad[]): Promise<void> =>
+  skriv(db, async (tx) => {
+    // Inte dealerbevis: det tar dealerns lås delat, och laggTillBakad tar det ensamt. Två jobb som byter upp sig låser fast varandra.
+    if (personId !== null) await kravPerson(tx, { personId, andamal: 'bygga', nu: new Date() });
+    await laggTillBakad(tx, { ...docka, rorelser });
+  });
+
+/** `oppna` ger spåren. Utan argument är det mappen på den egna datorn eller det privata lagret, och proven skickar in egna. */
+export const skapaBakaRorelser = (oppna: (val: Val) => Promise<Sparkalla> = oppnaSparkalla): Jobbkod => (val) => medUnderlag(async (): Promise<Resultat> => {
+  const { hamtat, db, avbryt, framsteg } = val;
+  const uppgift = lasBakjobb(hamtat.payload);
+  if (uppgift === null) throw new Jobbstopp('okant');
+  const docka = { dealerId: uppgift.dealer, version: uppgift.version };
+  await kravDealer(val, docka.dealerId);
+
+  const kallan = await lasDockkalla(db, docka);
+  const listan = await lasListansRorelser(db, LISTAN);
+  if (kallan === null || listan.length === 0) throw new Jobbstopp('underlag');
+  const valda = new Set(uppgift.rorelser);
+  const alla = valda.size === 0 ? listan : listan.filter(({ id }) => valda.has(id));
+  if (new Set(alla.map(({ id }) => id)).size < valda.size) throw new Jobbstopp('okant');
+
+  const { hand_profile: namn, hand_profile_version: version } = kallan.rad;
+  const bakare = await skapaDockbakare(await lasInnehall(val, await lasPost(val, kallan.kalla, 'dockor')), { namn, version });
+  const { rader } = await lasBakade(db, docka);
+  /** En rad med andra mått, eller från en äldre kod, görs om. */
+  const arKlar = (en: Listrorelse): boolean =>
+    rader.some((rad) => rad.id === en.id && rad.version === en.version && isDeepStrictEqual({ ...rad.rad }, { ...bakare.rad }));
+  const attGora = alla.filter((en) => !arKlar(en));
+  const kvar = new Set(attGora);
+  const visa = (steg: Baksteg, mer: Readonly<Record<string, number>> = {}): void =>
+    framsteg({ steg, tal: { klara: alla.length - kvar.size, alla: alla.length, ...mer } });
+
+  visa('bakar');
+  const spar = attGora.length === 0 ? null : await oppna(val);
+  /** De som görs om. Den gamla raden står kvar tills alla nya är räknade, och den som inte gick att göra om behåller sin. */
+  const omgjorda: Bakad[] = [];
+  try {
+    for (const en of attGora) {
+      // Räkningen släpper aldrig fram något annat. Utan en paus kommer varken livstecknet eller ett avbrott fram.
+      await andas();
+      avbryt.throwIfAborted();
+      // Utan rad har dagens paket inte rörelsen.
+      const { id, version: rorelsens, rad } = en;
+      const bakning = rad && await gorBakning(bakare, rad, () => spar!(rad, avbryt));
+      // Direkt efter räkningen, som kan ta flera sekunder: när jobbet avbryts har koden 20 s på sig att sluta.
+      avbryt.throwIfAborted();
+      if (bakning === null) continue;
+      const filId = await sparaFil(val, { innehall: await packaBakning(bakning), slag: 'rorelser', contentType: 'application/gzip', av: docka.dealerId });
+      const bakad: Bakad = { id, version: rorelsens, filId, rad: bakare.rad };
+      if (rader.some((gammal) => gammal.id === id && gammal.version === rorelsens)) omgjorda.push(bakad);
+      else await sparaRader(val, docka, [bakad]);
+      kvar.delete(en);
+      visa('bakar');
+    }
+  } finally {
+    // Också efter ett avbrott och ett fel: det som hann bli klart sparas.
+    if (omgjorda.length > 0) await sparaRader(val, docka, omgjorda);
+  }
+  if (attGora.length > 0 && kvar.size === attGora.length) throw new Jobbstopp('underlag');
+  visa('klar', { gickInte: kvar.size });
+  return { lage: 'klart' };
+});

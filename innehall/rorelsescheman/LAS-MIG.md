@@ -8,7 +8,7 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 | `./blackjack/standard-1` | `STANDARD_1`, `FORSTA_RADERNA`, `standardUr(lista)`, `listansRad(rorelse)`, `KRAVDA`, `HANDLINGARNAS_MAL` och `BORDETS_TIDER`. Läser hela paketlistan, så webbläsaren ska inte hämta den |
 | `./kontroll` | `provaSchema`, `uppgifter`, `saknas`, `ospelbara`, `forLanga`, `vagen` och `hogstMs`. För klippvalen: `passar`, `nyttVal` och `arUppgift`, samma regler på skärmen och servern |
 | `./lasbar-rad` | `lasbarRad` och `tolkaRad` |
-| `./lagring` | `lasKlippval`, `sparaKlippval`, `sparaDirektiv`, `frysSchema` och `schematFinns`, som rollen `studio`. Når aldrig webbläsaren |
+| `./lagring` | `lasKlippval`, `sparaKlippval`, `sparaDirektiv`, `frysSchema` och `schematFinns`, som rollen `studio`, och läsningen `lasListansRorelser`, också som `dealerworker`. Når aldrig webbläsaren |
 
 - Mappen läser aldrig `spel`. Speltypen fyller i sina handlingar: `Moment<Handling>`. Vilka mål en handling har står i speltypens `kontrakt/handlingar.ts`.
 - Ett moment bär bara kortets dragnummer, aldrig valören.
@@ -65,5 +65,7 @@ Valet hör till klippet och direktivet till kortet, i var sin tabell. Kortet är
 ## Schemat i databasen
 
 `frysSchema` prövar allt före första skrivningen: schemats form, att varje krävd uppgift går att spela från vilan och tillbaka, att allt annat har en väg hem, att varje rad stämmer med sin rörelse i databasen (handling, mål, ankare med version, rutor och bordsform) och att den ryms i tiderna i rörelsens egen takt. Samma innehåll en gång till ger `fanns`, annat innehåll på samma version ger `inaktuell` och en brist `ogiltigt`. En ändring blir en ny version. En rad utan `lugn` är inte lugn, så standardlistans låsta scheman stämmer som förut.
+
+`lasListansRorelser` ger rörelserna i den senaste låsta versionen, i listans ordning, var och en med sin rad i dagens paket. Raden är `null` när paketet inte har rörelsen: ankarna eller filmen har bytts, eller så är den en dealers egen. Bortvalda rader är med.
 
 Proven av klippvalen ligger här. De flesta av `frysSchema` ligger i `tjanster/dealerworker/jobb`, hos den som anropar.
