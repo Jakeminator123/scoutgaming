@@ -26,6 +26,7 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), vägen tillbaka till listans avtryck (`avtryckFor`), från dem till valen igen (`idFor`), och det första snittet ur dem (`forstaSnittet`). Bara för servern: listan drar med sig alla avtryck |
 | `./strecken` | Strecken på remsan: `strecken` säger var de står och hur långt de får gå, `flyttat` vart ett steg leder, `medStrecken` ger snittet med flyttade streck och `snittForHand` det första när ägaren säger vad dealern gör. `landningen` säger i vilken ruta kortet landar och hur långt den får flyttas, och `medLandningen` ger snittet med den flyttad. `hoppfarg` ger hoppets färg, se [Strecken](#så-flyttas-ett-streck) |
 | `./filmkort` | `kortomraden` säger var filmens egna kort kan synas i varje ruta av klippet. `skapaKorthal` gör dem till hål i en frilagd ruta, eller svarar nej med en mening som går att visa. Bara för en tagning med `kort: 'syns'`, annars kastar den. Se [Filmens eget kort](#så-blir-filmens-eget-kort-ett-hål) |
+| `./mjuk-skarv` | `skarvandar` säger vilken ruta som är ankarets bild för varje led, och `provaAnden` om änden redan är lika, tonas eller nekas. `ankarvikt` ger ankarets del i en ruta, `kortskydd` var inget får tonas, och `skapaToning` tonar en frilagd ruta. Se [Skarven](#så-blir-skarven-mjuk) |
 
 ## Det här gäller
 
@@ -125,11 +126,11 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 - En skugga som ligger still hela tagningen och är svagare än omkring en femtedel, eller når bildens kant, syns bara i sin kant eller inte alls.
 - Är skärmen i skugga i mer än fyra femtedelar av det som syns räknas skuggan som rutans ljus.
 
-**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så friläggningen skriver den genom samma kurva baklänges. Kurvan står i `maskkurva.ts`, åt båda hållen, och är ingen dörr. `frilagg.ts`, `flytta-hand.ts`, `maskbild.ts` och `filmkort.ts` delar den. Ändras kurvan i den ena mappen ändras den i den andra och i `prov/frilagg.test.ts`.
+**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så friläggningen skriver den genom samma kurva baklänges. Kurvan står i `maskkurva.ts`, åt båda hållen, och är ingen dörr. `frilagg.ts`, `flytta-hand.ts`, `maskbild.ts`, `filmkort.ts` och `mjuk-skarv.ts` delar den. Ändras kurvan i den ena mappen ändras den i den andra och i `prov/frilagg.test.ts`.
 
 `gront.ts` säger när en punkt är grön. `frilagg.ts` och `matning.ts` delar den, och den är ingen dörr.
 
-`filmpunkt.ts` räknar om kamerans bild till filmens punkter. `kortfoljd.ts` och `filmkort.ts` delar den, och den är ingen dörr.
+`filmpunkt.ts` räknar om kamerans bild till filmens punkter, och avståndet från en punkt till ett kort där. `kortfoljd.ts`, `filmkort.ts` och `mjuk-skarv.ts` delar den, och den är ingen dörr.
 
 `falt.ts` har reglerna som `kontroll.ts` och `tagning.ts` delar, och är ingen dörr.
 
@@ -159,6 +160,27 @@ Svaret är nej hellre än en gissning, och då görs klippet inte:
 - Något ljust på ett finger som når ut till det vita av kortet kan bli ett hål i fingret, till exempel en vit nagel som sticker ut över kortet, eller en ring när fingertopparna ligger ihop. Se efter när klippet granskas.
 - Andra vita föremål intill kortet ger nej, också ett annat kort vars område inte skickades med.
 - Kortet ska vara nästan vitt i filmen. I ett tydligt färgat ljus hittas det inte, och då är `punkter` 0.
+
+## Så blir skarven mjuk
+
+Klippets första och sista rutor tonas mot ankarets bild, så att alla klipp ur en tagning möts i samma bild. Ordningen är friläggning, hål, flyttad hand, toning, kodning.
+
+1. **Ankarets bild** är tagningens ruta där snittet först är i ankaret, räknat på namn och version som i `motas`. Den behöver ingen egen fil eller rad. Rutan går genom samma friläggning och hål som klippet, med klippets utsnitt.
+2. **Avgörandet** görs för varje ände. Är änden ankarets ruta är den `lika`, och då är ankaret null i `skapaToning`. Annars mäts hoppet på tagningens egna rutor, 160 punkter breda och aldrig frilagda. Grönt och gult tonas, och rött nekas, med `hoppfarg` ur `strecken.ts`. Hoppet följer med i svaret.
+3. **Vikten** är 1 i ändens ruta och 0 från åtta rutor in. I ett klipp under 16 rutor är toningen halva klippet, så att ingen ruta tonas mot två bilder.
+4. **Kortskyddet** är varje läge där kortspårets alla hörn är högst 1 cm över filten. Det gäller i hela klippet, också före landningen. Inget tonas i kortet och 12 % av dess längsta sida utanför, och toningen är full efter 12 % till. Hålet för filmens eget kort når 9 %, så det ligger alltid innanför: höjs `MARGINAL` i `filmkort.ts` höjs skyddet. Ett kort i handen skyddas inte, för annars tonas handen men inte fingrarna om kortet.
+5. **Toningen** blandar färg och täckning med samma vikt, täckningen genom maskens kurva. En arm som bara finns i den ena bilden blir genomskinlig och behåller sin färg.
+
+Toningen ändrar aldrig antalet rutor, kortspåret eller `slappruta`. Den rör bara bilden.
+
+**Kända gränser**
+
+- Hoppet hittar inte varje fel pose: 60 % av andra rutor ur samma film är också gröna. Titta på skarven när klippet granskas.
+- Visar filmen egna kort höjer varje kort på filten hoppet med omkring 0,2 till 0,3 (räknat). Efter tio till femton kort kan änden nekas fast posen är rätt.
+- Är handen över kortets yta i klippets ände tonas den inte just där.
+- Rör sig handen fort i de åtta rutorna kan en svag dubbelbild synas.
+- Två tagningar av samma dealer har var sin ankarbild, så skarven mellan dem blir inte mjukare. Ett framräknat kort som slutar i landningen har ett ankare som inte finns i snittet, och den änden tonas inte.
+- Måtten är bara prövade på ritade rutor.
 
 ## Så planeras tagningarna
 

@@ -4,7 +4,7 @@
 // det vitaste i området. Går kortet inte att skilja från handen blir svaret nej. Inget här läser eller säger vilket kort det är.
 import type { Fyrhorning, Kamera, Punkt } from '@scout/innehall-bord/format';
 import { tillBild } from '@scout/innehall-bord/geometri';
-import { filmpunkt, type Bildpunkt } from './filmpunkt.ts';
+import { avstandTill, filmpunkt, type Bildpunkt } from './filmpunkt.ts';
 import type { Filmklipp, Kortspar } from './format.ts';
 import type { Storlek } from './frilagg.ts';
 import { ljusastFarg, maskUr, tackningUr } from './maskkurva.ts';
@@ -102,19 +102,6 @@ const skalar = (a: Farg, b: Farg): number => a[0] * b[0] + a[1] * b[1] + a[2] * 
 const langden = (a: Farg): number => Math.sqrt(skalar(a, a));
 
 type Omrade = { readonly nr: number; readonly sida: number; readonly inne: readonly number[]; readonly ring: readonly number[] };
-
-/** Avståndet från en punkt till fyrhörningen, och 0 inne i den. */
-function avstandTill(horn: Kortruta, x: number, y: number): number {
-  let [inne, kortast] = [false, Infinity];
-  for (const [i, [ax, ay]] of horn.entries()) {
-    const [bx, by] = horn[(i + 1) % 4]!;
-    if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) inne = !inne;
-    const langd2 = (bx - ax) ** 2 + (by - ay) ** 2;
-    const t = langd2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / langd2)) : 0;
-    kortast = Math.min(kortast, (x - ax - t * (bx - ax)) ** 2 + (y - ay - t * (by - ay)) ** 2);
-  }
-  return inne ? 0 : Math.sqrt(kortast);
-}
 
 /** Punkterna i området och i ringen utanför det. */
 function lasOmradet(horn: Kortruta, nr: number, { bredd, hojd }: Storlek): Omrade {
