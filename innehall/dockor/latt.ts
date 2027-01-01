@@ -57,7 +57,7 @@ const { fingrar, spets } = LEDLISTA.hand;
 const FINGERTOPP = new RegExp(`^(?:Left|Right)Hand(?:${fingrar.join('|')})${spets}$`);
 const FORMER: ReadonlySet<string> = new Set([...MIMIK.gemensam, ...MIMIK.personextra]);
 
-const utanPrefix = (namn: string): string => namn.replace(/^mixamorig\d*[:_]?/i, '');
+export const utanPrefix = (namn: string): string => namn.replace(/^mixamorig\d*[:_]?/i, '');
 
 async function skapaIo(): Promise<NodeIO> {
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
