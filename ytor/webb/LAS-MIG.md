@@ -311,11 +311,19 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 
 **Scenen bakom bordet**
 
-- `lasBordsstart` ger scenens id, version och bolagets val av bakgrund och bord, ur spelets version. De stannar på servern: bara den färdiga scenen går till webbläsaren.
+- `lasBordsstart` ger spelets bolag, scenens id, version och bolagets val av bakgrund och bord, ur spelets version. De stannar på servern: bara den färdiga scenen och spelarens lista går till webbläsaren.
 - `bordsscen.ts` läser scenen med `lasKalla`, i `rita`, alltså efter prövningen av spelaren. Anropa den aldrig i sidans egen läsning: där fäller ett fel hela sidan.
 - **`null` är platt bord,** och bordet går att spela som vanligt. Det blir det utan lager (då ställs ingen fråga), när scenen inte går att visa, när läsningen faller och när den tar mer än 2 sekunder. De två sista ger en rad i loggen.
 - `lasLager` i `delar/lager.ts` säger var filerna ligger, ur `FILVARD` eller `FILVAG`. Bara filer i det publika lagret får en adress.
 - `hamtaScen` svarar `null`: scenen från öppningen gäller hela besöket, också när bolaget lägger ut en ny version.
+
+**Spelarens val av bakgrund och bord**
+
+- `bordsval.ts` läser listan efter scenen, i `rita`, med `lasBolagsval` för **spelets bolag**: aldrig spelarens, och aldrig något ur webbläsaren. Scouts spelare får alltså samma lista som bolagets egna.
+- Ut går bara id, namn och utseende. Dealrar, scener och bolag stannar på servern. Vad spelaren har valt vet servern inte: det sparas i webbläsaren, och klienten slår upp det i listan.
+- **Förvalet står först:** det som scenen redan visar. Har bolaget inte kvar det står det ändå först, och bakgrunden har då namnet `null`.
+- En platt bild och ett bord med en annan form än scenens är inte med. Scenen kan inte byta till dem. Två bord med samma filt, tryck och trä är ett val: det första.
+- **`null` är inget menyval.** Det blir det utan lager, scen, docka eller bordets fil (då ställs ingen fråga), när varken bakgrund eller bord har två val, när läsningen faller och när den tar mer än 1 sekund. De två sista ger en rad i loggen.
 
 ## Inställningar
 
