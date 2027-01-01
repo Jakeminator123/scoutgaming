@@ -4,27 +4,40 @@
 import type { Tx } from '@scout/grund-databas';
 import { lasDealernsFilmklipp, lasFilmdealers } from '@scout/innehall-filmklipp/lagring';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { KRAVDA, listansRad, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
-import type { Kartklipp, Klippkort, Klippuppgift, Schemarad } from '@scout/innehall-rorelsescheman/format';
-import { vagen } from '@scout/innehall-rorelsescheman/kontroll';
-import { lasDealernsRorelser } from '@scout/innehall-rorelsescheman/lagring';
+import { FORSTA_RADERNA, KRAVDA, listansRad, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Kartklipp, Klippkort, Klippuppgift, Kortrad, Schemarad, Valfalt, Valrad } from '@scout/innehall-rorelsescheman/format';
+import { arUppgift, vagen } from '@scout/innehall-rorelsescheman/kontroll';
+import { lasDealernsRorelser, lasKlippval } from '@scout/innehall-rorelsescheman/lagring';
 import { lasDockansLista } from '@scout/innehall-scener/lagring';
 import type { Dealerkarta, Kartdealer, Klipprad } from '../../../klippvalsrutter.ts';
 import { graStudio } from '../../../texter/gra-studio.ts';
-import { arHandling, byggKarta, type Kartrad, type Ruta } from './karta.ts';
+import { haletsKort } from './halets-kort.ts';
+import { arHandling, byggKarta, type Kartrad, kortnyckel, type Ruta } from './karta.ts';
 import { filnamn } from './leden.ts';
 
 /** En film som ingen har tolkat än, så den hör inte till någon ruta. */
 export type UtanRuta = { readonly fran: string; readonly till: string; readonly ms: number };
-export type Kartunderlag = { readonly rutor: readonly Ruta[]; readonly utanRuta: readonly UtanRuta[] };
+export type Kartunderlag = {
+  readonly rutor: readonly Ruta[]; readonly utanRuta: readonly UtanRuta[];
+  /** Direktiven som dealern har sparade, också de tömda: deras revision behövs till nästa ändring. Tom utan dealer. */
+  readonly skrivna: readonly Kortrad[];
+};
 
 const { bilderPerSekund, poser, rader } = LISTA;
 
+const LISTORNA = { forsta: FORSTA_RADERNA, listan: STANDARD_1 };
+/** Rutan med ankarna för sitt fasta kort. Bara namnen: en version stannar på servern. */
+function medFast(ruta: Ruta): Ruta {
+  const kort = haletsKort(ruta, LISTORNA);
+  return kort ? { ...ruta, fast: { fran: kort.fran, till: kort.till } } : ruta;
+}
+
 // Listan ligger i koden, så kartan räknas en gång.
 const UNDERLAGET: Kartunderlag = {
-  rutor: byggKarta(STANDARD_1, { bilderPerSekund, metod: 'rorelse' }),
+  rutor: byggKarta(STANDARD_1, { bilderPerSekund, metod: 'rorelse' }).map(medFast),
   utanRuta: rader.filter(({ handling }) => handling === undefined).map(({ fran, till, rutor }) =>
     ({ fran: poser[fran]!.ankare, till: poser[till]!.ankare, ms: Math.round(rutor * 1000 / bilderPerSekund) })),
+  skrivna: [],
 };
 
 export const kartunderlag = (): Kartunderlag => UNDERLAGET;
@@ -36,8 +49,13 @@ const FILERNA: ReadonlyMap<string, string> = new Map(UNDERLAGET.rutor.flatMap((r
 
 /** Det som kartan räknar med men som aldrig skickas vidare. `listrad` är null för ett klipp som inte står i listan. */
 type Kalla = Pick<Klippuppgift, 'fran' | 'till' | 'rutor' | 'bilderPerSekund'> & Pick<Schemarad, 'hurOfta' | 'slutord'> & { readonly listrad: Schemarad | null };
-/** `kallor` har en post per rad, i samma ordning. Bara `dealer` och `rader` får gå till webbläsaren. */
-export type Serverkarta = Dealerkarta & { readonly kallor: readonly Kalla[] };
+/**
+ * `kallor` har en post per rad, i samma ordning. `sparade` är nycklarna till korten där dealern har en rad, direktiv eller val. Bara
+ * `dealer`, `rader` och `skrivna` får gå till webbläsaren.
+ */
+export type Serverkarta = Dealerkarta & { readonly kallor: readonly Kalla[]; readonly skrivna: readonly Kortrad[]; readonly sparade: ReadonlySet<string> };
+/** Det som `lasKlippval` svarar. */
+type Sparat = { readonly kort: readonly Kortrad[]; readonly val: readonly Valrad[] };
 
 /** Dockans dealer först, utan henne när ingen lista är inlagd. Sedan filmdealrarna efter namn. */
 export async function lasKartdealrar(tx: Tx): Promise<readonly Kartdealer[]> {
@@ -51,20 +69,24 @@ export async function lasKartdealrar(tx: Tx): Promise<readonly Kartdealer[]> {
 
 /** Det som gäller för dealern just nu, räknat som *Lägg ut* låser det. */
 export async function lasDealerkarta(tx: Tx, dealer: Kartdealer): Promise<Serverkarta> {
-  if (dealer.slag === 'film') return somKarta(dealer, await lasDealernsFilmklipp(tx, dealer.id));
+  const sparat = await lasKlippval(tx, dealer.id);
+  if (dealer.slag === 'film') return somKarta(dealer, await lasDealernsFilmklipp(tx, dealer.id), sparat);
   const dockans = await lasDockansLista(tx);
-  return somKarta(dealer, dockans?.dealerId === dealer.id ? await lasDealernsRorelser(tx, dockans) : []);
+  return somKarta(dealer, dockans?.dealerId === dealer.id ? await lasDealernsRorelser(tx, dockans) : [], sparat);
 }
 
 const medAnkare = ({ fran, till }: Klippkort, uppgift: Pick<Klippuppgift, 'fran' | 'till'>): Pick<Schemarad, 'fran' | 'till'> =>
   ({ fran: { namn: fran, version: uppgift.fran.version }, till: { namn: till, version: uppgift.till.version } });
-const kortnyckel = (kort: Klippkort): string => vagen({ ...kort, fran: { namn: kort.fran, version: '' }, till: { namn: kort.till, version: '' } });
+/** Fälten på en variant. Null i texten och stämningen betyder kortets. */
+const variantfalten = (rad: Valrad | null): Valfalt => ({
+  hurOfta: rad?.hurOfta ?? null, slutord: rad?.slutord ?? null, styrs: rad?.styrs ?? false, beskrivning: rad?.beskrivning ?? null, stamning: rad?.stamning ?? null,
+});
 
 /**
  * Raderna ur det som lagringen svarade. Ett klipp utan plats, och ett med en handling som spelet inte har, är inte med: det har
  * ingen ruta att stå i, och sidan ska gå att öppna ändå. Klippen på ett kort numreras i lagringens ordning, som inte följer valen.
  */
-export function somKarta(dealer: Kartdealer, klippen: readonly Kartklipp[]): Serverkarta {
+export function somKarta(dealer: Kartdealer, klippen: readonly Kartklipp[], sparat: Sparat = { kort: [], val: [] }): Serverkarta {
   const antal = new Map<string, number>();
   const par = klippen.flatMap(({ klipp, uppgift, kort, granskning, val, listans, rad }): { rad: Klipprad; kalla: Kalla }[] => {
     if (!kort || !arHandling(kort.handling)) return [];
@@ -74,7 +96,7 @@ export function somKarta(dealer: Kartdealer, klippen: readonly Kartklipp[]): Ser
     // En egen rörelse kan vara en kopia av listans, så bara det som står i listan söks där.
     const listrad = dealer.slag === 'docka' && listans !== null ? listansRad(uppgift) : null;
     const { fran, till, rutor, bilderPerSekund: takt } = uppgift;
-    const variant = val === 'variant' ? rad : null;
+    const variant = val === 'variant' ? variantfalten(rad) : null;
     return [{
       rad: {
         klipp, kort, namn: `Klipp ${nr}`, granskning, val, listans,
@@ -83,12 +105,22 @@ export function somKarta(dealer: Kartdealer, klippen: readonly Kartklipp[]): Ser
         revision: rad?.revision ?? null,
         // Filen hör till klippets egen väg i listan, också när klippet är flyttat.
         fil: listrad?.val === 'forval' ? FILERNA.get(vagen(listrad)) ?? null : null,
+        ...(variant && { variant }),
       },
       kalla: { fran, till, rutor, bilderPerSekund: takt, listrad, hurOfta: variant?.hurOfta ?? null, slutord: variant?.slutord ?? null },
     }];
   });
-  return { dealer, rader: par.map(({ rad }) => rad), kallor: par.map(({ kalla }) => kalla) };
+  return {
+    dealer, rader: par.map(({ rad }) => rad), kallor: par.map(({ kalla }) => kalla), skrivna: sparat.kort.filter(({ kort }) => arHandling(kort.handling)),
+    sparade: new Set([...sparat.kort, ...sparat.val].flatMap(({ kort }) => (kort ? [kortnyckel(kort)] : []))),
+  };
 }
+
+const LISTANS_VAGAR: ReadonlySet<string> = new Set(STANDARD_1.map(vagen));
+const ANKARNAMN: ReadonlySet<string> = new Set(STANDARD_1.flatMap(({ fran, till }) => [fran.namn, till.namn]));
+/** Tar servern emot ett direktiv på kortet? Samma regel som `arKant` i innehall/rorelsescheman/lagring.ts. */
+const tasEmot = (kort: Klippkort, sparade: ReadonlySet<string>): boolean => LISTANS_VAGAR.has(kortnyckel(kort)) ||
+  (arUppgift(kort) && ANKARNAMN.has(kort.fran) && ANKARNAMN.has(kort.till)) || sparade.has(kortnyckel(kort));
 
 /**
  * Kartan för en dealer. Null ger standardlistan, utan något att välja. För dockan står hela listan kvar, och klippen som är inlagda
@@ -96,7 +128,7 @@ export function somKarta(dealer: Kartdealer, klippen: readonly Kartklipp[]): Ser
  */
 export function kartanFor(karta: Serverkarta | null): Kartunderlag {
   if (!karta) return UNDERLAGET;
-  const { dealer, rader: inlagda, kallor } = karta;
+  const { dealer, rader: inlagda, kallor, skrivna, sparade } = karta;
   const perListrad = new Map<Schemarad, Kartrad>();
   const egna: Kartrad[] = [];
   for (const [nr, rad] of inlagda.entries()) {
@@ -109,10 +141,13 @@ export function kartanFor(karta: Serverkarta | null): Kartunderlag {
     if (listrad && !perListrad.has(listrad)) perListrad.set(listrad, mitt);
     else egna.push(mitt);
   }
-  if (dealer.slag === 'film') return { rutor: byggKarta(egna, { bilderPerSekund, metod: 'film' }), utanRuta: [] };
+  const fardig = (ruta: Ruta): Ruta => medFast({
+    ...ruta, vagar: ruta.vagar.map((vag) => (tasEmot({ handling: ruta.handling, mal: ruta.mal, fran: vag.fran, till: vag.till }, sparade) ? vag : { ...vag, last: true })),
+  });
+  if (dealer.slag === 'film') return { rutor: byggKarta(egna, { bilderPerSekund, metod: 'film' }).map(fardig), utanRuta: [], skrivna };
   // Har dealern ett eget förval på ett kort som listan inte är inlagd för, är det hennes som spelas.
   const egnaForval = new Set([...perListrad.values(), ...egna].filter(({ val }) => val === 'forval').map(vagen));
   const listan = STANDARD_1.map((rad): Kartrad =>
     perListrad.get(rad) ?? (rad.val === 'forval' && egnaForval.has(vagen(rad)) ? { ...rad, val: 'bortvald' } : rad));
-  return { rutor: byggKarta([...listan, ...egna], { bilderPerSekund, metod: 'rorelse' }), utanRuta: UNDERLAGET.utanRuta };
+  return { rutor: byggKarta([...listan, ...egna], { bilderPerSekund, metod: 'rorelse' }).map(fardig), utanRuta: UNDERLAGET.utanRuta, skrivna };
 }

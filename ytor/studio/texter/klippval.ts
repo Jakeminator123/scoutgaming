@@ -5,7 +5,7 @@ import type { Klipplage, Valfel, Valhandelse } from '../delar/klippforsok.ts';
 /** Det som gäller nu. Läget står alltid i ord, aldrig bara i färg. */
 const lagen: Readonly<Record<Klipplage, string>> = {
   forval: 'Förval: spelas',
-  variant: 'Variant: spelas ibland',
+  variant: 'Variant: turas om med förvalet',
   bortvald: 'Bortvalt: spelas aldrig',
   nytt: 'Nytt: inte granskat',
   'nytt-med': 'Nytt: inte granskat, men spelas redan',
@@ -24,6 +24,7 @@ const fel: Readonly<Record<Valfel, string>> = {
   oklart: 'Vi vet inte om valet sparades. Här står det som är sparat. Stämmer det inte, välj igen.',
   utan_svar: 'Vi fick inget svar, så raden här kan vara gammal. Välj igen, eller ladda om sidan när nätet är tillbaka.',
   gick_inte: 'Det gick inte att spara. Inget är ändrat.',
+  valj_stamning: 'Stämningen som är sparad här finns inte längre. Välj en annan först.',
 };
 
 /** Varför klippet inte går att välja på kortet. */
