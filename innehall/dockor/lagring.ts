@@ -1,5 +1,5 @@
 // Dealern, dockans versioner, de bakade rörelserna och dockbyggena i databasen. Bara för servern. Rollen studio skriver allt, och
-// dealerworkern bara byggets filer.
+// dealerworkern dockans versioner och byggets filer.
 //
 // Den som anropar äger transaktionen och rullar tillbaka allt vid ett fel. En sparad version och en sparad bakning ändras aldrig.
 import { randomUUID } from 'node:crypto';
@@ -7,11 +7,12 @@ import { type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/g
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { text } from '@scout/innehall-bord/kontroll';
 import { renatNamn } from '@scout/innehall-personer/kontroll';
-import { dealerbevis, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
+import { dealerbevis, type SkrivDealerperson, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 // Bara typen: baka.ts drar in three.
 import type { Bakrad } from '@scout/innehall-rigg/baka';
+import { RIGGNAMN } from '@scout/innehall-rigg/format';
 import { BYGGFILER, type Bygge, type Byggfil, type Byggfilslag, type Byggkalla, provaByggfil } from './byggformat.ts';
-import type { Dealer, Dealerslag, Filmdealer } from './format.ts';
+import type { Dealer, Dealerslag, Filmdealer, Mottagen } from './format.ts';
 import { provaDealer } from './kontroll.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -59,6 +60,81 @@ export async function lasFilmdealrar(db: Las): Promise<readonly Filmdealer[]> {
   );
   return rows;
 }
+
+/**
+ * Dockorna, den nyaste först, med den senaste versionen och dess lätta fil för telefonen. Båda är null innan det finns en version, och
+ * då är fil den som senast lämnades in till ta-emot-docka.
+ * En som är tagen ur bruk, eller vars person raderas eller är raderad, är inte med.
+ */
+export async function lasDockor(db: Las): Promise<readonly Mottagen[]> {
+  const { rows } = await db.query<Mottagen>(
+    `SELECT d.id, d.label AS namn, d.person_id IS NOT NULL AS "medPerson", v.version, v.telefon,
+      CASE WHEN v.version IS NULL THEN (
+        SELECT split_part(j.target_key, '/', 4) FROM studio.jobs j
+        WHERE j.kind = 'ta-emot-docka' AND starts_with(j.target_key, 'dealer/' || d.id || '/fil/') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+      ) END AS fil
+    FROM studio.dealers d LEFT JOIN studio.persons p ON p.id = d.person_id
+    LEFT JOIN LATERAL (
+      SELECT k.version, k.play_mobile_asset_id AS telefon FROM studio.dealer_versions k WHERE k.dealer_id = d.id ORDER BY k.version DESC LIMIT 1
+    ) v ON true
+    WHERE d.kind = 'docka' AND d.status <> 'retired' AND (d.person_id IS NULL OR p.status = 'active')
+    ORDER BY d.created_at DESC, d.id`,
+  );
+  return rows;
+}
+
+/** Dockorna och filmdealrarna som ingen person är knuten till, den nyaste först. En som är tagen ur bruk är inte med. */
+export async function lasDealrarUtanPerson(db: Las): Promise<readonly { id: string; namn: string; slag: Dealerslag }[]> {
+  const { rows } = await db.query<{ id: string; namn: string; slag: Dealerslag }>(
+    `SELECT id, label AS namn, kind AS slag FROM studio.dealers WHERE person_id IS NULL AND status <> 'retired' ORDER BY created_at DESC, id`,
+  );
+  return rows;
+}
+
+/** Dealrarna som filen är en del av, också genom ett dockbygge. */
+export async function lasFilensDealrar(db: Las, filId: string): Promise<readonly string[]> {
+  krav(arId(filId));
+  return (await fraga<{ id: string }>(db, 'SELECT DISTINCT dealer_id AS id FROM studio.dealer_files WHERE asset_id = $1', [filId])).map(({ id }) => id);
+}
+
+/**
+ * Filerna som är inlämnade till dealern, en docka eller en film, var och en med sitt senaste jobb. `version`: filen är en del av
+ * dealern. `utanfor`: jobbet har svarat, och inget hos dealern pekar på den. Den är nekad, eller så är källan en tvättad kopia.
+ * `vantar`: jobbet har inte svarat, eller väntar på en storlek. En fil som är begärd bort är inte med.
+ */
+export async function lasInlamnade(db: Las, dealerId: string): Promise<readonly { fil: string; jobb: string; lage: 'version' | 'utanfor' | 'vantar' }[]> {
+  krav(arId(dealerId));
+  return fraga(
+    db,
+    `SELECT DISTINCT ON (j.target_key) a.id AS fil, j.id AS jobb, CASE
+      WHEN j.status IN ('queued', 'running') THEN 'vantar'
+      WHEN EXISTS (SELECT FROM studio.dealer_files f WHERE f.dealer_id = $1::uuid AND f.asset_id = a.id) THEN 'version'
+      WHEN j.status = 'succeeded' AND j.progress ->> 'steg' <> 'handstorlek' THEN 'utanfor'
+      WHEN j.last_error = 'underlag' THEN 'utanfor'
+      ELSE 'vantar' END AS lage
+    FROM studio.jobs j JOIN studio.assets a ON a.id::text = split_part(j.target_key, '/', 4)
+    WHERE j.kind IN ('ta-emot-docka', 'las-tagning') AND starts_with(j.target_key, 'dealer/' || $1::uuid || '/fil/') AND a.delete_requested_at IS NULL
+    ORDER BY j.target_key, j.created_at DESC, j.id DESC`,
+    [dealerId],
+  );
+}
+
+/** Det senaste jobbet för varje bild av personen som lämnades in med dockan. */
+export async function lasBildjobb(db: Las, dealerId: string): Promise<readonly { fil: string; jobb: string }[]> {
+  krav(arId(dealerId));
+  return fraga(
+    db,
+    `SELECT DISTINCT ON (target_key) split_part(target_key, '/', 4) AS fil, id AS jobb FROM studio.jobs
+    WHERE kind = 'tvatta-bild' AND payload ->> 'dealer' = $1 ORDER BY target_key, created_at DESC, id DESC`,
+    [dealerId],
+  );
+}
+
+/** Skrivningen till `knytPerson`, som har låsen och personens ja. Fyller bara en tom person: en annan person byts aldrig. */
+export const sattDealerperson: SkrivDealerperson = async (tx, { dealerId, personId }) => {
+  krav([dealerId, personId].every(arId));
+  await fraga(tx, 'UPDATE studio.dealers SET person_id = $2 WHERE id = $1 AND person_id IS NULL', [dealerId, personId]);
+};
 
 // Dockans version och bakningen ----------------------------------------------------------------------------------------
 
@@ -144,6 +220,80 @@ export async function sparaDockversion(tx: Tx, docka: {
   );
   if (bada?.krock) throw new SakertFel('ogiltigt', 422);
   return 'ny';
+}
+
+/** En docka som är prövad och gjord lätt. Alla tre filerna ligger i registret. */
+export type Mottagning = {
+  readonly dealerId: string; readonly kalla: string; readonly dator: string; readonly telefon: string;
+  readonly kallhojdMm: number; readonly rad: Bakrad;
+};
+
+/** Riggen som repot har i dag, och numret: samma källa, filer och mått har redan ett, och annars är det högsta plus ett. */
+async function valjDocknummer(db: Las, docka: Mottagning): Promise<{ riggId: string; version: number }> {
+  const { dealerId, kalla, dator, telefon, kallhojdMm, rad } = docka;
+  krav([dealerId, kalla, dator, telefon].every(arId) && heltal(kallhojdMm, 1) && radenDuger(rad));
+  const [rigg] = await fraga<{ id: string }>(db, 'SELECT id FROM studio.rigs WHERE name = $1', [RIGGNAMN]);
+  if (!rigg) throw new SakertFel('saknas', 404);
+  const lika = ['rig_id', 'source_asset_id', 'play_desktop_asset_id', 'play_mobile_asset_id', 'source_height_mm', ...FALTEN];
+  const [nummer] = await fraga<{ hogst: number | null; samma: number | null }>(
+    db,
+    `SELECT max(version) AS hogst, max(version) FILTER (WHERE ${lika.map((falt, nr) => `${falt} = $${nr + 2}`).join(' AND ')}) AS samma
+    FROM studio.dealer_versions WHERE dealer_id = $1`,
+    [dealerId, rigg.id, kalla, dator, telefon, kallhojdMm, ...FALTEN.map((falt) => rad[falt])],
+  );
+  return { riggId: rigg.id, version: nummer!.samma ?? (nummer!.hogst ?? 0) + 1 };
+}
+
+/** Numret som `taEmotDockversion` ger just nu. Utan lås, så någon annan kan ta det före. */
+export const lasDocknummer = async (db: Las, docka: Mottagning): Promise<number> => (await valjDocknummer(db, docka)).version;
+
+/**
+ * Sparar en mottagen docka som en ny version, under dealerns lås. Samma källa, filer och mått en gång till ger samma nummer och
+ * `fanns`. Felen är som i `sparaDockversion`, och saknas också när riggen inte är inlagd.
+ */
+export async function taEmotDockversion(tx: Tx, docka: Mottagning): Promise<{ version: number; utfall: 'ny' | 'fanns' }> {
+  krav(arId(docka.dealerId));
+  await taDockansLas(tx, docka.dealerId);
+  const { riggId, version } = await valjDocknummer(tx, docka);
+  return { version, utfall: await sparaDockversion(tx, { ...docka, riggId, version }) };
+}
+
+/** Den tunga filen och måtten som en version har. null när versionen inte finns, eller inte har någon tung fil. */
+export async function lasDockkalla(
+  db: Las, val: { dealerId: string; version: number },
+): Promise<{ kalla: string; kallhojdMm: number; rad: Bakrad } | null> {
+  const { dealerId, version } = val;
+  krav(arId(dealerId) && heltal(version, 1));
+  const [rad] = await fraga<Bakrad & { kalla: string | null; hojd: number }>(
+    db,
+    `SELECT source_asset_id AS kalla, source_height_mm AS hojd, ${FALTEN.join(', ')} FROM studio.dealer_versions WHERE dealer_id = $1 AND version = $2`,
+    [dealerId, version],
+  );
+  if (!rad?.kalla) return null;
+  const { kalla, hojd, ...matten } = rad;
+  return { kalla, kallhojdMm: hojd, rad: matten };
+}
+
+/**
+ * Numret som nästa bakning av versionen ska sparas på, under dealerns lås: den högsta bakningen som ingen scen pekar på, annars en
+ * ny. En scens bakning är låst och går inte att fylla på. En okänd version ger saknas.
+ */
+export async function oppenBakning(tx: Tx, val: { dealerId: string; version: number }): Promise<number> {
+  const { dealerId, version } = val;
+  krav(arId(dealerId) && heltal(version, 1));
+  await taDockansLas(tx, dealerId);
+  const [nummer] = await fraga<{ oppen: number | null; hogst: number | null }>(
+    tx,
+    `SELECT max(k.bake_version) AS hogst, max(k.bake_version) FILTER (WHERE NOT EXISTS (
+      SELECT FROM studio.scene_versions s
+      WHERE s.dealer_id = k.dealer_id AND s.dealer_version = k.dealer_version AND s.bake_version = k.bake_version
+    )) AS oppen
+    FROM studio.dealer_versions v LEFT JOIN studio.motion_bakes k ON k.dealer_id = v.dealer_id AND k.dealer_version = v.version
+    WHERE v.dealer_id = $1 AND v.version = $2 GROUP BY v.version`,
+    [dealerId, version],
+  );
+  if (!nummer) throw new SakertFel('saknas', 404);
+  return nummer.oppen ?? (nummer.hogst ?? 0) + 1;
 }
 
 /**
