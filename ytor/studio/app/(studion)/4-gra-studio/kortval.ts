@@ -3,7 +3,7 @@ import { SKON } from '@scout/innehall-rorelser/paket/graf';
 import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
 import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { forstaVagen } from '../3-rorelser/grannar.ts';
-import { dealernsVagar, type Halskal, halskal, type Ruta, type Urval, type Vag } from '../3-rorelser/karta.ts';
+import { dealernsVagar, type Halskal, halskal, harRorelse, type Ruta, type Urval, type Vag } from '../3-rorelser/karta.ts';
 
 export const URVALET: Urval = { bara: 'allt', hogstaNiva: null };
 
@@ -33,9 +33,6 @@ const arHel = ({ fran, till }: Pick<Vag, 'fran' | 'till'>): boolean => fran === 
 /** Den hela given, annars den första vägen. Null när rutan inte har någon rörelse. En bortvald hel giv går inte före. */
 export const forvaldVag = (ruta: Ruta): Vag | null =>
   ruta.vagar.find((vag) => arHel(vag) && halskal({ ...ruta, vagar: [vag] }, URVALET) === null) ?? forstaVagen(ruta, URVALET);
-
-/** Har vägen en rörelse att visa? Dess fil är listans förval, så den räknas inte när den är bortvald. Ett eget klipp har ingen fil än. */
-const harRorelse = ({ klipp }: Vag): boolean => klipp.some(({ val, rad }) => (rad ? rad.fil !== null && val !== 'bortvald' : val === 'forval'));
 
 /** Det som ett tryck på rutan ger: vägen som spelas, eller varför inget spelas. Har dealern egna klipp på rutan gäller bara hennes vägar. */
 export type Tryck = { readonly vag: Vag; readonly skal: null } | { readonly vag: null; readonly skal: Halskal | 'ofardig' };

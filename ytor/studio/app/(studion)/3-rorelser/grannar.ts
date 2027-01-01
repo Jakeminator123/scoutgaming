@@ -5,7 +5,7 @@ import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
 import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { halskal, iUrvalet, type Ruta, type Urval, type Vag } from './karta.ts';
 
-/** `fil` är klippets egen, när det inte är vägens: ett flyttat klipp ligger kvar i sin gamla fil. */
+/** `fil` är filen på klippet som ska spelas. Utan den tar `planera` i leden.ts filen på klippet som vägen visar. */
 export type Vald = { readonly ruta: Ruta; readonly vag: Vag; readonly fil?: string | null };
 
 /** Den första vägen som gör att rutan finns. Är rutan ett hål visas den första som har klipp, och utan klipp ingen. */

@@ -130,6 +130,11 @@ export const iUrvalet = (rutor: readonly Ruta[], { bara }: Urval): readonly Ruta
 export const arNytt = ({ rad }: Klipp): boolean => rad?.granskning === 'ny';
 /** Går klippet att spela och justera som det är? Listans klipp spelas ur vägens fil, och ett eget måste ha en egen. */
 export const harFil = ({ rad }: Klipp): boolean => !rad || rad.fil !== null;
+/** Har klippet en rörelse att visa, och är det inte bortvalt? Ett som inte är inlagt är listans, och räknas bara som förval. */
+const garAttVisa = ({ val, rad }: Klipp): boolean => (rad ? rad.fil !== null && val !== 'bortvald' : val === 'forval');
+export const harRorelse = ({ klipp }: Vag): boolean => klipp.some(garAttVisa);
+/** Klippet som spelas när bara vägen är vald. Är inget kvar att visa är det kortets första som har en fil. */
+export const vagensKlipp = ({ klipp }: Vag): Klipp | null => klipp.find(garAttVisa) ?? klipp.find(harFil) ?? null;
 /** Dealerns egna vägar till rutan, om hon har några. Annars alla. */
 export function dealernsVagar(vagar: readonly Vag[]): readonly Vag[] {
   const hennes = vagar.filter(({ klipp }) => klipp.some(({ rad }) => rad));

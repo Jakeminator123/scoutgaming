@@ -7,7 +7,7 @@ import type { Bordsbild, Bordskort, Dockled } from '@scout/visning-scen3d';
 import { valoren } from '../../../spelplan.ts';
 import { rutnamn } from '../../../texter/kartan.ts';
 import type { Vald } from './grannar.ts';
-import type { Klipp } from './karta.ts';
+import { type Klipp, vagensKlipp } from './karta.ts';
 
 /** Filen med dockans vila. */
 export const VILANS_FIL: string = 'vila.A1-A1';
@@ -83,7 +83,7 @@ export function planera(folj: readonly Vald[]): { readonly led: readonly Led[]; 
     const { lagger, tar } = kortenI(vald, ligger);
     for (const id of tar) ligger.delete(id);
     if (lagger) ligger.set(lagger.id, lagger);
-    return { fil: vald.fil ?? filnamn(vald), namn: rutnamn(vald.ruta), lagger, tar };
+    return { fil: vald.fil ?? klippfil(vald, vagensKlipp(vald.vag)), namn: rutnamn(vald.ruta), lagger, tar };
   });
   return { led, bord: { kort: [...fore.values()] } };
 }

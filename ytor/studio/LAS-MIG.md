@@ -233,7 +233,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Klickprovet läser** `data-ruta`, `data-lage`, `data-stadium`, `data-finns`, `data-av`, `data-summan` och `data-vald`.
 - **Rundans ordning är inte rutnätets.** Dealern ger kort 1 till varje plats och sig själv, sedan kort 2. `ORDNINGEN` i `grannar.ts` har en rad per handling, och en ny handling utan rad fälls av typkontrollen.
 - **Grannen** är närmaste klipp som finns i urvalet, så hål hoppas över. Den spelas på vägen som möter det valda, annars på sin första. *Dra kort* och vägen hem är bara grannar till ett klipp som börjar eller slutar mitt i samma kort.
-- **Filens namn** räknas ur rutan och vägen: `ge-kort.p2.h1.k3.A2.3-A2.3`. Avtryck och nycklar når aldrig sidan.
+- **Filens namn** räknas ur rutan och vägen: `ge-kort.p2.h1.k3.A2.3-A2.3`. Ett klipp som är flyttat till ett annat kort behåller sin egen fil och sitt spår, medan korten på bordet följer det nya målet. `klippfil` i `leden.ts` svarar för alla: *Spela*, grannarna, *Justera* och *Korten* i steg 4. Avtryck och nycklar når aldrig sidan.
 - **Möts två klipp inte** delas följden i `delaDarDeInteMots`, med samma regel som dockspelaren, som annars kastar.
 - **Korten är sidans.** Valörerna är påhittade och lika varje gång, ur `spelplan.ts`, och dealerns andra kort är dolt tills det vänds.
 - **Inget 3D hämtas före första trycket,** och ett fel stannar i rutan. Kartan läser aldrig om det gick att spela. En rörelse får ta 15 sekunder och 3D-koden 30, sedan säger rutan vad som inte gick.
@@ -361,7 +361,7 @@ Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första 
 
 Rutnätet är kartans från steg 3, med samma tangenter. Bara läsning: ingen rutt, och inget sparas.
 
-- **Ett tryck blir en rörelse så här:** `forvaldVag` väljer den hela given, från skon till skon, annars rutans första väg. `leden.ts` i steg 3 gör vägen till ett filnamn och kort, och `dockscen.ts` hämtar och spelar den. `dockan.ts` ger den scenen som redan är öppen, så det finns bara en spelare.
+- **Ett tryck blir en rörelse så här:** `forvaldVag` väljer den hela given, från skon till skon, annars rutans första väg. `leden.ts` i steg 3 tar filen på klippet som vägen visar och räknar ut korten, och `dockscen.ts` hämtar och spelar den. `dockan.ts` ger den scenen som redan är öppen, så det finns bara en spelare.
 - **Vägarna** står som knappar under rutnätet: *Hel giv*, *Överlapp* (från handbyte till handbyte), och för de andra var handen börjar och slutar. Ankarnas ord står i `texter/gra-studio.ts`, och ett nytt ankare behöver en rad där.
 - **Inget hämtas före trycket.** Kommer en rörelse inte läggs kortet ändå, och raden säger vilken, med vägens namn när rutan har flera. Dockan tas bort vid *Film*, en ny nivå och en lämnad sida.
 - **Hand 3 och 4** går inte att trycka på. De står bara under *Det som saknas*.

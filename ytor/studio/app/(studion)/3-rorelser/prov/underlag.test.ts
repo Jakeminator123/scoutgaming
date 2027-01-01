@@ -6,8 +6,9 @@ import { test } from 'node:test';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Kartklipp, Klippref, Schemarad, Valrad } from '@scout/innehall-rorelsescheman/format';
+import { forstaVagen, grannarna } from '../grannar.ts';
 import { halskal, type Klipp, laget, type Ruta, STADIER, type Urval } from '../karta.ts';
-import { filnamn } from '../leden.ts';
+import { filnamn, planera } from '../leden.ts';
 import { kartanFor, kartunderlag, somKarta } from '../underlag.ts';
 
 const STUDION = join(import.meta.dirname, '../../../..');
@@ -112,6 +113,20 @@ test('ett flyttat klipp står på sitt nya kort med sin egen fil, och inte kvar 
   assert.deepEqual([klippet.val, klippet.hurOfta, klippet.slutord, klippet.rad!.fil], ['variant', 'ofta', 'nick', `${GIVENS_RUTA}.A2.3-A2.3`]);
   assert.ok(klippen([rutan(rutor, GIVENS_RUTA)]).every(({ rad }) => !rad));
   assert.equal(klippen(rutor).length, STANDARD_1.length);
+});
+
+test('ett flyttat klipp spelas med sin egen fil också som granne till ett annat', () => {
+  const vilan = FORSTA_RADERNA.find(({ handling, fran, till }) => handling === 'vila' && fran.namn === 'A1' && till.namn === 'A1')!;
+  const { rutor } = kartanFor(somKarta(DOCKAN, INLAGDA.map((ett, nr) => {
+    const { handling } = FORSTA_RADERNA[nr]!;
+    if (handling === 'vand-kort') return { ...ett, val: 'variant' as const };
+    return FORSTA_RADERNA[nr] === vilan ? { ...ett, kort: { ...ett.kort!, handling: 'vand-kort' } } : ett;
+  })));
+  const fore = rutan(rutor, 'fran-skon');
+  const { efter } = grannarna(rutor, { ruta: fore, vag: forstaVagen(fore, ALLT)! }, ALLT);
+  assert.equal(efter?.ruta.id, 'vand-kort');
+  const [led] = planera([efter]).led;
+  assert.deepEqual([led!.fil, led!.lagger?.id, led!.tar], ['vila.A1-A1', 'DC2', ['DC2']]);
 });
 
 test('dealerns eget förval går före listans på ett kort som inte är inlagt', () => {
