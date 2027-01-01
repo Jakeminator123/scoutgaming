@@ -4,6 +4,7 @@
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Utbud } from './utbud.ts';
 
+/** dealer är ett slag ur dealerslag.ts, eller id:t på en filmdealer. */
 export type Scenval = { dealer: string; bakgrund: string; bord: string; sko: string; slask: string };
 
 /** Frågorna i adressen, i den ordning de skrivs. */
@@ -42,7 +43,7 @@ export function lasValen(fraga: URLSearchParams, utbud: Utbud): { val: Scenval; 
   const urLista = (namn: keyof Scenval, lista: readonly { readonly id: string }[]): string =>
     las(namn, (varde) => lista.some(({ id }) => id === varde), lista[0]!.id);
   const val: Scenval = {
-    dealer: urLista('dealer', utbud.dealers),
+    dealer: urLista('dealer', [...utbud.dealers, ...utbud.filmdealrar]),
     bakgrund: las('bakgrund', (varde) => visningen(varde, utbud) !== null, utbud.bakgrunder[0]!.id),
     bord: urLista('bord', utbud.bord),
     sko: urLista('sko', utbud.skor),

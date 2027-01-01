@@ -1,7 +1,7 @@
 // Öppnar bordet: kopplar ihop anslutningen, bordsläget, trycken och kön, och säger till när läget dröjer.
 import { FELKODER } from '@scout/spel-blackjack/kontrakt/kommandon';
 import { type Anslutningsval, skapaAnslutning } from './anslutning.ts';
-import { type Bordsvaljare, type Bordsvisning, skapaBordslage } from './bordslage.ts';
+import { type Bordsvaljare, type Bordsvisning, type Scenkalla, skapaBordslage } from './bordslage.ts';
 import { skapaKommandoklient } from './kommandon.ts';
 import { type Kommandolage, skapaSpelaren } from './spela.ts';
 import type { Tryck } from './tryck.ts';
@@ -13,6 +13,8 @@ export type Oppning = Bordsvisning & { readonly sen: boolean; readonly kommando:
 export type Bordet = Omit<Bordsvaljare, 'las' | 'valjRuta'> & {
   las(): Oppning;
   readonly sen: boolean;
+  /** Läget och serverns presentation, åt den som ritar en scen. Bara läsning: inget här når tillbaka till bordet. */
+  readonly scenen: Scenkalla;
   /** Ett tryck som inte går just nu gör ingenting. Då är bordet inte anslutet, ett annat tryck på väg, eller knappen stängd. */
   tryck(t: Tryck): void;
   /** Skickar det osäkra trycket igen, med samma nummer och samma byte. Går också utan anslutning. */
@@ -83,6 +85,8 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
       bordslage.nyRam(ram);
       spelaren.nyttLage(ram.lage);
       sluta();
+      // Scenen sist, när bordet är klart med ramen.
+      bordslage.sagaScenen();
     },
     vidStatus(status) {
       // Före lyssnarna, för en av dem kan stänga bordet.
@@ -100,6 +104,7 @@ export function oppnaBordet({ tidsgransMs = 30_000, hamta, nyttId, ...val }: Opp
   return {
     get sen() { return sen; },
     las,
+    scenen: bordslage.scenen,
     tryck(t) {
       if (spelaren.kommando.lage !== 'ledig') return;
       const vad = bordslage.tolka(t);

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
 import type { Personlage } from '@scout/innehall-personer/format';
+import { lasNyDealer } from '../app/api/dealrar/indata.ts';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
 import { lasUtlamnad } from '../app/api/filregler.ts';
 import { lasNyPerson, lasRadering, lasSamtycke } from '../app/api/personer/indata.ts';
@@ -85,6 +86,19 @@ test('kroppen till en radering har bara namnet och kvittot, och ett kvitto med f
     { ...ratt, kvitto: '' }, { ...ratt, kvitto: kvitto.toUpperCase() }, { ...ratt, kvitto: `${kvitto}b` }, { ...ratt, kvitto: [kvitto] }, { ...ratt, kvitto: null },
   ];
   for (const ra of trasiga) assert.equal(lasRadering(ra), null, JSON.stringify(ra));
+});
+
+test('kroppen för en ny dealer har exakt tre fält, slaget är film och namnet kommer ut rensat', () => {
+  const ny = { id: PERSON, namn: 'Provdealer 1', slag: 'film' };
+  assert.deepEqual(lasNyDealer({ slag: 'film', namn: '  Provdealer   1 ', id: PERSON }), ny);
+  assert.deepEqual(lasNyDealer({ ...ny, namn: 'å'.repeat(120) }), { ...ny, namn: 'å'.repeat(120) });
+  const { slag: _, ...utanSlag } = ny;
+  const trasiga: unknown[] = [
+    null, [], {}, 'film', utanSlag, { ...ny, person: null }, { ...ny, person: PERSON }, { ...ny, agare: 'scout' }, { ...ny, slag: 'docka' }, { ...ny, slag: ['film'] },
+    { ...ny, id: PERSON.replace('8000', 'A000') }, { ...ny, id: `${PERSON} ` }, { ...ny, id: [PERSON] }, { ...ny, id: null },
+    { ...ny, namn: '' }, { ...ny, namn: ' ' }, { ...ny, namn: 'å'.repeat(121) }, { ...ny, namn: 'Prov\u200bdealer' }, { ...ny, namn: null }, { ...ny, namn: [ny.namn] },
+  ];
+  for (const ra of trasiga) assert.equal(lasNyDealer(ra), null, JSON.stringify(ra));
 });
 
 test('tabellen har bara typer som lagret tar emot', () => {

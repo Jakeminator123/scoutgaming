@@ -14,19 +14,25 @@ import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
-import type { Bakgrundsval, Bolagsval, Bordsscen, Placering, Scenunderlag, Scenval } from './format.ts';
+import type { Bakgrundsval, Bolagsval, Placering, Scenbyte, Scenunderlag, Scenval, Spelscen } from './format.ts';
 import { scenbrister } from './kontroll.ts';
 import {
-  bolagsvalUr, scenUr, scenvalUr, underlagUr, type Filadress, type Listrad, type Scenrad, type Underlagsrad, type Valrad,
+  bolagsvalUr, scenvalUr, spelscenUr, underlagUr, type Filadress, type Listrad, type Spelrad, type Underlagsrad, type Valrad,
 } from './ur-rad.ts';
 
 export type { Filadress } from './ur-rad.ts';
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const STORSTA_VERSION = 2_147_483_647;
+/** Har id:na och versionen databasens form? Annars blir svaret ett databasfel, och det fäller anroparens hela transaktion. */
+const harRattForm = (sceneId: string, version: number, ...val: readonly (string | null)[]): boolean =>
+  UUID.test(sceneId) && Number.isInteger(version) && version >= 1 && version <= STORSTA_VERSION && val.every((id) => id === null || UUID.test(id));
 
 /** Bordet i tabellen t. */
 const BORDET = "jsonb_build_object('id', t.id, 'namn', t.label, 'form', t.table_shape, 'filt', t.felt, 'tryck', t.print, 'tra', t.surface)";
 
 // Delarna nedan läses alltid tillsammans med studio.scene_versions s, studio.table_designs t och studio.backgrounds b.
-const SCENRAD = `
+const SCENDELAR = `
   s.scene_id, s.version, s.dealer_kind AS slag, s.placement,
   coalesce(s.dealer_id, s.film_dealer_id) AS dealer_id,
   coalesce(s.dealer_version, s.film_dealer_version) AS dealer_version,
@@ -40,7 +46,8 @@ const SCENRAD = `
   -- Scenen pekar på stolens fil. Stolen är tillbehöret med samma fil, och den första om de är flera.
   (SELECT jsonb_build_object('id', p.id, 'namn', p.label, 'slag', p.kind, 'form', p.table_shape)
     FROM studio.table_props p WHERE p.kind = 'stol' AND p.asset_id = s.chair_asset_id
-    ORDER BY p.created_at, p.id LIMIT 1) AS stol,
+    ORDER BY p.created_at, p.id LIMIT 1) AS stol`;
+const SCENRAD = `${SCENDELAR},
   (SELECT jsonb_object_agg(f.part, jsonb_build_object('store', f.store, 'path', f.path))
     FROM studio.scene_files f
     WHERE f.scene_id = s.scene_id AND f.scene_version = s.version
@@ -74,20 +81,85 @@ const hogstaGodkanda = (villkor = ''): string => `(
 const EJ_SPARRAD = `AND ${rattigheten('v')} <> 'blocked'`;
 const SENASTE_GODKANDA = `s.version = coalesce(${hogstaGodkanda(EJ_SPARRAD)}, ${hogstaGodkanda()})`;
 
+/** Målet på schemats rad i, utan det som raden inte har. */
+const MALET = "jsonb_strip_nulls(jsonb_build_object('plats', i.seat, 'hand', i.hand, 'kort', i.card, 'riktning', i.direction))";
+
 /**
- * Scenen som spelaren får den, eller null när versionen saknas eller inte går att visa. Prövar varken behörighet,
- * tilldelning eller status: ett spel som redan använder scenen fortsätter. Den som anropar har prövat spelaren.
+ * Raderna i schemat för scenen s, i ordning och utan de bortvalda. `falt` är det som varje rad ger. Där är i schemats rad, k
+ * bakningen för scenens docka och f filen. k är tom när rörelsen inte är bakad, och f när filen är borta.
  */
-export async function lasPublikScen(db: Las, sceneId: string, version: number, adress: Filadress): Promise<Bordsscen | null> {
-  const { rows } = await db.query<Scenrad>(
-    `SELECT ${SCENRAD}
+const schemaraderna = (falt: string, mer = ''): string => `coalesce((
+      -- Vyn läses en gång för hela scenen. Annars kan den läsas om för varje rad i schemat, och det finns hundratals.
+      WITH filer AS MATERIALIZED (
+        SELECT f.motion_id, f.motion_version, f.store, f.path FROM studio.scene_files f
+        WHERE f.scene_id = s.scene_id AND f.scene_version = s.version AND f.part = 'motion'
+      )
+      SELECT jsonb_agg(${falt} ORDER BY i.position)
+      FROM studio.motion_schedule_items i
+      LEFT JOIN studio.motion_bakes k ON k.dealer_id = s.dealer_id AND k.dealer_version = s.dealer_version
+        AND k.bake_version = s.bake_version AND k.motion_id = i.motion_id AND k.motion_version = i.motion_version
+      LEFT JOIN filer f ON f.motion_id = i.motion_id AND f.motion_version = i.motion_version ${mer}
+      WHERE i.schedule_id = s.schedule_id AND i.schedule_version = s.schedule_version AND i.choice <> 'bortvald'
+    ), '[]'::jsonb)`;
+
+/** Filen i raden f, eller null när den är borta. */
+const FILEN = "CASE WHEN f.store IS NOT NULL THEN jsonb_build_object('store', f.store, 'path', f.path) END";
+
+/**
+ * Dockans rörelser för spelaren. Ankarna och antalet rutor läses bara här. Rollen webb fick läsa dem sist, och sidorna som
+ * använder de andra läsningarna ska fungera också innan den rättigheten är körd.
+ */
+const RORELSERNA = `CASE WHEN s.dealer_kind = 'docka' THEN ${schemaraderna(
+  `jsonb_build_object('handling', i.action, 'mal', ${MALET}, 'kravs', i.required,
+        'fran', jsonb_build_object('namn', m.start_anchor, 'version', m.start_anchor_version),
+        'till', jsonb_build_object('namn', m.end_anchor, 'version', m.end_anchor_version), 'rutor', m.frames,
+        'val', i.choice, 'hurOfta', i.frequency, 'slutord', i.suffix, 'stamning', i.mood, 'styrs', i.steerable, 'fil', ${FILEN})`,
+  'JOIN studio.motion_versions m ON m.motion_id = i.motion_id AND m.version = i.motion_version',
+)} END AS rorelser`;
+
+/**
+ * Scenens filer när b och t kan vara bolagets val. Ett val som inte är scenens eget söks i alla låsta scener, för vyn visar bara
+ * det som en sådan har. Scenens egen fil tar aldrig dess plats. Stillbilden visar scenens eget rum och bord, så den är bara med
+ * när båda gäller.
+ */
+const SPELFILER = `(
+    SELECT jsonb_object_agg(f.part, ${FILEN}) FROM (
+      SELECT e.part, e.store, e.path FROM studio.scene_files e
+      WHERE e.scene_id = s.scene_id AND e.scene_version = s.version
+        AND e.part IN ('dealer_desktop', 'dealer_mobile', 'background', 'background_mobile', 'table', 'still')
+        AND (b.id = s.background_id OR e.part NOT IN ('background', 'background_mobile', 'still'))
+        AND (t.id = s.table_design_id OR e.part NOT IN ('table', 'still'))
+      UNION ALL
+      SELECT e.part, e.store, e.path FROM studio.scene_files e
+      WHERE b.id <> s.background_id
+        AND (e.part = 'background' AND e.asset_id = b.asset_id OR e.part = 'background_mobile' AND e.asset_id = b.mobile_asset_id)
+      UNION ALL
+      SELECT e.part, e.store, e.path FROM studio.scene_files e
+      WHERE t.id <> s.table_design_id AND e.part = 'table' AND e.asset_id = t.asset_id
+    ) f
+  ) AS filer`;
+
+/**
+ * Scenen som spelarens bord ritar den, med bolagets val av bakgrund och bord. Null när versionen saknas, när ett id har fel form
+ * eller när scenen inte går att visa. Går valet inte att visa är svaret också null: scenens egen bakgrund eller eget bord visas
+ * aldrig i stället. Saknas bara bordets 3D-fil är `filer.bord` null.
+ *
+ * Prövar varken behörighet, tilldelning eller status: ett spel som redan använder scenen fortsätter. Den som anropar har prövat
+ * spelaren. `sceneId`, `version` och `val` kommer ur `lasSpelstart` för spelets eget bolag, aldrig ur webbläsaren.
+ */
+export async function lasPublikScen(
+  db: Las, sceneId: string, version: number, adress: Filadress, val: Scenbyte = { bakgrund: null, bord: null },
+): Promise<Spelscen | null> {
+  if (!harRattForm(sceneId, version, val.bakgrund, val.bord)) return null;
+  const { rows } = await db.query<Spelrad>(
+    `SELECT ${SCENDELAR}, ${SPELFILER}, ${RORELSERNA}
     FROM studio.scene_versions s
-    JOIN studio.table_designs t ON t.id = s.table_design_id
-    JOIN studio.backgrounds b ON b.id = s.background_id
+    JOIN studio.table_designs t ON t.id = coalesce($3::uuid, s.table_design_id)
+    JOIN studio.backgrounds b ON b.id = coalesce($4::uuid, s.background_id)
     WHERE s.scene_id = $1 AND s.version = $2`,
-    [sceneId, version],
+    [sceneId, version, val.bord, val.bakgrund],
   );
-  return rows[0] ? scenUr(rows[0], adress) : null;
+  return rows[0] ? spelscenUr(rows[0], adress) : null;
 }
 
 /** Utan id:n: alla aktiva scener. Med id:n: just de scenerna, också pensionerade. */
@@ -193,9 +265,6 @@ export async function lasStudioval(db: Las, adress: Filadress): Promise<{
 
 // Får scenen läggas ut? ------------------------------------------------------------------------------------------------
 
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const STORSTA_VERSION = 2_147_483_647;
-
 /** Det som varje docka ska kunna. Räknas här och följer med underlaget, så att kontrollen aldrig tar listan till webbläsaren. */
 const UPPGIFTER = uppgifter(STANDARD_1);
 
@@ -210,22 +279,8 @@ const DOCKAN = `
   CASE WHEN s.dealer_kind = 'docka' THEN jsonb_build_object(
     'godkand', EXISTS (
       SELECT FROM studio.dealer_versions d WHERE d.dealer_id = s.dealer_id AND d.version = s.dealer_version AND d.review = 'approved'),
-    'rorelser', coalesce((
-      -- Vyn läses en gång för hela scenen. Annars kan den läsas om för varje rad i schemat, och det finns hundratals.
-      WITH filer AS MATERIALIZED (
-        SELECT f.motion_id, f.motion_version, f.store FROM studio.scene_files f
-        WHERE f.scene_id = s.scene_id AND f.scene_version = s.version AND f.part = 'motion'
-      )
-      SELECT jsonb_agg(jsonb_build_object('handling', i.action, 'mal', jsonb_strip_nulls(jsonb_build_object(
-        'plats', i.seat, 'hand', i.hand, 'kort', i.card, 'riktning', i.direction)), 'lage', CASE
-        WHEN k.motion_id IS NULL THEN 'obakad' WHEN f.store IS NULL THEN 'borta' WHEN f.store <> 'public' THEN 'privat' ELSE 'klar'
-      END) ORDER BY i.position)
-      FROM studio.motion_schedule_items i
-      LEFT JOIN studio.motion_bakes k ON k.dealer_id = s.dealer_id AND k.dealer_version = s.dealer_version
-        AND k.bake_version = s.bake_version AND k.motion_id = i.motion_id AND k.motion_version = i.motion_version
-      LEFT JOIN filer f ON f.motion_id = i.motion_id AND f.motion_version = i.motion_version
-      WHERE i.schedule_id = s.schedule_id AND i.schedule_version = s.schedule_version AND i.choice <> 'bortvald'
-    ), '[]'::jsonb)
+    'rorelser', ${schemaraderna(`jsonb_build_object('handling', i.action, 'mal', ${MALET}, 'lage', CASE
+        WHEN k.motion_id IS NULL THEN 'obakad' WHEN f.store IS NULL THEN 'borta' WHEN f.store <> 'public' THEN 'privat' ELSE 'klar' END)`)}
   ) END AS docka`;
 
 /**
@@ -252,9 +307,7 @@ async function taScenensDealerlas(tx: Tx, sceneId: string, version: number): Pro
  * bolaget får välja står alltid i en låst scen.
  */
 export async function lasScenunderlag(tx: Tx, sceneId: string, version: number, valtBord: string | null): Promise<Scenunderlag> {
-  const giltigt = UUID.test(sceneId) && (valtBord === null || UUID.test(valtBord))
-    && Number.isInteger(version) && version >= 1 && version <= STORSTA_VERSION;
-  if (!giltigt) throw new SakertFel('saknas', 404);
+  if (!harRattForm(sceneId, version, valtBord)) throw new SakertFel('saknas', 404);
   if (tx.lage === 'skriv') await taScenensDealerlas(tx, sceneId, version);
   const { rows: [rad] } = await tx.query<Underlagsrad>(
     `SELECT ${SCENRAD}, ${rattigheten('s')} AS rattighet, ${DOCKAN}, ${hogstaGodkanda(`AND v.version > s.version ${EJ_SPARRAD}`)} AS nyare,

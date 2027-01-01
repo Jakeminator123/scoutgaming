@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { Databaspool, Rad } from '@scout/grund-databas';
 import { MATT } from '@scout/innehall-bord/matt';
 import { ID, NU } from '@scout/prov-fixtur';
-import type { Bordsscen } from '../format.ts';
+import type { Scenrorelse, Spelscen } from '../format.ts';
 import { lasAllaScener, lasBolagsval, lasPublikScen, lasScenval } from '../lagring.ts';
 import {
   adress, BAKGRUND, baraPublikt, bordet, FILMDEALER, granska, kopiera, laggIn, laggInFilm, medScener, nyFil, nyScen, nyScenversion, nyttId, PLACERING, raden,
@@ -13,8 +13,20 @@ import {
 
 const { scen1, scen2 } = ID.scener;
 
+/** Fixturens två rörelser, bakade för dockan. Alla ankare har samma namn och version, så de får samma nummer. */
+function rorelserna(nr: 1 | 2): readonly Scenrorelse[] {
+  const vila = { namn: 'vila', version: '1' };
+  const lika = { kravs: true, fran: vila, till: vila, val: 'forval', hurOfta: null, slutord: null, stamning: null, styrs: false } as const;
+  return [
+    { ...lika, handling: 'vila', mal: {}, rutor: 90, fil: `/blob/prov/dealer-${nr}/vila.glb` },
+    { ...lika, handling: 'ge-kort', mal: { plats: 1, hand: 1, kort: 1 }, rutor: 45, fil: `/blob/prov/dealer-${nr}/kort-1.glb` },
+  ];
+}
+/** Det som en film och en stillbild har i stället för dockans filer och rörelser. */
+const UTAN_DOCKA = { filer: { bord: null, dockaTelefon: null }, rorelser: [] };
+
 /** Det en version av fixturens scen ska ge. Id:na läses ur raden, och allt annat står här. */
-async function vantad(pool: Databaspool, sceneId: string, version: number, nr: 1 | 2, bakgrund: 1 | 2): Promise<Bordsscen> {
+async function vantad(pool: Databaspool, sceneId: string, version: number, nr: 1 | 2, bakgrund: 1 | 2): Promise<Spelscen> {
   const rad = await raden(pool, 'studio.scene_versions', `scene_id = '${sceneId}' AND version = ${version}`);
   const stol = await raden(pool, 'studio.table_props', "kind = 'stol'");
   return {
@@ -28,6 +40,8 @@ async function vantad(pool: Databaspool, sceneId: string, version: number, nr: 1
     slask: { id: String(rad.discard_id), namn: 'Slask 1', slag: 'slask', form: MATT.form },
     stol: { id: String(stol.id), namn: 'Stol 1', slag: 'stol', form: MATT.form },
     stillbild: `/public/prov/scen-${nr}.webp`,
+    filer: { bord: null, dockaTelefon: `/blob/prov/dealer-${nr}/telefon.glb` },
+    rorelser: rorelserna(nr),
   };
 }
 
@@ -47,8 +61,10 @@ test('en stillbild och en film går att läsa, och bär inget av dockan', async 
   await nyScenversion(pool, scen1, 3, SOM_STILLBILD);
   // En riggversion som ligger kvar på en film följer inte med ut.
   await nyScenversion(pool, scen1, 4, { ...somFilm(7), placement: { ...PLACERING, riggversion: 'rigg-1' } });
-  assert.deepEqual(await lasPublikScen(webb, scen1, 3, adress), { ...fixturens, version: 3, dealer: { slag: 'stillbild' } });
-  assert.deepEqual(await lasPublikScen(webb, scen1, 4, adress), { ...fixturens, version: 4, dealer: { slag: 'film', filmdealer: FILMDEALER, version: 7 } });
+  assert.deepEqual(await lasPublikScen(webb, scen1, 3, adress), { ...fixturens, ...UTAN_DOCKA, version: 3, dealer: { slag: 'stillbild' } });
+  assert.deepEqual(await lasPublikScen(webb, scen1, 4, adress), {
+    ...fixturens, ...UTAN_DOCKA, version: 4, dealer: { slag: 'film', filmdealer: FILMDEALER, version: 7 },
+  });
 });
 
 test('varje slag av bakgrund följer med hel', async (t) => {

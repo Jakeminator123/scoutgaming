@@ -169,7 +169,8 @@ BEGIN
     ON studio.dealer_versions TO dealerworker;
   GRANT SELECT (id, slug, label, status) ON studio.dealers TO webb;
   GRANT SELECT (dealer_id, version, review) ON studio.dealer_versions TO webb;
-  GRANT SELECT (motion_id, version, rights) ON studio.motion_versions TO webb;
+  GRANT SELECT (motion_id, version, rights, start_anchor, start_anchor_version, end_anchor, end_anchor_version, frames)
+    ON studio.motion_versions TO webb;
   GRANT SELECT ON studio.motions, studio.motion_bakes, studio.motion_schedules, studio.motion_schedule_items TO webb;
 
   -- Bord, bakgrunder och scener. En scenversion kan bara läggas till.
