@@ -457,12 +457,13 @@ Webbläsaren frågar, servern avgör. `Filmottagning` används av varje steg som
 | `POST /api/filer/tillstand` | `innehall.skriva` | Prövar slag, typ, storlek och person. Svarar med en adress som gäller den filen i 15 minuter |
 | `PUT` till adressen | Signaturen i adressen, eller nyckeln i huvudena | Webbläsaren skickar filen direkt till lagret, med huvudena ur svaret |
 | `POST /api/filer/[tillstand]/klar`, med `{}` eller `Klarfraga` | `innehall.skriva` | Läser hela filen, räknar avtrycket och registrerar den. Först då är den klar. Samma fråga igen ger samma fil. Med ett bevis sparas också personens ja, i samma transaktion |
-| `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en rörelse, ett filmklipp eller en persons fil, också i delar |
+| `GET /api/fil/[id]` | `innehall.lasa` | Lämnar ut en docka, en uppladdad rörelse, ett filmklipp eller en persons fil, också i delar |
 
 - **På en sida:** `<Filmottagning slag rubrik personer onKlar />` i en fil med `'use client'`, se `1-input/bevis.tsx`. `onKlar` ropas en gång, efter serverns ja. Med tom lista i `personer` går bara *Nej* att skicka. På ett steg som inte är byggt läggs den som barn till `Stegsida`, och hamnar före *Förra* och *Nästa*.
 - **Resten är frivilligt.** `sort` byter ut orden om filens sort, på en sida som tar emot färre än slaget. `prova(fil)` ger en mening som stoppar filen före uppladdningen, eller `null`. Den kan i stället ge `{ nekad, svar }`: då ritas svaret i rutan, också när filen duger. `person` är id:t på den som filen hör till: då ställs frågan aldrig. `knapp` och `utanPerson` byter ord, `mer` ritas före knappen, och `fore` kan stoppa trycket. `textversion` följer bara med ett bevis.
 - **Slag och typer** står i `TILLATNA` i `filrutter.ts`: en rad per slag, med tak 250 MB. Ett nytt slag är en ny rad. Ska det gå att hämta läggs det också i `SLAPPS_UT` i `app/api/filregler.ts`.
 - **En fil som inte får lämnas ut** ger alltid samma `saknas`: okänt id, fel form, fel slag, begärd bort, utanför det privata lagret, eller en person som inte är aktiv. Den som saknar rätten får sitt nej innan filen slås upp.
+- **Av slaget `rorelser` lämnas bara typerna i `TILLATNA` ut,** så [rörelsepaketets](../../innehall/rorelser/LAS-MIG.md#paketet-i-det-privata-lagret) spår och filmer, som har samma slag, ger samma `saknas` som ett okänt id. Regeln sitter i `lasUtlamnad`, och varje rutt som lämnar ut en fil ska läsa den där.
 - **Personens läge läses ur filens id,** med `lasFilensPersonlage` i `innehall/personer/lagring`. Den ser också en fil utan eget märke, som står i personens underlag, är beviset eller hör till dealern. När raderingen har börjat ger en sådan fil samma `saknas`.
 - **Fel är koder.** Ett filnamn, ett personnamn eller en adress står aldrig i ett svar eller i loggen.
 - **En ny rutt** är `route.ts` med `export const METOD = skyddad(ruttapp(), …)` och `rutt.ts` med samma skydd. `prov/rutter.test.ts` jämför dem.
