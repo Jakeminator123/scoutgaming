@@ -344,7 +344,7 @@ Grinden, personens ja och filernas person prövas i samma transaktion som sparar
 - **`saknas` är inte ett bevis** för att inget köptes. Beställningen kan komma fram senare.
 - **Också ett nej prövas med `leta`.** Leverantören kan ha tagit emot beställningen och ändå svarat med ett fel. Finns den där är köpet skickat med sitt nummer. Går det inte att fråga blir köpet oklart.
 - **Ett nej till en beställning med filer blir aldrig säkert.** `{ svar: 'nekad', ingetKvar: true }` svaras bara när leverantören har sagt nej, har svarat att den inte har vår referens och inte kan ha kvar något av underlaget. Har den fått en fil går det sista inte att veta. Raderingen av en person frågar aldrig leverantören om ett nekat köp.
-- **Ett belopp som inte går att läsa är ett fel,** aldrig 0. Krediter är hela tal, och klienten räknar inga belopp.
+- **Ett belopp som inte går att läsa blir aldrig 0.** På ett lyckat köp är det ett fel. På ett misslyckat är det `krediter: null`. Bara tjänstens eget ord för misslyckat räknas, i ett svar 200 med köpets nummer: ett uteblivet svar, 408, 425, 429 och 5xx är en ny fråga, vad som än står i svaret. Krediter är hela tal, och klienten räknar inga belopp.
 - **Ett fel bär bara koden,** aldrig leverantörens text, numret eller referensen.
 
 ## Köpet av vyer och yta
@@ -369,18 +369,19 @@ Krediterna är lästa i games och står inte i koden. De läses om hos tjänsten
 - **Inget köps om.** Tar tiden slut (30 och 60 minuter), stoppas jobbet eller faller något efter köpet, står köpet kvar som skickat med sitt nummer. `hamtaKopet` hämtar det då från ett `red-ut-kop`, med köpets egen payload. Den avslutar köpet i `las`, för ett `red-ut-kop` måste göra det före `klart`.
 - **En bild duger** när den går att läsa till slutet som PNG, JPEG eller WebP, inte rör sig, har minst 32 punkter på varje sida, högst 40 megapixel och högst 20 MB. Två lika bilder duger inte.
 - **En yta duger** när filen är en hel GLB med bara trianglar och minst en färgbild, utan skelett och klipp, och högst 250 MB.
-- **Ett köp utan fil är ändå klart.** Jobbet lyckas, köpet är misslyckat med beloppet som drogs, och framsteget är `{ steg, tal: { krediter } }`. Skärmen gör meningen:
+- **Ett köp utan fil är ändå klart.** Jobbet lyckas, köpet är misslyckat med beloppet som drogs, och framsteget är `{ steg, tal: { krediter } }`. Är beloppet okänt sparas null på köpet, det räknas med högsta priset i 24 timmar, och `tal` är tomt. Skärmen gör meningen:
 
 | Steg | Betyder |
 |---|---|
 | `misslyckades` | Tjänsten kunde inte göra det |
+| `misslyckades-okant-belopp` | Tjänsten kunde inte göra det och sa inte vad det kostade. Visa aldrig 0 |
 | `duger-inte` | Det som kom hem var trasigt, för stort eller för få. Inget är sparat |
 | `sparas-inte` | Personen raderas. Inget är sparat i bygget. Köpet är avslutat, men raderingen väntar tills tjänsten har raderat sitt och beviset står på köpet. Den koden finns inte än (6.8-2) |
 | `over-priset` | Filerna är sparade, men tjänsten drog mer än det högsta priset som godkändes |
 
 - **Drogs mer än det högsta priset** står skillnaden i `tal.over`, vilket av stegen det än är. Det verkliga beloppet sparas på köpet och räknas mot dygnets tak. Köpet är redan gjort, så det går inte att neka.
 - **Annars är steget** `vantar`, `hamtar` eller `sparar`, utan tal.
-- **Koderna:** `leverantor` är också ett belopp som inte går att läsa. Det blir aldrig 0: köpet står öppet och räknas med högsta priset. `samtycke` efter köpet betyder att ja:et till att bygga saknar sin bevisfil. Också då står köpet kvar.
+- **Koderna:** `leverantor` är också ett lyckat köp med ett belopp som inte går att läsa. Det blir aldrig 0: köpet står öppet och räknas med högsta priset. `samtycke` efter köpet betyder att ja:et till att bygga saknar sin bevisfil. Också då står köpet kvar.
 - **Stängs grinden medan tjänsten arbetar** hämtas inget hem om en person. Jobbet slutar med `leverantor`, och köpet står kvar med sitt nummer tills grinden är öppen igen. Raderas personen avslutas köpet ändå.
 - **Ett återkallat ja till leverantören** stoppar nya köp, men det som redan är köpt hämtas hem. Det som ligger kvar hos tjänsten tas bort med klientens `radera`.
 - **Filernas rader skrivs före `las`, i en egen kort transaktion,** av samma skäl som i `las-tagning`. Skriv aldrig något annat där.

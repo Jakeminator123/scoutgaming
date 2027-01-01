@@ -6,7 +6,7 @@ import { setTimeout as vanta } from 'node:timers/promises';
 import { crc32 } from 'node:zlib';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { transaktion } from '@scout/grund-databas';
-import { type Felkod, type Koder, kopLage, lasKop, redUt } from '@scout/grund-jobb';
+import { type Felkod, JobbFel, type Koder, kopLage, lasKop, redUt } from '@scout/grund-jobb';
 import { lasBygge, stangBygge } from '@scout/innehall-dockor/lagring';
 import { draTillbaka, lamnaSamtycke } from '@scout/innehall-personer/lagring';
 import { ID, sparraNat } from '@scout/prov-fixtur';
@@ -531,6 +531,104 @@ fall('filer som inte duger och ett misslyckat försök ger ett besked och ett av
     assert.deepEqual([await v.slutet(jobb), await v.hemma(bygge)], [['succeeded', uppgift, STEG[steg].krediter], v.ratt(steg)], steg);
   }
   assert.equal(v.tjanst.fragor('bestall'), trasiga.length + 3);
+});
+
+/** Framsteget när tjänsten säger misslyckat utan ett belopp som går att läsa. Inget tal, så att inget kan visas som 0. */
+const OKANT_BELOPP = { steg: 'misslyckades-okant-belopp', tal: {} };
+
+fall('säger tjänsten misslyckat utan ett läsbart belopp avslutas köpet direkt med okänt belopp, aldrig 0, och räknas med högsta priset', {}, async (v) => {
+  void v.slinga(v.koder).kor();
+  let nr = 300;
+  const byggen = await v.byggPerSteg();
+  for (const steg of ALLA) for (const [status, krediter] of [['FAILED', undefined], ['CANCELED', '12'], ['FAILED', -1]] as const) {
+    const vad = `${steg} ${status} ${krediter}`;
+    v.styrning.egna = { [steg]: { status, krediter } };
+    const [anvant, filer, fragor] = [await v.anvant(), await v.personfiler(), v.tjanst.fragor('hamta')];
+    const { jobb, bygge } = await v.kop((nr += 1), steg, { bygge: byggen[steg] });
+    assert.deepEqual((await v.utfall(jobb)).slice(0, 2), ['succeeded', null], vad);
+    assert.deepEqual((await jobbraden(v.admin, jobb)).framsteg, OKANT_BELOPP, vad);
+    assert.deepEqual(await v.slutet(jobb), ['failed', await v.uppgiften(jobb), null], vad);
+    // Den första frågan kom medan tjänsten arbetade. Det första svaret om misslyckat räcker.
+    assert.equal(v.tjanst.fragor('hamta') - fragor, 2, vad);
+    assert.equal((await v.anvant()) - anvant, STEG[steg].krediter + MARGINAL, vad);
+    assert.deepEqual([await v.hemma(bygge), await v.personfiler()], [[], filer], vad);
+  }
+
+  // Raderingen av personen kräver att köpet avslutas, också när grinden är stängd.
+  v.styrning.egna = { front: { status: 'FAILED', krediter: undefined } };
+  v.styrning.arbetar = true;
+  const personId = await v.person(211, ['bygga-och-visa', 'leverantor']);
+  const fore = v.tjanst.bestallningar().length;
+  const { jobb } = await v.kop((nr += 1), 'front', { personId });
+  await v.tillsBestalld(fore);
+  const { rows } = await v.admin.query<{ label: string }>('SELECT label FROM studio.persons WHERE id = $1', [personId]);
+  await borjaRaderingen(v.studio, personId, rows[0]!.label);
+  v.oppna(false);
+  v.styrning.arbetar = false;
+  assert.deepEqual(await v.utfall(jobb), ['succeeded', null, OKANT_BELOPP.steg]);
+  assert.deepEqual(await v.slutet(jobb), ['failed', await v.uppgiften(jobb), null]);
+  assert.equal(v.tjanst.fragor('bestall'), 10);
+});
+
+fall('ett tappat svar och ett avbrott före avslutet: red-ut-kop avslutar ett misslyckat köp med okänt belopp en gång, utan ett andra köp', {}, async (v) => {
+  const sluttid = async (db: Pick<typeof v.admin, 'query'>, jobb: string): Promise<Date | null> =>
+    (await db.query<{ slut: Date | null }>('SELECT finished_at AS slut FROM studio.purchases WHERE job_id = $1', [jobb])).rows[0]!.slut;
+  /** Köpets jobb dör när svaret om misslyckat är hämtat men inget är avslutat. */
+  const dor = (kod: Jobbkod): Jobbkod => async (val) => {
+    await kod(val);
+    throw new Jobbstopp('lagring');
+  };
+  let kopet = '';
+  let gang = 0;
+  let forsta: Date | null = null;
+  /** Varannan gång dör den i transaktionen efter avslutet. Varannan får den samma svar två gånger och avslutar båda gångerna. */
+  const redar: Jobbkod = async (val) => {
+    const hamta = async () => {
+      const svar = await v.koder['red-ut-kop']!(val);
+      assert.ok(svar.lage === 'klart' && svar.las);
+      return svar.las;
+    };
+    const dorEfter = (gang += 1) % 2 === 1;
+    const avslut = [await hamta(), await hamta()];
+    return {
+      lage: 'klart',
+      async las(tx) {
+        await avslut[0]!(tx);
+        forsta = await sluttid(tx, kopet);
+        assert.ok(forsta, 'köpet är avslutat i transaktionen');
+        if (dorEfter) throw new Jobbstopp('databas');
+        // Nästa avslut har en senare klocka, så att en ny sluttid hade synts.
+        await vanta(20);
+        await avslut[1]!(tx);
+      },
+    };
+  };
+  void v.slinga({ 'kopa-vyer': dor(v.koder['kopa-vyer']!), 'kopa-yta': dor(v.koder['kopa-yta']!), 'red-ut-kop': redar }).kor();
+
+  for (const [nr, steg] of ALLA.entries()) {
+    v.styrning.egna = { [steg]: { status: 'FAILED', krediter: undefined } };
+    v.tjanst.styr('bestall', { satt: 'tappa' });
+    const fore = await v.anvant();
+    const { jobb, bygge } = await v.kop(301 + nr, steg);
+    kopet = jobb;
+    assert.deepEqual((await v.utfall(jobb)).slice(0, 2), ['failed', 'lagring'], steg);
+    const uppgift = await v.uppgiften(jobb);
+    const oppet = async (): Promise<void> => {
+      assert.deepEqual([await v.slutet(jobb), await sluttid(v.admin, jobb)], [['submitted', uppgift, null], null], steg);
+      assert.equal((await v.anvant()) - fore, STEG[steg].krediter + MARGINAL, `${steg}: räknas med högsta priset`);
+    };
+    await oppet();
+
+    assert.deepEqual(await v.utfall(await v.bedRedaUt(jobb)), ['failed', 'databas', 'vantar'], steg);
+    await oppet();
+
+    assert.deepEqual(await v.utfall(await v.bedRedaUt(jobb)), ['succeeded', null, OKANT_BELOPP.steg], steg);
+    assert.deepEqual([await v.slutet(jobb), await v.hemma(bygge)], [['failed', uppgift, null], []], steg);
+    assert.deepEqual(await sluttid(v.admin, jobb), forsta, `${steg}: den första sluttiden står kvar`);
+    assert.equal((await v.anvant()) - fore, STEG[steg].krediter + MARGINAL, steg);
+    await assert.rejects(v.bedRedaUt(jobb), (fel) => fel instanceof JobbFel && fel.kod === 'saknas', steg);
+  }
+  assert.deepEqual([v.tjanst.fragor('bestall'), v.tjanst.bestallningar().length], [3, 3]);
 });
 
 /** En textrad i en PNG, som ett bildprogram skriver den. Den läggs efter bildens huvud, som alltid är 33 byte. */
