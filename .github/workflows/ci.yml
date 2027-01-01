@@ -202,8 +202,8 @@ jobs:
       - run: npm ci
       - run: node verktyg/prov.ts prov/klick/startat/bordet --del 2/2
 
-  # Resten av webbläsarproven, och de två filerna som bygger webben och startar sin egen databas: start och spelaren.
-  # Fyra jobb med var fjärde fil. De två är längst och hamnar i var sitt jobb.
+  # Resten av webbläsarproven, och de tre filerna som bygger webben och startar sin egen databas: spelaren, spelarens-rundor
+  # och start. Fem jobb med var femte fil. De tre är längst och hamnar i var sitt jobb.
   klick-sidan-1:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-1')
@@ -217,7 +217,7 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 1/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 1/5
 
   klick-sidan-2:
     needs: plan
@@ -232,7 +232,7 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 2/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 2/5
 
   klick-sidan-3:
     needs: plan
@@ -247,7 +247,7 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 3/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 3/5
 
   klick-sidan-4:
     needs: plan
@@ -262,7 +262,22 @@ jobs:
         with:
           node-version-file: package.json
       - run: npm ci
-      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 4/4
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 4/5
+
+  klick-sidan-5:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobb), 'klick-sidan-5')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - run: npm ci
+      - run: node verktyg/prov.ts prov/klick/startat/sidan --del 5/5
 
   # Studions klickprov: studion i Chrome, och dess rutter mot en databas. Egna jobb, så att proven inte delar maskinen med provsidans
   # scener. Två jobb, för båda filerna som startar allt ryms inte i ett: den grå studion i det andra, och resten av studion i det första.
@@ -344,7 +359,7 @@ jobs:
   # samma commit, och den är provad ihop med den andra grenens kod.
   slut:
     name: CI
-    needs: [plan, kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet-1, klick-bordet-2, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-studion-1, klick-studion-2, klick-film, spelserver]
+    needs: [plan, kod, bygg, databas-1, databas-2, databas-3, databas-4, klick-bordet-1, klick-bordet-2, klick-sidan-1, klick-sidan-2, klick-sidan-3, klick-sidan-4, klick-sidan-5, klick-studion-1, klick-studion-2, klick-film, spelserver]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

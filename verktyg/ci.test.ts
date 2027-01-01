@@ -271,8 +271,14 @@ test('två provfiler som startar allt hamnar aldrig i samma klickjobb', () => {
   for (const { id, startar } of STARTAR_ALLT) {
     assert.equal(startar.length, 1, `${id} kör ${startar.join(' och ')}. Byt namn på en av dem, så att de står bredvid varandra i bokstavsordning.`);
   }
-  // Hittas inte de fyra som finns i dag prövar provet ingenting.
-  assert.ok(STARTAR_ALLT.length >= 4);
+});
+
+// Filerna letas upp i mappen, inte i jobben: en startfil som inget jobb kör finns annars inte med i provet ovan. Talet fäller en
+// startfil som tas bort eller slås ihop med en annan, och ett prov som inte längre hittar dem.
+test('varje provfil som startar allt har ett eget klickjobb, och de är fem', () => {
+  const alla = hittaProv(REPOT, 'prov/klick/startat').filer.filter((fil) => startarAllt(fil));
+  assert.deepEqual(STARTAR_ALLT.flatMap(({ startar }) => startar).sort(), alla, 'Varje startfil ska köras av ett jobb i verktyg/ciplan.ts.');
+  assert.equal(alla.length, 5, `${alla.join(', ')}. En ny startfil kostar omkring en minut till i CI: ändra talet här och skriv in filen i prov/klick/LAS-MIG.md.`);
 });
 
 // Budgeten ur nystart/etapp-6/plan-6-1.md, avsnitt 6. Den prövas mot tiderna som är mätta i CI, aldrig mot klockan: en långsam maskin
