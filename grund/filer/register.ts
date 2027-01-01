@@ -100,3 +100,21 @@ export async function lasFil(db: Las, id: string): Promise<Fil> {
   if (!rows[0]) throw new FilFel('saknas');
   return tillFil(rows[0]);
 }
+
+/** Varje rad blir ett anrop till leverantören hos den som prövar dem. Tjugo räcker för att se att lagret är fel, och håller starten kort. */
+const FLEST_NYASTE = 20;
+
+/**
+ * De senast registrerade filerna i det privata lagret, nyast först, utan dem som är begärda bort. Läser bara registret och
+ * frågar aldrig leverantören. Ett antal som inte är ett heltal från 1 till 20 ger felformad.
+ */
+export async function nyastePrivata(db: Las, antal: number): Promise<readonly Fil[]> {
+  if (!Number.isSafeInteger(antal) || antal < 1 || antal > FLEST_NYASTE) throw new FilFel('felformad');
+  const { rows } = await db.query<Filrad>(
+    `SELECT ${KOLUMNER} FROM studio.assets
+     WHERE store = 'blob' AND delete_requested_at IS NULL AND deleted_at IS NULL
+     ORDER BY created_at DESC, id LIMIT $1`,
+    [antal],
+  );
+  return rows.map(tillFil);
+}
