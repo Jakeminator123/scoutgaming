@@ -240,6 +240,18 @@ export async function sparaDockversion(tx: Tx, docka: {
   return 'ny';
 }
 
+/**
+ * Rör sig inte ögonen eller munnen hos versionen? Ett SQL-villkor, där `v` är raden i dealer_versions. Ingen kolumn säger det, men
+ * mottagningens svar står i jobbets sista framsteg. Bristen sitter i den tunga filen, så den följer med till varje version ur samma
+ * källa. Det senaste svaret gäller. En version som ingen mottagning har svarat om har ingen känd brist.
+ */
+const STEL = `coalesce((
+  SELECT b.progress #>> '{tal,ogonMun}' = '1' FROM studio.dealer_versions w
+  JOIN studio.jobs b ON b.kind = 'ta-emot-docka' AND b.status = 'succeeded' AND starts_with(b.target_key, 'dealer/' || w.dealer_id || '/fil/')
+    AND b.progress ->> 'steg' = 'klar' AND b.progress #>> '{tal,version}' = w.version::text
+  WHERE w.dealer_id = v.dealer_id AND w.source_asset_id = v.source_asset_id ORDER BY b.created_at DESC, b.id DESC LIMIT 1
+), false)`;
+
 /** En docka som är prövad och gjord lätt. Alla tre filerna ligger i registret. */
 export type Mottagning = {
   readonly dealerId: string; readonly kalla: string; readonly dator: string; readonly telefon: string;
@@ -696,7 +708,8 @@ export async function laggTillBakad(tx: Tx, val: Dockversion & { rorelser: reado
 
 /**
  * Läget för listans rörelser hos en version av dockan, i listans ordning. Null när versionen inte finns. `kanGoras` är falskt utan
- * den tunga filen, för en underkänd version, en dealer ur bruk och en person som raderas. `jobb` är det senaste för versionen.
+ * den tunga filen, för en docka vars ögon eller mun inte rör sig, en underkänd version, en dealer ur bruk och en person som raderas.
+ * `jobb` är det senaste för versionen.
  */
 export async function lasRorelselage(db: Las, val: Dockversion & { lista: readonly Listrorelse[] }): Promise<{
   bakning: number | null; klara: readonly string[]; saknas: readonly string[]; kanGoras: boolean; jobb: { id: string; gar: boolean } | null;
@@ -706,7 +719,7 @@ export async function lasRorelselage(db: Las, val: Dockversion & { lista: readon
   const [rad] = await fraga<{ kanGoras: boolean; jobb: string | null; gar: boolean | null }>(
     db,
     `SELECT v.source_asset_id IS NOT NULL AND a.delete_requested_at IS NULL AND v.review <> 'rejected' AND d.status <> 'retired'
-      AND (d.person_id IS NULL OR p.status = 'active') AS "kanGoras", j.id AS jobb, j.status IN ('queued', 'running') AS gar
+      AND (d.person_id IS NULL OR p.status = 'active') AND NOT ${STEL} AS "kanGoras", j.id AS jobb, j.status IN ('queued', 'running') AS gar
     FROM studio.dealer_versions v JOIN studio.dealers d ON d.id = v.dealer_id
     LEFT JOIN studio.persons p ON p.id = d.person_id LEFT JOIN studio.assets a ON a.id = v.source_asset_id
     LEFT JOIN LATERAL (
@@ -891,13 +904,14 @@ type Medgrind = Granskat & { personfilerOppna: boolean; nu: Date };
 
 const LAGEN = { pending: 'vantar', approved: 'godkand', rejected: 'underkand' } as const;
 type Provet = NonNullable<Granskning['rorelser']>;
-type Versionsrad = { version: number; review: keyof typeof LAGEN; av: string | null; nar: Date | null };
+/** `stel`: ögonen eller munnen rör sig inte, så dockan går bara att titta på. */
+type Versionsrad = { version: number; review: keyof typeof LAGEN; av: string | null; nar: Date | null; stel: boolean };
 
 async function lasSenaste(db: Las, dealerId: string): Promise<Versionsrad | null> {
   const [rad] = await fraga<Versionsrad>(
     db,
-    `SELECT version, review, reviewed_by AS av, reviewed_at AS nar FROM studio.dealer_versions
-    WHERE dealer_id = $1 ORDER BY version DESC LIMIT 1`,
+    `SELECT v.version, v.review, v.reviewed_by AS av, v.reviewed_at AS nar, ${STEL} AS stel FROM studio.dealer_versions v
+    WHERE v.dealer_id = $1 ORDER BY v.version DESC LIMIT 1`,
     [dealerId],
   );
   return rad ?? null;
@@ -945,7 +959,7 @@ async function lasBockar(db: Las, dealerId: string, version: number, provet: Pro
 
 /**
  * Den senaste versionen av dockan, med provets rörelser och bockarna för just den. null när det inte finns någon version, och för
- * en dealer som inte är med i `lasDockor`.
+ * en dealer som inte är med i `lasDockor`. Rör sig inte ögonen eller munnen är `rorelser` null, också när rörelserna är bakade.
  */
 export async function lasGranskning(db: Las, dealerId: string): Promise<Granskning | null> {
   krav(arId(dealerId));
@@ -957,8 +971,8 @@ export async function lasGranskning(db: Las, dealerId: string): Promise<Granskni
   );
   const senaste = docka.length > 0 ? await lasSenaste(db, dealerId) : null;
   if (!senaste) return null;
-  const { version, review, av, nar } = senaste;
-  const rorelser = await lasProvet(db, dealerId, version);
+  const { version, review, av, nar, stel } = senaste;
+  const rorelser = stel ? null : await lasProvet(db, dealerId, version);
   return {
     version,
     lage: LAGEN[review],
@@ -969,14 +983,17 @@ export async function lasGranskning(db: Las, dealerId: string): Promise<Granskni
 }
 
 /** Kräver dealerns lås, så att ingen hinner spara en ny version efteråt. En äldre version, och en dealer ur bruk, ger inaktuell. */
-async function kravSenaste(tx: Tx, { dealerId, version }: Granskat, status: Dealerrad['status']): Promise<Versionsrad['review']> {
+async function kravSenaste(tx: Tx, { dealerId, version }: Granskat, status: Dealerrad['status']): Promise<Versionsrad> {
   const senaste = await lasSenaste(tx, dealerId);
   if (!senaste || version > senaste.version) throw new SakertFel('saknas', 404);
   if (version < senaste.version || status === 'retired') throw new SakertFel('inaktuell', 409);
-  return senaste.review;
+  return senaste;
 }
 
-/** Det som en bock och ett godkännande har gemensamt: låsen, grinden, personens ja, den senaste versionen och ett prov som går att spela. */
+/**
+ * Det som en bock och ett godkännande har gemensamt: låsen, grinden, personens ja, den senaste versionen, ögon och mun som rör sig
+ * och ett prov som går att spela.
+ */
 async function kravGranskbar(tx: Tx, val: Medgrind): Promise<{ review: 'pending' | 'approved'; provet: Provet }> {
   const { dealerId, version, av, personfilerOppna, nu } = val;
   krav([dealerId, av].every(arId) && heltal(version, 1));
@@ -985,16 +1002,17 @@ async function kravGranskbar(tx: Tx, val: Medgrind): Promise<{ review: 'pending'
     if (personfilerOppna !== true) throw new SakertFel('nekad', 403);
     await kravPerson(tx, { personId: person, andamal: 'bygga', nu });
   }
-  const review = await kravSenaste(tx, val, status);
+  const { review, stel } = await kravSenaste(tx, val, status);
   const provet = await lasProvet(tx, dealerId, version);
-  if (review === 'rejected' || provet === null) throw new SakertFel('inaktuell', 409);
+  if (review === 'rejected' || stel || provet === null) throw new SakertFel('inaktuell', 409);
   return { review, provet };
 }
 
 /**
  * Sätter en bock för en del av dealerns senaste version, som den ser ut med provets filer just nu. Den går aldrig att ta bort. Samma
- * bock en gång till ger `fanns`, och den förstas konto och tid står kvar. En underkänd eller äldre version, och en utan hela provet
- * bakat, ger inaktuell. Hos en dealer med en person ger en stängd grind nekad, och utan personens ja blir det samtycke_saknas.
+ * bock en gång till ger `fanns`, och den förstas konto och tid står kvar. En underkänd eller äldre version, en utan hela provet
+ * bakat och en vars ögon eller mun inte rör sig ger inaktuell. Hos en dealer med en person ger en stängd grind nekad, och utan
+ * personens ja blir det samtycke_saknas.
  */
 export async function sattBock(tx: Tx, val: Medgrind & { del: Dockdel }): Promise<'ny' | 'fanns'> {
   const { dealerId, version, av, del } = val;
@@ -1030,7 +1048,7 @@ export async function underkannDockversion(tx: Tx, val: Granskat): Promise<'ny' 
   const { dealerId, version, av } = val;
   krav([dealerId, av].every(arId) && heltal(version, 1));
   const { status } = await taDockansLas(tx, dealerId);
-  const review = await kravSenaste(tx, val, status);
+  const { review } = await kravSenaste(tx, val, status);
   if (review === 'approved') throw new SakertFel('inaktuell', 409);
   if (review === 'rejected') return 'fanns';
   await fraga(

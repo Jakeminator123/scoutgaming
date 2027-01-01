@@ -12,15 +12,20 @@ import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
 import { type BlobKlient, type Fil, filsokvag, registreraFil, skapaPrivatLager } from '@scout/grund-filer';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { hamta, type Jobbtyp, koa, type Koder } from '@scout/grund-jobb';
-import { type Docksvar, HANDPROFILER } from '@scout/innehall-dockor/format';
+import { MATT } from '@scout/innehall-bord/matt';
+import { bakmal } from '@scout/innehall-dockor/bakjobb';
+import { DOCKDELAR, type Docksvar, HANDPROFILER } from '@scout/innehall-dockor/format';
 import {
-  lasDealrarUtanPerson, lasDockor, lasGranskning, sattDealerperson, skapaDealer, sparaDockversion, underkannDockversion,
+  godkannGranskad, laggTillBakad, lasDealrarUtanPerson, lasDockkalla, lasDockor, lasGranskning, lasRorelselage, sattBock, sattDealerperson, skapaDealer,
+  sparaDockversion, taEmotDockversion, underkannDockversion,
 } from '@scout/innehall-dockor/lagring';
 import { docka, type Dokument } from '@scout/innehall-dockor/prov/docka';
 import { knytPerson, kravPerson, lamnaSamtycke } from '@scout/innehall-personer/lagring';
 import { lasBakning } from '@scout/innehall-rigg/bakfil';
 import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { sparfil } from '@scout/innehall-rorelser/paket/lagret';
+import { BORDETS_TIDER, FORSTA_RADERNA } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { frysSchema } from '@scout/innehall-rorelsescheman/lagring';
 import { provpaket } from '@scout/prov-klick/provpaket';
 import { nyPglite } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
@@ -37,6 +42,7 @@ import { LISTANS_FIL, PROVETS_RADER, rorelseId } from './provets-rorelser.ts';
 import { oppnaSparkalla } from './sparkalla.ts';
 import { laggInDealern, RIGG } from './startinnehall/dealern.ts';
 import { laggInRader } from './startinnehall/dockan.ts';
+import { SCHEMAT } from './startinnehall/dockscener.ts';
 import { skapaTaEmotDocka } from './ta-emot-docka.ts';
 
 const nyttId = (nr: number): string => `00000000-0000-4000-8000-000000000${nr}`;
@@ -104,7 +110,7 @@ async function varld(t: TestContext, { spar = SPAREN, rader = RADER }: { spar?: 
   };
 
   /** En fil som studion har tagit emot, i det privata lagret. */
-  const laggUpp = async (nr: number, slag: 'dockor' | 'personer', innehall: Uint8Array, contentType: string, personId: string | null): Promise<string> => {
+  const laggUpp = async (nr: number, slag: 'dockor' | 'personer' | 'rorelser', innehall: Uint8Array, contentType: string, personId: string | null): Promise<string> => {
     const [id, sha256] = [nyttId(nr), createHash('sha256').update(innehall).digest('hex')];
     const fil: Fil = { id, slag, store: 'blob', path: filsokvag(slag, id, sha256, contentType), sha256, bytes: innehall.byteLength, contentType, personId };
     await lokal.put(fil.path, Buffer.from(innehall), { access: 'private', contentType, nyckel: 'lokal', abortSignal: AbortSignal.timeout(30_000) });
@@ -409,6 +415,54 @@ test('en docka vars mun inte rör sig får en version utan rörelseprov, också 
   assert.deepEqual(svaret(await v.varv(await v.koa('latta-varianter', `dealer/${UTAN}/1`, { dealer: UTAN, version: 1 }, false))), klar(1));
   assert.deepEqual([await v.bakade(UTAN), (await v.nyaFiler()).map(({ slag }) => slag)], [[], ['dockor']]);
   assert.deepEqual([(await lasGranskning(v.studio, UTAN))?.version, (await lasGranskning(v.studio, UTAN))?.rorelser], [1, null]);
+});
+
+test('en docka vars mun inte rör sig går varken att bocka eller godkänna, inte heller när rörelserna är bakade', async (t) => {
+  // Listan som baka-rorelser gör: provets fem och vilan på stället, som varje schema har. Den sista har inget spår i lagret.
+  const pa = FORSTA_RADERNA.find(({ handling, fran, till }) => handling === 'vila' && fran.namn === 'A1' && till.namn === 'A1')!;
+  const listan = [...RADER, { rad: pa, handbyte: null }];
+  const v = await varld(t, { rader: listan });
+  await v.iStudion((tx) => frysSchema(tx, {
+    ...SCHEMAT, namn: 'Provlistan', bordsform: MATT.form, tider: BORDETS_TIDER, rader: listan.map(({ rad }) => ({ rad, rorelse: { id: rorelseId(rad), version: 1 } })),
+  }));
+  const fil = await v.laggUpp(748, 'dockor', STEL_MUN, GLB, null);
+  assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', `dealer/${UTAN}/fil/${fil}`, { handprofil: null }, false))), klar(1, { ogonMun: 1, namnBort: 0 }));
+  const medgrind = (version: number) => ({ dealerId: UTAN, version, av: skapadAv, personfilerOppna: false, nu: new Date() });
+  const nekas = async (version: number, vad: string): Promise<void> => {
+    const svar = await lasGranskning(v.studio, UTAN);
+    assert.deepEqual([svar?.version, svar?.lage, svar?.rorelser, svar?.bockar], [version, 'vantar', null, []], vad);
+    for (const del of DOCKDELAR) await assert.rejects(v.iStudion((tx) => sattBock(tx, { ...medgrind(version), del })), { kod: 'inaktuell' }, `${vad}: ${del}`);
+    await assert.rejects(v.iStudion((tx) => godkannGranskad(tx, medgrind(version))), { kod: 'inaktuell' }, vad);
+  };
+  const kanGoras = async (version: number) => (await lasRorelselage(v.studio, { dealerId: UTAN, version, lista: [] }))?.kanGoras;
+
+  // Jobbet nekar direkt: inget nytt försök, och varken en fil eller en rad.
+  const uppgift = { dealer: UTAN, version: 1, rorelser: [] };
+  const { lage, fel } = await v.varv(await v.koa('baka-rorelser', bakmal(uppgift), uppgift, false));
+  assert.deepEqual([lage, fel, await v.bakade(UTAN), (await v.nyaFiler()).map(({ slag }) => slag)], ['failed', 'underlag', [], ['dockor']]);
+  assert.equal(await kanGoras(1), false);
+  await nekas(1, 'utan rörelser');
+
+  // Finns rörelserna ändå, som efter ett jobb ur en äldre kod, nekar servern själv. Det gäller också en ny version ur samma källa.
+  const kallan = (await lasDockkalla(v.studio, { dealerId: UTAN, version: 1 }))!;
+  const bakad = await v.laggUpp(749, 'rorelser', Buffer.from('en bakad rörelse'), 'application/gzip', null);
+  const bakaAnda = (version: number): Promise<unknown> => transaktion(v.db, (tx) => laggTillBakad(tx, {
+    dealerId: UTAN, version, rorelser: PROVETS_RADER.map((rad) => ({ id: rorelseId(rad), version: 1, filId: bakad, rad: kallan.rad })),
+  }));
+  await bakaAnda(1);
+  await nekas(1, 'med rörelser');
+  const { dator, telefon } = (await v.versioner(UTAN))[0]!;
+  const nasta = await transaktion(v.db, (tx) => taEmotDockversion(tx, { dealerId: UTAN, ...kallan, dator, telefon, rad: { ...kallan.rad, code_version: 'prov-2' } }));
+  assert.deepEqual(nasta, { version: 2, utfall: 'ny' });
+  await bakaAnda(2);
+  await nekas(2, 'en ny version ur samma källa');
+
+  // En hel docka hos samma dealer går samma väg hela vägen fram.
+  const hel = await v.laggUpp(750, 'dockor', docka(), GLB, null);
+  assert.deepEqual(svaret(await v.varv(await v.koa('ta-emot-docka', `dealer/${UTAN}/fil/${hel}`, { handprofil: null }, false))), klar(3, { ogonMun: 0, namnBort: 0 }));
+  assert.deepEqual([await kanGoras(2), await kanGoras(3)], [false, true]);
+  for (const del of DOCKDELAR) assert.equal(await v.iStudion((tx) => sattBock(tx, { ...medgrind(3), del })), 'ny');
+  assert.equal(await v.iStudion((tx) => godkannGranskad(tx, medgrind(3))), 'ny');
 });
 
 test('en docka som inte klarar en av provets rörelser nekas, och inget sparas', async (t) => {
