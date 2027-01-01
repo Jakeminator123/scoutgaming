@@ -11,7 +11,7 @@ import { tagning as ord } from '../../../../texter/tagning.ts';
 import { flyttaFokus } from './fokus.tsx';
 import type { Foljdrad } from './foljden.ts';
 import { Foljden } from './foljden-val.tsx';
-import { begarInlasning, type Inlasningsfel, provaFilmen, tagningsadress } from './inlasning.ts';
+import { begarInlasning, type Inlasningsfel, lasningsadress, provaFilmen } from './inlasning.ts';
 
 type Svar = Pick<Tagningsfraga, 'kort' | 'genererad'> & { foljd: readonly Foljdrad[] };
 const JA_NEJ = [{ varde: 'ja', namn: ord.ja }, { varde: 'nej', namn: ord.nej }] as const;
@@ -41,7 +41,7 @@ export function LaddaUpp({ dealer, person, filmer }: { dealer: string; person: s
       return;
     }
     flyttaFokus();
-    router.push(tagningsadress({ dealer, ...(utfall.jobb === null ? {} : { jobb: utfall.jobb }), ...(utfall.tagning === null ? {} : { tagning: utfall.tagning }) }));
+    router.push(lasningsadress(dealer, utfall));
   };
 
   useEffect(() => {

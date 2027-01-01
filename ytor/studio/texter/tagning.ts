@@ -128,7 +128,7 @@ export const tagning = {
   steget: ({ steg, tal: { klara = 0, alla = 0 } }: Framsteg): readonly string[] =>
     steg === 'hamtar' ? ['Hämtar filmen.'] : steg === 'laser' ? ['Läser bilderna i filmen.'] : steg === 'sparar' ? [`Sparar bilder ur filmen: ${klara} av ${alla}.`] : [],
   vantar: 'Filmen är uppladdad och läses av sig själv. Du kan stänga sidan och komma tillbaka.',
-  gickInte: 'Välj en annan film här nedanför, eller ladda upp samma film igen.',
+  gickInte: 'Försök igen, så läses samma film med samma svar. Du kan också välja en annan här nedanför.',
   dugerInte: 'Välj en annan film här nedanför, eller spara filmen på nytt och ladda upp den igen.',
 
   // Tagningen.

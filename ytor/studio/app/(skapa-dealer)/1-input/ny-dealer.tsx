@@ -4,6 +4,7 @@ import { Bilder, Film } from '@scout/visning-utseende/ikoner';
 import type { ComponentType, ReactNode } from 'react';
 import { nyDealer as ord } from '../../../texter/personer.ts';
 import { Filmdealer } from './filmdealer.tsx';
+import { TaEmot } from './ta-emot.tsx';
 
 /**
  * Ett sätt att få en ny dealer. Leveransen som bygger sättet skriver sin egen fil bredvid, med 'use client', och byter null på
@@ -22,7 +23,7 @@ export const SATTEN: readonly Satt[] = [
   // 6.7-1
   { id: 'fardig-figur', Ruta: null },
   // 6.3-3
-  { id: 'fardig-docka', Ruta: null },
+  { id: 'fardig-docka', Ruta: TaEmot },
   // 6.3-5
   { id: 'filmdealer', Ruta: Filmdealer },
 ];
