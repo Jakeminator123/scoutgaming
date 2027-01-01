@@ -9,6 +9,7 @@ import { lobby } from '../../texter/spelare/lobby.ts';
 import { andra as andraord } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
 import type { Forval, Kvarval, Valen } from './[bolag]/nytt/nytt.ts';
+import { skapaForsoksminne } from './forsoksminne.ts';
 import {
   andrat, andringsfel, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kvarvalen, lobbykort, NIVAER, nyttfel, REDO, skapaAndringsforsok, skapaSpelforsok,
   type Spelforsok, type Spelval,
@@ -37,10 +38,17 @@ const ANDRA: Egnaord = {
 
 type Gemensamt = { bolag: string; valuta: string; valen: Valen };
 
-/** Nytt spel. Allt är ifyllt från början. */
-export function Spelformular({ forval, ...p }: Gemensamt & { forval: Forval }) {
+/** Nytt spel. Allt är ifyllt från början. konto är den som är inloggad. */
+export function Spelformular({ forval, konto, ...p }: Gemensamt & { forval: Forval; konto: string }) {
   const [forst] = useState(() => forvalt(p.valen, forval));
-  return <Formular {...p} forst={forst} orden={NYTT} skapa={skapaSpelforsok} />;
+  return (
+    <Formular
+      {...p}
+      forst={forst}
+      orden={NYTT}
+      skapa={(forsoket) => skapaSpelforsok({ ...forsoket, minne: skapaForsoksminne({ konto, bolag: p.bolag }) })}
+    />
+  );
 }
 
 /** Ändra spel, ifyllt med det som spelet har nu. Adressen byts aldrig, så bilden på kortet är densamma vad spelet än heter. */

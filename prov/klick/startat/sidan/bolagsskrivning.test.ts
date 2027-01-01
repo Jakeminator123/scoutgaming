@@ -86,6 +86,16 @@ const { teamrader } = await webbens<{ teamrader(team: readonly Medlem[], jag: st
 type Andringssidan = { spel: { revision: number }; valen: object; nu: { bakgrund: string; bord: string; namn: string } };
 const { lasSpeletssida } = await webbens<{ lasSpeletssida(p: Lage<BolagsAktor> & Med): Promise<Andringssidan | null> }>('app/spelbolag/[bolag]/spel/[spel]/spelet.ts');
 const { andringskropp } = await webbens<{ andringskropp(val: object, valen: object, revision: number): object }>('app/spelbolag/spelval.ts');
+/** Nytt spel som webbläsaren får det, och formulärets tryck på Publicera. */
+type Nyttsidan = { valen: object; forval: object };
+type Nyttforsok = {
+  forvalt(valen: object, forval: object): object;
+  skapaSpelforsok(p: { visa(lage: object): void; ga(vag: string): void; minne: object; hamta: typeof fetch }): { publicera(p: { bolag: string; val: object; valen: object }): Promise<void> };
+};
+type Minnet = { skapaForsoksminne(p: { konto: string; bolag: string }, lagring: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): object };
+const { lasNyttSpelsidan } = await webbens<{ lasNyttSpelsidan(p: Lage<BolagsAktor>): Promise<Nyttsidan> }>('app/spelbolag/[bolag]/nytt/nytt.ts');
+const { forvalt, skapaSpelforsok } = await webbens<Nyttforsok>('app/spelbolag/spelval.ts');
+const { skapaForsoksminne } = await webbens<Minnet>('app/spelbolag/forsoksminne.ts');
 const { bjudInPersonal } = await webbens<Personalen>('app/chef/konton/personal/personalen.ts');
 
 const VAGAR = {
@@ -666,6 +676,51 @@ test('två samtidiga tryck på Publicera ger ett spel och samma svar, och nyckel
   ]) assert.deepEqual(await publicera({ ...nytt, ...byt }), [409, 'nyckel_anvand'], JSON.stringify(byt));
   assert.deepEqual(await publicera(nytt, 'bAdmin', 'bolag-b'), [409, 'nyckel_anvand']);
   assert.deepEqual(await sparat(), fore);
+});
+
+test('tappas svaret på Nytt spel och sidan laddas om ger samma val ändå bara ett spel', async () => {
+  /** Flikens sessionStorage, som är kvar när sidan laddas om. */
+  const lager = new Map<string, string>();
+  const lagring = () => ({
+    getItem: (plats: string) => lager.get(plats) ?? null,
+    setItem: (plats: string, text: string) => void lager.set(plats, text),
+    removeItem: (plats: string) => void lager.delete(plats),
+  });
+  /** Sidan läses in, fylls i och skickar. Med tappat har rutten svarat, men sidan får aldrig veta det. */
+  const publiceraPaNySida = async (namn: string, tappat: boolean): Promise<readonly string[]> => {
+    let sidan: Nyttsidan | null = null;
+    const las = skyddad(app, { slag: 'las', yta: 'operator' }, async ({ tx, aktor, delar }) => {
+      sidan = await medBolag('spel.skapa', lasNyttSpelsidan)(tx, aktor, { delar });
+      return svar(200, { ok: true });
+    });
+    const laddad = await las(new Request(`${URSPRUNG}/api/prov`, { headers: { cookie: await kakaFor('aAdmin') } }), { params: Promise.resolve({ bolag: 'bolag-a' }) });
+    assert.equal(laddad.status, 200);
+    const { valen, forval } = (sidan as Nyttsidan | null) ?? assert.fail('sidan finns inte');
+    const sidor: string[] = [];
+    const { publicera: skicka } = skapaSpelforsok({
+      visa() {},
+      ga: (vag) => void sidor.push(vag),
+      minne: skapaForsoksminne({ konto: KONTON.aAdmin, bolag: 'bolag-a' }, lagring),
+      hamta: async (_, val) => {
+        const { status, kropp } = await kor(RUTTER.spel, await kakaFor('aAdmin'), 'bolag-a', String(val?.body));
+        assert.equal(status, 200, JSON.stringify(kropp));
+        if (tappat) throw new Error('Svaret kom aldrig fram.');
+        return Response.json(kropp, { status });
+      },
+    });
+    await skicka({ bolag: 'bolag-a', val: { ...forvalt(valen, forval), namn }, valen });
+    return sidor;
+  };
+  const antal = async (namn: string) => (await rader('SELECT 1 FROM publish.games WHERE name = $1', [namn])).length;
+
+  assert.deepEqual(await publiceraPaNySida('Tappat svar', true), []);
+  assert.equal(await antal('Tappat svar'), 1);
+  const fore = await sparat();
+  assert.deepEqual(await publiceraPaNySida('Tappat svar', false), ['/spelbolag/bolag-a?utlagt=tappat-svar']);
+  assert.equal(await antal('Tappat svar'), 1);
+  assert.deepEqual(await sparat(), fore);
+  // Nu är utfallet känt, så samma val en gång till är ett nytt spel.
+  assert.deepEqual(await publiceraPaNySida('Tappat svar', false), ['/spelbolag/bolag-a?utlagt=tappat-svar-2']);
 });
 
 test('det bolaget inte får välja ger samma svar oavsett varför, och efter varje nej är allt som förut', async () => {
