@@ -12,6 +12,7 @@ const bolag = (slug: string) => ({ slug, namn: `Bolag ${slug}` });
 const kalla = (svar: Record<string, unknown>, lista: unknown = Object.keys(svar).map(bolag)): Lobbykalla => ({
   bolagslista: async () => lista,
   bolagslobby: async (slug) => ({ bolag: bolag(slug), spel: svar[slug] }),
+  finns: async (slug) => slug in svar,
 });
 const sok = (fraga = '') => new URLSearchParams(fraga);
 const tyst = (t: TestContext) => t.mock.method(console, 'error', () => {});

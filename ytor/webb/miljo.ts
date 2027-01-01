@@ -28,6 +28,17 @@ export function saknade(miljo: Miljo = process.env): readonly string[] {
   return Object.entries(KRAV).filter(([namn, las]) => las(miljo[namn]) === null).map(([namn]) => namn);
 }
 
+let loggat = '';
+
+/** Som saknade, med en rad i loggen: bara namnen, och bara när de har ändrats. Hälsan och lobbyn delar den. */
+export function saknadeMedLogg(): readonly string[] {
+  const borta = saknade();
+  const namnen = borta.join(', ');
+  if (namnen && namnen !== loggat) console.error(`Webben är inte klar. Saknas eller är fel: ${namnen}`);
+  loggat = namnen;
+  return borta;
+}
+
 /** Adressen som sidorna svarar på. Saknas den riktiga gäller plattformens, och på den egna datorn localhost. */
 export function publikAdress(miljo: Miljo = process.env): string {
   return ursprung(miljo.PUBLIK_ADRESS)

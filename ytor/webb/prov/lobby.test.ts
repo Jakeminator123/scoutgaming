@@ -26,6 +26,7 @@ function provkalla(annat: Partial<Lobbykalla> = {}): { kalla: Lobbykalla; fragad
   const hel: Lobbykalla = {
     bolagslista: async () => BOLAG.map((slug) => svar(slug).bolag),
     bolagslobby: async (slug) => svar(slug),
+    finns: async () => true,
     ...annat,
   };
   return {
@@ -33,6 +34,7 @@ function provkalla(annat: Partial<Lobbykalla> = {}): { kalla: Lobbykalla; fragad
     kalla: {
       bolagslista: () => (fragade.push('listan'), hel.bolagslista()),
       bolagslobby: (slug) => (fragade.push(slug), hel.bolagslobby(slug)),
+      finns: (slug) => hel.finns(slug),
     },
   };
 }
@@ -115,18 +117,30 @@ test('hälsans läge läser listan och ett bolags spelbord, en gång var, och et
   assert.equal(await lasLobbylage(null), 'stangd');
 });
 
-test('utan inställning är Scouts lobby stängd och inget bolag finns: inget kastas, och inget står i loggen', async (t) => {
+test('utan inställning är Scouts lobby stängd och inget bolag finns, och det som saknas står i loggen en gång', async (t) => {
   const logg = t.mock.method(console, 'error', () => {});
   const bada = async () => [await lasScoutlobby(sokI('/lobby?bolag=alpha')), await lasEgenlobby('alpha', sokI('/alpha'))];
   try {
-    assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
-    // En av två räcker inte.
-    process.env.PUBLIK_ADRESS = 'https://prov.exempel.invalid';
-    assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
+    for (let nr = 0; nr < 3; nr++) assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
+    // En av två räcker inte, och ett trasigt värde räknas som saknat. Det är en ny orsak, och värdet skrivs aldrig.
+    Object.assign(process.env, { PUBLIK_ADRESS: 'https://prov.exempel.invalid', WEBB_DATABAS_URL: databasadress('migrator') });
+    for (let nr = 0; nr < 3; nr++) assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
   } finally {
     tomMiljo();
   }
+  assert.deepEqual(logg.mock.calls.map(({ arguments: rad }) => rad), ['PUBLIK_ADRESS, WEBB_DATABAS_URL', 'WEBB_DATABAS_URL'].map((namn) => [`Webben är inte klar. Saknas eller är fel: ${namn}`]));
+});
+
+test('bolagets lobby läser aldrig spelborden på en adress som inget bolag har, och går uppslaget sönder är det fel, aldrig saknas', async (t) => {
+  const logg = t.mock.method(console, 'error', () => {});
+  const okand = provkalla({ finns: async () => false });
+  assert.deepEqual([await lasEgenlobby('alpha', sokI('/alpha'), okand.kalla), okand.fragade], [{ lage: 'saknas' }, []]);
   assert.equal(logg.mock.callCount(), 0);
+  const trasig = provkalla({ finns: async () => { throw new PubliceringsFel('lagring'); } });
+  assert.deepEqual(await lasEgenlobby('alpha', sokI('/alpha'), trasig.kalla), { lage: 'fel' });
+  // Lagret kan säga att bolaget är öppet efter att det har stängts. Då avgör databasen.
+  const nyssStangt = provkalla({ bolagslobby: async () => { throw new PubliceringsFel('saknas'); } });
+  assert.deepEqual(await lasEgenlobby('alpha', sokI('/alpha'), nyssStangt.kalla), { lage: 'saknas' });
 });
 
 test('ett bolags lobby läser aldrig listan och nämner aldrig ett annat bolag', async () => {

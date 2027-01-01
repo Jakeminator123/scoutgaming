@@ -11,12 +11,18 @@ import {
   PubliceringsFel,
 } from '@scout/grund-publicering';
 import { speladress } from '@scout/grund-publicering/adress';
-import { pool, saknade } from '../../miljo.ts';
+import { bolagPaAdressen } from '../../bolagslager.ts';
+import { pool, saknadeMedLogg } from '../../miljo.ts';
 import { valj } from './lobbyval.ts';
 
 export type Bolag = Bolagslobby['bolag'];
 /** Svaren prövas här, så källan behöver inte lova någon form. */
-export type Lobbykalla = { bolagslista(): Promise<unknown>; bolagslobby(slug: string): Promise<unknown> };
+export type Lobbykalla = {
+  bolagslista(): Promise<unknown>;
+  bolagslobby(slug: string): Promise<unknown>;
+  /** Om ett öppet bolag har adressen. Svaret får vara några sekunder gammalt, och avgör bara om spelborden ska läsas. */
+  finns(slug: string): Promise<boolean>;
+};
 /** Något gick inte att läsa, eller hade fel form. */
 export type Nej = { lage: 'fel' };
 export type Bordsval = { bolag: Bolag; spelen: readonly LobbySpel[]; spel: LobbySpel | null };
@@ -52,6 +58,7 @@ export async function lasScoutlobby(sok: URLSearchParams, kalla: Lobbykalla | nu
 export async function lasEgenlobby(slug: string, sok: URLSearchParams, kalla: Lobbykalla | null = webbens()): Promise<Egenlobby> {
   if (kalla === null || !arBolagsslug(slug)) return { lage: 'saknas' };
   try {
+    if (!(await kalla.finns(slug))) return { lage: 'saknas' };
     const lobby = await lasBolaget(kalla, slug);
     return lobby === null ? { lage: 'saknas' } : { lage: 'klar', ...medBord(lobby, sok.get('bord')) };
   } catch (fel) {
@@ -64,12 +71,14 @@ export async function lasEgenlobby(slug: string, sok: URLSearchParams, kalla: Lo
  * gäller dem hos alla bolag syns bara om ett bolags lobby också läses. Ett bolag som just stängdes är inget fel.
  */
 export async function lasLobbylage(kalla: Lobbykalla | null = webbens()): Promise<Scoutlobby['lage']> {
+  if (kalla === null) return 'stangd';
   const lobby = await lasScoutlobby(new URLSearchParams(), kalla);
   // Ett ensamt bolag är förvalt, och då är dess bord redan lästa.
   if (lobby.lage !== 'klar' || lobby.val !== null) return lobby.lage;
   const [forsta] = lobby.bolagen;
   if (!forsta) return 'klar';
-  return (await lasEgenlobby(forsta.slug, new URLSearchParams(), kalla)).lage === 'fel' ? 'fel' : 'klar';
+  // Bolaget lästes nyss ur databasen.
+  return (await lasEgenlobby(forsta.slug, new URLSearchParams(), { ...kalla, finns: async () => true })).lage === 'fel' ? 'fel' : 'klar';
 }
 
 /** Adressen till spelbordet, eller null när spelet inte är öppet hos bolaget. */
@@ -80,12 +89,13 @@ export function spellank({ bolag, spelen }: Pick<Bordsval, 'bolag' | 'spelen'>, 
 
 // Inre -----------------------------------------------------------------------------------------------------------
 
-/** Webbens egen databas, eller null när en inställning saknas. */
+/** Webbens egen databas, eller null när en inställning saknas. Då står dess namn i loggen. */
 function webbens(): Lobbykalla | null {
-  if (saknade().length > 0) return null;
+  if (saknadeMedLogg().length > 0) return null;
   return {
     bolagslista: async () => lasBolagslista(await pool()),
     bolagslobby: async (slug) => lasBolagslobby(await pool(), slug),
+    finns: async (slug) => (await bolagPaAdressen(slug)) !== null,
   };
 }
 
