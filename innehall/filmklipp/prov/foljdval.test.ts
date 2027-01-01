@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { avtryckFor, valbaraFilmer } from '../foljdval.ts';
+import { avtryckFor, idFor, valbaraFilmer } from '../foljdval.ts';
 import { foreslaSnitt } from '../tagning.ts';
 import { avtryck, HELA, KAPADE } from './smalistor.ts';
 
@@ -21,6 +21,7 @@ test('varje val i listan har ett eget id, och id:t går tillbaka till en film so
       LISTA.poser[rad.fran]!.ankare === fran && LISTA.poser[rad.till]!.ankare === till;
   });
   assert.ok(gor, 'Ett val leder till en film som gör något annat.');
+  assert.ok(idFor(avtrycken)?.every((id, i) => id === filmer[i]!.id), 'Ett avtryck går inte tillbaka till sitt id.');
   // Allt som dealern kan göra går att välja.
   const handlingar = new Set(LISTA.rader.flatMap(({ handling }) => handling ?? []));
   assert.ok(handlingar.size === new Set(filmer.map(({ handling }) => handling)).size, 'En handling i listan går inte att välja.');
@@ -88,5 +89,7 @@ test('följden behåller sin ordning och sina upprepningar, och ett enda okänt 
   const [hamta, ta, lagg] = valbaraFilmer(HELA).map(({ id }) => id) as [string, string, string];
   assert.deepEqual(avtryckFor([hamta, ta, lagg, lagg], HELA), [1, 2, 3, 3].map(avtryck));
   assert.deepEqual(avtryckFor([], HELA), []);
+  assert.deepEqual(idFor([1, 2, 3, 3].map(avtryck), HELA), [hamta, ta, lagg, lagg]);
+  assert.deepEqual([idFor([], HELA), idFor([avtryck(1), avtryck(99)], HELA)], [[], null]);
   for (const okant of ['', 'hamta', `${hamta}/`, avtryck(1), 'toString']) assert.equal(avtryckFor([hamta, okant], HELA), null, okant);
 });

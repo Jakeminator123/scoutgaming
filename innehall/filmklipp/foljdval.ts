@@ -58,5 +58,12 @@ export function avtryckFor(ids: readonly string[], lista: Lista = LISTA): readon
   return avtryck.length === ids.length ? avtryck : null;
 }
 
+/** Id:na i samma ordning som avtrycken, alltså vägen tillbaka från `avtryckFor`. Null när en film inte längre går att välja. */
+export function idFor(avtryck: readonly string[], lista: Lista = LISTA): readonly string[] | null {
+  const idn = new Map([...valen(lista)].map(([id, { rad }]) => [rad.avtryck, id]));
+  const ids = avtryck.flatMap((ett) => idn.get(ett) ?? []);
+  return ids.length === avtryck.length ? ids : null;
+}
+
 /** Första snittet, när ägaren säger vad dealern gör. `foljd` är avtryck ur `avtryckFor`. Null när allt inte ryms i filmen. */
 export const forstaSnittet = (foljd: readonly string[], rutor: number, lista: Lista = LISTA): Snitt | null => snittForHand(lista, foljd, rutor);

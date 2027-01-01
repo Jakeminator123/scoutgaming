@@ -2,7 +2,7 @@
 import type { Las } from '@scout/grund-databas';
 import { JobbFel } from './fel.ts';
 import { arUuid } from './koder.ts';
-import type { Bestallning, Jobb, Kop } from './typer.ts';
+import type { Bestallning, Jobb, Koder, Kop } from './typer.ts';
 
 /** Tabellen heter j i frågan. */
 export const JOBBKOLUMNER = `j.id, j.kind AS typ, j.status AS lage, j.target_key AS mal, j.order_id AS "bestallningId",
@@ -59,6 +59,12 @@ export async function lasJobb(db: Las, urval: Jobburval): Promise<Jobb[]> {
        OR regexp_split_to_array(j.target_key, '[/:]') && array_append($2::uuid[], $1::uuid)::text[])`,
     [urval.personId, urval.dealerIds],
   );
+}
+
+/** Uppgiften som jobbet köades med, för den som ska köa samma sak igen. Den som köar den typen prövar den. Null när jobbet saknas. */
+export async function lasPayload(db: Las, id: string): Promise<Koder | null> {
+  kravId(id, 'id');
+  return (await db.query<{ payload: Koder }>('SELECT payload FROM studio.jobs WHERE id = $1', [id])).rows[0]?.payload ?? null;
 }
 
 /** Äldst först. Med bestallningId kommer köpen till alla beställningens jobb. */

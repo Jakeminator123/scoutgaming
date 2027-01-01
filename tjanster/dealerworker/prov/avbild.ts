@@ -209,17 +209,20 @@ async function korTjansten(mapp: string, { adress, ca }: { adress: string; ca: s
   writeFileSync(certifikat, ca, { mode: 0o644 });
   // Databasen lyssnar bara på 127.0.0.1, och certifikatet gäller den adressen. Därför delar containern värdens nät.
   const flaggor = ['--network', 'host', '--volume', `${certifikat}:/ca.pem:ro`];
-  const miljo = { DEALERWORKER_DATABAS_URL: adress, DEALERWORKER_MAPP: '/data/arbete', DEALERWORKER_FILMAPP: '/data/filer', NODE_EXTRA_CA_CERTS: '/ca.pem' };
+  // Avbilden säger production. Där kräver arbetaren nycklarna till molnets två lager och nekar DEALERWORKER_FILMAPP, och här finns
+  // inga nycklar. Därför provas att båda går i avbilden med filerna på disken, inte att de går i molnet.
+  const miljo = {
+    NODE_ENV: 'development', NODE_EXTRA_CA_CERTS: '/ca.pem',
+    DEALERWORKER_DATABAS_URL: adress, DEALERWORKER_MAPP: '/data/arbete', DEALERWORKER_FILMAPP: '/data/filer',
+  };
+  skriv('Kommandot och tjänsten provas med NODE_ENV=development: i produktionen krävs nycklarna till molnets lager.');
 
   const bytet = await korContainer('scout-dealerworker-bytet', flaggor, ['node', 'far-rullas-ut.ts'], { miljo });
   krav(bytet.kod === 0, `far-rullas-ut.ts ska ge 0 med en tom kö, och gav ${bytet.kod}:\n${bytet.ut}`);
   skriv(bytet.ut.trim());
 
   const tjansten = 'scout-dealerworker-tjanst';
-  // Avbilden säger production, och där nekar den lokala filklienten. Något annat lager har arbetaren inte än, så här
-  // provas att tjänsten startar och stoppar i avbilden, inte att den går i molnet.
-  skriv('Tjänsten provas med NODE_ENV=development: i produktionen nekar den lokala filklienten.');
-  const start = await korContainer(tjansten, ['--detach', ...flaggor], [], { miljo: { ...miljo, NODE_ENV: 'development' } });
+  const start = await korContainer(tjansten, ['--detach', ...flaggor], [], { miljo });
   krav(start.kod === 0, `Containern startade inte:\n${start.ut}`);
   const logg = async (): Promise<string> => (await docker(['logs', tjansten])).ut;
   const slut = Date.now() + 60_000;
