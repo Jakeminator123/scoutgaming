@@ -51,7 +51,7 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
   '3-rorelser': {
     namn: 'Rörelser',
     rad: 'Se vad dealern kan och vad som saknas',
-    ingress: 'Här ska du se allt som dealern kan göra i en runda.',
+    ingress: 'Här ser du allt som dealern kan göra i en runda, och vad som saknas.',
     delar: [
       { namn: 'Rundan', rad: 'Från vila till avslut, ett stadium i taget.' },
       { namn: 'Rutorna', rad: 'En ruta för varje kort till varje plats. Ett hål syns direkt.' },
@@ -61,7 +61,7 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
     lamnar: 'Inget nytt. Rörelserna som redan finns hämtas åt dig.',
     ut: 'En karta över det som finns och det som saknas.',
     knapp: 'Öppna kartan',
-    byggs: 'Kommer i nästa del av bygget: kartan (5d).',
+    byggs: 'Kommer i nästa del av bygget: att spela en rörelse (5e).',
   },
   '4-gra-studio': {
     namn: 'Grå studio',
@@ -121,10 +121,8 @@ export const studio = {
   bildtext: 'Ett ritat exempel.',
   bilder: {
     docka: 'En grå docka rakt framifrån, med ringar runt ansikte, ögon och händer.',
-    karta: 'En karta med en ruta för varje kort till varje plats. De flesta rutorna är ifyllda och några är tomma.',
     scen: 'En dealer vid ett grönt bord i ett grönt rum.',
   },
-  kartan: { plats: 'Plats', kort: 'Kort', dealern: 'Dealern' },
 
   loggaUt: 'Logga ut',
   // Svaret kan ha tappats på vägen efter att servern loggade ut. Därför påstår texten inget.

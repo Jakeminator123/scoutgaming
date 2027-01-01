@@ -1,6 +1,6 @@
 # Studion
 
-Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 4, *Grå studio*, är byggt, och på steg 1 personerna, deras samtycke och *Ny filmdealer*. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
+Sidorna där Scout gör en dealer och sätter ihop scener: en första sida och fem steg i två avdelningar, *Skapa dealer* och *Studion*. Steg 3, *Rörelser*, och steg 4, *Grå studio*, är byggda, och på steg 1 personerna, deras samtycke och *Ny filmdealer*. De andra stegen säger än bara vad de ska göra och när de byggs. Hur de ska bli går att klicka igenom i förhandsvisningen i [webben](../webb/LAS-MIG.md). Den leverans som bygger ett steg byter ut stegets sida här och stryker det i förhandsvisningen.
 
 Studion är ett eget projekt under `/studio` på webbens adress. Då finns varken webbens databasadress eller spelserverns hemlighet i dess process, och `granser.json` fäller en import av plånboken och ingressen.
 
@@ -100,6 +100,29 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 - **Sidan läser jobbet först,** med `jobbuppgift()` i `delar/jobblage.ts`. Sedan frågar raden själv var tredje sekund, glesare när svaret uteblir, och slutar när jobbet är slut, när servern säger nej eller när sidan stängs.
 - **`avbryt` och `igen` ritas bara när de skickas med,** och när de gör något. `avbryt` är ett löfte som är klart när rutten har svarat.
 - **`onKlar` ropas en gång,** när jobbet blir klart medan raden syns.
+
+## Steg 3, Rörelser
+
+Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Bara läsning, utan rutt. Kartan visar rörelserna som alla dealrar delar, aldrig en dealers egna klipp.
+
+| Fil i `app/(studion)/3-rorelser/` | Innehåll |
+|---|---|
+| `karta.ts` | Reglerna, som ren kod: rutorna, läget, skälet till ett hål, summorna, rutnätet och den läsbara raden |
+| `underlag.ts` | Kartan ur standard-1. Bara servern, och bara `page.tsx` läser den |
+| `tangenter.ts` | Vart en piltangent går i rutnätet |
+| `kartan.tsx` | Håller valen (stadium, hand, filter, ruta) och sätter ihop delarna |
+| `rundan.tsx`, `filtren.tsx` | Summan och en knapp per stadium. *Det som krävs* eller *Allt*, nivån, och *Bara det som saknas* |
+| `rutnat.tsx`, `rutrad.tsx`, `ruta.tsx` | Tabellen plats gånger kort eller hand, rutorna utanför den, och själva rutan |
+| `utan-ruta.tsx` | Filmerna som ingen har tolkat, hopfällda |
+| `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen` och `tagningen` har var sin fil |
+
+- **Det som krävs kommer ur kontraktet,** `HANDLINGAR` i `spel/blackjack`, aldrig ur listan. Annars syns inget hål.
+- **En ruta finns** när den har minst ett förval inom vald nivå. Annars är den ett hål: *saknas*, eller *bortvald* när klippen är bortvalda.
+- **Bara `summera` räknar.** Summan är alltid summan av rutorna. *Bara det som saknas* döljer rutor men ändrar ingen summa, och ett stadium utan krav säger *Krävs inte*.
+- **Rutnätet är ett enda stopp för Tab:** rutan man stod på senast, annars den valda, annars den första. Pilarna, Home och End flyttar, och Enter väljer.
+- **Under 1 024 px** ligger klippkortet under kartan. Fokus går dit vid ett val, och *Till kartan* går tillbaka till rutan. Tabellen rullar i sin egen ram.
+- **Klickprovet läser** `data-ruta`, `data-lage`, `data-stadium`, `data-finns`, `data-av`, `data-summan` och `data-vald`.
+- **En ny del i klippkortet** är en egen fil och en rad i `hogerruta.tsx`. Orden står i `texter/kartan.ts`.
 
 ## Steg 4, Grå studio
 
