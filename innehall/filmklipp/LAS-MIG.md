@@ -24,7 +24,8 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./tagningsjobb` | Jobbet som läser en uppladdad film: uppgiften (`lasTagningsjobb`), målet i kön (`tagningsmal`) och vad filmen måste klara (`provaTagningsfilm`), med en mening som går att visa |
 | `./stillbilder` | `valjStillbilder` säger vilka rutor i en tagning som blir bilder |
 | `./foljdval` | Filmerna att välja bland när ägaren säger vad dealern gör (`valbaraFilmer`), vägen tillbaka till listans avtryck (`avtryckFor`), från dem till valen igen (`idFor`), och det första snittet ur dem (`forstaSnittet`). Bara för servern: listan drar med sig alla avtryck |
-| `./strecken` | Strecken på remsan: `strecken` säger var de står och hur långt de får gå, `flyttat` vart ett steg leder, `medStrecken` ger snittet med flyttade streck och `snittForHand` det första när ägaren säger vad dealern gör. `hoppfarg` ger hoppets färg, se [Strecken](#så-flyttas-ett-streck) |
+| `./strecken` | Strecken på remsan: `strecken` säger var de står och hur långt de får gå, `flyttat` vart ett steg leder, `medStrecken` ger snittet med flyttade streck och `snittForHand` det första när ägaren säger vad dealern gör. `landningen` säger i vilken ruta kortet landar och hur långt den får flyttas, och `medLandningen` ger snittet med den flyttad. `hoppfarg` ger hoppets färg, se [Strecken](#så-flyttas-ett-streck) |
+| `./filmkort` | `kortomraden` säger var filmens egna kort kan synas i varje ruta av klippet. `skapaKorthal` gör dem till hål i en frilagd ruta, eller svarar nej med en mening som går att visa. Bara för en tagning med `kort: 'syns'`, annars kastar den. Se [Filmens eget kort](#så-blir-filmens-eget-kort-ett-hål) |
 
 ## Det här gäller
 
@@ -92,6 +93,7 @@ Läget mot listan är det första som stämmer: `utan-plats`, `annat-ankare`, `a
 - **Hoppet** mäts mellan `fore` och `efter`. Delar leden rutan är det rutorna på var sin sida om den. Vid filmens kant är den ena null, och då finns inget hopp.
 - **Gränserna** `lagst` och `hogst` räknas med de andra strecken där de står, och ett längre steg stannar där. Ett led har alltid plats för sina knutar, så två streck byter aldrig plats.
 - **Räkna alltid ur den sparade versionen.** Då växer ingen avrundning. Knutarna inne i ledet följer i proportion, och rörelsens rutor ändras aldrig. Det som `medStrecken` ger godtas av `provaSnitt`.
+- **Landningen** är en knut inne i ledet, och bara den flyttas. Snittet säger inte vilken knut det är, så rörelsens landningsruta är ett argument, som i `kortUrFilm`: ett led kan ha två kort. Den får stå från rutan efter knuten före till rutan före knuten efter. Svaret är null när ledet inte har något kort, när ingen knut har rutan, när knuten är ledets första eller sista, och för en ruta utanför gränserna. En knut i änden flyttas med strecket.
 - **För hand:** filmer som inte möts får en skarv emellan, och nästa börjar på rutan efter. Styckena får rutor efter hur många filmer de har.
 - **Färgen** är grön till och med 1,5, gul till och med 3 och röd däröver, för `bild` ur `hoppMellan` med bilden 160 punkter bred. Gränserna är mätta på 36 gamla filmer, och inget av deras 275 snitt är rött. Talet säger hur lika bilderna är, inte att strecket står rätt.
 
@@ -123,11 +125,40 @@ Rutorna är `rgb24`. Måtten i punkter gäller en bild som är 1280 punkter bred
 - En skugga som ligger still hela tagningen och är svagare än omkring en femtedel, eller når bildens kant, syns bara i sin kant eller inte alls.
 - Är skärmen i skugga i mer än fyra femtedelar av det som syns räknas skuggan som rutans ljus.
 
-**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så friläggningen skriver den genom samma kurva baklänges. Kurvan står i `maskkurva.ts`, åt båda hållen, och är ingen dörr. `frilagg.ts`, `flytta-hand.ts` och `maskbild.ts` delar den. Ändras kurvan i den ena mappen ändras den i den andra och i `prov/frilagg.test.ts`.
+**Masken** visas av `medMask` i `visning/scen3d/filmyta.ts`, som den här mappen inte får läsa: vitt syns, svart är genomskinligt, och färgen är redan gånger täckningen. Ytan läser masken genom en kurva, så friläggningen skriver den genom samma kurva baklänges. Kurvan står i `maskkurva.ts`, åt båda hållen, och är ingen dörr. `frilagg.ts`, `flytta-hand.ts`, `maskbild.ts` och `filmkort.ts` delar den. Ändras kurvan i den ena mappen ändras den i den andra och i `prov/frilagg.test.ts`.
 
 `gront.ts` säger när en punkt är grön. `frilagg.ts` och `matning.ts` delar den, och den är ingen dörr.
 
+`filmpunkt.ts` räknar om kamerans bild till filmens punkter. `kortfoljd.ts` och `filmkort.ts` delar den, och den är ingen dörr.
+
 `falt.ts` har reglerna som `kontroll.ts` och `tagning.ts` delar, och är ingen dörr.
+
+## Så blir filmens eget kort ett hål
+
+En köpt film visar ofta ett eget kort. Ytan där det syns blir genomskinlig, så att spelets kort syns där. Ordningen är friläggning, hål, kodning. Måtten är andelar av kortets längsta sida i bilden och följer filmens storlek.
+
+1. **Området** är kortets fyra hörn i kortspåret, med en marginal på 9 %. Ett kort som har landat, eller låg stilla när spåret släppte det, är också med, för det ligger kvar i filmen. Skicka klippets landningar till `kortomraden`: landar kortet strax före nästa syns det bara i en ruta. De räknas i klippet, som `slappruta`, alltså knutens `filmruta` minus ledets `forsta`. Utanför området ändras ingen punkt.
+2. **Kortet** är det som är ljust och nästan utan färg mot det vitaste i området. Ett kort i skugga räknas alltså.
+3. **Trycket** är det som är helt omgivet av kortet, och blir också hål. Två filmer där bara trycket skiljer ger samma ruta. Inget i svaret säger vilket kort det är.
+4. **Handen** är det som hänger ihop med något utanför området. Den står kvar. I gränsen mot kortet räknas handens del av punkten ut, och masken skrivs genom kurvan.
+5. **Skuggan** på det gröna står kvar.
+
+Svaret är nej hellre än en gissning, och då görs klippet inte:
+
+- när kortets färg finns i ringen strax utanför området. Då sticker filmens kort ut, eller så är handen, handsken eller manschetten lika vit,
+- när något vid handen har en färg som handen nästan inte har i ringen, till exempel en bild på kortet under ett finger, eller röda naglar,
+- när något på handen är lika ljust som kortet, till exempel en vit, blek eller blank nagel, eller en ring. Ett kort som bara syns i en sluten glipa mellan två fingrar, eller som är helt omgivet av handen, ger därför också nej,
+- när handen har en färg som korten trycks i, till exempel en svart, mörkgrå eller röd handske. Mycket mörk hud ger också nej, för svart tryck går inte att skilja från den.
+
+`punkter` har ett tal för varje område, i samma ordning, och `kortomraden` ger varje kort samma plats i alla rutor. Talet är 0 när inget av kortet syns där. Är det 0 i varje ruta från landningen för kortet som ledet lägger, följer filmen troligen inte rörelsen, och det ska den som gör klippet säga nej till. Titta på just det kortet: ett kort som landade tidigare har ofta sina punkter. Det som ligger i två områden räknas inte i något av dem, så skicka varje kort bara en gång.
+
+**Kända gränser**
+
+- Måtten är satta mot ritade rutor. De är inte prövade på riktig film.
+- Ett litet märke som rör ett finger och är i nästan samma färg som huden kan bli kvar. Se efter när klippet granskas.
+- Något ljust på ett finger som når ut till det vita av kortet kan bli ett hål i fingret, till exempel en vit nagel som sticker ut över kortet, eller en ring när fingertopparna ligger ihop. Se efter när klippet granskas.
+- Andra vita föremål intill kortet ger nej, också ett annat kort vars område inte skickades med.
+- Kortet ska vara nästan vitt i filmen. I ett tydligt färgat ljus hittas det inte, och då är `punkter` 0.
 
 ## Så planeras tagningarna
 

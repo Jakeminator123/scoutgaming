@@ -24,7 +24,8 @@
     "./stillbilder": "./stillbilder.ts",
     "./foljdval": "./foljdval.ts",
     "./maskbild": "./maskbild.ts",
-    "./strecken": "./strecken.ts"
+    "./strecken": "./strecken.ts",
+    "./filmkort": "./filmkort.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0",
