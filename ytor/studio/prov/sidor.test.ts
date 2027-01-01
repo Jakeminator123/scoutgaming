@@ -17,7 +17,7 @@ const sidfiler = readdirSync(APP, { recursive: true, encoding: 'utf8' })
   });
 
 test('varje sida har en rad, och varje rad har en sida', () => {
-  assert.equal(SIDOR.length, 7);
+  assert.equal(SIDOR.length, 8);
   assert.deepEqual(sidfiler.map(({ vag }) => vag).sort(), SIDOR.map(({ vag }) => vag).sort());
 });
 
