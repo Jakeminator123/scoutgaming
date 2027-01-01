@@ -146,6 +146,17 @@ export type Koputfall =
   | { readonly lage: 'misslyckat'; readonly krediter: number | null }
   | { readonly lage: 'aldrig_skickat' };
 
+/** Det som sökningen hos leverantören behöver om ett oklart köp utan nummer, och inget mer. */
+export type Letuppgift = {
+  /** Köpets id, som följde med beställningen. */
+  readonly referens: string;
+  readonly leverantor: string;
+  /** Jobbtypen som köpte. string som i Jobb. */
+  readonly typ: string;
+  /** När köpets jobb startade. Köpet skickades aldrig tidigare. */
+  readonly skickatEfter: Date;
+};
+
 /**
  * nekad är ett säkert nej: inget är köpt, och ingetKvar säger att leverantören inte har kvar något av det som skickades.
  * Raderingen av personen räknar köpet som aldrig skickat och ber inte leverantören om något. Är något av det osäkert kastas
