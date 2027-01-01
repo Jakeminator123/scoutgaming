@@ -2,7 +2,7 @@
 
 Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har två dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg` av dess prov, och `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger.
 
-Det finns en jobbkod: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person). I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
+Det finns fyra jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), och `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka). I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
 
 | Fil | Gör |
 |---|---|
@@ -16,6 +16,10 @@ Det finns en jobbkod: `radera-person`, se [Raderingen av en person](#raderingen-
 | `typer.ts` | Typerna, och listorna över loggens händelser och koder |
 | `jobb/index.ts` | Vilka jobbtyper som har en kod |
 | `jobb/radera-person.ts` | Raderar en person: tar filerna, väntar in resten och tömmer namnen |
+| `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna och sparar en version |
+| `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version |
+| `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
+| `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de tre har gemensamt: dealerns person, versionen, filerna och vilket stopp ett nej blir |
 | `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `filer`, `skicka`, `leta`, `hamta` och `radera` |
 | `leverantor/skicka.ts` | `skickaTillLeverantor`: den enda vägen till ett köp, med grinden, personens ja och filernas person inkopplade |
 | `leverantor/underlag.ts` | `lasUnderlag`: läser filerna till ett köp ur det privata lagret, innan köpet görs |
@@ -84,7 +88,7 @@ Studion köar `radera-person`, och databasen säger vad som är kvar. Ett förs�
 3. En publik fil markeras som borta först när dess adress nekar. En delad cache kan ha den kvar en stund.
 4. `korRadering` igen. Är något kvar sparas antalen i framsteget, och jobbet lämnas tillbaka i högst 10 s, eller tills nästa fil kan tas. Annars är det klart.
 
-- **Det enda jobbet som skriver utanför `las` och `spara`.** Det väntar på annat mellan stegen, så stegen kan inte dela transaktion. Varje steg är sparat för sig och går att göra om. `las` ställer frågan en sista gång, i samma transaktion som avslutet, och får samma svar.
+- **Det enda jobbet som ändrar rader utanför `las` och `spara`.** Det väntar på annat mellan stegen, så stegen kan inte dela transaktion. Varje steg är sparat för sig och går att göra om. `las` ställer frågan en sista gång, i samma transaktion som avslutet, och får samma svar.
 - **Väntan räknas inte som ett försök.** Den kan ta drygt en timme efter den senaste uppladdningen: ett tillstånd gäller en kvart, och en sändning som började i tid kan bli klar efteråt (`SENASTE_SANDNINGEN`). Togs filen tidigare kunde den komma tillbaka utan att någon letade efter den. Jobbet väntar också på jobb som pågår och på mappar som inte är tömda, på vilken dator som helst.
 - **Framsteget är** `{ steg: 'vantar', tal: { filer, tillstand, kop, jobb, mappar } }`.
 - **Tiderna för tillstånden är databasens,** och kön jämför med datorns. Därför räknas väntan om till en stund från nu.
@@ -94,11 +98,33 @@ Studion köar `radera-person`, och databasen säger vad som är kvar. Ett förs�
 
 **När lagret i molnet kopplas in** ska `adressenNekar` fråga den publika adressen på nätet, och städningen ska göra detsamma. Annars kan den markera en persons publika fil som borta medan adressen ännu ger den.
 
+## Ta emot en docka
+
+Studion köar jobben när en fil är uppladdad. Kontrollen i webbläsaren räknas inte: allt räknas om ur filen i lagret, med koden i [innehall/dockor](../../innehall/dockor/LAS-MIG.md#ta-emot-en-färdig-docka).
+
+| Jobb | Payload | Mål |
+|---|---|---|
+| `ta-emot-docka` | `dealer`, `fil` och `handprofil` (`man`, `prov70`, `kvinna` eller `null`) | `dealer/<id>/fil/<id>` |
+| `latta-varianter` | `dealer` och `version` | `dealer/<id>/<version>` |
+| `tvatta-bild` | `fil`, och `dealer` när bilden följde med en docka | `person/<id>/fil/<id>` |
+
+Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bild är bara för steg 2 i studion, som säger hur det gick.
+
+- **Ett nej om filen är ett svar, aldrig ett fel.** Jobbet blir klart, och svaret är steget i dess sista framsteg (`Docksvar`). Kastar koden skickas framsteget aldrig, och skärmen hade inte fått veta varför. `Jobbstopp` är bara för lagret, personens ja och ett underlag som är borta.
+- **Talen i framsteget:** `ogonMun` och `namnBort` är 1 när det gäller. `version` är numret. `narmast` är platsen i `HANDPROFILER` och kommer bara med svaret `handstorlek`.
+- **Versionens nummer räknas ut före avslutet,** för framsteget skickas innan raden skrivs. Tar någon annan numret emellan sparas inget, och jobbet görs om.
+- **Personens ja prövas när jobbet börjar, före varje fil och i transaktionen som sparar.** Låsen tas i ordningen person, dealer, filer.
+- **Filens rad skrivs före filen, i en egen transaktion** (`sparaFil`). Bryts jobbet mitt i hittar raderingen av personen filen ändå. Id:t räknas ur innehållet och den som filen hör till, så ett omförsök ger samma fil.
+- **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.
+- **En bild** tas emot som JPEG, PNG eller WebP och behåller sitt slag. Kopian är rätt vänd och högst 4 096 punkter, utan plats, kamera och tid. En SVG nekas, för den kan bära text och hämta annat.
+- **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
+- Rörelserna bakas inte för en mottagen docka än. `oppenBakning` i `innehall/dockor` ger numret när det görs.
+
 ## Lägga till en jobbkod
 
 1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
 2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. För `radera-person` är det en `Jobbkod<Raderingslager>`. Bara typer i listan hämtas.
-3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. `radera-person` är det enda undantaget.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Det finns två undantag: `radera-person`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.

@@ -1,5 +1,13 @@
 // Vilka jobb dealerworkern kan göra. En typ som saknas här hämtas aldrig ur kön.
 import type { Jobbkoder } from '../typer.ts';
+import { lattaVarianter } from './latta-varianter.ts';
 import { raderaPerson } from './radera-person.ts';
+import { taEmotDocka } from './ta-emot-docka.ts';
+import { tvattaBild } from './tvatta-bild.ts';
 
-export const JOBBKODER: Jobbkoder = { 'radera-person': raderaPerson };
+export const JOBBKODER: Jobbkoder = {
+  'radera-person': raderaPerson,
+  'ta-emot-docka': taEmotDocka,
+  'tvatta-bild': tvattaBild,
+  'latta-varianter': lattaVarianter,
+};

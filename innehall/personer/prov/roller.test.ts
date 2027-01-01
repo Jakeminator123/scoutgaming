@@ -5,9 +5,9 @@ import type { Tx } from '@scout/grund-databas';
 import { bestall } from '@scout/grund-jobb';
 import {
   borjaRadera, dealerbevis, draTillbaka, knytPerson, korRadering, kravPerson, lamnaSamtycke, lasFilensPersonlage, lasPersoner, lasRaderingsspel,
-  raderingsfoljd, skapaPerson,
+  raderingsfoljd, skapaPerson, sparaUnderlag,
 } from '../lagring.ts';
-import { A, B, databasNej, felkod, gor, JA, KONTO, medDealrar, NU, nyDealer, nyttId, radera, rader } from './hjalp.ts';
+import { A, B, databasNej, felkod, gor, JA, KONTO, medDealrar, NU, nyDealer, nyFil, nyttId, personFel, radera, rader } from './hjalp.ts';
 
 const FRI = { dealer: nyttId(325), docka: nyttId(335), dator: nyttId(345) };
 const UTAN_RATT = databasNej('42501');
@@ -63,6 +63,35 @@ test('dealerworkern får pröva samtycket innan den sparar, men webben når aldr
   // Samma läsningar går för studion, så det är rollen som nekas.
   assert.equal((await lasPersoner(som('studio'), NU)).length, 2);
   assert.equal(await lasFilensPersonlage(som('studio'), A.docka), 'active');
+});
+
+test('dealerworkern lägger en bild i underlaget en gång, och bara en privat bild som bär personens märke', async (t) => {
+  const { admin, som, arbetare } = await medDealrar(t);
+  const bild = await nyFil(admin, nyttId(351), 'personer', A.id);
+  const spara = (personId: string, filId: string) => (tx: Tx): Promise<void> => sparaUnderlag(tx, { personId, filId, slag: 'image' });
+  for (let gang = 0; gang < 2; gang++) await gor(arbetare, spara(A.id, bild));
+  await assert.rejects(gor(arbetare, spara(B.id, bild)), personFel('annan_person', 'filId'));
+  await assert.rejects(gor(arbetare, spara(A.id, nyttId(352))), felkod('saknas'));
+  for (const roll of ['webb', 'spelserver', 'lasning'] as const) await assert.rejects(gor(som(roll), spara(A.id, bild)), UTAN_RATT, roll);
+  const { rows } = await admin.query('SELECT person_id, kind, asset_id FROM studio.person_inputs');
+  assert.deepEqual(rows, [{ person_id: A.id, kind: 'image', asset_id: bild }]);
+});
+
+test('studion lägger en inlämnad docka i underlaget, omärkt eller med personens märke, och aldrig en annan persons', async (t) => {
+  const { admin, som, studio } = await medDealrar(t);
+  const [omarkt, markt, bild] = [
+    await nyFil(admin, nyttId(353), 'dockor', null), await nyFil(admin, nyttId(354), 'dockor', A.id), await nyFil(admin, nyttId(355), 'personer', A.id),
+  ];
+  const spara = (personId: string, filId: string) => (tx: Tx): Promise<void> => sparaUnderlag(tx, { personId, filId, slag: 'scan' });
+  await assert.rejects(gor(studio, spara(B.id, markt)), personFel('annan_person', 'filId'));
+  await assert.rejects(gor(studio, spara(A.id, bild)), felkod('saknas'));
+  for (const roll of ['webb', 'spelserver', 'lasning'] as const) await assert.rejects(gor(som(roll), spara(A.id, omarkt)), UTAN_RATT, roll);
+  for (const filId of [omarkt, markt, omarkt]) await gor(studio, spara(A.id, filId));
+  const { rows } = await admin.query('SELECT person_id, kind, asset_id FROM studio.person_inputs ORDER BY asset_id');
+  assert.deepEqual(rows, [omarkt, markt].map((asset_id) => ({ person_id: A.id, kind: 'scan', asset_id })));
+  // Raderingen läser vyn, och den ser dem nu som personens.
+  const { rows: personens } = await admin.query('SELECT FROM studio.person_files WHERE person_id = $1 AND asset_id = $2', [A.id, omarkt]);
+  assert.equal(personens.length, 1);
 });
 
 test('bara studion läser namnen på spelen som en radering byter', async (t) => {

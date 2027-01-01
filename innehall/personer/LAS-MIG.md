@@ -23,6 +23,7 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 | `lasRaderingsspel(db, personId)` | Spelen på personens scener, per bolag, med namn. Alla byter namn och adress | `studio` |
 | `lasRaderingsjobb(db, personId)` | Det senaste jobbet `radera-person`, för förloppet. `null` när ingen har tryckt | `studio` |
 | `borjaRadera` | Trycket på knappen. Köar jobbet `radera-person` | `studio` |
+| `sparaUnderlag` | Lägger en fil i personens underlag (`studio.person_inputs`), så att raderingen når den. Samma fil en gång till ger ingen ny rad. `image` är en tvättad bild med personens märke, `scan` en inlämnad docka som inte är en del av någon dealer. Den får sakna märke | `dealerworker` med `image`, `studio` med `scan` |
 | `korRadering` | Ett varv av jobbet. Enda anropet av `studio.erase_person` | `dealerworker` |
 | `knytPerson` | Ger en dealer och dess filer en person i efterhand | `studio` |
 | `taPersonlas`, `taDealerlas` | Låsen. `lage` är `'ensamt'` eller `'delat'` | alla som sparar något om dem |
@@ -78,8 +79,9 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 ## Knytningen
 
 - `knytPerson` är för en dealer som fick svaret att ingen person syns, när svaret var fel. Den kräver personens `bygga-och-visa`.
-- Tabellen `studio.dealers` ägs av `innehall/dockor`, som läser den här mappen. Därför skickar anroparen med skrivningen. Efteråt läses att varje dealer fick personen.
+- Tabellen `studio.dealers` ägs av `innehall/dockor`, som läser den här mappen. Därför skickar anroparen med skrivningen, `sattDealerperson` ur `@scout/innehall-dockor/lagring`. Efteråt läses att varje dealer fick personen.
 - Dealrar som delar en rörelse eller en fil knyts i samma anrop. Glöms en av dem kommer nejet **först vid commit**, som databasens eget fel med regeln `motion_copy_follows_dealer` eller `file_person_follows_dealer`. Inget är då sparat. Fånga det runt `transaktion`, inte runt `knytPerson`.
+- `knytPerson` märker bara dealerns egna filer. En docka som lämnades in men nekades är ingen del av dealern: rutten lägger den i underlaget med `sparaUnderlag`.
 - En dealer med en fil som också står i paketets rörelser går inte att knyta (`file_has_one_person`, `067`). Den filen är allas, så raderingen hade svarat klart med den kvar. Raderna är fasta, så personen får i stället en ny dealer med egna filer.
 
 ## Låsen

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { nyDealer, personer } from '../../../../texter/personer.ts';
-import { type Dealerfel, skapaNyFilmdealer } from '../dealerforsok.ts';
+import { type Dealerfel, type Knytfel, skapaKnytning, skapaNyFilmdealer } from '../dealerforsok.ts';
 
 const NAMN = 'Provdealer A';
 type Kropp = Record<string, string>;
@@ -60,4 +60,28 @@ test('varje nej har sin mening, ett namn som inte duger skickas aldrig, och namn
   for (const namn of ['', '   ', 'a'.repeat(121)]) assert.deepEqual(await ny(namn), { lage: 'fel', fel: 'namnet' });
   assert.equal(anrop.length, 0);
   assert.deepEqual(loggar.map((logg) => logg.mock.callCount()), [0, 0, 0, 0, 0]);
+});
+
+test('Knyt en dealer skickar bara personens id, två tryck ger en fråga, och varje nej har sin mening', async () => {
+  const anrop: { vag: string; kropp: unknown }[] = [];
+  const med = (svara: () => Promise<Response>) => skapaKnytning('person-1', {
+    hamta: (vag, val) => {
+      anrop.push({ vag: String(vag), kropp: JSON.parse(String(val?.body)) });
+      return svara();
+    },
+  });
+  const knyt = med(() => Promise.resolve(Response.json({ dealer: { id: 'dealer-1' } })));
+  assert.deepEqual(await Promise.all([knyt('dealer-1'), knyt('dealer-1')]), [{ lage: 'klar' }, { lage: 'pagar' }]);
+  assert.deepEqual(anrop, [{ vag: '/studio/api/dealrar/dealer-1/person', kropp: { person: 'person-1' } }]);
+  // Ett ja om en annan dealer är inget ja.
+  assert.deepEqual(await knyt('dealer-2'), { lage: 'fel', fel: 'oklart' });
+  const fallen: [number, string, Knytfel][] = [
+    [401, 'ej_inloggad', 'utloggad'], [403, 'nekad', 'nekad'], [404, 'saknas', 'borta'], [409, 'samtycke_saknas', 'samtycke'], [409, 'raderad', 'samtycke'],
+    [409, 'inaktuell', 'gor-klart'], [409, 'annan_person', 'annan'], [422, 'ogiltigt', 'gick_inte'], [400, 'constructor', 'gick_inte'], [503, 'lagring', 'oklart'],
+  ];
+  for (const [status, kod, fel] of fallen) {
+    assert.deepEqual(await med(() => Promise.resolve(Response.json({ kod }, { status })))('dealer-1'), { lage: 'fel', fel }, kod);
+    assert.match(personer.knyt.fel[fel], /^\p{Lu}.+\.$/u);
+  }
+  assert.match(personer.knyt.fel['gor-klart'], /^Gör klart dockan först\./);
 });

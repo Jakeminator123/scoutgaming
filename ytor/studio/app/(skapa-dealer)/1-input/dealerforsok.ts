@@ -1,9 +1,10 @@
-// Vad som händer bakom Ny filmdealer, utan React. Servern avgör allt. Bara ett ja med samma id är klart.
+// Vad som händer bakom Ny filmdealer och Knyt en dealer, utan React. Servern avgör allt. Bara ett ja med samma id är klart.
 //
 // Namnet går till servern och ingen annanstans: inte i ett fel, en adress eller en logg.
 import { renatNamn } from '@scout/innehall-personer/kontroll';
 import type { Nydealerfraga } from '../../../dealerrutter.ts';
 import { arObjekt, posta } from '../../../delar/posta.ts';
+import type { Knytfraga } from '../../../dockrutter.ts';
 import { ettITaget, type Personfel } from './personforsok.ts';
 
 /** personens_namn: en person i listan heter så. Dess mening står i nyDealer.film. De andra är desamma som för en person, i personer.fel. */
@@ -29,6 +30,36 @@ export function skapaNyFilmdealer({ hamta = fetch, nyttId = () => crypto.randomU
     if (!svar.ok) return { lage: 'fel', fel: svar.tappat ? 'oklart' : felet(svar.kod) };
     idn.delete(namn);
     return { lage: 'klar', id };
+  });
+}
+
+/**
+ * gor-klart: kontrollen av dockan är inte klar, så servern vet inte vilken fil som är dockans. annan: dealern har redan en annan
+ * person, eller en fil som hör till någon annan.
+ */
+export type Knytfel = 'utloggad' | 'nekad' | 'samtycke' | 'gor-klart' | 'annan' | 'borta' | 'oklart' | 'gick_inte';
+export type Knytutfall = { lage: 'klar' } | { lage: 'fel'; fel: Knytfel } | { lage: 'pagar' };
+
+const KNYTFEL_FOR_KOD: Readonly<Record<string, Knytfel>> = {
+  ej_inloggad: 'utloggad',
+  nekad: 'nekad',
+  samtycke_saknas: 'samtycke',
+  person_raderas: 'samtycke',
+  raderad: 'samtycke',
+  inaktuell: 'gor-klart',
+  annan_person: 'annan',
+  saknas: 'borta',
+};
+
+/** Ger en dealer sin person i efterhand. Samma fråga igen ändrar inget. */
+export function skapaKnytning(personId: string, { hamta = fetch }: { hamta?: typeof fetch } = {}) {
+  const fraga: Knytfraga = { person: personId };
+  return ettITaget(async (dealerId: string): Promise<Knytutfall> => {
+    const svar = await posta(`/api/dealrar/${encodeURIComponent(dealerId)}/person`, fraga, (ra) => (lasId(ra) === dealerId ? dealerId : null), { tid: TID, hamta });
+    if (svar.ok) return { lage: 'klar' };
+    if (svar.tappat) return { lage: 'fel', fel: 'oklart' };
+    const kod = svar.kod ?? '';
+    return { lage: 'fel', fel: Object.hasOwn(KNYTFEL_FOR_KOD, kod) ? KNYTFEL_FOR_KOD[kod]! : 'gick_inte' };
   });
 }
 

@@ -7,7 +7,7 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 | `./format` | Typerna, och ledlistan, mimiken och handprofilerna med typ | Ja |
 | `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel | Ja |
 | `./figur` | Laddar en docka, ställer den i en pose och läser av hur den står | Nej. Spelarens sidor och bordets klient når den aldrig |
-| `./baka` | Bakar rörelser för en docka | Nej. Samma regel som för `./figur` |
+| `./baka` | Bakar rörelser för en docka. `medDokument` ger en kopia av en GLB med ett ändrat dokument | Nej. Samma regel som för `./figur` |
 | `./matjustering` | Mäter en justering på dockan: hur mycket som blev av det begärda, och om en hand eller handled blev sämre | Nej. Samma regel som för `./figur` |
 | `./handprov` | Säger vad som är fel på en hand (`handFaults`) eller en handled (`handledensFel`), och handledens gränser (`HANDLED`) | Nej. Bara studion. Webben, bordets klient och uppspelaren når den aldrig |
 | `./bakfil` | Den bakade filens form: packar, läser och räknar ut ställningen vid en viss tid | Ja. Dockspelaren läser den |
@@ -46,7 +46,7 @@ Varje dockversion pekar på en rad i `studio.rigs`. `sparaRigg` skriver den, och
 ## Baka en rörelse
 
 1. Hämta rörelsen ur paketet med `lasSpar` i `@scout/innehall-rorelser/paket/spar`, eller räkna fram den med `flyttaKort`. Pröva den med `provaRorelse`. Byt sedan `id` till `baknyckel(filmens avtryck, rörelsen)`: `bakad` nekar annat. Gör det i den ordningen, eftersom `provaRorelse` inte godtar nyckeln som id.
-2. `skapaBakare(docka)` laddar basdockan en gång. Den nekar en docka med ett annat avtryck än det du skickar in, och det ska vara `basdocka` i paketets kvitto.
+2. `skapaBakare(docka)` laddar basdockan en gång. Den nekar en docka med ett annat avtryck än det du skickar in, och det ska vara `basdocka` i paketets kvitto. Med `handprofil` väljer du händernas mått själv, med versionen ur `HANDPROFILER`. Då gäller det valet och inte det som filen säger, både i posen och i raden. `bakare.rad` är raden som varje bakning på dockan får, utan att något bakas.
 3. `bakad(rorelse)` ger bakningen, raden till `studio.motion_bakes` och måtten.
 4. `packaBakning(bakning)` ger filen. Den ligger aldrig i Git.
 

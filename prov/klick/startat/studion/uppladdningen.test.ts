@@ -1,4 +1,4 @@
-// Studions rutter för filer, personer, dealrar, jobb och provrundan, mot en riktig databas och fillagret på den egna datorn:
+// Studions rutter för filer, personer, dealrar, dockor, jobb och provrundan, mot en riktig databas och fillagret på den egna datorn:
 // node --test prov/klick/startat/studion/uppladdningen.test.ts
 // Det är rutternas egna filer som körs, genom studions egen miljo.ts och som rollen studio, med riktiga inloggningar. Varken
 // webben, studion eller Chrome startas. Personerna och dealrarna är påhittade, och filerna är några byte som görs här.
@@ -25,6 +25,9 @@ import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
+import {
+  provaBeviset, provaFilerna, provaHelaVagen, provaKnytningen, provaKontona, provaStangdGrind, provaTrycken, type Studion,
+} from './mottagningen.ts';
 
 const { konton: KONTON } = ID;
 
@@ -83,6 +86,8 @@ const FILEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/fil/[id]/rou
 const { POST: PERSONER } = await studionsFil<{ POST: Rutt }>('app/api/personer/route.ts');
 const { POST: SAMTYCKET } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/samtycke/route.ts');
 const { POST: DEALRAR } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/route.ts');
+const { POST: DOCKOR } = await studionsFil<{ POST: Rutt }>('app/api/dockor/route.ts');
+const { POST: KNYT } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/person/route.ts');
 const FOLJDEN = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/personer/[id]/foljd/route.ts');
 const { POST: RADERA } = await studionsFil<{ POST: Rutt }>('app/api/personer/[id]/radera/route.ts');
 const JOBBET = await studionsFil<{ GET: Rutt; HEAD: Rutt }>('app/api/jobb/[id]/route.ts');
@@ -138,7 +143,7 @@ const svarade = async (svaret: Response): Promise<Utfall> => {
 const heltSvar = async (svaret: Response) =>
   ({ status: svaret.status, huvuden: [...svaret.headers], kropp: (await svaret.text()).replace(/"begaran":"[^"]+"/, '') });
 
-const TYP: Partial<Record<Slag, string>> = { personer: 'application/pdf', filmklipp: 'video/mp4', scener: 'image/webp' };
+const TYP: Partial<Record<Slag | 'bevis', string>> = { personer: 'application/pdf', bevis: 'application/pdf', filmklipp: 'video/mp4', scener: 'image/webp' };
 let antal = 0;
 /** Några påhittade byte, nya varje gång. */
 const nyttInnehall = (): Buffer => Buffer.from(`påhittad fil nummer ${++antal}`);
@@ -219,7 +224,7 @@ test('med stängd grind nekas varje fil med en person, också beviset, och bara 
   const fore = await sparat();
   for (const varde of [undefined, '', '1', 'true', 'Ja', 'ja ', 'nej']) {
     grinden(varde);
-    for (const slag of ['dockor', 'rorelser', 'filmklipp', 'personer']) {
+    for (const slag of ['dockor', 'rorelser', 'filmklipp', 'personer', 'bevis']) {
       // En okänd person får samma nej, så svaret säger inte vilka som finns.
       for (const vems of [person, randomUUID()]) assert.deepEqual(await begar('scout', fragan(slag, vems)), NEKAD, `${varde} ${slag}`);
     }
@@ -820,3 +825,18 @@ test('provrundans svar är det som en spelare hade sett: det dolda kortet finns 
   assert.ok(innan > 30, `bara ${innan} steg ligger före en vändning`);
   assert.deepEqual(await spelet(), fore);
 });
+
+// En egen docka --------------------------------------------------------------------------------------------------
+
+const studion: Studion = {
+  rutter: { DOCKOR, KNYT, TILLSTAND, KLAR }, admin, studions, kontoId: KONTON.scout,
+  anropa, svarade, heltSvar, sparat, medOppenGrind, nyPerson, radera, registrera, skicka: (tillstand, innehall) => skicka(tillstand as Tillstand, innehall), journalen,
+};
+
+test('bara Scouts utvecklare lämnar in en docka och knyter en dealer, och ett nej säger aldrig vad som finns', () => provaKontona(studion));
+test('en annan dealers fil, fel slag och fel person ger exakt samma svar som ett okänt id', () => provaFilerna(studion));
+test('dubbla tryck ger en dealer och ett jobb, och ett nytt jobb görs bara när det förra inte gick, inget svar kom fram eller en storlek är vald', () => provaTrycken(studion));
+test('med stängd grind nekas dockan med en person, bilderna, beviset och knytningen', () => provaStangdGrind(studion));
+test('beviset sparar filen och personens ja i samma steg, och utan det nekas filen', () => provaBeviset(studion));
+test('med öppen grind går en påhittad person hela vägen: bevis, tre bilder, docka och jobb', () => provaHelaVagen(studion));
+test('knytningen når en klar docka, en nekad och en filmdealer, och aldrig en docka vars fil inte är prövad', () => provaKnytningen(studion));

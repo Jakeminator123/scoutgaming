@@ -15,6 +15,7 @@ import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRaderingen } from './raderingen.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
+import { provaHandstorlek, provaTaEmot } from './ta-emot.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4540, 4545, 4550, 4555, 4560];
@@ -33,7 +34,6 @@ test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress so
 });
 
 const STEGEN = ['1-input', '2-docka', '3-rorelser', '4-gra-studio', '5-lagg-ut'] as const;
-const DOCKSTEGET = `${STUDION}/2-docka`;
 
 test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, och ut, i dator- och telefonbredd', async () => {
   for (const [width, height] of [[1280, 800], [390, 844]] as const) {
@@ -48,12 +48,10 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
       const knappar = await innehall.locator('button:enabled, input, select, textarea').count();
       // Kartan och den grå studion är byggda, och har egna prov av sina knappar.
       if (vag === KARTSTEGET || vag === GRA_STUDION) assert.ok(knappar > 0, `${vag} har inget att välja`);
-      // Uppladdningen av en egen docka har också ett eget prov, i gra-studion.test.ts. Innan en fil är vald finns bara en knapp.
-      else if (vag === DOCKSTEGET) assert.equal(await innehall.getByRole('button', { name: 'Välj fil' }).count(), 1);
-      // Steg 1 likaså. Innan den första personen finns går bara de två att trycka på, och de är låsta tills sidans kod är igång.
+      // Steg 1 har också egna prov. Innan den första personen finns går bara de tre att trycka på, och de är låsta tills sidans kod är igång.
       else if (vag === INPUTSTEGET) {
-        for (const name of ['Ny person', 'Ny filmdealer']) await innehall.getByRole('button', { name }).and(sida.locator(':enabled')).waitFor();
-        assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 2, `${vag} har mer än Ny person och Ny filmdealer att trycka på`);
+        for (const name of ['Ny person', 'Ta emot en docka', 'Ny filmdealer']) await innehall.getByRole('button', { name }).and(sida.locator(':enabled')).waitFor();
+        assert.equal(await innehall.locator('button:enabled, input, select, textarea').count(), 3, `${vag} har mer än Ny person, Ta emot en docka och Ny filmdealer att trycka på`);
       } else assert.equal(knappar, 0, `${vag} har en knapp eller ett fält som inget gör`);
       // En rad med ram runt om ser ut som ett val. Då ska den också leda någonstans.
       const utanLank = await innehall.locator('li').evaluateAll((rader) => rader.filter((rad) =>
@@ -72,7 +70,7 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     for (const [plats, steg] of STEGEN.entries()) {
       await provaSidan(`${STUDION}/${steg}`);
       rubriker.push(await sidrubrik(sida));
-      // Steg 1 och 3 är byggda och har ingen bild, och steg 4 är byggt och visar scenen. De andra visar en bild av hur steget ska se ut.
+      // Steg 1 och 3 har ingen bild, och steg 4 visar scenen. Steg 2 har en ritad bild innan den första dockan finns, och steg 5 innan det är byggt.
       const byggt = `${STUDION}/${steg}` === GRA_STUDION;
       assert.equal(await innehall.getByRole('img').count(), plats === 0 || plats === 2 || byggt ? 0 : 1, steg);
       assert.equal(await innehall.getByRole('figure', { name: /^Bordet .+ med bakgrunden / }).count(), byggt ? 1 : 0, steg);
@@ -207,6 +205,16 @@ test('tagningsplanen: från studions första sida, byte till filmdealern visar d
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaTagningsplanen(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara tangentbordet, står stilla bakom bordet också efter en omladdning, och den valda handstorleken når servern', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaTaEmot(sida, adress);
+  await provaHandstorlek(sida, adress, databas);
   assert.deepEqual(riktiga(fel), []);
 });
 

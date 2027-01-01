@@ -1,5 +1,6 @@
 // Orden på steg 1: personerna, samtycket och sätten att få en ny dealer. Texten som personen läser står i innehall/personer.
 import type { Kortlage } from '@scout/innehall-personer/format';
+import type { Knytfel } from '../app/(skapa-dealer)/1-input/dealerforsok.ts';
 import type { Satt } from '../app/(skapa-dealer)/1-input/ny-dealer.tsx';
 import type { Personfel } from '../app/(skapa-dealer)/1-input/personforsok.ts';
 import type { Raderingsfel } from '../app/(skapa-dealer)/1-input/raderingen.ts';
@@ -33,6 +34,18 @@ const raderingsfel: Readonly<Record<Raderingsfel, string>> = {
   olast: 'Vi kan inte visa vad som försvinner just nu. Stäng rutan och försök igen.',
   oklart: 'Vi vet inte om raderingen började. Tryck en gång till. Den görs aldrig två gånger.',
   gick_inte: 'Det gick inte att radera. Ladda om sidan och försök igen.',
+};
+
+/** Vad som hände när en dealer skulle få sin person. */
+const knytfel: Readonly<Record<Knytfel, string>> = {
+  utloggad: 'Du är utloggad. Ladda om sidan och logga in igen.',
+  nekad: 'Dealern knöts inte. Det går inte att knyta en verklig person än. Annars saknar ditt konto rätten att göra det.',
+  samtycke: 'Personens ja saknas eller gäller inte längre. Ladda om sidan.',
+  'gor-klart': 'Gör klart dockan först. Öppna den på steg 2 och se vad som är kvar.',
+  annan: 'Dealern hör redan till en annan person.',
+  borta: 'Dealern eller personen finns inte längre. Ladda om sidan.',
+  oklart: 'Vi vet inte om dealern knöts. Försök igen. Det görs aldrig två gånger.',
+  gick_inte: 'Det gick inte att knyta dealern. Ladda om sidan och försök igen.',
 };
 
 export const personer = {
@@ -74,8 +87,34 @@ export const personer = {
   taEmot: {
     knapp: 'Ta emot',
     utanSamtycke: 'Låst tills personen har sagt ja till en godkänd text.',
-    utanBevis: 'Låst tills beviset för samtycket finns. Det går att lämna in senare i bygget.',
-    kommer: 'Låst än. Att ta emot filer kommer senare i bygget.',
+    /** Så länge texten är ett utkast. Ett ja låser då inte upp något. */
+    utkast: 'Texten är ett utkast, så ett ja räknas inte än.',
+    utanBevis: 'Låst tills beviset för samtycket är lämnat.',
+    klar: 'Personen går att välja under Ny dealer, när du tar emot en docka.',
+  },
+
+  bevis: {
+    knapp: 'Lämna beviset',
+    rubrik: 'Lämna beviset',
+    rad: 'Ett papper som personen har skrivit under, eller en inspelning där personen själv säger ja.',
+    fil: 'Beviset',
+    lamna: 'Lämna beviset',
+    texten: 'Texten som beviset gäller',
+    sparat: 'Beviset är lämnat.',
+  },
+
+  knyt: {
+    knapp: 'Knyt en dealer',
+    rubrik: 'Knyt en dealer',
+    rad: 'Välj en dealer som liknar personen. Den och dess filer hör sedan till personen, och raderas med personen.',
+    dealer: 'Dealer',
+    valj: 'Välj dealer',
+    slag: { docka: 'Docka', film: 'Filmdealer' },
+    tomt: 'Det finns ingen dealer att knyta. Alla har redan en person.',
+    forst: 'Välj en dealer först.',
+    knyt: 'Knyt dealern',
+    knuten: 'Dealern hör nu till personen.',
+    fel: knytfel,
   },
   raderas: 'Allt om personen ska bort. Det går inte att ångra.',
   raderad: 'Allt om personen är borttaget.',

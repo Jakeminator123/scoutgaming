@@ -11,8 +11,11 @@ import { KVITTO } from './figur/kvitto.ts';
 import { kontrolleraLeder } from './glb.ts';
 import { handmatare, type Hander } from './kontakt.ts';
 
-/** `avtryck` är SHA-256 av den basdocka som rörelserna hör till. Den som anropar har det ur paketets kvitto. */
-export type Docka = { readonly fil: Uint8Array; readonly avtryck: string } & (
+/**
+ * `avtryck` är SHA-256 av den basdocka som rörelserna hör till. Den som anropar har det ur paketets kvitto. `handprofil` är den
+ * som någon har valt eller mätt, med versionen ur HANDPROFILER. Den går före det som filen säger om sig själv.
+ */
+export type Docka = { readonly fil: Uint8Array; readonly avtryck: string; readonly handprofil?: { readonly namn: string; readonly version: number } } & (
   | { readonly lage: Extract<Lage, 'docka'> }
   | { readonly lage: Extract<Lage, 'person'>; readonly langdCm: number }
 );
@@ -39,7 +42,11 @@ export type Matt = {
   readonly lagstMellanMm: number;
 };
 
-export type Bakare = { bakad(rorelse: Rorelse): Promise<{ bakning: Bakning; rad: Bakrad; matt: Matt }> };
+export type Bakare = {
+  /** Samma för alla rörelser på dockan. */
+  readonly rad: Bakrad;
+  bakad(rorelse: Rorelse): Promise<{ bakning: Bakning; rad: Bakrad; matt: Matt }>;
+};
 
 /** Höj siffran när samma rörelse och docka ger en annan fil. Första delen är den commit i games som figurmodellen kommer ur. */
 const KODVERSION = `${KVITTO.fran}-3`;
@@ -132,6 +139,33 @@ function handprofilen(fil: Uint8Array): Pick<Bakrad, 'hand_profile' | 'hand_prof
   return { hand_profile: handprofil, hand_profile_version: handprofilVersion };
 }
 
+/** En kopia av en GLB där `andra` har ändrat dokumentet. Talen efter det är desamma. */
+export function medDokument(fil: Uint8Array, andra: (dokument: Record<string, unknown>) => void): Uint8Array<ArrayBuffer> {
+  const slut = 20 + new DataView(fil.buffer, fil.byteOffset, fil.byteLength).getUint32(12, true);
+  const dokument = JSON.parse(new TextDecoder().decode(fil.subarray(20, slut))) as Record<string, unknown>;
+  andra(dokument);
+  const json = new TextEncoder().encode(JSON.stringify(dokument));
+  const langd = Math.ceil(json.length / 4) * 4;
+  const ny = new Uint8Array(20 + langd + fil.length - slut);
+  ny.set(fil.subarray(0, 20));
+  ny.fill(0x20, 20, 20 + langd);
+  ny.set(json, 20);
+  ny.set(fil.subarray(slut), 20 + langd);
+  const vy = new DataView(ny.buffer);
+  vy.setUint32(8, ny.length, true);
+  vy.setUint32(12, langd, true);
+  return ny;
+}
+
+/** Figurmodellen läser också profilen ur filen. Den valda skrivs därför in i en kopia, så att posen och raden alltid är samma. */
+function medHandprofil({ fil, handprofil }: Docka): Uint8Array {
+  if (!handprofil) return fil;
+  return medDokument(fil, (dokument) => {
+    const asset = dokument.asset as { extras?: object };
+    asset.extras = { ...asset.extras, handprofil: handprofil.namn, handprofilVersion: handprofil.version };
+  });
+}
+
 const sha256 = async (fil: Uint8Array): Promise<string> =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', fil as Uint8Array<ArrayBuffer>)), (x) => x.toString(16).padStart(2, '0')).join('');
 
@@ -139,8 +173,9 @@ const sha256 = async (fil: Uint8Array): Promise<string> =>
 export async function skapaBakare(docka: Docka): Promise<Bakare> {
   if ((await sha256(docka.fil)) !== docka.avtryck) throw Error('Dockan är en annan än den som rörelserna hör till.');
   const person = docka.lage === 'person';
+  const fil = medHandprofil(docka);
   // Bilderna behövs inte för att räkna, och går inte att läsa i Node.
-  const figur = await loadFigure(forScen(docka.fil, true), person ? { person: true, provLangdCm: docka.langdCm } : {});
+  const figur = await loadFigure(forScen(fil, true), person ? { person: true, provLangdCm: docka.langdCm } : {});
   const rot = figur.root;
   rot.updateMatrixWorld(true);
   const leder = lederna(figur);
@@ -148,7 +183,7 @@ export async function skapaBakare(docka: Docka): Promise<Bakare> {
   const grund = [...leder.values()].map((led) => [led, led.position.clone(), led.quaternion.clone(), led.scale.clone()] as const);
   const hander = handmatare(rot);
   const rad: Bakrad = {
-    ...handprofilen(docka.fil),
+    ...handprofilen(fil),
     scene_height_mm: Math.round(hojden(naten(figur)) * 1000),
     footrest_mm: person ? Math.round(fotstod(docka.langdCm) * 10) : 0,
     profile_revision: dealerstandard.revision,
@@ -219,6 +254,7 @@ export async function skapaBakare(docka: Docka): Promise<Bakare> {
   };
 
   return {
+    rad,
     async bakad(rorelse) {
       prova(rorelse);
       const { frames, synligt } = rorelse.spar;

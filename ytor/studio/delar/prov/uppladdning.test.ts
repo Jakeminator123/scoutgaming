@@ -56,6 +56,18 @@ test('avtryck, tillstånd, sändning och slutanrop i den ordningen, och bara slu
   assert.deepEqual(steg.map(({ steg: namn, andel }) => [namn, andel]), [['laser', 0], ['skickar', 0], ['skickar', 0.5], ['sparar', 1]]);
 });
 
+test('ett bevis bär textens version till slutanropet och ingen annanstans, och en ändrad text får sin egen kod', async () => {
+  const { starta, anrop } = riggad({ klar: [bruten] });
+  const bevis = { slag: 'bevis', person: 'person-1', textversion: 'text-1' } as const;
+  const papper = new File([INNEHALL], 'papper.pdf', { type: 'application/pdf' });
+  assert.equal((await starta(papper, bevis)).lage, 'klar');
+  assert.deepEqual(anrop.map(({ kropp }) => kropp), [
+    { slag: 'bevis', person: 'person-1', sha256: SHA, bytes: FIL.bytes, typ: 'application/pdf' },
+    ...Array.from({ length: 2 }, () => ({ bevis: { textversion: 'text-1' } })),
+  ]);
+  assert.deepEqual(await riggad({ klar: [nej(409, 'inaktuell')] }).starta(papper, bevis), { lage: 'fel', fel: 'inaktuell' });
+});
+
 test('två tryck ger en uppladdning, och efteråt går det att ladda upp igen', async () => {
   const { starta, anrop, sant } = riggad();
   const [forsta, andra] = await Promise.all([starta(docka(), NEUTRAL), starta(docka(), NEUTRAL)]);
