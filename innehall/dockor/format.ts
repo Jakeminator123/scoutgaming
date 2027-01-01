@@ -81,6 +81,12 @@ export type Dealerradering =
   | { readonly utfall: 'redan' }
   | { readonly utfall: 'anvands'; readonly scener: readonly Dealerscen[] };
 
+/**
+ * En raderad dealer utan person vars filer inte är borta än. `totalt` är filerna som är begärda bort, och `kvar` de som finns. En fil som
+ * en annan dealer också har räknas först när den är begärd bort.
+ */
+export type Dealerrest = { readonly id: string; readonly slag: Dealerslag; readonly totalt: number; readonly kvar: number };
+
 // Granska och godkänn ----------------------------------------------------------------------------------------------------
 
 /** Det som en människa tittar på i rörelseprovet. En bock per del. */

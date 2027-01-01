@@ -43,6 +43,7 @@ Det finns åtta jobbkoder: `radera-person`, se [Raderingen av en person](#raderi
 | `filma/` | Filmar dockan i en enda tagning och kapar den till klipp. `plan.ts` räknar ut rutorna och snitten, `index.ts` filmar och `mapp.ts` skriver och prövar filmmappen |
 | `far-rullas-ut.ts` | Kommandot före bytet till en ny version, se [Utrullningen](#utrullningen) |
 | `Dockerfile`, `Dockerfile.dockerignore` | Avbilden, och det som aldrig följer med i bygget, se [Containern](#containern) |
+| `som-node.sh` | Avbildens början: ger arbetsmappen på disken till `node` och kör sedan kommandot som `node`, se [Containern](#containern) |
 | `prov/avbild.ts` | CI-jobbet `dealerworker`: bygger avbilden, läser den, startar den och mäter minnet |
 | `prov/tung-docka.ts`, `prov/minne.ts` | Minnesprovet: en påhittad tung docka, och mätningen av dess lätta varianter |
 | `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
@@ -239,17 +240,20 @@ Kontexten är repots rot. Avbilden har Node, FFmpeg, Blender, två Pythonmiljöe
 - **Ignorefilen ligger bredvid,** och Docker läser den i stället för rotens. Rotens utelämnar `innehall`, som behövs här. En ny rad i rotens ska också in här. Hemligheter, Git, prov och `node_modules` följer aldrig med.
 - **Inget `ARG`.** En värd kan ge sina miljövariabler som byggargument, och då hade en hemlighet kunnat fastna i avbilden.
 - **Ingen öppen port.** Programmet frågar databasen, och ingen ringer till det.
-- **Koden ägs av root, och processen kör som `node`.** Den kan läsa koden men inte ändra den.
-- **`/data` är platsen för disken** och ägs av `node`. `DEALERWORKER_MAPP` väljs där, till exempel `/data/arbete`. Den har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
+- **Koden ägs av root, och programmet kör som `node`.** Det kan läsa koden men inte ändra den.
+- **Avbilden börjar som root, i `som-node.sh`.** Värden monterar disken ägd av root, och där får `node` inte skapa sin mapp. Filen skapar därför mappen i `DEALERWORKER_MAPP`, ger den till `node` och kör sedan kommandot som `node`. Går det inte att byta till `node` körs inget. Startas containern redan som någon annan än root körs bara kommandot.
+- **Bara en mapp under `/data` får ny ägare,** aldrig `/data` självt, det som ligger i mappen eller något som nås genom en länk. Saknas disken, eller går den inte att skriva i, körs kommandot ändå, och tjänsten säger själv nej till starten.
+- **`/data` är platsen för disken.** `DEALERWORKER_MAPP` är en egen mapp där, till exempel `/data/arbete`. Den har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
 - **Tjänsten är inte startad i molnet än.** Koden är klar, men lagren, nycklarna och tjänsten ska finnas först, se [Utrullningen](#utrullningen). Avbilden säger `NODE_ENV=production`, och där krävs nycklarna. CI har inga, så jobbet kör både kommandot före bytet och tjänsten med `NODE_ENV=development` och filerna på disken.
 
 **Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
 
 1. Bygger avbilden.
 2. Läser den: inte root, koden går inte att ändra, rätt Node, ingen port, inga okända variabler och precis Gits filer utan prov.
-3. Skriver och läser en film med FFmpeg, utan nät, och jämför versionen med den låsta.
-4. Startar en provdatabas, kör kommandot före bytet, startar tjänsten och stoppar den. Båda ska sluta med 0.
-5. Gör den tunga dockan och mäter två lätta varianter av den, med 2 GB minne och en kärna. Raden `Minnesprov:` i loggen har talen. Jobbet blir rött bara om mätningen dör eller tar över 240 s.
+3. Startar den med en disk som root äger, utan `/data`, med en disk som inte går att skriva i och med en länk på disken. Varken Node eller Blender är root i något av fallen.
+4. Skriver och läser en film med FFmpeg, utan nät, och jämför versionen med den låsta.
+5. Startar en provdatabas, kör kommandot före bytet utan disken, startar tjänsten med en disk som root äger och stoppar den. Båda ska sluta med 0.
+6. Gör den tunga dockan och mäter två lätta varianter av den, med 2 GB minne och en kärna. Raden `Minnesprov:` i loggen har talen. Jobbet blir rött bara om mätningen dör eller tar över 240 s.
 
 Proven ligger aldrig i avbilden. De monteras in när de ska köras där.
 
@@ -338,8 +342,9 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 |---|---|
 | Typ | Bakgrundstjänst, en instans, med `tjanster/dealerworker/Dockerfile` och repots rot som kontext |
 | Utrullning | För hand, aldrig av sig själv vid en merge |
-| Kommando före bytet | `node far-rullas-ut.ts` |
-| Disk | På `/data`, med `DEALERWORKER_MAPP` i den |
+| Kommando före bytet | `sh som-node.sh node far-rullas-ut.ts` |
+| Startkommando | Tomt, så att avbildens eget gäller |
+| Disk | På `/data`, med `DEALERWORKER_MAPP` som en mapp i den, aldrig `/data` självt |
 | Tid från stopp till avslut | Minst 120 s. Ett stopp får ta 105 s, se [Reglerna](#reglerna) |
 
 **Före den första starten i molnet:**
@@ -352,7 +357,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 
 I loggen står då `lagren_provade` och sedan `startad`, utan `stadning_avstangd`. Står `lagret_obekraftat` emellan gick lagret inte att bekräfta mot registret: stoppa tjänsten och jämför värden igen. Annars står `start_nekad` med en kod, och en mening om varför. **Från den starten tas filer bort på riktigt,** en gång per dygn och vid varje radering av en person.
 
-Läs när tjänsten skapas att `node` får skriva på disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs troligen utan disken, och det gör inget.
+Läs när tjänsten skapas att den startar på den nya disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs utan disken, och det gör inget. `sh som-node.sh` står i kommandot för att vi inte vet om värden kör det genom avbildens början: gör den det ändrar orden inget, och annars hade kommandot kört som root.
 
 ## Lägga till en jobbkod
 
