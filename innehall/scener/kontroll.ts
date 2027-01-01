@@ -152,6 +152,9 @@ function dockbrister({ docka }: Scenunderlag): readonly string[] {
   ];
 }
 
+/** Det som hindrar att en scen med en filmdealer läggs ut. */
+export const FILMBRIST = 'En scen med en filmad dealer går inte att lägga ut än.';
+
 /** Det som gäller dealerns slag. Filmens klipp prövas när scenen låses, av `frysFilm`. */
 const DEALERBRISTER: Readonly<Record<Dealerslag, (underlag: Scenunderlag) => readonly string[]>> = {
   docka: dockbrister,

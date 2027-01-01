@@ -16,7 +16,8 @@
     "./kontrakt/tider": "./kontrakt/tider.ts",
     "./spelbord": "./spelbord/index.ts",
     "./kontrakt/onskan": "./kontrakt/onskan.ts",
-    "./spelbord/provhand": "./spelbord/provhand.ts"
+    "./spelbord/provhand": "./spelbord/provhand.ts",
+    "./spelbord/spelversion": "./spelbord/spelversion.ts"
   },
   "scripts": {
     "typer": "tsc -p tsconfig.ren.json"
