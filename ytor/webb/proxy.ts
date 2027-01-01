@@ -40,11 +40,11 @@ function ingress(): Ingress | null {
   }
 }
 
-/** De två vägarna som går till spelservern, med bara webbens egna kakor. null för allt annat. */
+/** Kommandot och skobevisets fyra vägar går till spelservern, med bara webbens egna kakor. null för allt annat. */
 function tillSpelservern(metod: string, vag: string, huvuden: Headers): NextResponse | null {
   const slag = signeradVag(metod, vag);
   // Anslutningen signeras av realtidskanalen, aldrig här.
-  if (slag !== 'kommando' && slag !== 'skobevis') return null;
+  if (slag !== 'kommando' && slag !== 'skobevis' && slag !== 'bolagsbevis') return null;
   const uppgifter = ingress();
   if (!uppgifter) return null;
 

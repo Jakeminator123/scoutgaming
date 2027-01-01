@@ -67,7 +67,7 @@ test('hälsa och version är öppna på spelserverns egen värd, med rätt metod
 });
 
 test('varje signerad väg har en enda metod, och 405 kräver giltig signatur', () => {
-  const RATT = { kommando: 'POST', skobevis: 'GET', anslutning: 'GET' };
+  const RATT = { kommando: 'POST', skobevis: 'GET', bolagsbevis: 'GET', anslutning: 'GET' };
   for (const slag of SLAGEN) {
     for (const metod of METODER) {
       const ratt = metod === RATT[slag];
@@ -81,13 +81,24 @@ test('varje signerad väg har en enda metod, och 405 kräver giltig signatur', (
   assert.deepEqual(provaIngress(utanVag, INGRESS), NEKAD);
 });
 
-test('skobeviset har exakt en fråga: skons id', () => {
-  const vag = `/api/shared-room/${BORD}/skobevis`;
-  assert.equal(signeradVag('GET', `${vag}?sko=${SKO}`), 'skobevis');
-  for (const url of [
-    vag, `${vag}?`, `${vag}?sko=`, `${vag}?sko=${SKO.toUpperCase()}`, `${vag}?sko=${SKO}&sko=${SKO}`, `${vag}?x=1&sko=${SKO}`, `${vag}/?sko=${SKO}`, `${vag}?sko=${SKO}#del`,
-    `${vag}Xsko=${SKO}`, `/api/shared-room/bord-1/skobevis?sko=${SKO}`,
-  ]) assert.equal(signeradVag('GET', url), null, url);
+test('skobeviset har ingen fråga eller exakt en: skons id, för chefen och för bolaget', () => {
+  for (const slag of ['skobevis', 'bolagsbevis'] as const) {
+    const vag = `/api/shared-room/${BORD}/${slag}`;
+    for (const url of [vag, `${vag}?sko=${SKO}`]) {
+      assert.equal(signeradVag('GET', url), slag, url);
+      assert.partialDeepStrictEqual(provaIngress({ ...signerat(slag), url }, INGRESS), { ok: true, slag }, url);
+      assert.deepEqual(provaIngress({ ...signerat(slag), url, method: 'POST' }, INGRESS), FEL_METOD, url);
+      assert.deepEqual(osignerat('POST', url), NEKAD, url);
+    }
+    for (const url of [
+      `${vag}?`, `${vag}?sko=`, `${vag}?sko=${SKO.toUpperCase()}`, `${vag}?sko=${SKO}&sko=${SKO}`, `${vag}?x=1&sko=${SKO}`, `${vag}/?sko=${SKO}`, `${vag}?sko=${SKO}#del`,
+      `${vag}Xsko=${SKO}`, `${vag}/`, `${vag}#del`, `${vag}\n`, `${vag}?bolag=${SKO}`, `${vag}?sko=${SKO}&bolag=${SKO}`,
+      `/api/shared-room/${BORD.toUpperCase()}/${slag}`, `/api/shared-room/bord-1/${slag}`, `/api/shared-room/bord-1/${slag}?sko=${SKO}`,
+    ]) {
+      assert.equal(signeradVag('GET', url), null, url);
+      assert.deepEqual(provaIngress({ ...signerat(slag), url }, INGRESS), NEKAD, url);
+    }
+  }
 });
 
 test('bordets id är ett UUID i små bokstäver, av vilken version som helst', () => {
