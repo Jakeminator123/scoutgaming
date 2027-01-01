@@ -13,7 +13,7 @@ import { dealerbevis, type SkrivDealerperson, taDealerlas, taPersonlas } from '@
 import type { Bakrad } from '@scout/innehall-rigg/baka';
 import { RIGGNAMN } from '@scout/innehall-rigg/format';
 import { BYGGFILER, type Bygge, type Byggfil, type Byggfilslag, type Byggkalla, provaByggfil } from './byggformat.ts';
-import type { Dealer, Dealerpost, Dealerradering, Dealerscen, Dealerslag, Filmdealer, Mottagen } from './format.ts';
+import type { Dealer, Dealerpost, Dealerradering, Dealerrest, Dealerscen, Dealerslag, Filmdealer, Mottagen } from './format.ts';
 import { provaDealer } from './kontroll.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -720,4 +720,26 @@ export async function raderaDealer(tx: Tx, val: { dealerId: string }): Promise<D
   await begarRadering(tx, { ids: filer });
   await fraga(tx, "UPDATE studio.dealers SET label = $2, status = 'retired' WHERE id = $1", [dealerId, RADERAD_DEALER]);
   return { utfall: 'raderad', filer: filer.length };
+}
+
+/**
+ * De raderade dealrarna vars filer inte är borta än, den senast begärda först, som rollen studio. En som raderades med sin person är aldrig
+ * med: den följs på personens kort. Filerna är de som `raderaDealer` letar bland, men bara de som är begärda bort, så en fil som en annan
+ * dealer har kvar räknas inte.
+ */
+export async function lasDealerrester(db: Las): Promise<readonly Dealerrest[]> {
+  return fraga<Dealerrest>(
+    db,
+    `WITH borta AS (SELECT d.id, d.kind FROM studio.dealers d WHERE d.person_id IS NULL AND ${raderad('$1')}), hos AS (
+      SELECT f.dealer_id, f.asset_id FROM studio.dealer_files f JOIN borta b ON b.id = f.dealer_id
+      UNION
+      SELECT b.id, i.id FROM studio.jobs j JOIN borta b ON starts_with(j.target_key, 'dealer/' || b.id || '/fil/')
+      JOIN studio.assets i ON i.id::text = split_part(j.target_key, '/', 4) WHERE j.kind IN ('ta-emot-docka', 'las-tagning')
+    )
+    SELECT b.id, b.kind AS slag, count(*)::int AS totalt, (count(*) FILTER (WHERE a.deleted_at IS NULL))::int AS kvar
+    FROM borta b JOIN hos h ON h.dealer_id = b.id JOIN studio.assets a ON a.id = h.asset_id
+    WHERE a.delete_requested_at IS NOT NULL
+    GROUP BY b.id, b.kind HAVING bool_or(a.deleted_at IS NULL) ORDER BY max(a.delete_requested_at) DESC, b.id`,
+    [RADERAD_DEALER],
+  );
 }

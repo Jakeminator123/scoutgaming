@@ -159,7 +159,7 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 
 - **Den som anropar har redan tagit bolagens lås.** Sedan kommer personernas delat, dealrarnas ensamt och scenens rad. Allt läses efter väntan.
 - **Jämförelsen gäller innehållet, inte utkastet.** En ny godkänd docka, en ny bakning, en ny lista eller en ny bordsfil ger alltså en ny version av samma val. En äldre version ändras aldrig.
-- Dockan är Standarddealerns senast godkända version, med dess högsta bakning och den senaste standardlistan. En film nekas med `FILMBRIST`.
+- Dockan är Standarddealerns senast godkända version, med dess högsta bakning och den senaste standardlistan. `STANDARDDEALERN` är dess id, och *Dina dealrar* i studion varnar för just den. Ska fler dockor gå att lägga ut ändras båda. En film nekas med `FILMBRIST`.
 - **Ett namn som väntade blir scenens,** och då är `nyttNamn` sant. Är bara namnet nytt är utfallet ändå `oforandrad`.
 - **Revisionen höjs inte,** så den som har scenen öppen i steg 4 får ingen krock. `saved_at` står också kvar, så scenen byter inte plats i *Senaste arbetet* och *Dina scener*.
 - `inaktuell` (409) betyder att något ändrades i samma stund, till exempel att en fil togs bort. Gör om hela transaktionen: nästa försök ger en brist i ord. Heter scenen som en person blir svaret `personens_namn` (409), och en okänd eller raderad scen ger `saknas` (404).

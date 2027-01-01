@@ -7,11 +7,11 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | Fil | Innehåll |
 |---|---|
 | `steg.ts` | Stegen, avdelningarna och `studioadress()`. Enda stället som skriver `/studio`. Ren kod |
-| `sidor.ts` | Enda listan över sidorna. Alla kräver Scout och vyn `utvecklare`. Raden säger också vilka frågor sidan läser ur adressen, och om den ritar i 3D |
+| `sidor.ts` | Enda listan över sidorna. Alla kräver Scout och vyn `utvecklare`. Raden säger också vilka frågor sidan läser ur adressen, om den ritar i 3D, och med `bilder` om den visar bilder ur det publika lagret |
 | `sida.ts` | `skyddadSida`. Varje sida går genom den. Frågor som inte står i raden tas bort före prövningen, så att en länk som ett program har lagt något till i ändå går att öppna |
 | `miljo.ts` | De två inställningarna som krävs, och kopplingen till konton och databas. `app()` är sidornas och kastar utan dem. `ruttapp()` är rutternas: den kastar aldrig, och nekar allt utan `PUBLIK_ADRESS` |
 | `varden.ts` | `publikaHuvuden` sätter webbens adress som värd, för sidorna i `sida.ts` och för rutterna i `proxy.ts`. Ren kod |
-| `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver, och en rutt får en regel som inte tillåter något. Med molnets lager får sidorna i `SIDOR` också skicka filer till leverantörens adress |
+| `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver. En med `bilder` får lagrets bilder, men inte film eller 3D. En rutt får en regel som inte tillåter något. Med molnets lager får sidorna i `SIDOR` också skicka filer till leverantörens adress |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
 | `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
@@ -19,7 +19,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `lagg-ut/` | Det som Lägg ut gör på servern, i ruttens transaktion. Se *Steg 5, Lägg ut* |
 | `egna-klipp.ts`, `spelplan.ts` | Egna filmklipp i steg 4: vad varje fil är, och korten i varje ruta. Utan React |
 | `personrutter.ts`, `app/api/personer/` | Personerna: kontraktet med webbläsaren och de fyra rutterna. Se *Steg 1, Input* |
-| `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer: kontraktet med webbläsaren och rutten. Se *Steg 1, Input* |
+| `dealerrutter.ts`, `app/api/dealrar/` | En ny dealer, dess läge och raderingen: kontraktet med webbläsaren och de tre rutterna. Se *Steg 1, Input* och *Dina dealrar* |
 | `dockrutter.ts`, `app/api/dockor/`, `app/api/dealrar/[id]/person/` | En färdig docka, och en dealer som får sin person: kontraktet med webbläsaren och de två rutterna. Se *Ta emot en docka* |
 | `jobbrutter.ts`, `app/api/jobb/` | Jobben i kön: kontraktet med webbläsaren och de två rutterna. Se *Visa ett jobb* |
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
@@ -57,8 +57,8 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - **Senaste arbetet** är de tre översta ur `lasScenposter` som inte är undanlagda. Dörren har den senast sparade först, och sidan sorterar inte om. Kortet säger *Sparad i dag*, *i går* eller datumet, efter dagen i Sverige: `studio.senaste.sparad`. Kortet och länken räknas av samma `scenkort` som i *Dina scener*, och *Fortsätt* är samma länk som *Öppna*. Utan scener står en mening där.
 - **Scenerna läses i sidans tredje argument,** alltså i samma läsning som prövar rätten.
 - **Tagningsplanen** nås med en knapp i kortet *Studion*. Den ligger ovanpå kortets länk.
-- **Menyn** står i sidhuvudet på varje sida: *Skapa dealer*, *Studion* och *Dina scener*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
-- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, eller `'scener'` för *Dina scener*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
+- **Menyn** står i sidhuvudet på varje sida, med fyra rader: *Skapa dealer*, *Studion*, *Dina scener* och *Dina dealrar*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
+- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, `'scener'` för *Dina scener* eller `'dealrar'` för *Dina dealrar*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
 - **Länkarna i menyn bär inga val.** Steg 4 minns valen och scenen i fliken.
 
 ## Steg 1, Input
@@ -165,7 +165,7 @@ Listan över dockorna, och den valda stilla bakom det grå bordet. Under den syn
 - **En bild som görs om** skickas som samma fråga en gång till, och den kräver dockans fil. Utan `fil` i adressen läser sidan den ur databasen: helst den senaste vars kontroll har svarat, så att servern bara gör om bilden. Finns ingen inlämnad fil kvar saknas knappen.
 - **Kontrollen läses bara när adressen har `fil`.** Länken i listan har den så länge dockan saknar version, så att den som väntar på en handstorlek går att hitta tillbaka till.
 - **Klickprovet läser** `data-docka` (`laddar`, `klar` eller `fel`) och `data-kontroll` (`pagar` eller `slut`). Det sista finns bara när adressen har `fil`.
-- **Vad sidan ritar** prövas utan webbläsare i `2-docka/prov/sidan.test.ts`. `oppnaSida` i `prov/rita.ts` kör en `page.tsx` i Node med en påhittad databas och ger texten som servern skickar. Den går att använda för andra sidor.
+- **Vad sidan ritar** prövas utan webbläsare i `2-docka/prov/sidan.test.ts`. `oppnaSida` i `prov/rita.ts` kör en `page.tsx` i Node med en påhittad databas och ger texten som servern skickar. Den går att använda för andra sidor, och tar ett annat konto som tredje argument: se `bibliotek/dealrar/prov/sidan.test.ts`.
 
 ## Steg 3, Rörelser
 
@@ -401,7 +401,37 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 - **De tre sista läses ur databasen** med `lasScenposter`. *Ofullständig* räknas här, med samma prövning som steg 4 gör av adressen.
 - **En scen som låstes utanför studion** har inget utkast. Bilden och länken räknas ur den låsta versionen, på namnet, och det som inte hittas blir förvalet. Den är aldrig *Ofullständig*.
 - **En utlagd scen frågar före *Lägg undan*.** Bolagen kan inte välja den i nya spel, och spel som visar den fortsätter.
-- **Nästa slag i biblioteket** får en egen mapp bredvid `scener` och en rad i `sidor.ts`.
+- **Nästa slag i biblioteket** får en egen mapp bredvid `scener` och `dealrar`, och en rad i `sidor.ts`.
+
+### Dina dealrar
+
+`/bibliotek/dealrar` har ett kort per dealer, den nyaste först: bild, namn, slag, läge, var dealern finns, *Ta ur listan* och *Radera dealern*. Här tas också en neutral docka, en påhittad filmdealer och ett misslyckat bygge bort. Länken står i menyn på varje sida.
+
+| Fil i `app/(studion)/bibliotek/dealrar/` | Innehåll |
+|---|---|
+| `page.tsx` | Ritar korten på servern, i tre avsnitt: dealrarna, *Ur listan* och *Raderas* |
+| `dealerunderlag.ts` | Det som sidan läser: dealrarna med sina scener, spelen som har dem och det som raderas |
+| `dealerkort.ts` | Raden på kortet, bildens adress, hindret och raderna i rutan. Ren kod |
+| `knapparna.tsx`, `dealertryck.ts` | Det som lever i webbläsaren: knapparna, rutorna, bilden och raden som säger vad som hände. `dealertryck.ts` är de två frågorna, utan React |
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/dealrar/[id]/lage`, med `{ urListan }` | `innehall.skriva` | *Ta ur listan* och *Ta tillbaka*. Scener och spel som har dealern ändras inte. Samma fråga igen ger samma läge |
+| `POST /api/dealrar/[id]/radera`, med `{}` | `person.radera` | Raderar dealern och begär bort filerna. Svaret bär antalet, och noll när dealern redan är raderad |
+
+| Hinder | Svar från rutten | Rutan |
+|---|---|---|
+| En låst scen har dealern, också en undanlagd | 409 `anvands` | Visar spelen, bolagen och scenerna. Knappen är låst |
+| Dealern hör till en person | 409 `har_person` | Säger att den raderas med *Radera allt om personen*. Knappen är låst |
+| Ett arbete med dealern väntar eller går | 409 `jobb_pagar` | Går att trycka i, och säger det efteråt |
+
+- **Servern avgör.** Kortet visar det som lästes med sidan, och rutten prövar allt igen vid trycket. Efter `anvands` och `har_person` läses sidan om, så att rutan visar det som gäller nu.
+- **Bara serverns eget ja är ett ja.** Ett tappat svar frågas om en gång efter en sekund. Kommer inget då heller säger rutan att det är oklart, och *Avbryt* läser om sidan.
+- **Spelens namn är andra bolags.** De läses bara när kontot har `person.radera`. Utan rätten finns varken knappen eller antalet spel på sidan. Rutten svarar aldrig med ett namn.
+- ***Ta ur listan* frågar först när en låst scen har dealern, och alltid för Standarddealern när den är klar.** Steg 5 lägger bara ut den (`STANDARDDEALERN` i [scener](../../innehall/scener/LAS-MIG.md)), så rutan säger att ingen ny scen går att lägga ut förrän den är tillbaka. Andra klara dockor ändrar inte det.
+- **Ett utkast hindrar inte.** Rutan säger vilka scener som behöver en ny dealer.
+- **Förloppet är avsnittet *Raderas*,** utan dealerns namn, för det är redan borta. Städningen i dealerworkern tar filerna, tidigast ett dygn efter trycket. Sidan frågar inte själv, så den läses om. När filerna är borta försvinner raden.
+- **Bilden** är scenens senaste stillbild, annars tagningens. En privat fil hämtas genom `GET /api/fil/[id]`, och en publik från `FILMFILER` eller `FILVARD`. Utan bild, och när den inte går att hämta, ritas en docka eller en scen.
 
 ## Steg 5, Lägg ut
 
@@ -517,15 +547,15 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 | `PUBLIK_ADRESS` | Webbens adress, exakt som i webben | Varje sida säger *Något gick fel* |
 | `STUDIO_DATABAS_URL` | Databasen, med rollen `studio`. En annan roll nekas | Den som är utloggad går till inloggningen. En inloggad får *Något gick fel* |
 
-Sex till är valfria och gäller bara steg 2, 3 och 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
+Sex till är valfria. De gäller bara steg 2, 3 och 4, och två av dem också bilderna på *Dina dealrar*. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 2, 3 och 4 släpper fram den | Bara filer på den egna adressen går att hämta |
+| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 2, 3 och 4 släpper fram den, och på *Dina dealrar* bara för bilder | Bara filer på den egna adressen går att hämta |
 | `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | Steg 2 och 4: *Bordet går inte att visa här än*. Steg 3: *Dockan går inte att visa här än* |
 | `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
 | `DOCKFILER` | Bara steg 3 och 4: början på adressen till `docka.glb` och de bakade rörelserna, bara på den egna adressen, till exempel `/lokala-filer/docka/`. Filens namn läggs till | *Dockan går inte att visa här än*. Kartan fungerar ändå |
-| `FILMFILER` | Bara steg 4: början på adressen till filmdealerns filmer och kortens spår, bara på den egna adressen, till exempel `/lokala-filer/publikt`. Filens väg i lagret läggs till | `https://` och `FILVARD` används. Saknas den också har ingen filmdealer några klipp på sidan |
+| `FILMFILER` | Steg 4 och bilderna på *Dina dealrar*: början på adressen till filmdealerns filmer och kortens spår, bara på den egna adressen, till exempel `/lokala-filer/publikt`. Filens väg i lagret läggs till | `https://` och `FILVARD` används. Saknas den också har ingen filmdealer några klipp på sidan |
 | `DOCKSPAR` | Bara steg 3: namnen på rörelserna som har ett spår bredvid sin fil, med blanksteg emellan | *Justera* säger *Kommer* på varje klipp |
 
 Fyra gäller filerna. De har inget förval. Ett trasigt värde ger inget lager, se *Lagret*:

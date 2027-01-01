@@ -118,7 +118,7 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
     for (const slag of ['ingen', 'spelare', 'admin']) assert.equal(fick[slag]?.[vag], inloggningen(vag), slag);
   }
   const studions = sidor.filter(({ vag }) => vag === STUDION || vag.startsWith(`${STUDION}/`)).map(({ vag }) => vag);
-  assert.equal(studions.length, 9);
+  assert.equal(studions.length, 10);
   for (const vag of studions) {
     for (const slag of ['admin', 'developer']) assert.equal(fick[slag]?.[vag], '200', `${slag} ${vag}`);
     assert.equal(fick.chief?.[vag], '403', `en chef når ${vag}`);

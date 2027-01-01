@@ -17,7 +17,7 @@ const sidfiler = readdirSync(APP, { recursive: true, encoding: 'utf8' })
   });
 
 test('varje sida har en rad, och varje rad har en sida', () => {
-  assert.equal(SIDOR.length, 9);
+  assert.equal(SIDOR.length, 10);
   assert.deepEqual(sidfiler.map(({ vag }) => vag).sort(), SIDOR.map(({ vag }) => vag).sort());
 });
 
@@ -37,6 +37,10 @@ test('steg 2, 3 och 4 har regeln för 3D, och bara steg 2, steg 4, tagningsplane
     { vag: '/3-rorelser/tagningsplan', sok: ['dealer'], tredimension: false },
     { vag: '/3-rorelser/tagning', sok: ['dealer', 'jobb', 'tagning'], tredimension: false },
   ]);
+});
+
+test('bara Dina dealrar har lagrets bilder utan regeln för 3D', () => {
+  assert.deepEqual(SIDOR.filter(({ bilder }) => bilder).map(({ vag, tredimension }) => ({ vag, tredimension })), [{ vag: '/bibliotek/dealrar', tredimension: false }]);
 });
 
 test('bara en Scoutroll med vyn utvecklare når studion', () => {

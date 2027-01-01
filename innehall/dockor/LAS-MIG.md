@@ -141,13 +141,14 @@ node innehall/dockor/prova-docka.ts <basdockans 3D-fil> <mapp med uppackat paket
 
 ## Ta ur listan och radera
 
-Dealrarna i biblioteket. Typerna `Dealerpost`, `Dealerscen` och `Dealerradering` står i `./format`. Alla tre körs av rollen `studio`, och rutten prövar kontot.
+Dealrarna i biblioteket. Typerna `Dealerpost`, `Dealerscen`, `Dealerradering` och `Dealerrest` står i `./format`. Alla fyra körs av rollen `studio`, och rutten eller sidan prövar kontot.
 
 | Anrop | Gör |
 |---|---|
 | `lasDealerposter` | Alla dealrar, den nyaste först: läget, en bild om den finns och scenerna som har dealern. Spelens namn läser sidan med scenernas versioner, genom `lasAnvandning` i `grund/publicering` |
 | `sattDealerlage` | Tar dealern ur listan (`retired`) eller tar tillbaka den. Scener och spel som har den fortsätter |
 | `raderaDealer` | Begär bort dealerns filer och tar namnet. Städningen i dealerworkern tar filerna. Går inte att ångra |
+| `lasDealerrester` | De raderade som har filer kvar, den senast raderade först: hur många filer som är begärda bort (`totalt`) och inte borta än (`kvar`). Är alla borta försvinner raden. En som raderades med sin person är aldrig med |
 
 - **En låst version stoppar alltid raderingen,** också när scenen är gammal, undanlagd eller utan spel. Versionen är fast, och ett spel kan gå tillbaka till den. Utan dealerns filer blir den tom. Ta dealern ur listan i stället. Svaret `anvands` bär scenerna.
 - **Ett utkast stoppar inte.** Scenen visas som ofullständig tills någon väljer en ny dealer.

@@ -9,7 +9,7 @@ import { Utloggning } from './utloggning.tsx';
 
 type Val = {
   aktor: AktorFor<'scout'>;
-  /** Stegets nummer, eller 'scener' på Dina scener. Utan det är det studions första sida: inget är markerat, och inga steg visas. */
+  /** Stegets nummer, eller 'scener' och 'dealrar' på bibliotekets sidor. Utan det är det studions första sida: inget är markerat, och inga steg visas. */
   aktuellt?: Menylage;
   children: ReactNode;
 };
@@ -42,7 +42,7 @@ export function Skal({ aktor, aktuellt, children }: Val) {
       {steg === null ? null : (
         <div className="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 sm:pt-6">
           <div className="max-w-xl">
-            <Stegrad namn={studio.meny} aktuellt={aktuellt === 'scener' ? undefined : aktuellt} avdelningar={[steg]} />
+            <Stegrad namn={studio.meny} aktuellt={typeof aktuellt === 'number' ? aktuellt : undefined} avdelningar={[steg]} />
           </div>
         </div>
       )}

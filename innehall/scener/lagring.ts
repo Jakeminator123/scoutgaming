@@ -697,8 +697,8 @@ export async function sattScenlage(tx: Tx, { sceneId, undanlagd }: { sceneId: st
 
 // Lägg ut, som rollen studio --------------------------------------------------------------------------------------------
 
-/** Docka i utkastet är Standarddealern med standardlistan, båda ur startinnehållet. */
-const STANDARDDEALERN = fastId('dealer', 'standard');
+/** Docka i utkastet är Standarddealern med standardlistan, båda ur startinnehållet. Ingen annan dealer läggs ut. */
+export const STANDARDDEALERN = fastId('dealer', 'standard');
 const STANDARDLISTAN = fastId('schema', 'standard-1');
 
 /**

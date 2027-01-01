@@ -1,5 +1,5 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas, en hel hand med dockan och med film, och att spara en scen och lägga ut den. Att ladda upp och ta emot en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand med dockan och med film, att spara en scen och lägga ut den, och Dina dealrar. Att ladda upp och ta emot en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns ingen
 // person, och en filmdealer först efter handen med film. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -15,6 +15,7 @@ import type { OppenSida } from '../../webblasare.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
+import { provaDealrarna } from './biblioteket.ts';
 import { provaFilmhanden } from './film-hand.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
@@ -293,7 +294,7 @@ test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara 
   assert.deepEqual(riktiga(fel), []);
 });
 
-// Sist, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout.
+// Efter de andra, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout. Dina dealrar nedanför kräver båda.
 test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning', async (t) => {
   const loggaIn = async () => {
     const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
@@ -305,5 +306,15 @@ test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag t
   // Provdockan görs i kod och kan ta längre tid än alla stegen, så den läggs in under inloggningen.
   const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool)]);
   await provaLaggUt(sida, adress);
+  assert.deepEqual(riktiga(fel), []);
+});
+
+// Sist, för filmdealern raderas. Spelet hos Scout har Standarddealern, och den går därför inte att radera.
+test('dina dealrar: med bara tangentbordet är den i ett spel låst, en annan tas ur listan, tillbaka och raderas, och två flikar ger samma läge', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaDealrarna(sida, adress);
   assert.deepEqual(riktiga(fel), []);
 });

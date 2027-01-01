@@ -41,11 +41,11 @@ test('bara steg 2, 3 och 4 får det som 3D behöver, och frågan i adressen änd
     assert.equal(vidare(kor(vag), 'content-security-policy')?.includes("'wasm-unsafe-eval'"), true, vag);
   }
   const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio'].includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
-  assert.equal(andra.length, 9);
+  assert.equal(andra.length, 10);
   for (const vag of andra) assert.doesNotMatch(regel(vag), /wasm-unsafe-eval|blob:/, vag);
 });
 
-test('lagrets värd släpps fram bara på steg 2, 3 och 4, och en trasig värd stoppar ingen sida', (t) => {
+test('lagrets värd släpps fram på steg 2, 3 och 4, på Dina dealrar bara för bilder, och en trasig värd stoppar ingen sida', (t) => {
   const fore = process.env.FILVARD;
   t.after(() => {
     if (fore === undefined) delete process.env.FILVARD;
@@ -58,10 +58,15 @@ test('lagrets värd släpps fram bara på steg 2, 3 och 4, och en trasig värd s
       assert.match(regel(vag), new RegExp(`(?:^|; )${del} [^;]*https://lagret\\.example\\.test(?: |;|$)`), `${vag} ${del}`);
     }
   }
-  for (const { vag } of SIDOR.filter(({ tredimension }) => !tredimension)) assert.doesNotMatch(regel(studioadress(vag)), /lagret/, vag);
+  const dealrarna = '/studio/bibliotek/dealrar';
+  for (const vag of SIDOR.filter(({ tredimension }) => !tredimension).map((sida) => studioadress(sida.vag)).filter((vag) => vag !== dealrarna)) {
+    assert.doesNotMatch(regel(vag), /lagret/, vag);
+  }
+  // Bara bilderna: ingen film, ingen 3D-fil och inget som 3D behöver.
+  assert.deepEqual(regel(dealrarna).split('; ').filter((del) => /lagret|blob:|wasm/.test(del)), ["img-src 'self' data: https://lagret.example.test"]);
   for (const varde of ['', 'https://lagret.example.test', "lagret.example.test; script-src *", 'lagret.example.test/a']) {
     process.env.FILVARD = varde;
-    assert.doesNotMatch(regel('/studio/4-gra-studio'), /https:|\*/, varde);
+    for (const vag of ['/studio/4-gra-studio', dealrarna]) assert.doesNotMatch(regel(vag), /https:|\*/, `${vag} ${varde}`);
   }
 });
 
