@@ -57,7 +57,7 @@ const { fingrar, spets } = LEDLISTA.hand;
 const FINGERTOPP = new RegExp(`^(?:Left|Right)Hand(?:${fingrar.join('|')})${spets}$`);
 const FORMER: ReadonlySet<string> = new Set([...MIMIK.gemensam, ...MIMIK.personextra]);
 
-const utanPrefix = (namn: string): string => namn.replace(/^mixamorig\d*[:_]?/i, '');
+export const utanPrefix = (namn: string): string => namn.replace(/^mixamorig\d*[:_]?/i, '');
 
 async function skapaIo(): Promise<NodeIO> {
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -320,8 +320,12 @@ function provaGranser({ trianglar, storstaBild, byte }: Lattmatt): void {
   }
   if (storstaBild > GRANSER.bild) brister.push(`En bild är ${storstaBild} punkter. Den får vara högst ${GRANSER.bild}.`);
   if (byte > GRANSER.byte) brister.push(`Filen är ${megabyte(byte)} MB. Den får vara högst ${GRANSER.byte / 1e6} MB.`);
-  if (brister.length > 0) throw new Error(brister.join('\n'));
+  if (brister.length > 0) throw new Error(brister.join('\n'), { cause: FOR_TUNG });
 }
+
+const FOR_TUNG = Symbol('för tung');
+/** Är felet ur `lattaDocka` ett nej om gränserna, och inte om filen? */
+export const arForTung = (fel: unknown): boolean => fel instanceof Error && fel.cause === FOR_TUNG;
 
 /** Gör dockan lätt. Kastar ett fel som säger vad som är fel om filen inte duger eller hamnar över en gräns. */
 export async function lattaDocka(fil: Uint8Array, val: Lattval): Promise<{ fil: Uint8Array; matt: Lattmatt }> {

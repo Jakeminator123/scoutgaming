@@ -8,7 +8,7 @@ import { ID, NU } from '@scout/prov-fixtur';
 import { bestall, type Bestallningsval } from '../bestall.ts';
 import { JobbFel } from '../fel.ts';
 import { begarAvbrott, koa, type Kovarde } from '../koa.ts';
-import { lasBestallningar, lasJobb } from '../las.ts';
+import { lasBestallningar, lasJobb, lasPayload } from '../las.ts';
 import type { Jobbtyp } from '../typer.ts';
 import {
   begarForbi, bevis, DEALER, efter, flyttaJobb, laggInBestallning, laggInJobb, laggInKop, laggInUnderlag, malet, medKod, nyttId, PERSON, radenFor, SKAPARE,
@@ -344,6 +344,8 @@ test('lasJobb hittar på id, beställning, mål och person, också genom bestäl
   assert.deepEqual(await las({ bestallningId: utan }), [ids.genomDealern]);
   assert.deepEqual(await las({ typ: 'framtida-typ', mal: 'mal/las' }), [ids.okand]);
   assert.equal((await lasJobb(studio, { id: ids.okand }))[0]!.typ, 'framtida-typ');
+  const { rows: [rad] } = await admin.query<{ payload: unknown }>('SELECT payload FROM studio.jobs WHERE id = $1', [ids.klart]);
+  assert.deepEqual([await lasPayload(studio, ids.klart), await lasPayload(studio, OKANT)], [rad!.payload, null]);
 
   assert.deepEqual(await las({ personId: person_id, dealerIds: [] }), [ids.egen, ids.okand, ids.radering]);
   const medDealer = await las({ personId: person_id, dealerIds: [DEALER.utanPerson] });

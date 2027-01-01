@@ -6,7 +6,7 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 
 | Dörr | Släpper ut | För |
 |---|---|---|
-| `@scout/grund-jobb` | `bestall`, `koa`, `begarAvbrott`, `lasJobb`, `lasBestallningar` | Studion |
+| `@scout/grund-jobb` | `bestall`, `koa`, `begarAvbrott`, `lasJobb`, `lasPayload`, `lasBestallningar` | Studion |
 | samma | `planera`, `godkannKop`, `kopLage`, `lasKop`, `redUt` | Studion, för köpen |
 | samma | `hamta`, `livstecken`, `vanta`, `klart`, `farRullasUt` | Dealerworkern och utrullningen |
 | samma | `skickaKop`, `avslutaKop` | Dealerworkern, för köpen |

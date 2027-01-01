@@ -1,6 +1,10 @@
-// Studions fillager. I dag finns bara det på den egna datorn, som startprogrammet i prov/klick svarar för. Molnets lager byts in här.
+// Studions fillager. lagerval.ts säger vilket miljön pekar ut. Rutterna och webbläsarens kod är desamma i båda lägena.
 //
-// Protokollet mot fillagret. <sökväg> är alltid den som filsokvag i grund/filer/format ger:
+// Molnet: det privata lagret hos leverantören, med nyckeln i STUDIO_PRIVAT_NYCKEL. Den stannar på servern. Webbläsaren får en egen
+// nyckel som gäller en enda fil i 15 minuter, och skickar filen direkt till leverantören. Innan den första nyckeln lämnas ut prövas
+// lagret, se provaLagret.
+//
+// Den egna datorn: startprogrammet i prov/klick svarar. <sökväg> är alltid den som filsokvag i grund/filer/format ger:
 //
 //   FILLAGER        http://localhost:<port>/lokala-filer/lager
 //   FILLAGER_NYCKEL 32 till 200 tecken av a-z, A-Z, 0-9, _ och -
@@ -13,9 +17,12 @@
 //                   Fler eller färre byte än signaturen säger: 413 eller 400, och ingen fil blir kvar.
 //   HEAD och GET    200 med content-length och content-type, eller 404
 //   DELETE          204, också när filen redan är borta
-import { createHmac } from 'node:crypto';
-import { type BlobKlient, type Blobobjekt, hamtaNyckel, type PrivatLager, skapaPrivatLager, type Tillstandsrad } from '@scout/grund-filer';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { type BlobKlient, type Blobobjekt, FilFel, filsokvag, hamtaNyckel, type PrivatLager, skapaPrivatLager, type Tillstandsrad } from '@scout/grund-filer';
+import { beskrivUppladdning, skapaPrivatKlient, skapaUtfardare } from '@scout/grund-filer/blob';
 import type { Tillstandssvar } from './filrutter.ts';
+import { type Fillagerval, lasLagerval } from './lagerval.ts';
+import type { Miljo } from './miljo.ts';
 
 /** Det som en signerad adress gäller. till är millisekunder sedan 1970. */
 export type Villkor = { sokvag: string; typ: string; bytes: number; till: number };
@@ -24,17 +31,75 @@ export type Studiolager = {
   /** Efter commit, aldrig inne i en transaktion. */
   tillstand(rad: Tillstandsrad): Promise<Tillstandssvar>;
 };
-type Installning = { adress: string; nyckel: string };
+type Installning = Extract<Fillagerval, { slag: 'lokalt' }>;
 
 /** HMAC-SHA256 med nyckeln, i hex, över sökvägen, typen, antalet byte och tiden på var sin rad. */
 export function signera(nyckel: string, { sokvag, typ, bytes, till }: Villkor): string {
   return createHmac('sha256', nyckel).update([sokvag, typ, bytes, till].join('\n')).digest('hex');
 }
 
-/** null när en inställning saknas eller är trasig: då svarar rutterna 503. Bara den egna datorn godtas. */
-export function lagret(miljo: Readonly<Record<string, string | undefined>> = process.env): Studiolager | null {
-  const val = lasInstallning(miljo);
+/** null när en inställning saknas eller är trasig: då svarar rutterna 503. */
+export function lagret(miljo: Miljo = process.env): Studiolager | null {
+  const val = lasLagerval(miljo);
   if (val === null) return null;
+  return val.slag === 'molnet' ? molnlagret(val.nyckel) : lokalaLagret(val);
+}
+
+// Molnet ---------------------------------------------------------------------------------------------------------
+
+function molnlagret(nyckel: string): Studiolager {
+  const privat = skapaPrivatLager({ klient: async () => skapaPrivatKlient(), nyckel: () => nyckel });
+  return {
+    privat,
+    async tillstand(rad) {
+      await provaEnGang(privat, nyckel);
+      const { id, token, gallerTill } = await hamtaNyckel(skapaUtfardare(() => nyckel), rad);
+      const { adress, huvuden } = beskrivUppladdning({ path: rad.path, contentType: rad.contentType, nyckel: token });
+      return { id, adress, huvuden, gallerTill: gallerTill.toISOString() };
+    },
+  };
+}
+
+/** Prövningarna som pågår eller har gått igenom, per nyckel. En som faller stryks, så att nästa försök prövar igen. */
+const provade = new Map<string, Promise<void>>();
+
+function provaEnGang(privat: PrivatLager, nyckel: string): Promise<void> {
+  const finns = provade.get(nyckel);
+  if (finns) return finns;
+  const { promise: forSent, reject } = Promise.withResolvers<never>();
+  const klocka = setTimeout(() => reject(new FilFel('lagring')), 10_000);
+  const ny = Promise.race([provaLagret(privat), forSent])
+    .catch((fel: unknown) => {
+      provade.delete(nyckel);
+      throw new FilFel('lagring', { orsak: fel });
+    })
+    .finally(() => clearTimeout(klocka));
+  provade.set(nyckel, ny);
+  return ny;
+}
+
+/**
+ * Sparar, läser och tar bort en påhittad fil. Hör nyckeln till ett publikt lager faller det här, och då får webbläsaren aldrig en
+ * nyckel dit: annars hade en persons fil kunnat hamna öppet på nätet.
+ */
+async function provaLagret(privat: PrivatLager): Promise<void> {
+  const innehall = Buffer.from('{}');
+  const contentType = 'application/json';
+  const sha256 = createHash('sha256').update(innehall).digest('hex');
+  const post = { store: 'blob', path: filsokvag('rorelser', randomUUID(), sha256, contentType), sha256, bytes: innehall.length, contentType } as const;
+  const tid = AbortSignal.timeout(6_000);
+  try {
+    await privat.spara(post, innehall, tid);
+    await privat.provaInnehall(post, tid);
+  } finally {
+    // Också när spara föll: felet säger inte om filen hann sparas.
+    await privat.taBort(post);
+  }
+}
+
+// Den egna datorn ------------------------------------------------------------------------------------------------
+
+function lokalaLagret(val: Installning): Studiolager {
   return {
     privat: skapaPrivatLager({ klient: async () => skapaKlient(val.adress), nyckel: () => val.nyckel }),
     async tillstand(rad) {
@@ -43,16 +108,6 @@ export function lagret(miljo: Readonly<Record<string, string | undefined>> = pro
       return { id, adress, huvuden: { 'content-type': rad.contentType }, gallerTill: gallerTill.toISOString() };
     },
   };
-}
-
-// Inre -----------------------------------------------------------------------------------------------------------
-
-const ADRESS = /^http:\/\/localhost(?::\d{1,5})?(?:\/[a-z0-9-]+)+$/;
-const NYCKEL = /^[A-Za-z0-9_-]{32,200}$/;
-
-function lasInstallning({ FILLAGER, FILLAGER_NYCKEL }: Readonly<Record<string, string | undefined>>): Installning | null {
-  const duger = FILLAGER !== undefined && ADRESS.test(FILLAGER) && URL.canParse(FILLAGER) && FILLAGER_NYCKEL !== undefined && NYCKEL.test(FILLAGER_NYCKEL);
-  return duger ? { adress: FILLAGER, nyckel: FILLAGER_NYCKEL } : null;
 }
 
 function signeradAdress({ adress, nyckel }: Installning, rad: { path: string; contentType: string; bytes: number; gallerTill: Date }): string {
