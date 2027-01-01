@@ -15,7 +15,7 @@ type Utfall = [number, unknown];
 type Person = { id: string; namn: string };
 /** Det som uppladdningen.test.ts har öppet. */
 export type Studion = {
-  rutter: Record<'DOCKOR' | 'KNYT' | 'TILLSTAND' | 'KLAR', Rutt>;
+  rutter: Record<'DOCKOR' | 'KNYT' | 'TILLSTAND' | 'KLAR' | 'TAGNINGAR', Rutt>;
   admin: Databaspool;
   studions: Databaspool;
   /** Kontot bakom scout. */
@@ -331,6 +331,35 @@ export async function provaHelaVagen(s: Studion): Promise<void> {
     assert.deepEqual(await s.sparat(), inne);
   });
   for (const tabell of ['identity.journal', 'studio.jobs']) assert.deepEqual((await s.admin.query(`SELECT FROM ${tabell} t WHERE t::text LIKE '%Provperson A%'`)).rows, [], tabell);
+}
+
+/** Som när en film inte duger, eller när läsningen gick fel av något annat. */
+const fallFilmen = (s: Studion, jobb: string, fel: 'underlag' | 'lagring'): Promise<unknown> =>
+  s.admin.query("UPDATE studio.jobs SET status = 'failed', last_error = $2, finished_at = now() WHERE id = $1", [jobb, fel]);
+
+/** En film till en filmdealer som läses, eller vars läsning gick fel, är inte avgjord. En film som nekades blir personens ändå. */
+export async function provaFilmensKnytning(s: Studion): Promise<void> {
+  const [person, { id }, fil] = [await s.nyPerson(), await nyDealer(s, 'film'), await s.registrera('filmklipp', null)];
+  const koa = async (): Promise<string> => {
+    const [status, kropp] = await s.svarade(await s.anropa(s.rutter.TAGNINGAR, 'POST', 'tagningar', {}, 'scout', { dealer: id, fil, kort: true, genererad: false, foljd: [] }));
+    assert.equal(status, 200, JSON.stringify(kropp));
+    return (kropp as { jobb: string }).jobb;
+  };
+  const knytning = async (): Promise<Utfall> => s.svarade(await knyt(s, 'scout', id, { person: person.id }));
+  const personens = async (): Promise<unknown[]> => (await s.admin.query(
+    'SELECT u.kind AS slag FROM studio.person_files f JOIN studio.person_inputs u USING (asset_id, person_id) WHERE f.person_id = $1 AND f.asset_id = $2', [person.id, fil])).rows;
+  await s.medOppenGrind(async () => {
+    const forsta = await koa();
+    const fore = await s.sparat();
+    assert.deepEqual(await knytning(), INAKTUELL, 'filmen läses');
+    assert.deepEqual(await s.sparat(), fore);
+    await fallFilmen(s, forsta, 'lagring');
+    assert.deepEqual(await knytning(), INAKTUELL, 'läsningen gick fel');
+    await fallFilmen(s, await koa(), 'underlag');
+    assert.deepEqual(await personens(), []);
+    for (let gang = 0; gang < 2; gang++) assert.deepEqual(await knytning(), [200, { dealer: { id } }]);
+    assert.deepEqual(await personens(), [{ slag: 'film' }]);
+  });
 }
 
 /** Knytningen når en docka som är klar, en som nekades och en filmdealer. Varje inlämnad fil blir personens, så att raderingen når den. */

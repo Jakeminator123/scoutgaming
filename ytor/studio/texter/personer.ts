@@ -41,7 +41,7 @@ const knytfel: Readonly<Record<Knytfel, string>> = {
   utloggad: 'Du är utloggad. Ladda om sidan och logga in igen.',
   nekad: 'Dealern knöts inte. Det går inte att knyta en verklig person än. Annars saknar ditt konto rätten att göra det.',
   samtycke: 'Personens ja saknas eller gäller inte längre. Ladda om sidan.',
-  'gor-klart': 'Gör klart dockan först. Öppna den på steg 2 och se vad som är kvar.',
+  'gor-klart': 'Gör klart dockan eller filmen först. Dockan står på steg 2 och filmen på steg 3. Se vad som är kvar.',
   annan: 'Dealern hör redan till en annan person.',
   borta: 'Dealern eller personen finns inte längre. Ladda om sidan.',
   oklart: 'Vi vet inte om dealern knöts. Försök igen. Det görs aldrig två gånger.',

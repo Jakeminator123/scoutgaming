@@ -83,5 +83,5 @@ test('Knyt en dealer skickar bara personens id, två tryck ger en fråga, och va
     assert.deepEqual(await med(() => Promise.resolve(Response.json({ kod }, { status })))('dealer-1'), { lage: 'fel', fel }, kod);
     assert.match(personer.knyt.fel[fel], /^\p{Lu}.+\.$/u);
   }
-  assert.match(personer.knyt.fel['gor-klart'], /^Gör klart dockan först\./);
+  assert.match(personer.knyt.fel['gor-klart'], /^Gör klart dockan eller filmen först\./);
 });

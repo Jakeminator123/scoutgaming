@@ -29,7 +29,7 @@ import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 import {
-  provaBeviset, provaFilerna, provaHelaVagen, provaKnytningen, provaKontona, provaStangdGrind, provaTrycken, type Studion,
+  provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaStangdGrind, provaTrycken, type Studion,
 } from './mottagningen.ts';
 
 const { konton: KONTON } = ID;
@@ -1065,7 +1065,7 @@ test('sidan visar bara den valda dealerns jobb och tagningar, och aldrig en rör
 // En egen docka --------------------------------------------------------------------------------------------------
 
 const studion: Studion = {
-  rutter: { DOCKOR, KNYT, TILLSTAND, KLAR }, admin, studions, kontoId: KONTON.scout,
+  rutter: { DOCKOR, KNYT, TILLSTAND, KLAR, TAGNINGAR }, admin, studions, kontoId: KONTON.scout,
   anropa, svarade, heltSvar, sparat, medOppenGrind, nyPerson, radera, registrera, skicka: (tillstand, innehall) => skicka(tillstand as Tillstand, innehall), journalen,
 };
 
@@ -1076,3 +1076,4 @@ test('med stängd grind nekas dockan med en person, bilderna, beviset och knytni
 test('beviset sparar filen och personens ja i samma steg, och utan det nekas filen', () => provaBeviset(studion));
 test('med öppen grind går en påhittad person hela vägen: bevis, tre bilder, docka och jobb', () => provaHelaVagen(studion));
 test('knytningen når en klar docka, en nekad och en filmdealer, och aldrig en docka vars fil inte är prövad', () => provaKnytningen(studion));
+test('en filmdealer knyts först när filmen är läst, och en film som nekades blir personens ändå', () => provaFilmensKnytning(studion));

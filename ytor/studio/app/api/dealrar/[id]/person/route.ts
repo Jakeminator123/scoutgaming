@@ -21,16 +21,16 @@ export const POST = skyddad(
     await kravPerson(tx, { personId, andamal: 'bygga', nu });
     await taDealerlas(tx, id, 'ensamt');
     const utan = (await lasDealrarUtanPerson(tx)).find((dealer) => dealer.id === id);
-    const inlamnade = utan?.slag === 'docka' ? await lasInlamnade(tx, id) : [];
-    if (utan?.slag === 'docka') {
-      // Jobbet avgör om en fil blir dockans. Knyts dealern innan vet ingen vart filen ska, och raderingen når den inte.
-      const version = (await lasDockor(tx)).find((docka) => docka.id === id)?.version ?? null;
-      if ((version === null && inlamnade.length === 0) || inlamnade.some(({ lage }) => lage === 'vantar')) throw new KontoFel('inaktuell');
-    }
+    const inlamnade = utan ? await lasInlamnade(tx, id) : [];
+    // Jobbet avgör om en fil blir dealerns. Knyts dealern innan vet ingen vart filen ska, och raderingen når den inte.
+    if (inlamnade.some(({ lage }) => lage === 'vantar')) throw new KontoFel('inaktuell');
+    // En filmdealer finns utan film. En docka utan både version och fil har inget att knyta.
+    if (utan?.slag === 'docka' && inlamnade.length === 0 && !(await lasDockor(tx)).find((docka) => docka.id === id)?.version) throw new KontoFel('inaktuell');
     // Står dealern inte i listan skrivs inget. Har den redan just den här personen är svaret ändå ja, och annars nej.
     await knytPerson(tx, { dealerIds: [id], personId, nu }, utan ? sattDealerperson : async () => {});
     // Knytningen märker bara dealerns egna filer. En nekad fil är ingen dels, men den visar samma person och ska raderas med den.
-    for (const { fil, lage } of inlamnade) if (lage === 'utanfor') await sparaUnderlag(tx, { personId, filId: fil, slag: 'scan' });
+    const slag = utan?.slag === 'film' ? 'film' : 'scan';
+    for (const { fil, lage } of inlamnade) if (lage === 'utanfor') await sparaUnderlag(tx, { personId, filId: fil, slag });
     await lasOmAktor(tx, aktor);
     if (utan) {
       await skrivJournal(tx, {

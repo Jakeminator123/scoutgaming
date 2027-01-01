@@ -251,15 +251,15 @@ export async function dealerbevis(tx: Tx, val: { dealerId: string; andamal: 'byg
 // Underlaget ------------------------------------------------------------------------------------------------------------
 
 /** Filens slag i registret, per slag av underlag. */
-const UNDERLAG = { image: 'personer', scan: 'dockor' } as const;
+const UNDERLAG = { image: 'personer', scan: 'dockor', film: 'filmklipp' } as const;
 
 /**
  * Lägger en fil i personens underlag, så att raderingen når den. Raden får filens id, så samma fil en gång till ger ingen ny rad.
  * Personens ja har anroparen prövat med `kravPerson` i samma transaktion.
  *
- * `image` är en tvättad bild, som rollen dealerworker, och den ska bära personens märke. `scan` är en docka som lämnades in men
- * inte är en del av någon dealer, som rollen studio. Den får sakna märke: en registrerad fil märks bara genom sin dealer. Fel slag
- * i registret ger saknas, och en annan persons fil annan_person.
+ * `image` är en tvättad bild, som rollen dealerworker, och den ska bära personens märke. `scan` är en docka och `film` en film som
+ * lämnades in men inte är en del av någon dealer, som rollen studio. De får sakna märke: en registrerad fil märks bara genom sin
+ * dealer. Fel slag i registret ger saknas, och en annan persons fil annan_person.
  */
 export async function sparaUnderlag(tx: Tx, val: { personId: string; filId: string; slag: keyof typeof UNDERLAG }): Promise<void> {
   const personId = kravId(val.personId, 'personId');
@@ -268,7 +268,7 @@ export async function sparaUnderlag(tx: Tx, val: { personId: string; filId: stri
   await taPersonlas(tx, personId, 'delat');
   await kravAktiv(tx, personId);
   const [fil] = await lasFilerForPekare(tx, [{ id: filId, slag: UNDERLAG[val.slag] }]);
-  if (fil?.personId !== personId && !(val.slag === 'scan' && fil?.personId === null)) throw new PersonFel('annan_person', { falt: 'filId' });
+  if (fil?.personId !== personId && !(val.slag !== 'image' && fil?.personId === null)) throw new PersonFel('annan_person', { falt: 'filId' });
   await fraga(
     tx,
     'INSERT INTO studio.person_inputs (id, person_id, kind, asset_id) VALUES ($1, $2, $3, $1) ON CONFLICT (id) DO NOTHING',

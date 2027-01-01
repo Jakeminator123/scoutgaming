@@ -98,9 +98,9 @@ export async function lasFilensDealrar(db: Las, filId: string): Promise<readonly
 }
 
 /**
- * Filerna som är inlämnade till dockan, var och en efter sitt senaste jobb ta-emot-docka. `version`: filen är en del av dockan.
- * `utanfor`: jobbet har svarat, och ingen version pekar på den. Den är nekad, eller så är källan en tvättad kopia. `vantar`: jobbet
- * har inte svarat, eller väntar på en storlek. En fil som är begärd bort är inte med.
+ * Filerna som är inlämnade till dealern, en docka eller en film, var och en efter sitt senaste jobb. `version`: filen är en del av
+ * dealern. `utanfor`: jobbet har svarat, och inget hos dealern pekar på den. Den är nekad, eller så är källan en tvättad kopia.
+ * `vantar`: jobbet har inte svarat, eller väntar på en storlek. En fil som är begärd bort är inte med.
  */
 export async function lasInlamnade(db: Las, dealerId: string): Promise<readonly { fil: string; lage: 'version' | 'utanfor' | 'vantar' }[]> {
   krav(arId(dealerId));
@@ -113,7 +113,7 @@ export async function lasInlamnade(db: Las, dealerId: string): Promise<readonly 
       WHEN j.last_error = 'underlag' THEN 'utanfor'
       ELSE 'vantar' END AS lage
     FROM studio.jobs j JOIN studio.assets a ON a.id::text = split_part(j.target_key, '/', 4)
-    WHERE j.kind = 'ta-emot-docka' AND starts_with(j.target_key, 'dealer/' || $1::uuid || '/fil/') AND a.delete_requested_at IS NULL
+    WHERE j.kind IN ('ta-emot-docka', 'las-tagning') AND starts_with(j.target_key, 'dealer/' || $1::uuid || '/fil/') AND a.delete_requested_at IS NULL
     ORDER BY j.target_key, j.created_at DESC, j.id DESC`,
     [dealerId],
   );

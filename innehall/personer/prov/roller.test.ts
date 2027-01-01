@@ -89,6 +89,13 @@ test('studion lägger en inlämnad docka i underlaget, omärkt eller med persone
   for (const filId of [omarkt, markt, omarkt]) await gor(studio, spara(A.id, filId));
   const { rows } = await admin.query('SELECT person_id, kind, asset_id FROM studio.person_inputs ORDER BY asset_id');
   assert.deepEqual(rows, [omarkt, markt].map((asset_id) => ({ person_id: A.id, kind: 'scan', asset_id })));
+  // En film till en filmdealer följer samma regel, och slagen blandas aldrig ihop.
+  const [film, annans] = [await nyFil(admin, nyttId(356), 'filmklipp', null), await nyFil(admin, nyttId(357), 'filmklipp', A.id)];
+  const sparaFilm = (personId: string, filId: string) => (tx: Tx): Promise<void> => sparaUnderlag(tx, { personId, filId, slag: 'film' });
+  await assert.rejects(gor(studio, sparaFilm(B.id, annans)), personFel('annan_person', 'filId'));
+  await assert.rejects(gor(studio, sparaFilm(A.id, omarkt)), felkod('saknas'));
+  for (let gang = 0; gang < 2; gang++) await gor(studio, sparaFilm(A.id, film));
+  assert.deepEqual((await admin.query("SELECT asset_id FROM studio.person_inputs WHERE kind = 'film'")).rows, [{ asset_id: film }]);
   // Raderingen läser vyn, och den ser dem nu som personens.
   const { rows: personens } = await admin.query('SELECT FROM studio.person_files WHERE person_id = $1 AND asset_id = $2', [A.id, omarkt]);
   assert.equal(personens.length, 1);

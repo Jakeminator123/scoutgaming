@@ -62,7 +62,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - **Tvätten läser inte bilderna.** Ett namn som står i en textur, eller i bildens egna uppgifter, är kvar i den tunga källan. De lätta filerna får nya bilder utan uppgifter.
 - **En led som riggen inte känner får alltid ett nummer,** `led-<nod>`, också utan person: svaret kan vara fel, och ledernas namn följer med till spelaren. Namnet byts redan i källan, för bakningen och de lätta filerna läser det därifrån.
 - **Utan person är källan filen som den kom** när riggen känner alla leder, och `tvattad` är `null`. Annan fri text i den tvättas inte, och inte heller när dockan får en person senare. Källan är privat och raderas med personen.
-- **En nekad fil ligger kvar i det privata lagret.** `lasInlamnade` säger var varje inlämnad fil står: i en version, utanför eller i väntan på ett svar. Rutten som knyter lägger dem som står utanför i personens underlag.
+- **En nekad fil ligger kvar i det privata lagret.** `lasInlamnade` säger var varje inlämnad fil står, en docka eller en film till en filmdealer: hos dealern, utanför eller i väntan på ett svar. Rutten som knyter lägger dem som står utanför i personens underlag.
 - **`lasBildjobb` hittar bilderna som följde med dockan,** ur fältet `dealer` i jobbet `tvatta-bild`.
 - Dockan i proven görs av `prov/hjalp.ts`, som också är dörren `./prov/docka`. Bara prov får läsa den.
 - Proven mot databasen ligger i `tjanster/dealerworker/jobb/mottagningen.test.ts`.

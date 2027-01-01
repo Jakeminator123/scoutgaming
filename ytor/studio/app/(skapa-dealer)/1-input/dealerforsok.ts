@@ -34,8 +34,8 @@ export function skapaNyFilmdealer({ hamta = fetch, nyttId = () => crypto.randomU
 }
 
 /**
- * gor-klart: kontrollen av dockan är inte klar, så servern vet inte vilken fil som är dockans. annan: dealern har redan en annan
- * person, eller en fil som hör till någon annan.
+ * gor-klart: kontrollen av dockan eller läsningen av filmen är inte klar, så servern vet inte om filen blir dealerns. annan: dealern
+ * har redan en annan person, eller en fil som hör till någon annan.
  */
 export type Knytfel = 'utloggad' | 'nekad' | 'samtycke' | 'gor-klart' | 'annan' | 'borta' | 'oklart' | 'gick_inte';
 export type Knytutfall = { lage: 'klar' } | { lage: 'fel'; fel: Knytfel } | { lage: 'pagar' };
