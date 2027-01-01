@@ -11,7 +11,10 @@ import { DOCKSTEGET } from './ta-emot.ts';
 const LANGST = 60_000;
 const DELAR = [['ansikte', 'Ansiktet ser rätt ut'], ['ogon', 'Ögonen ser rätt ut'], ['hander', 'Händerna ser rätt ut']] as const;
 
-/** Kräver en inloggad utvecklare, och att dockan med det namnet är lämnad till dealerworkern. Lämnar henne godkänd. */
+/**
+ * Kräver en inloggad utvecklare, provlistan och att dockan med det namnet är lämnad till dealerworkern. Lämnar henne godkänd, med ett
+ * jobb som gör hennes rörelser klara.
+ */
 export async function provaRorelseprovet(sida: Page, adress: string, namn: string): Promise<void> {
   const skickat: unknown[] = [];
   sida.on('request', (fraga) => {
@@ -45,6 +48,8 @@ export async function provaRorelseprovet(sida: Page, adress: string, namn: strin
   assert.equal(await innehall.locator('canvas').count(), 1, 'provet ersätter den stilla bilden');
 
   const godkann = innehall.getByRole('button', { name: 'Godkänn dealern', exact: true });
+  const gorKlara = innehall.getByRole('button', { name: 'Gör klara rörelserna', exact: true });
+  assert.ok(await gorKlara.isVisible(), 'rörelserna görs redan');
   const ruta = (bocken: string): Locator => innehall.getByRole('checkbox', { name: bocken, exact: true });
   for (const [nr, [, bocken]] of DELAR.entries()) {
     assert.ok(await godkann.isDisabled(), `Godkänn dealern går att trycka med ${nr} bockar`);
@@ -64,6 +69,8 @@ export async function provaRorelseprovet(sida: Page, adress: string, namn: strin
   await upplast.waitFor();
   // Knappen är borta, och raden som säger hur det gick har fokus.
   await sida.locator('output:focus').filter({ has: upplast }).waitFor();
+  // Resten av rörelserna görs klara utan ett tryck till. Hur det jobbet går prövas inte här.
+  await gorKlara.waitFor({ state: 'detached' });
   assert.deepEqual(skickat, [...DELAR.map(([del]) => ({ version: 1, gor: 'bocka', del })), { version: 1, gor: 'godkann' }]);
 
   const spela = innehall.getByRole('button', { name: 'Spela provet', exact: true });

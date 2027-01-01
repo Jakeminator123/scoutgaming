@@ -209,7 +209,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
-| `POST /api/dockor/[id]/granska`, med `Granskafraga` | `innehall.skriva` | En bock, *Godkänn dealern* eller *Godkänn inte* för dockans senaste version. Samma fråga igen skriver inget. En äldre version, en saknad bock och en docka utan prov ger `inaktuell`. För en docka med en person krävs grinden och personens ja, utom för *Godkänn inte*. Ett nytt godkännande ger en rad i journalen. Svaret bär bara dealerns id och versionen |
+| `POST /api/dockor/[id]/granska`, med `Granskafraga` | `innehall.skriva` | En bock, *Godkänn dealern* eller *Godkänn inte* för dockans senaste version. Samma fråga igen skriver inget. En äldre version, en saknad bock och en docka utan prov ger `inaktuell`. För en docka med en person krävs grinden och personens ja, utom för *Godkänn inte*. Ett nytt godkännande ger en rad i journalen och köar jobbet som gör rörelserna klara. Svaret bär bara dealerns id och versionen |
 
 | Läge | Det som syns |
 |---|---|
@@ -225,6 +225,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 - **Bockarna hör till en version.** Kommer en ny, till exempel genom en annan flik, är de tomma igen, och *Godkänn inte* som stod öppen stängs.
 - **En bock är låst tills dockan har synts i provet.** En fil som saknas eller hänger kan alltså aldrig leda till en bock. Den går inte att ta bort.
 - **Saknas provet** och adressen saknar `fil` läses den senaste kontrollen ur databasen. Säger den att ögonen eller munnen inte rör sig går dockan aldrig att godkänna. En docka som togs emot innan provet fanns säger bara att det saknas.
+- ***Godkänn dealern* köar samma jobb som *Gör klara rörelserna*,** i samma transaktion. Görs de redan, eller går de inte att göra, gäller godkännandet ändå. Ett omförsök av godkännandet köar inget.
 - ***Godkänn inte* frågar en gång till,** för det går inte att ångra.
 - **En godkänd docka går inte att välja i steg 4** förrän resten av rörelserna är gjorda. Texten säger det, så den får inte lova mer.
 - **Inget konto når webbläsaren.** `page.tsx` tar bort dem, och `sidan.test.ts` prövar det.

@@ -1,6 +1,6 @@
 // Studions rutt för bockarna, Godkänn dealern och Godkänn inte, till uppladdningen.test.ts: samma databas och inloggningar. Inga
-// egna prov. Dockorna, rörelserna och personen är påhittade: raderna finns, men ingen fil. Lagringens egna regler prövas i
-// tjanster/dealerworker/jobb/granskningen.test.ts.
+// egna prov. Dockorna, rörelserna och personen är påhittade: raderna finns, men ingen fil. Provlistan läggs in här, så proven i
+// gor-klara.ts som vill ha en tom lista går före. Lagringens egna regler prövas i tjanster/dealerworker/jobb/granskningen.test.ts.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { transaktion } from '@scout/grund-databas';
@@ -10,6 +10,7 @@ import { DOCKDELAR, RORELSEPROVET } from '@scout/innehall-dockor/format';
 import { laggTillBakad, sparaDockversion } from '@scout/innehall-dockor/lagring';
 import { sparaRorelse } from '@scout/innehall-rorelser/lagring';
 import type { Studion } from './mottagningen.ts';
+import { laggInProvlistan } from './provlistan.ts';
 
 type Vem = Parameters<Studion['anropa']>[4];
 type Utfall = [number, unknown];
@@ -51,9 +52,9 @@ async function laggInRorelserna(s: Granskningen): Promise<string[]> {
   });
 }
 
-/** En mottagen version med hela provet bakat. Nummer ett skapar dealern. */
-async function mottagen(s: Granskningen, val: { id?: string; version?: number; person?: string; namn?: string } = {}): Promise<string> {
-  const { id = randomUUID(), version = 1, person = null, namn = 'Provdocka' } = val;
+/** En mottagen version med hela provet bakat. Nummer ett skapar dealern. tung är falskt när den tunga filen saknas. */
+async function mottagen(s: Granskningen, val: { id?: string; version?: number; person?: string; namn?: string; tung?: boolean } = {}): Promise<string> {
+  const { id = randomUUID(), version = 1, person = null, namn = 'Provdocka', tung = true } = val;
   if (version === 1) {
     await s.admin.query("INSERT INTO studio.dealers (id, kind, slug, label, person_id) VALUES ($1, 'docka', $2, $3, $4)", [id, `dealer-${id.slice(-12)}`, namn, person]);
   }
@@ -62,7 +63,7 @@ async function mottagen(s: Granskningen, val: { id?: string; version?: number; p
   const bakade = await Promise.all((await (rorelserna ??= laggInRorelserna(s)))
     .map(async (rorelse) => ({ id: rorelse, version: 1, filId: await s.registrera('rorelser', person), rad: MATTEN })));
   await transaktion(s.studions, async (tx) => {
-    await sparaDockversion(tx, { dealerId: id, version, riggId: rigg!.id, kalla, dator, telefon, kallhojdMm: 1750, rad: MATTEN });
+    await sparaDockversion(tx, { dealerId: id, version, riggId: rigg!.id, kalla: tung ? kalla : null, dator, telefon, kallhojdMm: 1750, rad: MATTEN });
     await laggTillBakad(tx, { dealerId: id, version, rorelser: bakade });
   });
   return id;
@@ -71,11 +72,18 @@ async function mottagen(s: Granskningen, val: { id?: string; version?: number; p
 const laget = async (s: Granskningen, id: string): Promise<unknown> => (await s.admin.query(
   `SELECT v.version, v.review AS svar, v.reviewed_by AS av, d.status AS lage FROM studio.dealer_versions v JOIN studio.dealers d ON d.id = v.dealer_id
   WHERE d.id = $1 ORDER BY v.version DESC LIMIT 1`, [id])).rows[0];
+/** Delen utan avtrycket av provets filer, som står efter den i databasen. */
 const bockarna = async (s: Granskningen, id: string): Promise<unknown[]> => (await s.admin.query(
-  'SELECT version, part AS del FROM studio.dealer_version_checks WHERE dealer_id = $1 ORDER BY checked_at, part', [id])).rows;
+  "SELECT version, split_part(part, '-', 1) AS del FROM studio.dealer_version_checks WHERE dealer_id = $1 ORDER BY checked_at, part", [id])).rows;
+/** Jobben som gör dockans rörelser klara, och hur raden ser ut när ett godkännande köade det. */
+const jobben = async (s: Granskningen, id: string): Promise<unknown[]> => (await s.admin.query(
+  'SELECT kind, target_key AS mal, payload, person_id AS person, created_by AS vem, status FROM studio.jobs WHERE starts_with(target_key, $1) ORDER BY created_at, id', [`dealer/${id}/`])).rows;
+const jobbet = (id: string, vem: string, andrat: object = {}) =>
+  ({ kind: 'baka-rorelser', mal: `dealer/${id}/version/1`, payload: { dealer: id, version: 1, rorelser: [] }, person: null, vem, status: 'queued', ...andrat });
 
 /** Varje konto utan rätten får samma nej, vad som än står i frågan och i adressen, och inget ändras. */
 export async function provaGranskarna(s: Granskningen): Promise<void> {
+  await laggInProvlistan(s.studions);
   const [id, klar] = [await mottagen(s), await mottagen(s)];
   for (const del of DOCKDELAR) assert.deepEqual(await fraga(s, klar, bocken(1, del)), ja(klar, 1));
   const fall: [Vem, Utfall][] = [
@@ -104,10 +112,13 @@ export async function provaGranskarna(s: Granskningen): Promise<void> {
   // Samma frågor från den som har rätten. Annars hade nejen ovan kunnat bero på något annat.
   assert.deepEqual(await fraga(s, id, bocken(1, 'ansikte'), 'utvecklare'), ja(id, 1));
   assert.deepEqual(await fraga(s, klar, GODKANN(1), 'utvecklare'), ja(klar, 1));
+  const { rows: [konto] } = await s.admin.query<{ id: string }>("SELECT account_id AS id FROM identity.account_logins WHERE name_key = 'utvecklare-prov'");
+  assert.deepEqual([await jobben(s, klar), await jobben(s, id)], [[jobbet(klar, konto!.id)], []], 'bara godkännandet köar jobbet, och det bär kontot');
 }
 
-/** Dubbla tryck, två flikar och ett omförsök: en rad per bock och ett godkännande. En äldre version går inte att svara på. */
+/** Dubbla tryck, två flikar och ett omförsök: en rad per bock, ett godkännande och ett jobb. En äldre version går inte att svara på. */
 export async function provaBockarna(s: Granskningen): Promise<void> {
+  await laggInProvlistan(s.studions);
   const namn = 'Provdocka Dolsk Granskning';
   const id = await mottagen(s, { namn });
   const bada = (kropp: unknown): Promise<Utfall[]> => Promise.all([fraga(s, id, kropp), fraga(s, id, kropp, 'utvecklare')]);
@@ -128,6 +139,9 @@ export async function provaBockarna(s: Granskningen): Promise<void> {
   assert.deepEqual(godkand, { version: 1, svar: 'approved', av: godkand.av, lage: 'ready' });
   // En rad, med den som hann först.
   assert.deepEqual(await s.journalen(id, 'dealer'), [{ action: 'dealer.approved', bolag: null, vem: godkand.av, detalj: { version: 1 } }]);
+  assert.deepEqual(await jobben(s, id), [jobbet(id, godkand.av)]);
+  // Jobbet slutar. Ett omförsök av godkännandet köar inte ett till.
+  await s.admin.query("UPDATE studio.jobs SET status = 'succeeded', finished_at = now() WHERE target_key = $1", [`dealer/${id}/version/1`]);
   const klart = await s.sparat();
   assert.deepEqual(await bada(GODKANN(1)), tva);
   assert.deepEqual(await fraga(s, id, GODKANN_INTE(1)), INAKTUELL, 'en godkänd');
@@ -143,16 +157,25 @@ export async function provaBockarna(s: Granskningen): Promise<void> {
   const nekad = (await laget(s, id)) as { av: string };
   assert.deepEqual(nekad, { version: 2, svar: 'rejected', av: nekad.av, lage: 'ready' }, 'den äldre godkända gäller');
   assert.equal((await s.journalen(id, 'dealer')).length, 1);
+  assert.deepEqual(await jobben(s, id), [jobbet(id, godkand.av, { status: 'succeeded' })], 'Godkänn inte köar inget');
+
+  // Utan den tunga filen går rörelserna inte att göra. Det fäller inte godkännandet.
+  const utanTung = await mottagen(s, { tung: false });
+  for (const kropp of [...DOCKDELAR.map((del) => bocken(1, del)), GODKANN(1)]) assert.deepEqual(await fraga(s, utanTung, kropp), ja(utanTung, 1));
+  assert.deepEqual([await laget(s, utanTung), await jobben(s, utanTung)], [{ version: 1, svar: 'approved', av: s.kontoId, lage: 'ready' }, []]);
   assert.deepEqual((await s.admin.query('SELECT FROM identity.journal t WHERE t::text LIKE $1', [`%${namn}%`])).rows, []);
 }
 
 /** En docka av en person: grinden och personens ja prövas vid varje bock och vid godkännandet. Ett nej öppnar inget och går alltid. */
 export async function provaGranskningensGrind(s: Granskningen): Promise<void> {
+  await laggInProvlistan(s.studions);
   const person = await s.nyPerson();
-  const id = await mottagen(s, { person: person.id });
+  const [id, med] = [await mottagen(s, { person: person.id }), await mottagen(s, { person: person.id })];
   await s.medOppenGrind(async () => {
-    for (const del of DOCKDELAR) assert.deepEqual(await fraga(s, id, bocken(1, del)), ja(id, 1));
+    for (const dealer of [id, med]) for (const del of DOCKDELAR) assert.deepEqual(await fraga(s, dealer, bocken(1, del)), ja(dealer, 1));
+    assert.deepEqual(await fraga(s, med, GODKANN(1)), ja(med, 1));
   });
+  assert.deepEqual(await jobben(s, med), [jobbet(med, s.kontoId, { person: person.id })], 'jobbet bär personen');
   const oppnar = [bocken(1, 'ansikte'), GODKANN(1)];
   const stangd = await s.sparat();
   for (const kropp of oppnar) assert.deepEqual(await fraga(s, id, kropp), NEKAD, 'stängd grind');
@@ -165,5 +188,5 @@ export async function provaGranskningensGrind(s: Granskningen): Promise<void> {
   assert.deepEqual(await s.sparat(), utanJa);
   assert.deepEqual([await laget(s, id), await s.journalen(id, 'dealer')], [{ version: 1, svar: 'pending', av: null, lage: 'draft' }, []]);
   assert.deepEqual(await fraga(s, id, GODKANN_INTE(1)), ja(id, 1));
-  assert.deepEqual(await laget(s, id), { version: 1, svar: 'rejected', av: s.kontoId, lage: 'draft' });
+  assert.deepEqual([await laget(s, id), await jobben(s, id)], [{ version: 1, svar: 'rejected', av: s.kontoId, lage: 'draft' }, []]);
 }
