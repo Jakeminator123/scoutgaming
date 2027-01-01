@@ -23,7 +23,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
 | `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
-| `senaste.ts` | Vilka scener som står under *Nyaste scenerna*. Ren kod |
+| `senaste.ts` | Vilka scener som står under *Senaste arbetet*. Ren kod |
 | `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener* och i krocken |
 | `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/jobbrad.tsx`, `delar/jobblage.ts`, `texter/jobb.ts` | Raden som visar ett jobb medan det pågår. `jobblage.ts` frågar servern, utan React. Se *Visa ett jobb* |
@@ -47,9 +47,9 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 
 ## Första sidan och menyn
 
-`/studio` har ett stort kort per avdelning, som leder till avdelningens första steg, och under dem *Nyaste scenerna*.
+`/studio` har ett stort kort per avdelning, som leder till avdelningens första steg, och under dem *Senaste arbetet*.
 
-- **Nyaste scenerna** är de tre översta ur `lasScenposter` som inte är undanlagda. Ordningen är när scenen skapades, så orden lovar aldrig det senast sparade, och ingen *Fortsätt* är fylld. En äldre scen som nyss ändrades nås med *Visa alla i Dina scener*. *Senaste arbetet* kan den heta när `Scenpost` säger när scenen sparades. Kortet och länken räknas av samma `scenkort` som i *Dina scener*, och *Fortsätt* är samma länk som *Öppna*. Utan scener står en mening där.
+- **Senaste arbetet** är de tre översta ur `lasScenposter` som inte är undanlagda. Dörren har den senast sparade först, och sidan sorterar inte om. Kortet säger *Sparad i dag*, *i går* eller datumet, efter dagen i Sverige: `studio.senaste.sparad`. Kortet och länken räknas av samma `scenkort` som i *Dina scener*, och *Fortsätt* är samma länk som *Öppna*. Utan scener står en mening där.
 - **Scenerna läses i sidans tredje argument,** alltså i samma läsning som prövar rätten.
 - **Tagningsplanen** nås med en knapp i kortet *Studion*. Den ligger ovanpå kortets länk.
 - **Menyn** står i sidhuvudet på varje sida: *Skapa dealer*, *Studion* och *Dina scener*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
@@ -269,7 +269,7 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 
 ### Dina scener
 
-`/bibliotek/scener` har ett kort per scen, den nyaste först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i menyn på varje sida, och i steg 4.
+`/bibliotek/scener` har ett kort per scen, den senast sparade först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i menyn på varje sida, och i steg 4.
 
 | Fil i `app/(studion)/bibliotek/scener/` | Innehåll |
 |---|---|
