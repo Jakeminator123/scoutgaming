@@ -372,6 +372,7 @@ Utvecklaren väljer en 3D-fil på sin dator och ser dockan vid bordet med ett av
 | *Filen går inte att öppna* | Trasig, över 96 MB, för långsam eller med en annan adress i sig | Den förra dealern står kvar |
 
 - **Beskedet** kommer ur `provaEgenDocka` i [dockor](../../innehall/dockor/LAS-MIG.md), som bygger på serverns egen kontroll. Samma fil får därför samma svar här som av kontrollen i steg 2. Två nej kommer först när dealerworkern gör dockan färdig. Orden står i `egenDocka` i `texter/gra-studio.ts`.
+- **Filen räknas bara i arbetaren,** aldrig på sidan. Delar dockan ber arbetaren om vilan och prövar rörelserna mot den. Allt ryms i samma 20 sekunder, och *Avbryt* eller ett nytt val stänger arbetaren mitt i räkningen.
 - **Kan den egna dockan inte dela** är *Spela en hel hand* och *Korten* avstängda, med en mening om varför.
 - **Inget sparas.** Filen står inte i adressen, i flikens minne eller i en sparad scen. *Film*, *Ta bort* och en lämnad sida släpper den. En ny nivå ställer fram samma docka igen, utan att börja handen.
 - **Filnamnet** kan bära ett personnamn. Det visas bara i rutan, aldrig i ett fel, en adress eller konsolen.

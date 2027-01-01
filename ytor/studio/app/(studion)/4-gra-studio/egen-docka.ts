@@ -70,12 +70,6 @@ class Nekad extends Error {
   }
 }
 
-/** Passar hon rörelserna? Räknas ur filens leder, innan något ritas. */
-async function passar(innehall: ArrayBuffer, vila: Bakning): Promise<boolean> {
-  const [{ rorelsernaPassar }, { stallningVid }] = await Promise.all([import('@scout/innehall-dockor/kontroll'), import('@scout/innehall-rigg/bakfil')]);
-  return rorelsernaPassar(new Uint8Array(innehall), stallningVid(vila, vila.huvud.tider.at(-1)!));
-}
-
 const star = (docka: Docka): boolean => {
   const [huvud, hoft] = [docka.punkt('Head'), docka.punkt('Hips')];
   return huvud !== null && hoft !== null && huvud[1] - hoft[1] >= HUVUDET_OVER;
@@ -233,19 +227,19 @@ export function skapaEgenDocka(
   /** Läser och prövar filen. Kastar `Nekad`. */
   const lasFilen = async (fil: File, avbrott: AbortSignal): Promise<Duglig> => {
     if (fil.size > STORSTA_EGNA) throw new Nekad('for-stor');
-    const svar = await prova(fil, avbrott);
+    let vila = null as Bakning | null;
+    const svar = await prova(fil, avbrott, async () => {
+      if (dockfiler !== null) vila = await inom(VILANS_TID, avbrott, (signal) => lasRorelse(dockfiler + VILANS_FIL, signal, hamta));
+      return vila;
+    });
     avbrott.throwIfAborted();
     if ('skal' in svar) throw new Nekad(svar.skal);
-    const { prov, innehall, hojd } = svar;
+    const { prov, innehall, hojd, passar } = svar;
     if (prov.besked === 'oppnas-inte') throw new Nekad(prov.skal);
     if (!innehall) throw new Nekad('ingen-kontroll');
-    const vila =
-      prov.besked === 'delar' && dockfiler !== null ? await inom(VILANS_TID, avbrott, (signal) => lasRorelse(dockfiler + VILANS_FIL, signal, hamta)) : null;
-    const gar = vila !== null && (await passar(innehall, vila));
-    avbrott.throwIfAborted();
     return {
-      filnamn: fil.name, innehall: new Blob([innehall]), prov, hojd, vila: gar ? vila : null,
-      still: prov.besked !== 'delar' || gar ? null : vila ? 'passar-inte' : 'finns-inte',
+      filnamn: fil.name, innehall: new Blob([innehall]), prov, hojd, vila: passar ? vila : null,
+      still: prov.besked !== 'delar' || passar ? null : vila ? 'passar-inte' : 'finns-inte',
     };
   };
 

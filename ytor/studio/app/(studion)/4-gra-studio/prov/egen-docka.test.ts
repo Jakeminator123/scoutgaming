@@ -1,15 +1,17 @@
 // Prova egen docka utan webbläsare: scenen, provet, hämtningen och klockan är påhittade, så inget väntar på riktig tid. Att dockan och
 // modellen syns prövas i visning/scen3d/prov, och beskeden i innehall/dockor/prov/egen.test.ts.
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { Worker as Trad } from 'node:worker_threads';
 import type { Egenprov } from '@scout/innehall-dockor/format';
 import { docka as provfilen } from '@scout/innehall-dockor/prov/docka';
-import { bakningUr, packaBakning, type Stallning } from '@scout/innehall-rigg/bakfil';
+import { type Bakning, bakningUr, packaBakning, type Stallning } from '@scout/innehall-rigg/bakfil';
 import { kontrolleraLeder } from '@scout/innehall-rigg/kontroll';
 import type { Docka, Modell, Uppspelare } from '@scout/visning-scen3d';
 import { VILANS_FIL } from '../../3-rorelser/leden.ts';
 import { skapaEgenDocka, STORSTA_EGNA } from '../egen-docka.ts';
-import { type Filprov, type Filsvar, PROVETS_TID, skapaFilprov } from '../filprovet.ts';
+import { type Filprov, type Filsvar, PROVETS_TID, skapaFilprov, type Vilfraga } from '../filprovet.ts';
 import { glesningen, matTakten } from '../takt.ts';
 
 const DOCKFILER = '/filer/docka/';
@@ -88,20 +90,27 @@ function scenen(namn: string, { huvudet = 1.5 }: { huvudet?: number } = {}) {
   return { s, uppspelare };
 }
 
-function rigga({ svar = DUGER, vila = vilan(), dockfiler = DOCKFILER }: { svar?: Egenprov; vila?: Promise<Uint8Array<ArrayBuffer>> | null; dockfiler?: string | null } = {}) {
+/** `passar` är vad arbetaren svarar när den har fått vilan. */
+function rigga({ svar = DUGER, vila = vilan(), dockfiler = DOCKFILER, passar = true, prova: riktig }: {
+  svar?: Egenprov; vila?: Promise<Uint8Array<ArrayBuffer>> | null; dockfiler?: string | null; passar?: boolean; prova?: (tid: ReturnType<typeof klocka>) => Filprov;
+} = {}) {
   const tid = klocka();
   const hamtat: string[] = [];
   const provade: { fil: Blob; avbrott: AbortSignal }[] = [];
   const r = { svar: svar as Egenprov | Promise<Filsvar> };
-  const prova: Filprov = async (fil, avbrott) => {
+  const prova: Filprov = async (fil, avbrott, hamtaVilan) => {
     provade.push({ fil, avbrott });
-    return 'besked' in r.svar ? { prov: r.svar, innehall: r.svar.besked === 'oppnas-inte' ? null : provfilen().buffer, hojd: 1.72 } : r.svar;
+    if (!('besked' in r.svar)) return r.svar;
+    const { besked } = r.svar;
+    const fick = besked === 'delar' && (await hamtaVilan()) !== null;
+    return { prov: r.svar, innehall: besked === 'oppnas-inte' ? null : provfilen().buffer, hojd: 1.72, passar: fick && passar };
   };
   const egna = skapaEgenDocka({
-    dockfiler, prova, efter: tid.efter,
-    async hamta(adress) {
+    dockfiler, prova: riktig?.(tid) ?? prova, efter: tid.efter,
+    async hamta(adress, val) {
       hamtat.push(String(adress));
-      return vila ? new Response(await vila) : new Response(null, { status: 404 });
+      const avbruten = new Promise<never>((_, nej) => val?.signal?.addEventListener('abort', () => nej(new Error('Avbruten.'))));
+      return vila ? new Response(await Promise.race([vila, avbruten])) : new Response(null, { status: 404 });
     },
   });
   return { egna, tid, hamtat, provade, r };
@@ -132,13 +141,23 @@ test('en docka som duger delar, och utan rörelser som passar står hon stilla m
   };
   const vilans = [DOCKFILER + VILANS_FIL];
   assert.deepEqual(await fall({}), ['delar', null, 1.72, true, 'docka', vilans]);
-  assert.deepEqual(await fall({ vila: vilan(true) }), ['delar', 'passar-inte', 1.8, false, 'modell', vilans]);
+  assert.deepEqual(await fall({ passar: false }), ['delar', 'passar-inte', 1.8, false, 'modell', vilans]);
   // Filens leder stämmer, men vid bordet hamnar huvudet för lågt.
   assert.deepEqual(await fall({}, 1.3), ['delar', 'passar-inte', 1.8, false, 'modell', vilans]);
   assert.deepEqual(await fall({ vila: null }), ['delar', 'finns-inte', 1.8, false, 'modell', vilans]);
   assert.deepEqual(await fall({ dockfiler: null }), ['delar', 'finns-inte', 1.8, false, 'modell', []]);
   // De andra beskeden behöver inga rörelser.
   assert.deepEqual(await fall({ svar: STAR }), ['star', null, 1.8, false, 'modell', []]);
+});
+
+test('vilan som aldrig kommer fram: efter fyra sekunder står dockan stilla, utan att resten av provet faller', async () => {
+  const { egna, tid } = rigga({ vila: new Promise(() => {}) });
+  egna.vidScen(scenen('ett').uppspelare);
+  const klart = egna.valj(fil());
+  await tills(() => tid.larm.size === 1);
+  tid.ute(4000);
+  await klart;
+  assert.deepEqual([egna.lage().svar?.besked, egna.lage().svar?.still, egna.lage().framme], ['delar', 'finns-inte', true]);
 });
 
 test('bara beskedet om egna rörelser får dockan att röra sig', async () => {
@@ -157,7 +176,7 @@ test('bara beskedet om egna rörelser får dockan att röra sig', async () => {
   assert.equal(await spelar('ror-sig'), true);
   assert.equal(await spelar('handprofil'), false);
   assert.equal(await spelar('star'), false);
-  assert.equal(await spelar('delar', { vila: vilan(true) }), false, 'rörelserna passar inte');
+  assert.equal(await spelar('delar', { passar: false }), false, 'rörelserna passar inte');
   assert.equal(await spelar('delar', { vila: null }), false, 'rörelserna finns inte');
 });
 
@@ -226,7 +245,7 @@ test('två val i följd: det senaste gäller, också när det första blir klart
   const efter = egna.lage();
   assert.deepEqual([efter.svar?.filnamn, efter.svar?.besked, efter.laser], ['Provperson B.glb', 'star', false]);
   assert.ok(provade[0]!.avbrott.aborted);
-  svaret.resolve({ prov: DUGER, innehall: provfilen().buffer, hojd: 1.72 });
+  svaret.resolve({ prov: DUGER, innehall: provfilen().buffer, hojd: 1.72, passar: true });
   await forsta;
   assert.deepEqual([egna.lage(), s.framme], [efter, ['modell']]);
 });
@@ -285,8 +304,10 @@ test('en ny nivå är en ny scen och får samma docka, också när scenen byts m
   assert.deepEqual([egna.lage().laser, fyra.s.adresser], [false, []]);
 });
 
-test('arbetaren stängs av svaret, tiden, avbrottet och ett fel, och startar den inte räknar ingen annan', async () => {
-  const arbetare = () => Object.assign(new EventTarget(), {
+/** En arbetare som inte gör något förrän provet säger det. */
+function arbetare() {
+  const mal = new EventTarget();
+  return Object.assign(mal, {
     fick: [] as unknown[], stangd: 0,
     postMessage(vad: unknown) {
       this.fick.push(vad);
@@ -294,19 +315,23 @@ test('arbetaren stängs av svaret, tiden, avbrottet och ett fel, och startar den
     terminate() {
       this.stangd++;
     },
+    svarar: (data: Filsvar | Vilfraga) => void mal.dispatchEvent(new MessageEvent('message', { data })),
   });
+}
+
+test('arbetaren stängs av svaret, tiden, avbrottet och ett fel, och startar den inte räknar ingen annan', async () => {
   const fall = async (hand: (den: ReturnType<typeof arbetare>, tid: ReturnType<typeof klocka>, styr: AbortController) => void) => {
     const [den, tid, styr] = [arbetare(), klocka(), new AbortController()];
     const filen = fil();
-    const svar = skapaFilprov({ starta: () => den as unknown as Worker, efter: tid.efter })(filen, styr.signal);
+    const svar = skapaFilprov({ starta: () => den as unknown as Worker, efter: tid.efter })(filen, styr.signal, async () => assert.fail('ingen bad om vilan'));
     assert.deepEqual([den.fick, den.stangd], [[filen], 0]);
     hand(den, tid, styr);
     const klart = await svar;
     assert.deepEqual([den.stangd, tid.larm.size], [1, 0]);
     return klart;
   };
-  const data: Filsvar = { prov: STAR, innehall: new ArrayBuffer(1), hojd: null };
-  assert.equal(await fall((den) => den.dispatchEvent(new MessageEvent('message', { data }))), data);
+  const data: Filsvar = { prov: STAR, innehall: new ArrayBuffer(1), hojd: null, passar: false };
+  assert.equal(await fall((den) => den.svarar(data)), data);
   assert.deepEqual(await fall((_, tid) => tid.ute(PROVETS_TID)), { skal: 'for-lange' });
   assert.deepEqual(await fall((den) => den.dispatchEvent(new Event('error'))), { skal: 'ingen-kontroll' });
   await fall((_den, _tid, styr) => styr.abort());
@@ -315,7 +340,86 @@ test('arbetaren stängs av svaret, tiden, avbrottet och ett fel, och startar den
       throw new Error('Arbetaren går inte att starta.');
     },
   });
-  assert.deepEqual(await utan(fil(), new AbortController().signal), { skal: 'ingen-kontroll' });
+  assert.deepEqual(await utan(fil(), new AbortController().signal, async () => null), { skal: 'ingen-kontroll' });
+});
+
+test('rörelseprovet räknas i arbetaren, och Avbryt, ett nytt val och tiden stänger den mitt i det', async () => {
+  const arbetarna: ReturnType<typeof arbetare>[] = [];
+  const starta = (): Worker => arbetarna[arbetarna.push(arbetare()) - 1] as unknown as Worker;
+  // Vilan på sidan passar inte filen. Sidan ska ändå tro på arbetaren, för den räknar inget själv.
+  const { egna, tid } = rigga({ vila: vilan(true), prova: (klockan) => skapaFilprov({ starta, efter: klockan.efter }) });
+  const { s, uppspelare } = scenen('ett');
+  egna.vidScen(uppspelare);
+  /** Väljer en fil och väntar tills arbetaren har fått vilan. Där räknar den rörelseprovet. */
+  const raknar = async (namn: string) => {
+    const klart = egna.valj(fil(namn));
+    const den = arbetarna.at(-1)!;
+    den.svarar('vilan');
+    await tills(() => den.fick.length === 2);
+    assert.deepEqual([(den.fick[1] as Bakning).huvud.tider, den.stangd, egna.lage().laser], [[0, 1], 0, true]);
+    return { den, klart };
+  };
+  const svar: Filsvar = { prov: DUGER, innehall: provfilen().buffer, hojd: 1.72, passar: true };
+
+  const ett = await raknar('Provperson A.glb');
+  ett.den.svarar(svar);
+  await ett.klart;
+  const [fore, stod] = [egna.lage(), s.star];
+  assert.deepEqual([fore.svar?.still, fore.docka !== null, ett.den.stangd], [null, true, 1]);
+
+  const tva = await raknar('Provperson B.glb');
+  egna.avbryt();
+  assert.deepEqual([tva.den.stangd, egna.lage()], [1, fore]);
+  tva.den.svarar(svar);
+  await tva.klart;
+  assert.deepEqual([egna.lage(), s.star], [fore, stod]);
+
+  const tre = await raknar('Provperson C.glb');
+  const fyra = await raknar('Provperson D.glb');
+  assert.deepEqual([tre.den.stangd, fyra.den.stangd], [1, 0]);
+  tid.ute(PROVETS_TID);
+  await Promise.all([tre.klart, fyra.klart]);
+  const { svar: nej, ...lage } = egna.lage();
+  assert.deepEqual([nej?.filnamn, nej?.skal, lage, s.star], ['Provperson D.glb', 'for-lange', { laser: false, framme: true, docka: fore.docka }, stod]);
+  assert.deepEqual([fyra.den.stangd, tid.larm.size], [1, 0]);
+});
+
+/** Den riktiga arbetaren i en egen tråd, med de två namn som webbläsaren ger den. Det som skickas kopieras som i webbläsaren. */
+function tradarbetare(): Worker {
+  const trad = new Trad(
+    `const { parentPort, workerData } = require('node:worker_threads');
+    globalThis.addEventListener = (slag, gor, { once } = {}) => parentPort[once ? 'once' : 'on'](slag, (data) => gor({ data }));
+    globalThis.postMessage = (data, { transfer } = {}) => parentPort.postMessage(data, transfer);
+    import(workerData);`,
+    { eval: true, workerData: new URL('../arbetaren.ts', import.meta.url).href },
+  );
+  return {
+    addEventListener: (slag: string, gor: (handelse: { data: unknown }) => void) => void trad.on(slag, (data) => gor({ data })),
+    postMessage: (data: unknown) => trad.postMessage(data),
+    terminate: () => void trad.terminate(),
+  } as unknown as Worker;
+}
+
+test('den riktiga arbetaren prövar rörelserna mot vilan som sidan skickar', async () => {
+  const fall = async (val: Parameters<typeof rigga>[0], innehall: BlobPart = provfilen()) => {
+    const { egna, hamtat } = rigga({ ...val, prova: (tid) => skapaFilprov({ starta: tradarbetare, efter: tid.efter }) });
+    egna.vidScen(scenen('ett').uppspelare);
+    await egna.valj(new File([innehall], 'pahittad.glb'));
+    const { svar, docka } = egna.lage();
+    return [svar!.besked, svar!.skal, svar!.still, docka !== null, hamtat.length];
+  };
+  assert.deepEqual(await fall({}), ['delar', null, null, true, 1]);
+  assert.deepEqual(await fall({ vila: vilan(true) }), ['delar', null, 'passar-inte', false, 1]);
+  assert.deepEqual(await fall({ vila: null }), ['delar', null, 'finns-inte', false, 1]);
+  assert.deepEqual(await fall({ dockfiler: null }), ['delar', null, 'finns-inte', false, 0]);
+  // En fil som inte delar frågar aldrig efter vilan.
+  assert.deepEqual(await fall({}, 'x'), ['oppnas-inte', 'trasig', null, false, 0]);
+});
+
+test('bara arbetaren läser kontrollen av en dockas fil, så att den aldrig räknas på sidan', () => {
+  const mappen = new URL('../', import.meta.url);
+  const lasare = readdirSync(mappen).filter((namn) => /\.tsx?$/.test(namn) && /@scout\/innehall-(?:dockor|rigg)\/kontroll'/.test(readFileSync(new URL(namn, mappen), 'utf8')));
+  assert.deepEqual(lasare, ['arbetaren.ts']);
 });
 
 test('takten är bilderna per sekund, och mätningen slutar när den stoppas', () => {
