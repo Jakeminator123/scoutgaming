@@ -11,6 +11,7 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `.` | `Moment`: en sak dealern ska göra, med blackjacks handlingar. `Handling` och `Stadium` ur kontraktet |
 | `./valj-rorelse` | `valjRorelser`: klippen för en plan med tider, åt dockan eller filmen. Också `momentUr`, `vilosignal`, `viloslump` och typen `Steg`. `scenplanen.ts` använder den |
 | `./scenspelaren` | `skapaScenspelare`: dealern i 3D vid bordet, med typerna `Scenlage`, `Scenyta` och `Scenspelarval`. För proven utanför mappen. Sidan använder `Spelbord` |
+| `./utseendeval` | Spelarens val av bakgrund och bord. Sidan gör en `Utseendelista` på servern och skickar den som `utseende` till `Spelbord` |
 | `./kommandon` | `skapaKommandoklient`, för `prov/hand` som kör den mot den riktiga spelservern. Sidan använder `oppnaBordet` |
 
 `genvagar.ts` och `vanta.ts` exporteras inte: de använder webbläsarens typer, och rotens typprövning läser dörren genom `spel/blackjack/prov`.
@@ -30,6 +31,8 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 | `scenplanen.ts` | Korten som ska ligga i scenen vid en tid, dealerns led och rutan för nu. Ren kod |
 | `Konsol.tsx`, `fokus.ts` | Knapparna under bordet, vart fokus går när en knapp försvinner, när en dialog stängs (`dialogEfter`), och spärren mot ett dubbeltryck |
 | `Mer.tsx` | *Fler val* och *Mer* med sina dialoger, pausfrågan och raden med marker |
+| `Utseende.tsx` | Raderna *Bakgrund* och *Bord* sist i *Mer* |
+| `utseendeval.ts` | Vad som gäller ur listan och det sparade, och bytet i scenen. Ren kod |
 | `Forsakring.tsx` | *Ja* och *Nej* till försäkring, med beloppet |
 | `Delning.tsx` | En delad rutas händer vid den stora handen med valörer och summa, utfallet i ord, och sidoinsatserna och försäkringen vid rutan |
 | `skarm.ts` | Vilken text som gäller, vilken väg ut, vilken hand som visas stort, och vad skärmläsaren säger om en ruta och om korten (`lasUpp`) |
@@ -132,6 +135,17 @@ Det spelaren ser av blackjack. Ett eget paket, så att React och three aldrig f�
 - När scenen kommer eller faller flyttar sig rutorna. Då tar de inget pektryck i 400 ms. Knapparna under bordet ligger still och tar emot direkt (`bordetTarEmot` i `fokus.ts`).
 - `hamtaScen` anropas inte än: scenen från öppningen gäller hela besöket. `bakgrund` och `bord` är egna värden till `Dealerbild`, så att de går att byta medan scenen syns.
 
+## Bakgrund och bord
+
+- **Valet är bara bild.** Det går aldrig genom `vidTryck`, skickar inget kommando och väntar inte på något. Scenen startas aldrig om av det. `prov/utseendeval.test.ts` byter vid varje tid i en hel hand och kräver samma bild, knappar, kort och kommandon.
+- **Bara listan gäller.** Servern gör den ur bolagets scener. Webbläsaren sparar två id:n under en nyckel, lika för alla bord, och ett id som inte står i listan ger förvalet. Delarna prövas var för sig.
+- **Förvalet är den första raden** och är scenens egna delar. Det sparas som tomt, så att nästa byte hos bolaget syns.
+- **Scenen öppnas alltid med sina egna delar**, och valet byts in direkt efter. Ett val som inte går att visa kan därför aldrig ge ett platt bord: bilden är den förra, eller studion när scenens eget rum inte hann komma.
+- **Inget menyval** utan lista, utan något att välja mellan (`attValja`) eller när bordet är platt. En rad med ett enda val visas inte. Saknas *Mer* gör valet det också, till exempel i en paus mitt i den egna turen.
+- Ett tryck väljer och stänger *Mer*, för dialogen täcker bordet. Piltangenterna flyttar därför bara fokus, och Enter eller mellanslag väljer.
+- **På telefon följer fältet under scenen det valda bordets filt** (`faltfarg`), dämpad när den är ljus så att texten går att läsa. `prov/matt.test.ts` prövar varje filt. Medan bordet är platt är fältet grönt.
+- Bilden i rutan har `crossOrigin` före `src`. Annars kan webbläsaren spara ett svar som 3D-koden inte får läsa.
+
 Proven i webbläsaren läser det här:
 
 | Märke | Sitter på |
@@ -146,7 +160,8 @@ Proven i webbläsaren läser det här:
 | `data-summa` | En summa. Finns inte utan kort |
 | `data-utfall`, `vinst`, `lika` eller `forlust` | Handen, från `endAt`. Bara på mina händer |
 | `data-konsol` | Knapparna under bordet. Fokus ligger på själva gruppen när ingen av knapparna kan ta det |
-| `data-knapp` | Varje knapp i konsolen: `mark-<ören>`, `angra`, `upprepa`, `redo`, `hit`, `stand`, `double`, `split`, `ja`, `nej`, `nasta`, `fler` eller `mer`. I dialogerna: `pp-<ören>`, `tp-<ören>`, `alla-<ören>`, `rensa`, `dubblaInsatsen`, `pafyllning`, `paus` och `lamna` |
+| `data-knapp` | Varje knapp i konsolen: `mark-<ören>`, `angra`, `upprepa`, `redo`, `hit`, `stand`, `double`, `split`, `ja`, `nej`, `nasta`, `fler` eller `mer`. I dialogerna: `pp-<ören>`, `tp-<ören>`, `alla-<ören>`, `rensa`, `dubblaInsatsen`, `pafyllning`, `paus`, `lamna`, `bakgrund-<id>` och `bord-<id>`. De två sista är radioknappar |
+| `data-falt` | Bordets yta. Bakgrundsfärgen syns bara på telefon |
 | `data-hand`, 1 till 4 | En hand i rutan, och i raden vid den stora handen, som har `data-delning`. Räkna händer med `[data-ruta] [data-hand]` |
 | `data-mark`, i ören | En mark i konsolen eller i *Fler val*. `aria-disabled` när den inte går att välja |
 | `data-upplast` | Det skärmläsaren får höra om korten. Syns inte. Stycket i det är nytt varje gång något ska sägas |

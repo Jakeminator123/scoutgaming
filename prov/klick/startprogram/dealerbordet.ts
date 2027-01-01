@@ -30,6 +30,8 @@ import type { Startat } from './typer.ts';
 export const DEALERBORDET = { namn: 'Dealerbordet', adress: 'dealerbordet' } as const;
 
 const SCEN = { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f914', version: 1, namn: 'Dealerbordet' } as const;
+/** Bordets namn i valet under Mer. Det har Casinogröns färger, och då står bara ett av dem i listan. */
+export const BORDETS_NAMN = 'Klassisk grön';
 const BORD_ID = '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f912';
 const BORDSFILENS_ID = '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f913';
 /** Namnen som startinnehållet ger dockan och en av bakgrunderna utan bild. */
@@ -99,7 +101,7 @@ function filraden(innehall: Uint8Array): Fil {
 async function lasScenen(tx: Tx, fil: Fil): Promise<void> {
   await registreraFil(tx, fil);
   const { filt, tryck, tra, form } = BORDEN.find(({ id }) => id === 'casinogron')!;
-  await sparaBord(tx, { id: BORD_ID, namn: DEALERBORDET.namn, form, filt, tryck, tra }, { fil: fil.id });
+  await sparaBord(tx, { id: BORD_ID, namn: BORDETS_NAMN, form, filt, tryck, tra }, { fil: fil.id });
 
   const { rows: [delar] } = await tx.query<{ bakgrund: string; sko: string; slask: string }>(
     `SELECT s.shoe_id AS sko, s.discard_id AS slask, (SELECT b.id FROM studio.backgrounds b WHERE b.label = $3) AS bakgrund

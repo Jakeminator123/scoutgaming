@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { BORDEN } from '@scout/innehall-bord/filtar';
 import {
   FILT, HANDLUFT, handmatt, handsteg, INSATSER, KANT, KONSOL, KORTHOJD, KORTSTEG, MARK, MINSTA_RUTA, platslage, PLATSER, RADLUFT, ringlage, RUTMITT, SCENRUTA, SUMMA_PA,
   SUMMA_UNDER, summalagen, TELEFON, TVA_RADER_UNDER, UTFALL, YTA,
 } from '../matt.ts';
+import { faltfarg } from '../utseendeval.ts';
 
 type Yta = { namn: string; x: number; y: number; b: number; h: number };
 const RUTOR = [0, 1, 2, 3, 4, 5, 6];
@@ -123,23 +125,27 @@ test('insatserna, sidoinsatserna och försäkringen ryms under rutan på dator, 
   }
 });
 
-test('texten på bordets gröna når 4,5:1, och rutornas och händernas kanter 3:1', () => {
+test('texten på bordets gröna och på varje filts fält når 4,5:1, och rutornas och händernas kanter 3:1', () => {
   const stil = readFileSync(new URL(import.meta.resolve('@scout/visning-utseende/stil.css')), 'utf8');
   const farger = new Map([...stil.matchAll(/--color-([a-z-]+):\s*#([0-9a-f]{6});/g)].map(([, namn, hex]) => [namn!, [0, 2, 4].map((i) => Number.parseInt(hex!.slice(i, i + 2), 16))]));
-  const gron = farger.get('bordsgron')!;
+  const kanaler = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  // Ett bolags eget bord kan ha vilken färg som helst. De fyra som finns behåller sin nyans.
+  const falt = new Map([['bordsgron', farger.get('bordsgron')!], ...[...BORDEN.map(({ filt }) => filt), '#ffffff', '#ffe600', '#00ff00', '#ff0000', '#0000ff', '#000000']
+    .map((filt) => [filt, kanaler(faltfarg(filt))] as const)]);
+  assert.deepEqual(['#2c2b29', '#1a3266', '#000000'].map(faltfarg), ['#2c2b29', '#1a3266', '#000000'], 'en mörk filt är sig själv');
   const ljushet = (farg: readonly number[]): number => {
     const [r = 0, g = 0, b = 0] = farg.map((del) => (del / 255 <= 0.04045 ? del / 255 / 12.92 : ((del / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const kontrast = (namn: string, tackning: number): number => {
-    const farg = farger.get(namn)!.map((del, i) => del * tackning + gron[i]! * (1 - tackning)), [mork = 0, ljus = 0] = [ljushet(farg), ljushet(gron)].sort((a, b) => a - b);
+  const kontrast = (under: readonly number[], namn: string, tackning: number): number => {
+    const farg = farger.get(namn)!.map((del, i) => del * tackning + under[i]! * (1 - tackning)), [mork = 0, ljus = 0] = [ljushet(farg), ljushet(under)].sort((a, b) => a - b);
     return (ljus + 0.05) / (mork + 0.05);
   };
   const klasser = `${lasFilen('PlattBord.tsx')}${lasFilen('Delning.tsx')}`.matchAll(/(?<![\w-])(text|border)-([a-z-]+)(?:\/(\d+))?(?![\w-])/g);
   // pa-accent ligger på en ljus knapp, aldrig på det gröna.
   const anvanda = [...klasser].filter(([, , namn]) => farger.has(namn!) && namn !== 'pa-accent');
   assert.ok(anvanda.length >= 10, `hittade bara ${anvanda.length} färger`);
-  assert.deepEqual(anvanda.map(([klass, slag, namn, tackning = '100']) => [klass, kontrast(namn!, Number(tackning) / 100), slag === 'text' ? 4.5 : 3] as const)
+  assert.deepEqual([...falt].flatMap(([filten, under]) => anvanda.map(([klass, slag, namn, tackning = '100']) => [`${klass} på ${filten}`, kontrast(under, namn!, Number(tackning) / 100), slag === 'text' ? 4.5 : 3] as const))
     .filter(([, fick, minst]) => fick < minst).map(([klass, fick, minst]) => `${klass}: ${fick.toFixed(2)}:1, minst ${minst}:1`), []);
 });
 

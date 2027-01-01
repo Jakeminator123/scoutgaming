@@ -41,10 +41,16 @@ export async function byggYtan(yta: Ytnamn, miljo: Record<string, string>): Prom
   if (kod !== 0) throw new Error(`${YTOR[yta].namn} gick inte att bygga.\n${utdata.trim()}`);
 }
 
-/** miljo får filen med databasens certifikat. adress är den som besökaren ser, alltså fördelarens. Utan port tas en ledig. */
+/**
+ * miljo får filen med databasens certifikat. adress är den som besökaren ser, alltså fördelarens. Utan port tas en ledig.
+ * efterat får det som processen säger när den är igång.
+ */
 export async function startaYtan(
   yta: Ytnamn,
-  val: { adress: string; ca: string; port?: number | undefined; miljo(cafil: string): Record<string, string> },
+  val: {
+    adress: string; ca: string; port?: number | undefined; efterat?: ((ra: unknown) => void) | undefined;
+    miljo(cafil: string): Record<string, string>;
+  },
 ): Promise<Webb> {
   // Den verkliga sökvägen: Windows kan ge den tillfälliga mappen ett kort namn, och grund/filer nekar en omväg.
   const mapp = await realpath(await mkdtemp(join(tmpdir(), 'scout-startprogram-')));
@@ -57,6 +63,7 @@ export async function startaYtan(
       namn: YTOR[yta].namn,
       miljo: val.miljo(cafil),
       argument: [yta, val.adress, mapp, ...(val.port === undefined ? [] : [String(val.port)])],
+      efterat: val.efterat,
     });
     return { port: Number(besked), mapp, slut, stang: () => stang().finally(stada) };
   } catch (fel) {

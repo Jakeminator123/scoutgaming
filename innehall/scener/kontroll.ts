@@ -8,7 +8,7 @@ import { arPost, id, provaBord, provaPost, provaTillbehor, text, type Falt, type
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import { saknas } from '@scout/innehall-rorelsescheman/kontroll';
 import { SLUTORD } from '@scout/innehall-rorelsescheman/lasbar-rad';
-import type { Dealerslag, Dockrorelse, Scenunderlag } from './format.ts';
+import type { Dealerslag, Dockrorelse, Scenunderlag, Scenutkast } from './format.ts';
 
 /** Högsta heltalet i databasens kolumn för versionen. */
 const HOGSTA_VERSION = 2_147_483_647;
@@ -121,6 +121,16 @@ export function provaSpelscen(v: unknown): readonly string[] {
     ...(harDocka || !Array.isArray(rorelser) || rorelser.length === 0 ? [] : ['Scenen: bara en docka har rörelser.']),
   ];
 }
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** Studions två slag, eller en filmdealers id. Om dealern finns och går att välja avgör lagringen. */
+const dealerkod: Prov = (v) => (v === 'docka' || v === 'film' || (typeof v === 'string' && UUID.test(v)) ? null : 'ska vara docka, film eller en filmdealers id');
+const UTKAST: Readonly<Record<keyof Scenutkast, Falt[string]>> = {
+  dealer: ['dealern', dealerkod], bakgrund: ['bakgrunden', id], bord: ['bordet', id], sko: ['skon', id], slask: ['slasken', id],
+};
+
+/** Valen i steg 4 som de sparas: exakt fem koder. Om en kod finns i utbudet prövas inte, för utbudet hör till studion. */
+export const provaUtkast = (v: unknown): readonly string[] => provaPost(v, 'Utkastet', UTKAST);
 
 /** `en` när det är en rörelse, annars `flera`, där % är antalet. Tomt när det inte är någon. */
 const rorelsebrist = (antal: number, en: string, flera: string): readonly string[] =>

@@ -8,6 +8,7 @@ import process from 'node:process';
 import { lasFilmmapp } from '@scout/tjanster-dealerworker/filma';
 import { lasDockfiler } from '@scout/tjanster-dealerworker/jobb/dockan';
 import { taPort } from './provsida.ts';
+import { brevtext, type LokaltBrev, skapaBrevlada } from './startprogram/brevladan.ts';
 import { taBygget } from './startprogram/bygget.ts';
 import { startaDatabas } from './startprogram/databasen.ts';
 import { DEALERBORDET, laggUtDealerbordet } from './startprogram/dealerbordet.ts';
@@ -21,6 +22,7 @@ import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/for
 import { startaKanalen } from './startprogram/kanalen.ts';
 import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
+import { geRumsscener } from './startprogram/rumsscener.ts';
 import { laggUtSpelen } from './startprogram/spelen.ts';
 import { startaSpelservern } from './startprogram/spelservern.ts';
 import { personerTasEmot, startaStudion } from './startprogram/studion.ts';
@@ -36,17 +38,17 @@ type Portval = { port?: number | readonly number[] | undefined };
 /**
  * Webben bakom fördelaren, och studion bakom webben. Saknas studions databasadress startas varken den eller dess fillager,
  * och webben får inte veta var den ligger. Saknas spelserverns startas varken den eller realtidskanalen, och spel saknas i
- * svaret. filmapp är fillagrets mapp, för dealerworkern. Varje steg läggs i attStanga så snart det är igång, så att den som ropar
- * kan stänga allt.
+ * svaret. filmapp är fillagrets mapp, för dealerworkern. taEmot får breven från webbens process. Varje steg läggs i attStanga så
+ * snart det är igång, så att den som ropar kan stänga allt.
  */
 export async function oppnaWebben(
   databas: Pick<Databas, 'webb' | 'ca'> & Partial<Pick<Databas, 'studio' | 'spelserver'>>,
   attStanga: (() => Promise<void>)[],
-  val: { filer?: LokalaFiler } & Portval = {},
+  val: { filer?: LokalaFiler; taEmot?: (ra: unknown) => void } & Portval = {},
 ): Promise<{ adress: string; ytor: readonly Webb[]; filmapp: string | undefined; spel?: { spelserver: Spelserver; kanal: Kanal } }> {
   const portar = new Map<string, number>();
   const regler = lasRegler(JSON.parse(await readFile(join(import.meta.dirname, '../../vercel.json'), 'utf8')));
-  const { port, filer = await oppnaFiler() } = val;
+  const { port, filer = await oppnaFiler(), taEmot } = val;
   const egna = port === undefined ? undefined : [port].flat();
   const uppgradering = skapaUppgradering(regler, portar);
   const lager = databas.studio === undefined ? undefined : await oppnaFillagret();
@@ -84,6 +86,7 @@ export async function oppnaWebben(
   }
   const webb = igang(await startaWebben({
     adress, databas: databas.webb, ca: databas.ca, studio: studio && `http://localhost:${studio.port}`, koppling, port: efter(1),
+    taEmot,
   }));
   portar.set('webb', webb.port);
   return { adress, ytor, filmapp: lager?.mapp, ...(spel && { spel }) };
@@ -93,12 +96,14 @@ export async function oppnaWebben(
  * Klar när hälsan säger klar: true. Går något fel stängs det som redan är startat, och felet kastas.
  * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, ger Provbolaget
  * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan. Studions karta visar samma docka, också utan
- * medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen. Den kräver medSpel. avbryt stoppar starten mellan två steg.
+ * medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen. Den kräver medSpel. avbryt stoppar
+ * starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den skrivs länken aldrig ut, och den ligger bara i
+ * breven: så hamnar den aldrig i loggen från CI.
  */
 export async function startaAllt(
-  val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal } & Omit<Startval, 'port'> & Portval = {},
+  val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat> {
-  const { bygg = true, medSpel = false, avbryt, port, film, ...mappar } = val;
+  const { bygg = true, medSpel = false, avbryt, visaBrev, port, film, ...mappar } = val;
   if (film !== undefined && !medSpel) throw new Error(FILM_UTAN_SPEL);
   // Före bygget: en mapp som saknas eller inte duger ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
@@ -127,7 +132,8 @@ export async function startaAllt(
     avbryt?.throwIfAborted();
     const konton = await skapaProvkonton(databas);
 
-    const { adress, ytor, filmapp, spel } = await oppnaWebben(databas, attStanga, { filer, port });
+    const { breven, taEmot } = skapaBrevlada(visaBrev);
+    const { adress, ytor, filmapp, spel } = await oppnaWebben(databas, attStanga, { filer, port, taEmot });
     const { spelserver, kanal } = spel!;
     // Efter webben i listan, så att den stängs före fillagret som den läser.
     const dealerworker = await startaDealerworker({ databas: databas.dealerworker, ca: databas.ca, filmapp });
@@ -155,7 +161,7 @@ export async function startaAllt(
       await laggInFilmdealern(igang);
     }
     avbryt?.throwIfAborted();
-    return { ...igang, ytor, dealerworker, spelserver, kanal, slut, stang };
+    return { ...igang, ytor, dealerworker, spelserver, kanal, breven, slut, stang };
   } catch (fel) {
     await stang().catch((orsak: unknown) => console.error(orsak));
     throw fel;
@@ -176,7 +182,7 @@ export function lasFlaggor(alla: readonly string[]): Flaggor {
   return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
 }
 
-/** Det som skrivs ut när allt är igång: vart man går, och kontona. Demospelet har spelbord men inget Dealerbord. */
+/** Det som skrivs ut när allt är igång: vart man går, kontona och hur Glömt lösenordet provas. Demospelet har spelbord men inget Dealerbord. */
 export function besked(
   { adress, konton, filer }: Pick<Startat, 'adress' | 'konton'> & { filer: Pick<LokalaFiler, 'provbord' | 'provrum' | 'provdocka'> },
   medSpel: boolean,
@@ -195,6 +201,8 @@ export function besked(
     ...(filer.provdocka ? [`${dealerbordet ? 'Dealern vid Dealerbordet och dockan på kartan' : 'Dockan på kartan'} är en enkel provdocka. Starta med --docka <mapp med den lätta dockan och de bakade filerna> för att se den riktiga.`] : []),
     '',
     ...konton.map(({ namn, losenord, vad }) => `${vad}\n  Användarnamn: ${namn}\n  Lösenord: ${losenord}`),
+    '\nGlömt lösenordet provar du med bolagets användarnamn. Länken skrivs ut här, och inget mejl skickas.',
+    'Scouts provkonto har ingen e-postadress och får därför ingen länk.',
     '\nStäng med Ctrl+C. Då försvinner allt som sparats.',
   ].join('\n');
 }
@@ -214,7 +222,15 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
   });
   try {
     console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
-    const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal });
+    const visaBrev = (brev: LokaltBrev): void => console.log(brevtext(brev));
+    const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal, visaBrev });
+    // Inte i startaAllt: proven räknar Provbolagets scener.
+    try {
+      if (medSpel) await geRumsscener(igang, { slug: PROVBOLAG.slug });
+    } catch (fel) {
+      await stang().catch((orsak: unknown) => console.error(orsak));
+      throw fel;
+    }
     console.log(besked(igang, medSpel));
     if (val.film !== undefined) console.log('Standarddealern på film finns i studions scen, under Film.');
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');

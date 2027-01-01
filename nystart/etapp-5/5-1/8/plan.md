@@ -120,9 +120,9 @@ Flyttade ur de gamla repona: 0 fall. **S** = ska ses falla en gång.
 | `tjanster/dealerworker/jobb/filmdealern.test.ts` (databas) | In två gånger: samma rader. **S** En annan film på samma version nekas, och inget ändras. Utan dockans rörelser väntar den. **S** Filmscenen är låst, och `provaScen` nekar den ännu. | 4 |
 | `visning/scen3d/prov/filmdealer.test.ts` | Kort med och utan film i planens ordning. **S** Ett huvud som aldrig visar en ruta: samma kort på samma plats, och klart. `stall` till slutet | 3 |
 | `4-gra-studio/prov/filmhanden.test.ts` | **S** Alla tolv händer med filmen hel, borta, trasig och hängande: samma kort och utfall som utan film. Byte av dealer stoppar handen. Meningarna om vilka kort som har film | 4 |
-| `prov/klick/startat/sidan/film-hand.ts`, en rad i filen som har den grå studion | En filmdealer med en fil som inte går att spela: handen blir klar på 390 punkter, och `data-kort` och `data-hand` stämmer. Under tio sekunder, ingen ny sidladdning | 0 |
+| `prov/klick/startat/studion/film-hand.ts`, ett eget fall i `gra-studion.test.ts` | En filmdealer med en fil som inte går att spela: handen blir klar på 390 punkter, och `data-kort` och `data-hand` stämmer. Omkring 14 sekunder, med en egen sidladdning: ihop med dockans hand tog flödet över 30 | 1 |
 
-`handen.test.ts` och `hel-hand.ts` står orörda och ska vara gröna. Saknas FFmpeg eller Chrome lokalt hoppar filmprovet över och säger det. I CI blir det rött.
+`handen.test.ts` står orörd och ska vara grön. Ur `hel-hand.ts` och `klicka-kort.ts` är valet av hand och öppningen av sidan utbrutna, så att båda fallen delar dem. Saknas FFmpeg eller Chrome lokalt hoppar filmprovet över och säger det. I CI blir det rött.
 
 ## 5. Beroenden och gränser
 

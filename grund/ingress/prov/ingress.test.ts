@@ -50,7 +50,7 @@ test('anslutningen går genom samma ingress utan att ursprung eller uppgradering
 });
 
 test('bordets anrop kräver hela signaturen och bär vidare det som inte är vårt', () => {
-  for (const slag of ['kommando', 'skobevis'] as const) {
+  for (const slag of ['kommando', 'skobevis', 'bolagsbevis'] as const) {
     const huvuden = godkand(signerat(slag, { 'if-none-match': '"fryst"', 'content-type': 'application/json' }));
     assert.equal(huvuden['if-none-match'], '"fryst"', slag);
     assert.equal(huvuden['content-type'], 'application/json', slag);
@@ -59,7 +59,7 @@ test('bordets anrop kräver hela signaturen och bär vidare det som inte är vå
     assert.deepEqual(prova(utanSignatur), NEKAD, slag);
   }
   for (const url of [`${VAG.kommando}/extra`, `/api/shared-room/${BORD}/okand`, `${VAG.skobevis}&extra=1`, `/api/shared-room/${BORD}/skobevis?sko=inget-uuid`]) {
-    for (const slag of ['kommando', 'skobevis'] as const) assert.deepEqual(prova({ ...signerat(slag), url }), NEKAD, url);
+    for (const slag of ['kommando', 'skobevis', 'bolagsbevis'] as const) assert.deepEqual(prova({ ...signerat(slag), url }), NEKAD, url);
   }
 });
 
@@ -138,7 +138,7 @@ test('felet från inställningen bär aldrig värdet', () => {
   }
 });
 
-test('det signera skapar godtas för alla tre slagen, och varje huvud i signaturen behövs', () => {
+test('det signera skapar godtas för alla slagen, och varje huvud i signaturen behövs', () => {
   const signaturen = ['x-scout-hemlighet', 'x-scout-publik-adress', 'x-forwarded-host', 'x-forwarded-proto'];
   const nya = [...signera(new Headers(), INGRESS)].map(([namn]) => namn);
   assert.deepEqual(nya.sort(), signaturen.toSorted());
@@ -168,7 +168,7 @@ test('signera ändrar varken det som skickas in eller host', () => {
   assert.equal(signerade.get('accept'), '*/*');
 });
 
-test('ett dubbelt huvud nekas: alla på anslutningen, de skyddade på kommandot och skobeviset', () => {
+test('ett dubbelt huvud nekas: alla på anslutningen, de skyddade på kommandot och skobevisen', () => {
   const skyddade = ['Host', 'Origin', 'Cookie', 'Content-Length', 'X-Scout-Hemlighet', 'X-Scout-Prov', 'X-Forwarded-Host', 'X-Forwarded-For'];
   const ovriga = ['Accept', 'Accept-Language', 'Sec-WebSocket-Key'];
   for (const slag of SLAGEN) {
@@ -183,8 +183,8 @@ test('ett dubbelt huvud nekas: alla på anslutningen, de skyddade på kommandot 
   }
 });
 
-test('kommandot och skobeviset får inte vara en uppgradering', () => {
-  for (const slag of ['kommando', 'skobevis'] as const) {
+test('kommandot och skobevisen får inte vara en uppgradering', () => {
+  for (const slag of ['kommando', 'skobevis', 'bolagsbevis'] as const) {
     for (const upgrade of ['websocket', 'h2c', '']) assert.deepEqual(prova(signerat(slag, { upgrade })), NEKAD, `${slag} ${upgrade}`);
   }
 });

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Databaspool, SakertFel, transaktion } from '@scout/grund-databas';
-import { ID } from '@scout/prov-fixtur';
-import { frysStillbild, lasPublikScen, skapaScen } from '../lagring.ts';
+import { ID, NU } from '@scout/prov-fixtur';
+import { frysStillbild, lasPublikScen, lasScenposter, skapaScen, sparaUtkast } from '../lagring.ts';
 import { STARTSCEN } from '../startscen.ts';
 import { baraPublikt, laggIn, laggInDelar, medScener, nyFil, nyttBord, nyttId, nyttRum, nyttTillbehor, PLACERING, raden, taBortFil } from './hjalp.ts';
 
@@ -54,6 +54,18 @@ test('en stillbild låses med rätt rad, går att visa, och igen ger fanns', asy
   });
   const visad = await lasPublikScen(webb, sceneId, version, baraPublikt);
   assert.deepEqual([visad?.dealer, visad?.stillbild, visad?.stol?.namn], [{ slag: 'stillbild' }, '/public/prov/scen-1.webp', 'Tillbehör 1615']);
+});
+
+test('startscenen går att lägga in igen när den har fått ett nytt namn i studion', async (t) => {
+  const { pool, studio } = await medScener(t);
+  const scen = await medScen(pool, studio);
+  await frys(studio, scen);
+  const utkast = { dealer: 'docka', bakgrund: 'gron', bord: 'grafit', sko: 'sko-svart', slask: 'slask-svart' };
+  await transaktion(studio, (tx) => sparaUtkast(tx, { sceneId, namn: 'Nytt namn', utkast, expectedRevision: 1, nu: NU }));
+  const sparad = await lasScenposter(studio, [sceneId]);
+  assert.equal(sparad[0]?.namn, 'Nytt namn');
+  assert.deepEqual([await skapa(studio), await frys(studio, scen)], ['fanns', 'fanns']);
+  assert.deepEqual(await lasScenposter(studio, [sceneId]), sparad);
 });
 
 test('annat innehåll på samma version nekas, vilket fält som än skiljer', async (t) => {

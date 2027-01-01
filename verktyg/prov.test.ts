@@ -176,6 +176,21 @@ test('mer än en mapp nekas, i stället för att bara den första körs', () => 
   assert.doesNotMatch(svar.text, /går/);
 });
 
+test('med provfiler körs precis de, och en fil som inte finns eller inte är en provfil nekas', () => {
+  const filer = { 'a/x.test.ts': GRONT, 'a/y.test.ts': ROTT, 'a/z.test.ts': GRONT, 'a/kod.ts': '' };
+  for (const valda of [['a/x.test.ts'], ['a/z.test.ts', 'a/x.test.ts']]) {
+    const svar = kor(filer, ...valda);
+    assert.equal(svar.slutkod, 0, svar.text);
+    assert.match(svar.text, new RegExp(`^ℹ tests ${valda.length}$`, 'm'));
+  }
+  assert.equal(kor(filer, 'a/x.test.ts', 'a/y.test.ts').slutkod, 1);
+  for (const valda of [['a/borta.test.ts'], ['a/x.test.ts', 'a/borta.test.ts'], ['a/x.test.ts', 'a/kod.ts'], ['a/x.test.ts', 'a']]) {
+    const svar = kor(filer, ...valda);
+    assert.equal(svar.slutkod, 1, valda.join(' '));
+    assert.doesNotMatch(svar.text, /går/, valda.join(' '));
+  }
+});
+
 test('med --del körs var n:te fil i mappen, och delarna tar tillsammans varje fil en gång', () => {
   const filer = { 'a/x.test.ts': GRONT, 'a/y.test.ts': ROTT, 'a/z.test.ts': GRONT };
   const forsta = kor(filer, 'a', '--del', '1/2');

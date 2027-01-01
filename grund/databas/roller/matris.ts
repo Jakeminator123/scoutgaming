@@ -33,7 +33,11 @@ export const MATRIS: Matris = {
     webb: { SELECT: true, INSERT: true, UPDATE: ['slug', 'name', 'status', 'default_currency', 'revision'] },
     studio: { SELECT: true },
   },
-  'identity.operator_memberships': { webb: { SELECT: true, INSERT: true, UPDATE: ['role', 'status', 'revision'] } },
+  'identity.operator_memberships': {
+    // Bolaget läser beviset för sina egna bord, och spelservern prövar medlemskapet. Aldrig created_at.
+    spelserver: { SELECT: ['operator_id', 'account_id', 'role', 'status', 'revision'] },
+    webb: { SELECT: true, INSERT: true, UPDATE: ['role', 'status', 'revision'] },
+  },
   'identity.journal': { webb: { SELECT: true, INSERT: true }, studio: { INSERT: true }, lasning: { SELECT: true } },
 
   'play.players': { spelserver: { SELECT: true, UPDATE: ['balance_minor', 'wallet_gen'] }, webb: { SELECT: true } },
@@ -449,6 +453,19 @@ export const MATRIS: Matris = {
   'studio.film_take_cuts': {
     studio: { SELECT: true, INSERT: true },
     dealerworker: { SELECT: true, INSERT: true },
+  },
+
+  // ==== Etapp 6: dockbyggen (070) ====
+
+  'studio.doll_builds': { studio: { SELECT: true, INSERT: true, UPDATE: ['closed_at'] }, dealerworker: { SELECT: true } },
+  // En fil kan visa ett ansikte. Webben når den aldrig.
+  'studio.doll_build_files': {
+    studio: { SELECT: true, INSERT: true, UPDATE: ['chosen_at', 'chosen_by'] },
+    dealerworker: {
+      SELECT: true,
+      // Aldrig chosen_at eller chosen_by: en person väljer filen i studion.
+      INSERT: ['id', 'build_id', 'dealer_id', 'kind', 'view', 'asset_id', 'job_id', 'created_at'],
+    },
   },
 };
 

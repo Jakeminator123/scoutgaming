@@ -11,7 +11,7 @@ import { felsvar } from './svar.ts';
 import type { Aktor, AktorFor, Kanal, Kanalkrav, Verk } from './typer.ts';
 
 export type { Ratt, Vy } from './roller.ts';
-export type { Aktor, AktorFor, Kanal, Kanalkrav, ScoutAktor, SpelarAktor, Verk } from './typer.ts';
+export type { Aktor, AktorFor, BolagsAktor, Kanal, Kanalkrav, ScoutAktor, SpelarAktor, Verk } from './typer.ts';
 
 /** Gör om ej_inloggad till det som anroparen vill ha. Allt annat kastas vidare: ett databasfel är aldrig utloggad. */
 function utloggad<T>(varde: T): (fel: unknown) => T {
@@ -57,7 +57,10 @@ async function svaraSakert(begaran: Request, nr: string, logg: (rad: string) => 
   }
 }
 
-/** Öppnar ingen transaktion, till skillnad från den i huvuddörren. För ytan player krävs eget origin också för en GET. */
+/**
+ * Öppnar ingen transaktion, till skillnad från den i huvuddörren. För ytan player krävs eget origin också för en GET.
+ * För ytan operator prövas bara sessionen: rutten måste själv pröva att aktören är medlem i bordets bolag.
+ */
 export function skyddad<K extends Kanalkrav>(
   kanal: Kanal,
   krav: K,
@@ -75,7 +78,7 @@ export function skyddad<K extends Kanalkrav>(
       });
       const aktor = krav.yta === 'scout'
         ? await lasAktor<'scout'>(kanal.pool, begaran.headers, { yta: krav.yta, vy: krav.vy, nu: nu(), begaran: nr })
-        : await lasAktor<'player'>(kanal.pool, begaran.headers, { yta: krav.yta, nu: nu(), begaran: nr });
+        : await lasAktor<'player' | 'operator'>(kanal.pool, begaran.headers, { yta: krav.yta, nu: nu(), begaran: nr });
       if (krav.yta === 'scout' && !(aktor.slag === 'scout' && scoutHarRatt(aktor.roll, aktor.vy, krav.ratt))) {
         throw new KontoFel('nekad');
       }

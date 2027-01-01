@@ -74,6 +74,14 @@ export const saknas = {
   tillbaka: 'Till Bolag',
 } as const;
 
+/** Kontrollera kortleken, när bolaget, spelet eller kortleken inte finns. */
+export const kortlekenSaknas = {
+  titel: 'Kortleken finns inte',
+  rubrik: ['Kortleken', 'finns inte'],
+  ingress: 'Spelet kan vara borttaget, eller så är adressen fel.',
+  tillbaka: 'Till Bolag',
+} as const;
+
 export const fel = {
   rubrik: ['Sidan kunde', 'inte läsas'],
   ingress: 'Inget har ändrats. Vänta en stund och försök igen.',

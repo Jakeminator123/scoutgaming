@@ -108,6 +108,8 @@ BEGIN
   GRANT SELECT ON identity.operators TO spelserver, studio;
   GRANT SELECT, INSERT, UPDATE (slug, name, status, default_currency, revision) ON identity.operators TO webb;
   GRANT SELECT, INSERT, UPDATE (role, status, revision) ON identity.operator_memberships TO webb;
+  -- Bolaget läser beviset för sina egna bord, och spelservern prövar medlemskapet.
+  GRANT SELECT (operator_id, account_id, role, status, revision) ON identity.operator_memberships TO spelserver;
   GRANT SELECT, INSERT ON identity.journal TO webb;
   GRANT INSERT ON identity.journal TO studio;
   GRANT SELECT ON identity.journal TO lasning;
@@ -297,6 +299,16 @@ BEGIN
   GRANT SELECT ON studio.film_take_stills TO studio;
   GRANT SELECT, INSERT ON studio.film_take_stills TO dealerworker;
   GRANT SELECT, INSERT ON studio.film_take_cuts TO studio, dealerworker;
+
+  -- ==== Etapp 6: dockbyggen (070) ==============================================================================
+
+  -- Studion startar, väljer och stänger. Dealerworkern lägger till en fil, men aldrig valet. Filerna kan visa ett ansikte, så
+  -- webben når ingen av tabellerna.
+  GRANT SELECT, INSERT, UPDATE (closed_at) ON studio.doll_builds TO studio;
+  GRANT SELECT ON studio.doll_builds TO dealerworker;
+  GRANT SELECT, INSERT, UPDATE (chosen_at, chosen_by) ON studio.doll_build_files TO studio;
+  GRANT SELECT, INSERT (id, build_id, dealer_id, kind, view, asset_id, job_id, created_at)
+    ON studio.doll_build_files TO dealerworker;
 
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END

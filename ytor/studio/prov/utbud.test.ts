@@ -33,11 +33,11 @@ test('källa, licens, filnamn och avtryck når aldrig webbläsaren', () => {
   for (const { fil, sha256, ursprung } of RUMMEN) {
     for (const hemligt of [fil, sha256, ursprung.kalla]) assert.ok(!skickat.includes(hemligt), fil);
   }
-  // En fil i webbläsaren som läser listan tar med allt, oavsett vad den skickar vidare. Bara två sidor på servern får läsa den.
+  // En fil i webbläsaren som läser listan tar med allt, oavsett vad den skickar vidare. Bara tre sidor på servern får läsa den.
   const mappar = ['app', 'delar'].flatMap((mapp) => readdirSync(join(STUDION, mapp), { recursive: true, encoding: 'utf8' }).map((fil) => join(mapp, fil)));
-  const laser = [...mappar.filter((fil) => /\.tsx?$/.test(fil)), 'valen.ts']
+  const laser = [...mappar.filter((fil) => /\.tsx?$/.test(fil) && !/[\\/]prov[\\/]/.test(fil)), 'valen.ts']
     .filter((fil) => /^import (?!type )[^;]*(?:\/utbud\.ts|bakgrunder\/rummen)'/m.test(readFileSync(join(STUDION, fil), 'utf8')));
-  assert.deepEqual(laser.map((fil) => fil.split(/[\\/]/).slice(-2).join('/')).sort(), ['3-rorelser/page.tsx', '4-gra-studio/page.tsx']);
+  assert.deepEqual(laser.map((fil) => fil.split(/[\\/]/).slice(-2).join('/')).sort(), ['3-rorelser/page.tsx', '4-gra-studio/page.tsx', 'scener/page.tsx']);
 });
 
 test('bordets fil får ligga på lagrets värd, men ingen annanstans, och rummens och dockans början bara på den egna adressen. Filmerna har båda', () => {

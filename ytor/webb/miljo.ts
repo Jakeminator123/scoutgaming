@@ -2,6 +2,7 @@
 import { isIP } from 'node:net';
 import { type Databaspool, provaAdress, skapaPool } from '@scout/grund-databas';
 import { type App, type Mejl, skapaApp } from '@scout/grund-konton';
+import { efterSvaret, lasMejl, lokalBrevlada } from './mejl.ts';
 import { LANKVAG, SIDOR } from './sidor.ts';
 import { ursprung } from './ursprung.ts';
 
@@ -43,16 +44,17 @@ export function app(): App {
   return (appen ??= skapaApp({
     ursprung: publikAdress(),
     pool,
-    mejl: mejl(),
+    // Bara begäran om en ny länk går den här vägen. Inbjudningarna läser mejl() själva och får veta hur det gick.
+    mejl: efterSvaret(() => mejl() ?? lokalBrevlada(process.env, { ursprung: publikAdress(), lankvag: LANKVAG })),
     lankvag: LANKVAG,
     sidor: SIDOR,
     klientadress: ({ headers }) => klientadress(headers),
   }));
 }
 
-/** null: mejlet är inte kopplat än, och inget brev går iväg. */
-export function mejl(): Mejl | null {
-  return null;
+/** null när mejlet inte är kopplat, och då går inget brev iväg. På den egna datorn är det alltid null: länken kräver https. */
+export function mejl(miljo: Miljo = process.env): Mejl | null {
+  return lasMejl(miljo, { ursprung: publikAdress(miljo), lankvag: LANKVAG });
 }
 
 /** Samma pool som appens. Kastar om ett krav saknas, och felet har bara variablernas namn. */

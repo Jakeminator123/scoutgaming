@@ -1,5 +1,5 @@
 // Hela startprogrammet, inloggningen, och bolagets och chefens sidor: node verktyg/prov.ts prov/klick/startat/sidan
-// Studion står i studion.test.ts och spelarens väg i spelaren.test.ts, som startar var sitt eget. Startar en fjärde fil allt:
+// Studion står i två filer i ../studion och spelarens väg i spelaren.test.ts. Var och en startar sitt eget. Startar en fil till allt:
 // läs avsnittet Provet av hela webben i LAS-MIG.md. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -21,8 +21,10 @@ import {
 } from './allt.ts';
 import { provaAndraSpelet } from './andra-spel.ts';
 import { provaChefensBolag, provaEraSpel, provaErtTeam, provaNekade, provaNyttBolag, provaOkantBolag } from './bolagen.ts';
+import { FRAN_LOBBYN, provaGlomt } from './glomt.ts';
 import { provaKonton } from './konton.ts';
 import { provaKontrollen } from './kontrollen.ts';
+import { provaKortleken, provaNekadKortlek } from './kortleken.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
 import { handslag } from './spelet.ts';
 
@@ -116,7 +118,7 @@ test('varje sida och varje rutt mot sju slags konton: inloggningen, 403, vidare 
     for (const slag of ['ingen', 'spelare', 'admin']) assert.equal(fick[slag]?.[vag], inloggningen(vag), slag);
   }
   const studions = sidor.filter(({ vag }) => vag === STUDION || vag.startsWith(`${STUDION}/`)).map(({ vag }) => vag);
-  assert.equal(studions.length, 7);
+  assert.equal(studions.length, 8);
   for (const vag of studions) {
     for (const slag of ['admin', 'developer']) assert.equal(fick[slag]?.[vag], '200', `${slag} ${vag}`);
     assert.equal(fick.chief?.[vag], '403', `en chef når ${vag}`);
@@ -194,8 +196,8 @@ test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och 
     assert.equal(await besked.innerText(), 'Fel användarnamn eller lösenord. Försök igen.', namn);
     const falt = sida.getByLabel('Lösenord');
     assert.equal(await falt.inputValue(), '');
-    // Fokus ligger i fältet, och felet är fältets beskrivning. Annars hör den som använder skärmläsare bara Lösenord.
-    const ruta = await besked.getAttribute('id');
+    // Fokus ligger i fältet, och felets mening är fältets beskrivning. Annars hör den som använder skärmläsare bara Lösenord.
+    const ruta = await besked.locator('p[id]').getAttribute('id');
     assert.ok(ruta);
     assert.equal(await falt.and(sida.locator(':focus')).getAttribute('aria-describedby', { timeout: 5_000 }), ruta);
   }
@@ -475,6 +477,17 @@ test('bolaget byter namn och gräns på spelet, pausar det och öppnar det igen,
   assert.deepEqual(utanSidbytet(fel), []);
 });
 
+test('chefen ser att spelet svarar och kontrollerar en kortlek, bolaget ser samma lista, och ett annat bolag ger 403', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/chef`);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/chef');
+  await provaKortleken(sida, adress, pool, () => fyllOchSkicka(sida, bolagets.namn, bolagets.losenord));
+  assert.deepEqual(utanSidbytet(fel), []);
+  await provaNekadKortlek(sida, adress);
+  assert.equal(await arKlar(), true);
+});
+
 test('chefen söker upp en spelare, ser startkrediten, spärrar och öppnar kontot, och ser sig själv i personalen', async (t) => {
   const { sida, fel } = await iChrome(t);
   await sida.goto(`${adress}/chef`);
@@ -492,6 +505,13 @@ test('chefen pausar, öppnar och tar bort ett spel, stänger och öppnar bolaget
   await framme(sida, '/chef');
   await provaKontrollen(sida, adress);
   assert.deepEqual(utanSidbytet(fel), []);
+});
+
+// Sist av dem som loggar in: det byter lösenordet på bolagets konto.
+test('den som har glömt väljer ett nytt lösenord med länken, med bara tangentbordet, och länken gäller en gång', async (t) => {
+  const oppen = await fonster(FRAN_LOBBYN);
+  t.after(oppen.stang);
+  await provaGlomt(oppen, { igang, scout, bolagets, skicka, loggaInMed, kakaFor, oppna, framme });
 });
 
 test('dör studion är allt slut, och efter stängningen är fördelaren, webben, studion, spelservern, kanalen, dealerworkern och databasen borta, och mapparna', async () => {
