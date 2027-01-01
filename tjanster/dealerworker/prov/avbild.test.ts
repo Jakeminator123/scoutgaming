@@ -1,10 +1,12 @@
 // Reglerna för Dockerfile och Dockerfile.dockerignore, utan docker. Låsfilerna prövas av python/prov/lasfiler.test.ts. Avbilden
 // själv byggs och startas av jobbet dealerworker i CI, med avbild.ts.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { arProv, BLENDER, DEALERWORKERN, DOCKERFIL, instruktioner, kopieradeMappar, PYTHONMILJOER, ROT, ROTFILER } from './avbild.ts';
+import { arProv, BLENDER, BORJAN, DEALERWORKERN, DOCKERFIL, instruktioner, kopieradeMappar, PYTHONMILJOER, ROT, ROTFILER, STARTFIL } from './avbild.ts';
 
 const las = (fil: string): string => readFileSync(join(ROT, fil), 'utf8');
 type Paket = { name: string; engines?: { node: string }; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
@@ -66,8 +68,8 @@ const vantade = (paket: readonly string[]): string[] => [
   ...paket.map((mapp) => `COPY ${mapp} ${mapp}`),
   'RUN mkdir /data && chown node:node /data',
   'ENV NODE_ENV=production',
-  'USER node',
   `WORKDIR /app/${DEALERWORKERN}`,
+  `ENTRYPOINT [${BORJAN.map((del) => `"${del}"`).join(', ')}]`,
   'CMD ["node", "start.ts"]',
 ];
 /** Alla källor ska ha samma version av Blender. Den som skiljer sig från den första står kvar i raden. */
@@ -229,18 +231,22 @@ test('Python installeras bara ur låsfilerna: avtryck krävs, inget byggs ur kä
   for (const miljo of PYTHONMILJOER) assert.equal(fel(med(PYTHON[0]!, PYTHON[0]!.replace(`${lasfil(miljo)} `, ''))).length, 2, miljo);
 });
 
-test('processen kör som node, och inget i filen öppnar en port, tar ett byggargument eller kopierar in hela repot', () => {
-  const anvandaren = 'USER node';
-  for (const till of ['USER root', 'USER 0', 'USER node:root', 'user node']) assert.equal(fel(med(anvandaren, till)).length, 2, till);
+// Värdens disk ägs av root, så avbilden börjar som root. Att programmet ändå aldrig gör det hänger på startfilen: proven av den
+// står sist här, och avbild.ts visar det i containern.
+test('avbilden börjar i startfilen, och inget i filen går förbi den, öppnar en port, tar ett byggargument eller kopierar in hela repot', () => {
+  const borjan = raden('ENTRYPOINT ');
+  for (const till of ['ENTRYPOINT ["node"]', 'ENTRYPOINT []', borjan.replace('ENTRYPOINT [', 'CMD ['), `ENTRYPOINT ${BORJAN.join(' ')}`, borjan.replace('"/bin/sh", ', '')]) {
+    assert.equal(fel(med(borjan, till)).length, 2, till);
+  }
   for (const rad of [
-    'USER root', 'ARG DEALERWORKER_DATABAS_URL', 'ENV DEALERWORKER_MAPP=/data/arbete', 'EXPOSE 3000', 'ADD https://example.test/fil /app/', 'COPY . .', 'COPY . /app',
+    'USER root', 'USER node', 'ARG DEALERWORKER_DATABAS_URL', 'ENV DEALERWORKER_MAPP=/data/arbete', 'EXPOSE 3000', 'ADD https://example.test/fil /app/', 'COPY . .', 'COPY . /app',
     'COPY .env ./', 'COPY --from=bygge /app /app', 'RUN --mount=type=secret,id=nyckel true', 'VOLUME /data', 'ENTRYPOINT ["node"]',
   ]) {
     assert.deepEqual(fel(`${DOCKERFILEN}${rad}\n`), [`raden hör inte dit: ${rad}`]);
-    assert.deepEqual(fel(med(anvandaren, rad, anvandaren)), [`raden hör inte dit: ${rad}`]);
+    assert.deepEqual(fel(med(borjan, rad, borjan)), [`raden hör inte dit: ${rad}`]);
   }
-  // Byts användaren före det sista steget körs det som node, och byts den två gånger är det sista som gäller.
-  assert.deepEqual(fel(med(raden('RUN mkdir'), anvandaren, raden('RUN mkdir'))), ['raderna står i fel ordning eller flera gånger']);
+  // Står den två gånger är det den sista som gäller.
+  assert.deepEqual(fel(med(borjan, borjan, borjan)), ['raderna står i fel ordning eller flera gånger']);
 });
 
 test('installationen är npm ci ur låsfilen, utan utvecklingsberoenden och utan skript', () => {
@@ -273,4 +279,113 @@ test('ignorefilen ligger bredvid Dockerfile och har varje rad ur rotens, utom at
   // arProv i avbild.ts säger vilka filer som saknas med flit, och ska stämma med raderna **/prov och **/*.test.ts.
   for (const fil of ['grund/a/prov/b.test.ts', 'grund/a/prov/b.ts', 'grund/a/b.test.ts']) assert.ok(arProv(fil), fil);
   for (const fil of ['grund/a/b.ts', 'grund/a/provning.ts', 'grund/a/Dockerfile']) assert.ok(!arProv(fil), fil);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Startfilen, utan docker. Att setpriv och chown gör det de ska visar avbild.ts i containern.
+
+/** id säger PROV_UID, och chown och setpriv skriver vad de fick. setpriv kör sedan kommandot, om det inte ska falla. */
+const PAHITTADE = {
+  id: '[ -n "$PROV_UID" ] && echo "$PROV_UID"',
+  chown: 'echo "chown $*" >> "$PROV_LOGG"',
+  setpriv: 'echo "setpriv $1 $2 $3 $4 HOME=$HOME" >> "$PROV_LOGG"; [ -z "$PROV_NEKAS" ] || exit 1; shift 4; exec "$@"',
+};
+const SLAPPER = 'setpriv --reuid=node --regid=node --init-groups -- HOME=/home/node';
+const KOMMANDOT = ['printf', '<%s>', 'ett två', '', '$HOME'];
+type Startat = { kod: number | null; ut: string; fel: string; logg: string[]; finns: (namn: string) => boolean };
+
+/** Kör startfilen med /data utbytt mot en mapp i en tom mapp. @ i mapp är den tomma mappen, och ordna ställer i ordning den. */
+function starta(val: { mapp?: string; uid?: string; nekas?: boolean; ordna?: (rot: string) => void; kommando?: string[] } = {}): Startat {
+  const rot = mkdtempSync(join(tmpdir(), 'scout-som-node-'));
+  try {
+    const sh = (argument: string[], env = {}) => spawnSync('sh', argument, { encoding: 'utf8', windowsHide: true, env: { ...process.env, ...env } });
+    // Som sh själv skriver sökvägen. I Windows är den inte den som Node har.
+    const skalets = sh(['-c', 'cd "$1" && pwd -P', 'sh', rot]).stdout.trim();
+    assert.match(skalets, /^\//, 'Provet kräver sh. I Windows följer det med Git.');
+    mkdirSync(join(rot, 'bin'));
+    for (const [namn, kod] of Object.entries(PAHITTADE)) writeFileSync(join(rot, 'bin', namn), `#!/bin/sh\n${kod}\n`, { mode: 0o755 });
+    writeFileSync(join(rot, 'logg'), '');
+    writeFileSync(join(rot, 'start.sh'), las(STARTFIL).replaceAll('/data', () => `${skalets}/data`));
+    (val.ordna ?? ((mapp) => mkdirSync(join(mapp, 'data'))))(rot);
+    const { status, stdout, stderr } = sh([`${skalets}/start.sh`, ...(val.kommando ?? KOMMANDOT)], {
+      PATH: `${join(rot, 'bin')}${delimiter}${process.env.PATH}`, PROV_LOGG: `${skalets}/logg`, PROV_UID: val.uid ?? '0', PROV_NEKAS: val.nekas ? 'ja' : '',
+      DEALERWORKER_MAPP: (val.mapp ?? '@/data/arbete').replaceAll('@', () => skalets),
+    });
+    const logg = readFileSync(join(rot, 'logg'), 'utf8').replaceAll(skalets, '@').split('\n').filter((rad) => rad !== '');
+    const poster = new Map(['data', 'data/arbete', 'data/a/arbete', 'annans/arbete'].map((namn) => [namn, existsSync(join(rot, namn))]));
+    return { kod: status, ut: stdout, fel: stderr.replaceAll(skalets, '@'), logg, finns: (namn) => poster.get(namn) ?? assert.fail(namn) };
+  } finally {
+    rmSync(rot, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+/** Kommandot kördes en gång, som node och med sina argument orörda. */
+function korsSomNode(svar: Startat, fore: string[], text?: string): void {
+  assert.deepEqual([svar.kod, svar.ut, svar.logg], [0, '<ett två><><$HOME>', [...fore, SLAPPER]], `${text}\n${svar.fel}`);
+}
+
+test('som root skapas arbetsmappen på disken och bara den ges till node, och sedan körs kommandot som node', () => {
+  for (const [mapp, blir] of [['@/data/arbete', 'data/arbete'], ['@/data/arbete/', 'data/arbete'], ['@//data/./arbete', 'data/arbete'], ['@/data/a/arbete', 'data/a/arbete']] as const) {
+    const svar = starta({ mapp });
+    korsSomNode(svar, [`chown -h node:node -- @/${blir}`], mapp);
+    assert.ok(svar.finns(blir));
+    assert.equal(svar.fel, '');
+  }
+  // Mappen finns redan, med något i.
+  korsSomNode(starta({ ordna: (rot) => mkdirSync(join(rot, 'data/arbete/jobb'), { recursive: true }) }), ['chown -h node:node -- @/data/arbete']);
+});
+
+test('det som inte är en egen mapp under /data lämnas orört, och kommandot körs ändå som node', () => {
+  const annans = (rot: string): void => ['data', 'annans'].forEach((namn) => mkdirSync(join(rot, namn)));
+  for (const mapp of ['', '@/data', '@/data/', '@/data/../annans/arbete', '@/annans/arbete', '@/data2/arbete', 'arbete', '/']) {
+    const svar = starta({ mapp, ordna: annans });
+    korsSomNode(svar, [], mapp);
+    assert.ok(!svar.finns('annans/arbete') && !svar.finns('data/arbete'), mapp);
+  }
+  // Utan disk skapas den inte: då hade en glömd disk sett ut som en riktig.
+  const utan = starta({ ordna: () => {} });
+  korsSomNode(utan, []);
+  assert.ok(!utan.finns('data'));
+});
+
+test('en länk följs aldrig: inte som arbetsmapp, inte i vägen dit och inte när den pekar på något som inte finns', () => {
+  const lankar: readonly (readonly [mapp: string, lank: string, mal: string])[] = [
+    ['@/data/arbete', 'data/arbete', 'annans'], ['@/data/arbete/', 'data/arbete', 'annans'], ['@/data/a/arbete', 'data/a', 'annans'], ['@/data/arbete', 'data/arbete', 'borta'],
+  ];
+  for (const [mapp, lank, mal] of lankar) {
+    const svar = starta({
+      mapp,
+      ordna: (rot) => {
+        for (const namn of ['data', 'annans']) mkdirSync(join(rot, namn));
+        symlinkSync(join(rot, mal), join(rot, lank), 'junction');
+      },
+    });
+    korsSomNode(svar, [], `${mapp} -> ${mal}`);
+    assert.ok(!svar.finns('annans/arbete'));
+  }
+});
+
+test('går mappen inte att skapa säger startfilen det, utan sökväg, och kommandot körs ändå som node', () => {
+  const svar = starta({
+    mapp: '@/data/fil/arbete',
+    ordna: (rot) => {
+      mkdirSync(join(rot, 'data'));
+      writeFileSync(join(rot, 'data/fil'), '');
+    },
+  });
+  korsSomNode(svar, []);
+  assert.equal(svar.fel, 'Startfilen kunde inte ge DEALERWORKER_MAPP till node.\n');
+});
+
+test('kommandot körs aldrig som root: nekas bytet av användare, eller går användaren inte att läsa, körs inget', () => {
+  for (const val of [{ nekas: true }, { uid: '' }]) {
+    const svar = starta(val);
+    assert.notEqual(svar.kod, 0);
+    assert.equal(svar.ut, '');
+  }
+});
+
+test('en annan användare än root kör bara kommandot, och slutkoden är kommandots', () => {
+  const svar = starta({ uid: '1000' });
+  assert.deepEqual([svar.kod, svar.ut, svar.fel, svar.logg, svar.finns('data/arbete')], [0, '<ett två><><$HOME>', '', [], false]);
+  for (const uid of ['0', '1000']) assert.equal(starta({ uid, kommando: ['sh', '-c', 'exit 7'] }).kod, 7);
 });

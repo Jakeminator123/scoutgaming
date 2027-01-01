@@ -414,16 +414,18 @@ Varje prov av pengar, samtidighet och bolagsgränser ska ses falla en gång, gen
 
 Den gamla produkten är avstängd och går inte att starta igen, så det finns ingen sajt att skydda. Varje etapp rullas därför ut och provas på den riktiga adressen. Kvittot på tömningen står i [tomning.md](tomning.md). Den ersätter [frysning.md](malbild/frysning.md) där de säger olika.
 
+**Ägaren den 1 januari 2027:** ledaren frågar inte om det som är självklart. Inställningar, utrullningar av det som ligger på `main` och prov mot det som är utrullat gör ledaren själv och säger till efteråt. Ja krävs för radering, köp, riktiga utgående mejl, filer med en verklig person och en ny resurs som kostar pengar. Där tabellen nedan säger att en senare ändring kräver nytt ja gäller det här i stället.
+
 | Resurs | Läge nu | Vad som händer | Kräver ägarens ja |
 |---|---|---|---|
 | Vercel, projektet `scoutgaming` | Sidan svarar, men inloggning och spel fungerar inte | Bygger stommen från etapp 3 och varje etapp efter den | Nej för bygget från `main`; ja för ändrade nycklar och för förhandsbygget av stommens gren före merge |
-| Vercel, ett nytt projekt för studion | Finns inte | Skapas när 5.0 PR 4 behöver det. Då kan studion aldrig läsa webbens nycklar till pengar och konton. | Har ägarens ja (29 december) |
+| Vercel, ett eget projekt för studion | Skapat 1 januari och byggs från `main`. Webben skickar `/studio` dit | Studion kan aldrig läsa webbens nycklar till pengar och konton. | Har ägarens ja (29 december och 1 januari) |
 | Vercel, projektet `scoutgaming-preview` med egen domän, och Git-grenen `preview` med egen regelsamling | Används inte av den nya produkten | Raderas i etapp 7 | Ja |
 | Neon `croupier-production` | Databasen `scoutgaming_main` är tom, rollerna finns kvar | Får grundschema och nya roller i etapp 4 och döps om i etapp 7. Roller skapas med SQL, aldrig i Neons konsol, som gör dem till höga användare. | Ja för roller och nycklar |
 | Neon `scoutgaming-preview` | En databas kvar, innehållet är inte läst | Raderas i etapp 7 | Ja |
-| Blob, tre lager | Tomma | Ett privat och ett publikt lager behövs från etapp 5. Två är privata enligt den gamla koden, det tredje är inte läst, så ett publikt lager kan behöva skapas. Övriga raderas i etapp 7. | De två lagren har ägarens ja (29 december). Ja för raderingen |
-| Ny spelserver på Render | Finns inte | Skapas när etapp 4 steg 7 rullas ut. Tjänsten heter `spelserver` och är en web service. | Har ägarens ja (30 december). Det täcker tjänsten, dess miljövariabler och den första utrullningen, som en åtgärd, och ledaren säger till innan den görs. Senare ändringar kräver nytt ja. |
-| Ny dealerworker på Render | Finns inte | Skapas i etapp 6, när minnesbehovet är mätt. 25 till 85 USD i månaden (skattat) | Ja, när tjänsten skapas. 6.3-2 är inne, och ägaren är tillfrågad men har inte svarat (fråga 20). Ägarens ord om kostnaden, "inga problem så länge saker blir bra", gäller Render i stort och också den här tjänsten. |
+| Blob | Två nya lager skapade 1 januari, ett privat och ett publikt, i Frankfurt. De tre gamla är tomma | Studion och dealerworkern använder de två nya. De gamla raderas i etapp 7. | De två lagren har ägarens ja (29 december och 1 januari). Ja för raderingen |
+| Ny spelserver på Render | Finns inte | Skapas när etapp 4 steg 7 rullas ut. Tjänsten heter `spelserver` och är en web service. | Har ägarens ja (30 december). Senare utrullningar och inställningar gör ledaren själv och säger till efteråt (1 januari). |
+| Ny dealerworker på Render | Skapad 1 januari: en bakgrundsarbetare med disk. Inte startad än | Startas när avbilden klarar diskens ägare. Omkring 26 USD i månaden (skattat ur listpriset) | Har ägarens ja (1 januari) |
 | Resend, som skickar mejl | Mejl går troligen genom Resend, enligt ägaren. Inte läst mot tjänsten | Mejl från `grund/konton` skickas därifrån. Inget nytt konto skapas. Kontot läses mot tjänsten före 5.0 PR 3b. | Ja för ändrade nycklar |
 | Render `croupier-v3`, `scoutgaming-studio-worker` och `scoutgaming-preview-engine` | Pausade; workerns automatiska bygge är av. Workerns disk står i plan för 6,25 USD i månaden; om den kostar under pausen är okänt. Ägaren har sagt att han själv har stängt några gamla tjänster (30 december); vilka är inte läst mot Render. | Raderas i etapp 7 | Ja |
 | Render `croupier-lab-director` och `croupier-lab-openclaw` | Pausade av ägaren 29 december (se [driftregistret](drift.md)). I plan 32 USD i månaden och 0,50 USD för disk | Raderas senast i etapp 7 | Ja, för raderingen |
