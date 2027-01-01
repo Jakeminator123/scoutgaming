@@ -424,18 +424,104 @@ export function provaEgenDocka(fil: Uint8Array): Egenprov {
 const PASSAR = { grader: 15, kortast: 0.75, langst: 1.33 };
 /** Leder som sitter på samma punkt har inget håll att jämföra. I meter. */
 const SAMMA_PUNKT = 0.001;
+/** Leder vars hud ligger längs vägen till nästa led. Runt de andra, som höften och tummens rot, ligger den åt flera håll. */
+const MED_HUD_LANGS = /^(?:Spine|Head|(?:Left|Right)(?:Shoulder|Arm|UpLeg|Leg|Foot|Hand|HandThumb2|Hand(?:Index|Middle|Ring|Pinky)[12]))$/;
+/**
+ * Så långt åt sidan får huden ligga. På standarddockan och dockor ur samma skelett är det högst 28 grader, och ett skelett med andra
+ * axlar skiljer oftast 90 eller 180. Närmare leden än `kortast`, som del av vägen till nästa led, har huden inget håll.
+ */
+const HUDEN = { grader: 45, kortast: 0.25 };
+
+/** Ledens namn som scenen hittar den: ett namn bland de extra uppgifterna går före ledens eget. */
+const scennamn = ({ name, extras }: NonNullable<Fritt['nodes']>[number]): unknown => extras?.name ?? utanPrefix(name);
+
+/**
+ * Ligger huden åt samma håll från leden som nästa led i vilan? Scenen skriver över ledernas vridningar men aldrig bindmatriserna.
+ * Därför avgör hudens plats i ledens eget rum om den följer med, och filens vridning i noden säger inget. Vilans vridning är en
+ * ställning och inte standardens bindrotation, så den går inte att jämföra med.
+ */
+function hudenLangsLederna(fil: Uint8Array, dok: Dokument, vila: Stallning): boolean {
+  const { nodes, skins, meshes } = dok;
+  const bin = talens(fil);
+  /** Per led: punkterna i ledens rum gånger sina vikter, och vikterna, hoplagda. */
+  const hud = new Map<number, number[]>();
+  const sedda = new Set<string>();
+  for (const { mesh, skin } of nodes) {
+    if (mesh === undefined || skin === undefined) continue;
+    const { joints, inverseBindMatrices } = skins[skin]!;
+    const summor = joints.map(() => [0, 0, 0, 0]);
+    for (const { attributes: { POSITION, JOINTS_0, WEIGHTS_0 } } of meshes[mesh]!.primitives) {
+      // En fil kan rita samma yta tusentals gånger, och den säger samma sak varje gång.
+      const ytan = [skin, POSITION, JOINTS_0, WEIGHTS_0].join();
+      if (sedda.has(ytan)) continue;
+      sedda.add(ytan);
+      const [platser, nummer, vikter] = [lista(dok, bin, POSITION!, 3), lista(dok, bin, JOINTS_0!, 4), lista(dok, bin, WEIGHTS_0!, 4)];
+      for (let i = 0; i < platser.antal; i++) {
+        for (let k = 0; k < 4; k++) {
+          const vikt = vikter.tal(i, k);
+          if (vikt === 0) continue;
+          const summa = summor[nummer.tal(i, k)]!;
+          for (let del = 0; del < 3; del++) summa[del]! += vikt * platser.tal(i, del);
+          summa[3]! += vikt;
+        }
+      }
+    }
+    const grund = inverseBindMatrices === undefined ? null : lista(dok, bin, inverseBindMatrices, 16);
+    joints.forEach((nod, led) => {
+      const iLeden = grund ? [0, 1, 2, 3].map((rad) => summor[led]!.reduce((a, tal, k) => a + grund.tal(led, k * 4 + rad) * tal, 0)) : summor[led]!;
+      hud.set(nod, iLeden.map((tal, k) => tal + (hud.get(nod)?.[k] ?? 0)));
+    });
+  }
+  return [...hud].every(([nod, [x, y, z, vikt]]) => {
+    if (vikt === 0 || !MED_HUD_LANGS.test(String(scennamn(nodes[nod]!)))) return true;
+    const nasta = (nodes[nod]!.children ?? []).map((barn) => vila.leder[String(scennamn(nodes[barn]!))]?.lage).filter((lage) => lage !== undefined);
+    const mot = [0, 1, 2].map((del) => nasta.reduce((a, lage) => a + lage[del]! / nasta.length, 0)) as unknown as Punkt;
+    const ligger = skala([x!, y!, z!], 1 / vikt!);
+    const [ut, vagen] = [langden(ligger), langden(mot)];
+    return ut < HUDEN.kortast * vagen || vagen < SAMMA_PUNKT || gange(ligger, mot) >= ut * vagen * Math.cos((HUDEN.grader * Math.PI) / 180);
+  });
+}
+
+/** Så långt från standardens plats får en led hamna, i meter. I provspårets vila är händerna 5 till 8 mm över filten, och mer syns. */
+const HOGST_IFRAN = 0.005;
+/**
+ * Standarddockans fil har en nod ovanför skelettets översta led, `rot`, som flyttar henne så här, i meter. En bakad ruta bär bara
+ * leder, så vilan säger inget om den. Mätt i basdockan i paketets kvitto: byts hon ut ska talen mätas om.
+ */
+const STANDARDENS_NOD = { under: 'rot', lage: [0.0379, 0, -0.2] };
+
+/**
+ * Hamnar lederna på standardens plats när vilan är ställd? Scenen skriver bara över lederna i vilan. En annan nod ovanför eller
+ * mellan dem behåller filens vridning, skala och läge, och jämförs därför med en docka som bara har standardens nod. Nätets egen
+ * nod spelar ingen roll: en yta som följer ett skelett ritas där lederna är.
+ */
+function starSomStandarden({ nodes, skins }: Dokument, { leder }: Stallning): boolean {
+  const iSkelett = new Set(skins.flatMap(({ joints }) => joints));
+  const lagen = nodes.map((nod, nr) => (iSkelett.has(nr) ? leder[String(scennamn(nod))] : undefined));
+  const stallda = (andra: (nod: Nod) => Nod): Matris[] =>
+    varldar(nodes.map((nod, nr): Nod => {
+      const led = lagen[nr];
+      if (!led) return andra(nod);
+      const { children = [], translation = [0, 0, 0], rotation = [0, 0, 0, 1], scale = [1, 1, 1] } = nod;
+      return { children, translation: led.lage ?? translation, rotation: led.vridning ?? rotation, scale: led.skala ?? scale };
+    }));
+  const [star, ska] = [stallda((nod) => nod), stallda(({ children = [] }) => ({ children }))];
+  const plats = STANDARDENS_NOD.under in leder ? STANDARDENS_NOD.lage : [0, 0, 0];
+  return lagen.every((led, nr) => !led || Math.hypot(...plats.map((tal, k) => star[nr]![12 + k]! - ska[nr]![12 + k]! - tal)) <= HOGST_IFRAN);
+}
 
 /**
  * Går standardens bakade rörelser att spela på dockan? `vila` är en ruta ur dem. En bakad ruta bär varje leds läge, så dockan får
- * standardens längder, och vridningarna stämmer bara när hennes leder pekar åt samma håll. Höften räknas inte: hennes läge säger
- * bara var i filen dockan står. Kastar aldrig.
+ * standardens längder, och vridningarna stämmer bara när hennes leder pekar åt samma håll och huden ligger längs dem. Höftens läge
+ * räknas inte, för scenen skriver över det. Det som står ovanför skelettet räknas. Kastar aldrig.
  */
 export function rorelsernaPassar(fil: Uint8Array, vila: Stallning): boolean {
   try {
-    const { nodes = [], skins = [] } = dokumentet(fil);
-    // Som scenen hittar dem: bara leder i ett skelett, och ett namn bland de extra uppgifterna går före ledens eget.
-    const leder = new Map(skins.flatMap(({ joints }) => joints).map((nr) => [nodes[nr]!.extras?.name ?? utanPrefix(nodes[nr]!.name), nodes[nr]!]));
-    return Object.entries(vila.leder).every(([namn, { lage }]) => {
+    const dok = dokumentet(fil);
+    const { nodes = [], skins = [] } = dok;
+    // Som scenen hittar dem: bara leder i ett skelett.
+    const leder = new Map(skins.flatMap(({ joints }) => joints).map((nr) => [scennamn(nodes[nr]!), nodes[nr]!]));
+    const ledernaPassar = Object.entries(vila.leder).every(([namn, { lage }]) => {
       // Leden '' är dockans rot, och den finns alltid.
       if (namn === '') return true;
       const led = leder.get(namn);
@@ -447,6 +533,7 @@ export function rorelsernaPassar(fil: Uint8Array, vila: Stallning): boolean {
       const rakt = gange(a, b) / (har * ska);
       return har >= PASSAR.kortast * ska && har <= PASSAR.langst * ska && rakt >= Math.cos((PASSAR.grader * Math.PI) / 180);
     });
+    return ledernaPassar && starSomStandarden(dok as unknown as Dokument, vila) && hudenLangsLederna(fil, dok as unknown as Dokument, vila);
   } catch {
     return false;
   }

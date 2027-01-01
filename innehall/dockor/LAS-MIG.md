@@ -21,7 +21,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 - **En ny dealer får aldrig samma namn som en person** som inte är raderad: då kommer `personens_namn`, vare sig bokstäverna är stora eller små. Raderingen når bara de dealrar som är knutna till personen, så namnet hade annars blivit kvar. Bara hela namnet jämförs, och bara när dealern skapas.
 - **Två anropar `skapaDealer`:** startinnehållet i dealerworkern, med standarddealern, och studions rutt `POST dealrar`, med en filmdealer. Vid `fanns` skriver rutten ingen rad i journalen.
 - **`lasFilmdealrar` är listan att välja en filmdealer ur,** den nyaste först, med bara id och namn. En dealer som är tagen ur bruk är inte med, och inte heller en vars person raderas eller är raderad. Listan är bara för Scouts utvecklare.
-- **`lasDockor` är samma lista för dockorna,** med den senaste versionens nummer och dess lätta fil för telefonen. Båda är `null` innan det finns en version, och då är `fil` den som senast lämnades in, ur jobbets mål. `lasDealrarUtanPerson` ger dockorna och filmdealrarna som går att knyta till en person.
+- **`lasDockor` är samma lista för dockorna,** med den senaste versionens nummer, svaret på den (`lage`, som i `lasGranskning`) och dess lätta fil för telefonen. De är `null` innan det finns en version, och då är `fil` den som senast lämnades in, ur jobbets mål. `lasDealrarUtanPerson` ger dockorna och filmdealrarna som går att knyta till en person.
 - Proven mot databasen ligger i `tjanster/dealerworker/jobb/dealern.test.ts` och `dockscener.test.ts`, och ruttens i `prov/klick/startat/studion/uppladdningen.test.ts`. Paketet får inte `@scout/prov-databas`: då flyttar alla proven av 3D-filer till CI:s databasjobb.
 
 ## Dockans version och bakningen
@@ -127,7 +127,7 @@ En människa ser rörelseprovet, sätter en bock för ansiktet, en för ögonen 
 - **Bara det som kan låsa sidan prövas extra,** och ger `trasig`: noder i en ring, en lista utanför filen, en PNG över 8192 punkter på någon sida, fler än 10 miljoner trianglar och en fil utan något att visa.
 - **`saknas` är det som fattas,** i ordningen i `Egenbrist`. Orden på skärmen är sidans.
 - **Kör den i en webbarbetare med en tidsgräns.** En fil som ritar samma yta tusentals gånger tar över en minut att mäta.
-- **`rorelsernaPassar(fil, vila)`** säger om standardens bakade rörelser går att spela på dockan utan en egen bakning. Varje led jämförs med vilans: högst 15 grader åt ett annat håll, och 0,75 till 1,33 gånger så lång. Gränserna är skattade. En vridning runt armens egen längd märks inte.
+- **`rorelsernaPassar(fil, vila)`** säger om standardens bakade rörelser går att spela på dockan utan en egen bakning. Varje led jämförs med vilans: högst 15 grader åt ett annat håll, och 0,75 till 1,33 gånger så lång. Huden ska också ligga åt samma håll från leden som nästa led, högst 45 grader ifrån, annars är den bunden med en annan vridning än standardens. Filens vridning i själva leden räknas inte, för scenen skriver över den. En nod ovanför eller mellan lederna skriver scenen aldrig över, så den får flytta en led högst 5 mm från standardens plats. Standarddockan har själv en sådan nod, och den står som `STANDARDENS_NOD`: byts basdockan ska den mätas om. Gränserna är skattade. En vridning runt ledens egen längd märks inte, och inte heller en i den yttersta leden eller i bara höftens, ryggens, halsens eller underarmens egen bindmatris.
 
 ## Dockbygget
 

@@ -46,14 +46,15 @@ export type Dockprov =
 export type Docksvar = 'klar' | 'handstorlek' | 'olaslig' | 'ror-sig-inte' | 'for-tung';
 
 /**
- * En docka i steg 2. `telefon` är den lätta filens id, och null innan det finns en version. `fil` är då filen som senast lämnades in
- * till kontrollen, och null när versionen finns.
+ * En docka i steg 2, med sin senaste version. `lage` är svaret på den, och `telefon` den lätta filens id. De är null innan det finns en
+ * version. `fil` är då filen som senast lämnades in till kontrollen, och null när versionen finns.
  */
 export type Mottagen = {
   readonly id: string;
   readonly namn: string;
   readonly medPerson: boolean;
   readonly version: number | null;
+  readonly lage: Granskning['lage'] | null;
   readonly telefon: string | null;
   readonly fil: string | null;
 };
