@@ -152,8 +152,10 @@ export type Kartklipp = {
   readonly granskning: Granskning;
   /** Det som gäller nu. Ett klipp som aldrig spelas är bortvalt här, också när raden säger något annat. */
   readonly val: Klippval;
-  /** Null när klippet inte står i listan. */
+  /** Null när klippet inte står i listan. För en filmdealer är det valet i den senaste versionen, som låser ett förval som viker som variant. */
   readonly listans: Klippval | null;
+  /** Sant när klippet är variant bara för att dealern har ett eget förval på kortet. När det försvinner blir klippet förval igen, utan rad. */
+  readonly viker: boolean;
   /** Dealerns egen rad, med revisionen till nästa ändring. */
   readonly rad: Valrad | null;
   /** Låses vid nästa Lägg ut. */
@@ -164,6 +166,25 @@ export type Kartklipp = {
    */
   readonly garAttValja: boolean;
 };
+
+/**
+ * Det som händer med förvalet när ett klipp dras tillbaka eller raderas. `inget`: klippet är inte förval. `tar-over`: klippet blir
+ * nytt förval på kortet. `hal`: kortet får inget förval.
+ */
+export type Klippfoljd = { readonly slag: 'inget' } | { readonly slag: 'tar-over'; readonly klipp: Klippref } | { readonly slag: 'hal' };
+
+/** Ett klipp som ska dras tillbaka eller raderas. `vantad` är följden som skärmen visade före trycket. */
+export type Borttagning = {
+  readonly dealerId: string; readonly klipp: Klippref;
+  /** Revisionen som skärmen visade, och null när klippet inte har någon rad. */
+  readonly revision: number | null;
+  readonly lage: 'tillbakadragen' | 'raderad';
+  /** Kontot som tryckte. */
+  readonly av: string;
+  readonly vantad?: Klippfoljd;
+};
+/** Varje ändrad rad som den var och som den blev, klippet först. */
+export type Borttagen = { readonly utfall: 'sparat' | 'oforandrat'; readonly andrade: readonly Andrad<Valrad>[]; readonly foljd: Klippfoljd };
 
 /** Varför dealerns val inte går att låsa, ett kort i taget. `vag` står med när uppgiften har klipp på en annan väg: då gäller bristen bara den. */
 export type Kortbrist = {

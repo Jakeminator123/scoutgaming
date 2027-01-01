@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import type { Klippkort, Kortrad, Schemarad, Valrad } from '../format.ts';
-import { provaUrvalet, type Urval, type Urvalsklipp, urvalet } from '../urval.ts';
+import { eftertradaren, provaUrvalet, type Urval, type Urvalsklipp, urvalet } from '../urval.ts';
 import { schemarad } from './hjalp.ts';
 
 const TIDER = { ledMs: 1000, kortMs: 1000 };
@@ -46,7 +46,7 @@ test('utan egna val gäller listan, och ett nytt klipp följer inte med', () => 
   const urval = valja([]);
   assert.deepEqual(lasta(urval), LISTANS);
   assert.deepEqual(urval.klipp.at(-1), {
-    klipp: EGEN.klipp, uppgift: EGEN.uppgift, kort: kortet(EGEN), granskning: 'godkand', val: 'bortvald', listans: null, rad: null, foljerMed: false,
+    klipp: EGEN.klipp, uppgift: EGEN.uppgift, kort: kortet(EGEN), granskning: 'godkand', val: 'bortvald', listans: null, viker: false, rad: null, foljerMed: false,
     garAttValja: true,
   });
   assert.deepEqual(provaUrvalet(urval, TIDER), { brister: [], tomma: [] });
@@ -56,6 +56,7 @@ test('listans förval blir variant när dealern har ett eget, och förval igen n
   const medEget = valja([val(EGEN, 'forval')]);
   assert.deepEqual(lasta(medEget), ['vila forval', 'till forval', 'kort variant', 'fran forval', 'svep forval', 'egen forval']);
   assert.deepEqual(medEget.klipp.find((ett) => ett.klipp.id === 'kort')!.listans, 'forval');
+  assert.deepEqual(medEget.klipp.filter(({ viker }) => viker).map((ett) => ett.klipp.id), ['kort']);
   assert.deepEqual(provaUrvalet(medEget, TIDER), { brister: [], tomma: [] });
   for (const borta of [val(EGEN, 'bortvald'), val(EGEN, 'variant'), val(EGEN, 'forval', { vilande: true }), val(EGEN, 'forval', { lage: 'tillbakadragen' })]) {
     assert.equal(laget(valja([borta])).kort, 'forval', JSON.stringify(borta));
@@ -96,6 +97,26 @@ test('en rad för en utbytt källa räknas inte, men väcker aldrig ett bortvalt
   const gar = (valen: readonly Valrad[], pa: Urvalsklipp): boolean => valja(valen, [], [pa]).klipp[0]!.garAttValja;
   assert.deepEqual([gar([val(EGEN, 'forval', gammal)], EGEN), gar([val(KORT, 'variant')], utbytt), gar([], utbytt)], [false, false, false]);
   assert.deepEqual([gar([val(EGEN, 'forval', { lage: 'raderad' })], EGEN), gar([val(EGEN, 'forval', { vilande: true })], EGEN), gar([val(EGEN, 'bortvald')], EGEN)], [false, true, true]);
+});
+
+test('efterträdaren är listans förval, annars den första varianten på kortet som är godkänd och går att välja', () => {
+  const med = (id: string, mer: Partial<Urvalsklipp> = {}): Urvalsklipp => ({ ...EGEN, klipp: { slag: 'rorelse', id, version: 1 }, avtryck: `avtryck-${id}`, ...mer });
+  const [ny, sparrad, utbytt, duger, sist] = [
+    med('ny', { granskning: 'ny' }), med('sparrad', { uppgift: { ...EGEN.uppgift, rattighet: 'blocked' } }), med('utbytt'), med('duger'), med('sist'),
+  ];
+  const varianter = [val(ny, 'variant'), val(sparrad, 'variant'), val(utbytt, 'variant', { avtryck: 'ett-annat' }), val(duger, 'variant'), val(sist, 'variant')];
+  const foljd = (valen: readonly Valrad[], ut: Urvalsklipp = EGEN, lista = [VILA, TILL, FRAN, SVEP]): unknown => {
+    const svar = eftertradaren(urvalet([...lista, EGEN, ny, sparrad, utbytt, duger, sist], { kort: [], val: valen }).klipp, ut.klipp);
+    return svar.slag === 'tar-over' ? svar.klipp.id : svar.slag;
+  };
+  const forvalet = val(EGEN, 'forval');
+  assert.equal(foljd([forvalet, ...varianter]), 'duger');
+  assert.equal(foljd([forvalet, ...varianter], EGEN, LISTAN), 'kort', 'listans eget förval går före');
+  assert.equal(foljd([forvalet, ...varianter.slice(0, 3)]), 'hal');
+  assert.equal(foljd([forvalet, val(duger, 'variant', { kort: kortet(SVEP) })]), 'hal', 'bara på samma kort');
+  // Ett klipp som inte är förval på kartan har ingen efterträdare, vad raden än säger.
+  for (const ut of [val(EGEN, 'variant'), val(EGEN, 'forval', { vilande: true }), val(EGEN, 'forval', { lage: 'tillbakadragen' })]) assert.equal(foljd([ut, ...varianter]), 'inget');
+  assert.equal(foljd(varianter, { ...EGEN, klipp: { slag: 'rorelse', id: 'okand', version: 1 } }), 'inget');
 });
 
 test('texterna är klippets egna, annars kortets, annars listans, och lugn är kortets', () => {

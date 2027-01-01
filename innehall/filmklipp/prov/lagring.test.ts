@@ -150,3 +150,36 @@ test('ett klipp som är underkänt, spärrat, raderat eller tillbakadraget räkn
   const filmer = await lasDealernsFilmer(studio, DEALER);
   assert.deepEqual(filmer.map((film) => film.rutor - KLIPP.rutor + 730), [731, 732, 737, 738]);
 });
+
+test('de tillbakadragna och de raderade är med bara på begäran, med sitt läge och utan att gå att välja', async (t) => {
+  const { pool, studio } = await medDealrar(t);
+  const nu = { nar: new Date(), av: ID.konton.scout };
+  const TILLBAKA = { withdrawn_at: nu.nar, withdrawn_by: nu.av };
+  const lagen: readonly (readonly [nr: number, rad: Rad | null, klipp?: Rad])[] = [
+    [731, null], [732, {}], [733, TILLBAKA], [734, { removed_at: nu.nar, removed_by: nu.av }],
+    [735, { ...TILLBAKA, removed_at: nu.nar, removed_by: nu.av }],
+    // Källan är utbytt sedan valet. Klippet är borta ändå.
+    [736, { ...TILLBAKA, sha256: 'cd'.repeat(32) }],
+    [737, TILLBAKA, { rights: 'blocked' }],
+  ];
+  for (const [nr, rad, klipp] of lagen) {
+    await nyttKlipp(pool, nr, klipp);
+    if (rad) {
+      await laggIn(pool, 'studio.clip_choices', {
+        dealer_id: DEALER, clip_id: nyttId(nr), sha256: AVTRYCK, action: KLIPP.handling, seat: KLIPP.plats, hand: KLIPP.hand, card: KLIPP.kort,
+        start_anchor: KLIPP.fran.namn, end_anchor: KLIPP.till.namn, choice: 'variant', ...rad,
+      });
+    }
+  }
+  const las = async (val?: { ocksaBorta?: boolean }) =>
+    (await lasDealernsFilmklipp(studio, DEALER, val)).map(({ klipp, rad, val: valet, foljerMed, garAttValja }) => [klipp.id, rad?.lage ?? null, valet, foljerMed, garAttValja]);
+  const kvar = [[nyttId(731), null, 'bortvald', false, true], [nyttId(732), 'kvar', 'variant', true, true]];
+  for (const val of [undefined, {}, { ocksaBorta: false }]) assert.deepEqual(await las(val), kvar);
+  assert.deepEqual(await las({ ocksaBorta: true }), [
+    ...kvar,
+    ...[[733, 'tillbakadragen'], [734, 'raderad'], [735, 'raderad'], [736, 'tillbakadragen']].map(([nr, lage]) => [nyttId(nr as number), lage, 'bortvald', false, false]),
+  ]);
+  // Det som schemat och handen läser har dem aldrig.
+  assert.equal((await lasDealernsFilmer(studio, DEALER)).length, 2);
+  assert.deepEqual(await lasDealernsFilmklipp(studio, ANNAN, { ocksaBorta: true }), []);
+});

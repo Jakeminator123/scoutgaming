@@ -50,7 +50,8 @@ const AVTRYCK = 'ab'.repeat(32);
 function inlagt({ handling, mal, fran, till, rutor }: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp {
   const klipp: Klippref = { slag: 'rorelse', id: nyttId(), version: 1 };
   return {
-    klipp, kort: { handling, mal, fran: fran.namn, till: till.namn }, granskning: 'godkand', val: 'forval', listans: 'forval', rad: null, foljerMed: true, garAttValja: true,
+    klipp, kort: { handling, mal, fran: fran.namn, till: till.namn }, granskning: 'godkand', val: 'forval', listans: 'forval', viker: false, rad: null, foljerMed: true,
+    garAttValja: true,
     uppgift: { slag: 'rorelse', handling, mal, fran, till, rutor, bilderPerSekund: LISTA.bilderPerSekund, bordsform: 'provform', kamera: null, rattighet: 'cleared' }, ...falt,
   };
 }

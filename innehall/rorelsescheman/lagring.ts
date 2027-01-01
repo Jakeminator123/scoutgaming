@@ -10,12 +10,12 @@ import type { Personlage } from '@scout/innehall-personer/format';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { BORDETS_TIDER, listansRad, STANDARD_1 } from './blackjack/standard-1.ts';
 import type {
-  Andrad, Aterstalld, Direktivsvar, Kartklipp, Klippkort, Klippmal, Klippref, Klipptider, Klippuppgift, Klippval, Kortkrav, Kortrad, Schemarad, Schemasvar, Valfalt,
-  Valrad, Valsvar, Visatforval,
+  Andrad, Aterstalld, Borttagen, Borttagning, Direktivsvar, Kartklipp, Klippfoljd, Klippkort, Klippmal, Klippref, Klipptider, Klippuppgift, Klippval, Kortkrav,
+  Kortrad, Schemarad, Schemasvar, Valfalt, Valrad, Valsvar, Visatforval,
 } from './format.ts';
 import { arUppgift, forLanga, hogstMs, ospelbara, passar, provaSchema } from './kontroll.ts';
 import { SLUTORD } from './lasbar-rad.ts';
-import { type Dealernsval, type Listval, provaUrvalet, radenGarAttValja, type Urval, type Urvalsklipp, urvalet } from './urval.ts';
+import { type Dealernsval, eftertradaren, type Listval, provaUrvalet, radenGarAttValja, type Urval, type Urvalsklipp, urvalet } from './urval.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** Schemat ligger under blackjack/. Ett annat spel får ett eget argument när det finns. */
@@ -136,6 +136,8 @@ const fraga = async <R extends Rad>(db: Las, sql: string, varden: readonly unkno
 type Kortfalt = {
   action: string; seat: number | null; hand: number | null; card: number | null; direction: 'ut' | 'in' | null; start_anchor: string; end_anchor: string;
 };
+/** Ett klipp utan plats har inget kort. */
+const INGEN_PLATS: { readonly [falt in keyof Kortfalt]: null } = { action: null, seat: null, hand: null, card: null, direction: null, start_anchor: null, end_anchor: null };
 const kortfalt = ({ handling, mal, fran, till }: Klippkort): Kortfalt => ({
   action: handling, seat: mal.plats ?? null, hand: mal.hand ?? null, card: mal.kort ?? null, direction: mal.riktning ?? null, start_anchor: fran, end_anchor: till,
 });
@@ -328,19 +330,25 @@ const visadesRatt = (visat: Visatforval | null | undefined, [galler]: readonly K
   return visat === null || (val.find((rad) => sammaKlipp(rad.klipp, visat.klipp))?.revision ?? null) === visat.revision;
 };
 
-async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad>): Promise<void> {
+/** Kolumnerna som säger när och vem. `kvar` har inga, för inget läge går tillbaka. */
+const LAGETS: Readonly<Record<Borttagning['lage'], string>> = { tillbakadragen: 'withdrawn', raderad: 'removed' };
+
+/** Skriver raden som den blev. `borttagen` står med när läget ändras, och då sparas när och vem i samma sats. */
+async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad>, borttagen?: Pick<Borttagning, 'lage' | 'av'>): Promise<void> {
   const { klipp, avtryck, kort } = efter;
   const [motion_id, motion_version, clip_id] = klipp.slag === 'rorelse' ? [klipp.id, klipp.version, null] : [null, null, klipp.id];
   const falt = {
-    ...kortfalt(kort!), choice: efter.val, frequency: efter.hurOfta, steerable: efter.styrs, suffix: efter.slutord, description: efter.beskrivning,
-    mood: efter.stamning, resting: efter.vilande, revision: efter.revision,
+    ...(kort ? kortfalt(kort) : INGEN_PLATS), choice: efter.val, frequency: efter.hurOfta, steerable: efter.styrs, suffix: efter.slutord,
+    description: efter.beskrivning, mood: efter.stamning, resting: efter.vilande, revision: efter.revision,
+    ...(borttagen && { [`${LAGETS[borttagen.lage]}_by`]: borttagen.av }),
   };
   const [namn, varden] = [Object.keys(falt), Object.values(falt)];
+  const tiden = borttagen ? [`${LAGETS[borttagen.lage]}_at`] : [];
   const nyckel = [dealerId, motion_id, motion_version, clip_id];
   if (fore) {
     await fraga(
       tx,
-      `UPDATE studio.clip_choices SET ${namn.map((ett, nr) => `${ett} = $${nr + 5}`).join(', ')}
+      `UPDATE studio.clip_choices SET ${[...namn.map((ett, nr) => `${ett} = $${nr + 5}`), ...tiden.map((ett) => `${ett} = now()`)].join(', ')}
       WHERE dealer_id = $1 AND (motion_id = $2 AND motion_version = $3 OR clip_id = $4)`,
       [...nyckel, ...varden],
     );
@@ -348,8 +356,8 @@ async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad
   }
   await fraga(
     tx,
-    `INSERT INTO studio.clip_choices (dealer_id, motion_id, motion_version, clip_id, sha256, ${namn.join(', ')})
-    VALUES ($1, $2, $3, $4, $5, ${namn.map((_, nr) => `$${nr + 6}`).join(', ')})`,
+    `INSERT INTO studio.clip_choices (dealer_id, motion_id, motion_version, clip_id, sha256, ${[...namn, ...tiden].join(', ')})
+    VALUES ($1, $2, $3, $4, $5, ${[...namn.map((_, nr) => `$${nr + 6}`), ...tiden.map(() => 'now()')].join(', ')})`,
     [...nyckel, avtryck, ...varden],
   );
 }
@@ -480,6 +488,68 @@ export async function aterstallKlippval(
   // Raden som lämnar platsen före den som tar den: databasen har aldrig två förval på samma kort.
   for (const byte of andraForst ? nya.toReversed() : nya) await skrivVal(tx, dealerId, byte);
   return { utfall: 'sparat', andrade };
+}
+
+const TOMMA_FALT: Valfalt = { hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null };
+/** Raden som ett klipp utan rad får, innan den ändras: kortet och valet som kartan visar. */
+const nyRad = ({ klipp, kort, val }: Kartklipp, avtryck: string): Valrad => ({ klipp, avtryck, kort, val, ...TOMMA_FALT, vilande: false, lage: 'kvar', revision: 0 });
+const sammaFoljd = (a: Klippfoljd, b: Klippfoljd): boolean =>
+  a.slag === 'tar-over' && b.slag === 'tar-over' ? sammaKlipp(a.klipp, b.klipp) : a.slag === b.slag;
+
+/**
+ * Drar tillbaka ett klipp eller raderar det för gott, hos den här dealern. Ett tillbakadraget går att radera, men aldrig tvärtom.
+ * `kartan` läses under dealerns lås: `lasDealernsRorelser` eller `lasDealernsFilmklipp`. Saknar klippet rad skrivs den med kortet
+ * och valet som kartan visar. Raderingen tömmer beskrivning, stämning och slutord i samma sats. Kortets direktiv står kvar.
+ *
+ * Ett förval blir variant, för databasens regel om ett förval per kort räknar också tillbakadragna och vilande rader. Är det
+ * förvalet som gäller följer `eftertradaren`. Listans eget förval behöver ingen rad. Är `vantad` med och följden en annan blir
+ * svaret inaktuell. Svaret bär varje ändrad rad som den var och som den blev, klippet först.
+ *
+ * Är klippet redan i det begärda läget är svaret `oforandrat`, också när revisionen är gammal. Annars ger en gammal revision
+ * inaktuell, och det gör också ett raderat klipp som ska dras tillbaka och ett klipp utan rad som kartan inte längre visar. Ett
+ * okänt klipp och en annan dealers ger samma saknas. Raderas personen blir det PersonFel.
+ *
+ * Bara raderna ändras. Den som anropar begär bort filerna, för den här mappen når varken bakningarna eller filerna.
+ */
+export async function taBortKlipp(
+  tx: Tx, val: Borttagning, las: { readonly film: LasFilm; readonly kartan: (db: Las) => Promise<readonly Kartklipp[]> },
+): Promise<Borttagen> {
+  const { dealerId, klipp, revision, lage, av, vantad } = val;
+  if (!UUID.test(dealerId) || !UUID.test(av) || !arSparat({ klipp, revision }) || !Object.hasOwn(LAGETS, lage)) throw new SakertFel('ogiltigt', 422);
+  const dealer = await taKlippvalslas(tx, dealerId);
+  const klippet = await lasKlippet(tx, dealer, klipp, las.film);
+  if (!klippet) throw saknas();
+
+  const sparat = await lasKlippval(tx, dealerId);
+  const radenFor = (ett: Klippref): Valrad | null => sparat.val.find((rad) => sammaKlipp(rad.klipp, ett)) ?? null;
+  const fore = radenFor(klipp);
+  if (fore?.lage === lage) return { utfall: 'oforandrat', andrade: [{ fore, efter: fore }], foljd: { slag: 'inget' } };
+  if (fore?.lage === 'raderad' || revision !== (fore?.revision ?? null)) throw inaktuell();
+
+  const kartan = await utanVarden(las.kartan(tx));
+  const pa = kartan.find((ett) => sammaKlipp(ett.klipp, klipp));
+  const foljd = eftertradaren(kartan, klipp);
+  // Finns rörelsen inte i dagens lista är filens avtryck det enda som finns att minnas.
+  const innan = fore ?? (pa && nyRad(pa, dagens(klippet).avtryck ?? klippet.avtryck));
+  if (!innan || (vantad && !sammaFoljd(foljd, vantad))) throw inaktuell();
+
+  const texterna = lage === 'raderad' ? { slutord: null, beskrivning: null, stamning: null } : {};
+  const efter: Valrad = { ...innan, ...texterna, val: innan.val === 'forval' ? 'variant' : innan.val, lage, revision: innan.revision + 1 };
+  const foljande: Andrad<Valrad>[] = [];
+  const ny = foljd.slag === 'tar-over' ? kartan.find((ett) => sammaKlipp(ett.klipp, foljd.klipp)) : undefined;
+  if (ny?.kort && !ny.viker) {
+    // En rad som vilar eller har en utbytt källa kan hålla platsen fast den aldrig spelas.
+    const gammalt = annatForval(sparat.val.filter((rad) => rad !== fore), ny.klipp, ny.kort);
+    if (gammalt) foljande.push({ fore: gammalt, efter: { ...gammalt, val: 'variant', revision: gammalt.revision + 1 } });
+    const egen = radenFor(ny.klipp);
+    const nyaKlippet = egen ? null : await lasKlippet(tx, dealer, ny.klipp, las.film);
+    const blir = egen ?? nyRad(ny, dagens(nyaKlippet!).avtryck!);
+    foljande.push({ fore: egen, efter: { ...blir, val: 'forval', hurOfta: null, slutord: null, revision: blir.revision + 1 } });
+  }
+  // Klippet först och efterträdaren sist: databasen har aldrig två förval på samma kort.
+  await skrivVal(tx, dealerId, { fore, efter }, { lage, av });
+  for (const andrad of foljande) await skrivVal(tx, dealerId, andrad);
+  return { utfall: 'sparat', andrade: [{ fore, efter }, ...foljande], foljd };
 }
 
 /**

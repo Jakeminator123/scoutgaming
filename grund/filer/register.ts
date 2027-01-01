@@ -4,7 +4,7 @@ import { FilFel } from './fel.ts';
 import { FILTYPER, lasFilsokvag, provaFilpost, SLAG, type Slag, STORSTA_FIL } from './format.ts';
 import type { Fil } from './typer.ts';
 
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const AVTRYCK = /^[0-9a-f]{64}$/;
 /** Samma tal som spärren på studio.assets.path. */
 const LANGSTA_SOKVAG = 1024;

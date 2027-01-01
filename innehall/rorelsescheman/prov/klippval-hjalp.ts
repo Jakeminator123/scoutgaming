@@ -4,15 +4,21 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { inspect } from 'node:util';
-import { type Databaspool, type Fragare, Lagringsfel, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
+import { type Databaspool, type Fragare, Lagringsfel, type Las, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import { MATT } from '@scout/innehall-bord/matt';
 import { sparaPaketlistan, sparaRorelse } from '@scout/innehall-rorelser/lagring';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { nyPglite } from '@scout/prov-databas';
-import { laggInFixtur } from '@scout/prov-fixtur';
-import { STANDARD_1 } from '../blackjack/standard-1.ts';
-import type { Andrad, Aterstalld, Direktivsvar, Kartklipp, Klippkort, Klippref, Klippuppgift, Schemarad, Valrad, Valsvar } from '../format.ts';
-import { aterstallKlippval, type LasFilm, lasKlippval, sparaDirektiv, sparaKlippval } from '../lagring.ts';
+import { taDealerlas } from '@scout/innehall-personer/lagring';
+import { ID, laggInFixtur } from '@scout/prov-fixtur';
+import { BORDETS_TIDER, STANDARD_1 } from '../blackjack/standard-1.ts';
+import type {
+  Andrad, Aterstalld, Borttagen, Borttagning, Direktivsvar, Kartklipp, Klippkort, Klippref, Klippuppgift, Schemarad, Schemasvar, Valrad, Valsvar,
+} from '../format.ts';
+import {
+  aterstallKlippval, frysDealernsSchema, frysSchema, type LasFilm, lasDealernsRorelser, lasKlippval, sparaDirektiv, sparaKlippval, taBortKlipp,
+} from '../lagring.ts';
+import { type Urvalsklipp, urvalet } from '../urval.ts';
 
 export const nyttId = (nr: number): string => `00000000-0000-4000-8000-00000000c${nr}`;
 export const [DOCKA, ANNAN_DOCKA, FILMDEALER] = [nyttId(101), nyttId(102), nyttId(103)] as const;
@@ -89,6 +95,35 @@ export async function laggInLista({ admin }: Varld, rorelserna: readonly (readon
   }
 }
 
+const A1 = ({ fran, till }: Schemarad): boolean => fran.namn === 'A1' && till.namn === 'A1';
+const handlingen = (handling: string, duger: (rad: Schemarad) => boolean = () => true): Schemarad =>
+  raden((rad) => rad.handling === handling && rad.val === 'forval' && duger(rad));
+const heltKort = (plats: number): Schemarad => handlingen('ge-kort', ({ mal, kedja }) => mal.plats === plats && mal.hand === 1 && mal.kort === 1 && kedja.length > 1);
+/** En lista som går att spela: vilan, vägen till skon och hem, två kort och en handling som inte krävs. */
+export const SPELBARA = {
+  vila: handlingen('vila', A1), till: handlingen('till-skon', ({ fran }) => fran.namn === 'A1'), fran: handlingen('fran-skon'),
+  ettan: heltKort(1), tvaan: heltKort(2), titta: handlingen('titta', A1),
+};
+type Namn = keyof typeof SPELBARA;
+export type Spelbar = Readonly<Record<Namn, Klippref>>;
+/** `PROVLISTAN` med de raderna, låst som när dockan läggs in. */
+export async function laggInSpelbarLista(v: Varld): Promise<Spelbar> {
+  const namnen = Object.keys(SPELBARA) as Namn[];
+  const lista: Partial<Record<Namn, Klippref>> = {};
+  for (const [nr, namn] of namnen.entries()) lista[namn] = await paketets(v, 401 + nr, SPELBARA[namn]);
+  const hel = lista as Spelbar;
+  await gor(v.studio, (tx) => frysSchema(tx, {
+    ...PROVLISTAN, namn: 'Provlistan', bordsform: MATT.form, tider: BORDETS_TIDER,
+    rader: namnen.map((namn) => ({ rad: SPELBARA[namn], rorelse: { id: hel[namn].id, version: 1 } })),
+  }));
+  return hel;
+}
+/** Som Lägg ut: dealerns lås ensamt och sedan schemat. */
+export const frys = ({ studio }: Varld, dealerId: string = DOCKA): Promise<Schemasvar> => gor(studio, async (tx) => {
+  await taDealerlas(tx, dealerId, 'ensamt');
+  return frysDealernsSchema(tx, { dealerId, lista: PROVLISTAN });
+});
+
 type Gjord = Pick<Schemarad, 'handling' | 'mal' | 'fran' | 'till'>;
 /** En egen rörelse hos en dealer, gjord för ett kort. Den är en sekund lång om inget annat sägs. */
 export async function egen({ admin }: Varld, nr: number, gjord: Gjord, andrat: { dealerId?: string; rutor?: number; rattighet?: string } = {}): Promise<Klippref> {
@@ -147,6 +182,19 @@ export const tillbaka = (svar: Valsvar, visad?: Kartklipp): Aterstalld[] => andr
 });
 export const aterstall = (v: Varld, begarda: readonly Aterstalld[], dealerId: string = DOCKA): Promise<Valsvar> =>
   gor(v.studio, (tx) => aterstallKlippval(tx, { dealerId, rader: begarda }, lasFilmen(v)));
+/** Dealerns karta: dockans över `PROVLISTAN`. Filmdealerns är som i innehall/filmklipp, som visar bara det som är kvar. */
+export async function lasKartan({ filmer }: Varld, db: Las, dealerId: string = DOCKA): Promise<readonly Kartklipp[]> {
+  if (dealerId !== FILMDEALER) return lasDealernsRorelser(db, { dealerId, lista: PROVLISTAN });
+  const underlag = [...filmer].map(([id, { uppgift, avtryck }]): Urvalsklipp =>
+    ({ klipp: { slag: 'film', id }, uppgift, avtryck, granskning: 'godkand', niva: 1, listans: null }));
+  return urvalet(underlag, await lasKlippval(db, dealerId)).klipp.filter(({ rad }) => rad === null || rad.lage === 'kvar');
+}
+export type Bort = Omit<Borttagning, 'dealerId' | 'av'> & { dealerId?: string; av?: string };
+/** Drar tillbaka eller raderar. Utan dealer är det dockans för en rörelse och filmdealerns för en film. */
+export function taBort(v: Varld, bort: Bort): Promise<Borttagen> {
+  const val = { dealerId: bort.klipp.slag === 'film' ? FILMDEALER : DOCKA, av: ID.konton.scout, ...bort };
+  return gor(v.studio, (tx) => taBortKlipp(tx, val, { film: lasFilmen(v), kartan: (db) => lasKartan(v, db, val.dealerId) }));
+}
 export const skrivDirektiv = (v: Varld, ny: Partial<Parameters<typeof sparaDirektiv>[1]> & { kort: Klippkort }): Promise<Direktivsvar> =>
   gor(v.studio, (tx) => sparaDirektiv(tx, { dealerId: DOCKA, revision: null, beskrivning: null, stamning: null, lugn: false, ...ny }));
 
