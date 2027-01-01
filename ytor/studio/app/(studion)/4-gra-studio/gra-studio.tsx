@@ -3,17 +3,21 @@
 import type { Niva, Uppspelare } from '@scout/visning-scen3d';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
-import { graStudio as ord } from '../../../texter/gra-studio.ts';
+import { graStudio as ord, saknadtext } from '../../../texter/gra-studio.ts';
 import type { Utbud } from '../../../utbud.ts';
 import { harVal, lasValen, type Scenval, skrivValen } from '../../../valen.ts';
+import type { Ruta } from '../3-rorelser/karta.ts';
+import { useDockan } from './dockhallaren.ts';
 import { Korten } from './korten.tsx';
 import { Kopiera } from './kopiera.tsx';
 import { minns, senastValda } from './minnet.ts';
 import { ProvaDocka } from './prova-docka.tsx';
 import { ProvaFilm } from './prova-film.tsx';
 import { Rundan } from './rundan.tsx';
+import type { Saknadgrupp } from './saknas.ts';
 import { Scen, VisaSom } from './scen.tsx';
 import { Spela } from './spela.tsx';
+import { Tackning } from './tackning.tsx';
 import { Utfallt } from './utfallt.tsx';
 import { Valj } from './valj.tsx';
 
@@ -31,8 +35,17 @@ function foljBredden(andrad: () => void): () => void {
 /** `drar` är sant när fler ändringar kommer strax. Bilden ändras ändå direkt. */
 export type Andra = (nytt: Partial<Scenval>, drar?: boolean) => void;
 
+type Sidans = {
+  utbud: Utbud;
+  bordsfil: string | null;
+  /** Början på adressen till dockan och rörelserna. */
+  dockfiler: string | null;
+  rutor: readonly Ruta[];
+  saknas: readonly Saknadgrupp[];
+};
+
 /** Steg 4: scenen och platserna runt den. Valen bor här och i adressen. Fliken minns dem bara till nästa besök. */
-export function GraStudio({ utbud, bordsfil }: { utbud: Utbud; bordsfil: string | null }) {
+export function GraStudio({ utbud, bordsfil, dockfiler, rutor, saknas }: Sidans) {
   const fraga = useSearchParams();
   // Adressen läses en gång. Sedan är det valen här som skriver den.
   const [{ val, okant }, setLage] = useState(() => lasValen(fraga, utbud));
@@ -40,6 +53,10 @@ export function GraStudio({ utbud, bordsfil }: { utbud: Utbud; bordsfil: string 
   const [niva, setNiva] = useState<Niva>('dator');
   /** Scenen, från det att den är klar tills den stängs. En ny nivå är en ny scen. */
   const [uppspelare, setUppspelare] = useState<Uppspelare | null>(null);
+  const dockaVald = val.dealer === 'docka';
+  const dockan = useDockan(uppspelare, dockfiler, dockaVald);
+  // Utan bordet finns ingen plats att visa dockan på.
+  const harDockfiler = dockfiler !== null && bordsfil !== null;
   // Servern vet inte bredden och svarar som för en bred skärm.
   const bred = useSyncExternalStore(foljBredden, () => window.matchMedia(BRED).matches, () => true);
 
@@ -88,9 +105,16 @@ export function GraStudio({ utbud, bordsfil }: { utbud: Utbud; bordsfil: string 
           {bred ? omScenen : null}
         </div>
         <div className="flex min-w-0 flex-col gap-8">
-          <Valj val={val} utbud={utbud} andra={andra} provaFilm={<ProvaFilm uppspelare={uppspelare} />} />
+          <Valj
+            val={val}
+            utbud={utbud}
+            andra={andra}
+            omDockan={ord.underDealer(saknas.filter(({ kravs }) => kravs).map(saknadtext), harDockfiler)}
+            provaFilm={<ProvaFilm uppspelare={uppspelare} />}
+          />
           <Utfallt namn={ord.visaMer}>
-            <Korten />
+            <Korten rutor={rutor} dockan={dockan} dockaVald={dockaVald} harDockfiler={harDockfiler} />
+            <Tackning saknas={saknas} dockaVald={dockaVald} />
             <Rundan />
             <ProvaDocka />
           </Utfallt>

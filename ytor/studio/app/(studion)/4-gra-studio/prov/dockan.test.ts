@@ -1,0 +1,95 @@
+// Dockan på den öppna scenen, med påhittad scen och hämtning. Att det senaste trycket gäller, och att en rörelse hänger, prövas i
+// 3-rorelser/prov/dockscen.test.ts: det är samma kod.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bakningUr, packaBakning } from '@scout/innehall-rigg/bakfil';
+import type { Bordsbild, Docka, Dockled, Uppspelare } from '@scout/visning-scen3d';
+import type { Spellage } from '../../3-rorelser/dockscen.ts';
+import type { Vald } from '../../3-rorelser/grannar.ts';
+import { filnamn, VILANS_FIL } from '../../3-rorelser/leden.ts';
+import { kartunderlag } from '../../3-rorelser/underlag.ts';
+import { skapaDockan } from '../dockan.ts';
+
+const { rutor } = kartunderlag();
+const giv = (plats: number): Vald => {
+  const ruta = rutor.find(({ id }) => id === `ge-kort.p${plats}.h1.k1`)!;
+  return { ruta, vag: ruta.vagar[0]! };
+};
+const [TREAN, FYRAN] = [giv(3), giv(4)];
+
+/** En liten bakad fil med ankarna ur filens namn. */
+function bakad(fil: string): Promise<Uint8Array> {
+  const [fran = '', till = ''] = fil.slice(fil.lastIndexOf('.A') + 1).split('-');
+  const ankare = (namn: string) => ({ namn, version: '1' });
+  const stallning = { leder: { hand: { lage: [0, 0.1, 0] } }, kort: null, former: {} };
+  return packaBakning(bakningUr({
+    nyckel: 'prov', handling: 'prov', plats: null, hand: null, kort: null, riktning: null, fran: ankare(fran), till: ankare(till),
+    bilderPerSekund: 30, landning: null, handbyte: null, docka: 'prov', lage: 'docka', kodversion: 'prov', tider: [0, 1],
+  }, [stallning, stallning]));
+}
+
+/** `saknas` är filerna som ger 404. Dockan blir klar när `framme` är det. */
+function rigga({ saknas = [], framme = Promise.resolve() }: { saknas?: string[]; framme?: Promise<void> } = {}) {
+  const hamtat: string[] = [];
+  const lagen: Spellage[] = [];
+  const spelat: (readonly Dockled[])[] = [];
+  /** Det som har hänt med scenen, i ordning. */
+  const hant: string[] = [];
+  const dockan = { spela: (led) => void spelat.push(led), stang: () => void hant.push('dockan bort') } as Partial<Docka> as Docka;
+  const uppspelare = {
+    async docka({ fil }) {
+      hant.push(`dockan ur ${fil}`);
+      await framme;
+      return dockan;
+    },
+    lagg: ({ kort }: Bordsbild) => void hant.push(`${kort.length} kort`),
+    bytTillbehor: () => void hant.push('tillbehör'),
+    stang: () => void hant.push('scenen stängd'),
+  } as Partial<Uppspelare> as Uppspelare;
+  const docka = skapaDockan(uppspelare, '/filer/docka/', (lage) => void lagen.push(lage), {
+    async hamta(adress) {
+      const fil = String(adress).slice('/filer/docka/'.length);
+      hamtat.push(fil);
+      return saknas.includes(fil) ? new Response(null, { status: 404 }) : new Response((await bakad(fil)) as Uint8Array<ArrayBuffer>);
+    },
+  });
+  return { docka, hamtat, lagen, spelat, hant };
+}
+const nasta = () => new Promise(setImmediate);
+
+test('inget hämtas före det första trycket, och dockan ställs fram en gång på scenen som redan visas', async () => {
+  const r = rigga();
+  await nasta();
+  assert.deepEqual([r.hamtat, r.lagen, r.hant], [[], [], []]);
+  await r.docka.spela([TREAN]);
+  await r.docka.spela([FYRAN]);
+  assert.deepEqual(r.hamtat.toSorted(), [VILANS_FIL, filnamn(TREAN), filnamn(FYRAN)].toSorted());
+  assert.deepEqual(r.hant, ['dockan ur /filer/docka/docka.glb']);
+  assert.deepEqual(r.spelat.map((led) => led.map(({ lagger }) => lagger?.id)), [['P3H1C1'], ['P4H1C1']]);
+});
+
+test('en rörelse som ger 404: kortet läggs ändå, och läget säger vilken', async () => {
+  const r = rigga({ saknas: [filnamn(FYRAN)] });
+  await r.docka.spela([FYRAN]);
+  assert.deepEqual(r.spelat.map((led) => led.map(({ bakning, lagger }) => [bakning, lagger?.id])), [[[null, 'P4H1C1']]]);
+  const lage = r.lagen.at(-1);
+  assert.ok(lage?.slag === 'spelar');
+  assert.deepEqual([lage.saknas, lage.utanDocka], [['Kort 1 till plats 4'], false]);
+});
+
+test('stang tar bort dockan och korten men aldrig scenen, också en docka som blir klar efteråt', async () => {
+  const framme = rigga();
+  await framme.docka.spela([FYRAN]);
+  framme.docka.stang();
+  assert.deepEqual(framme.hant.slice(1), ['dockan bort', '0 kort']);
+
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const sen = rigga({ framme: promise });
+  const pagar = sen.docka.spela([FYRAN]);
+  while (sen.hant.length === 0) await nasta();
+  sen.docka.stang();
+  resolve();
+  await pagar;
+  assert.deepEqual(sen.hant.slice(1), ['0 kort', 'dockan bort']);
+  assert.deepEqual([sen.spelat, sen.lagen], [[], [{ slag: 'hamtar' }]]);
+});
