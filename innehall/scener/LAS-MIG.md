@@ -162,7 +162,7 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 
 - **Den som anropar har redan tagit bolagens lås.** Sedan kommer personernas delat, dealrarnas ensamt och scenens rad. Allt läses efter väntan.
 - **Jämförelsen gäller innehållet, inte utkastet.** En ny godkänd docka, en ny bakning, en ny lista, ändrade klippval eller en ny bordsfil ger alltså en ny version av samma utkast. En äldre version ändras aldrig.
-- Dockan är Standarddealerns senast godkända version, med dess högsta bakning. En film nekas med `FILMBRIST`.
+- Dockan är Standarddealerns senast godkända version, med dess högsta bakning. `STANDARDDEALERN` i `./rader` är dess id, och *Dina dealrar* i studion varnar för just den. Ska fler dockor gå att lägga ut ändras båda. En film nekas med `FILMBRIST`.
 - **Dealerns egna klippval följer med.** `frysDealernsSchema` i `innehall/rorelsescheman` lägger dem över den senaste standardlistan. Utan egna val, eller när de ger samma innehåll, är schemat listan.
 - **Valen hör till dealern, inte scenen.** Ett ändrat val når en scen först när just den läggs ut igen, och en scen utan utkast får det aldrig.
 - Har en uppgift inget valt klipp är det en brist när handlingen krävs. Är den frivillig är samma mening en anmärkning.

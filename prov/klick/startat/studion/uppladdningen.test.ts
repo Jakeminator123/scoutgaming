@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { type Databaspool, type Las, skapaPool, transaktion } from '@scout/grund-databas';
 import { begarRadering, filsokvag, registreraFil, type Slag } from '@scout/grund-filer';
 import { koa } from '@scout/grund-jobb';
-import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
+import { type App, provaSida, type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
 import { sparaSnitt, sparaStillbilder, sparaTagning } from '@scout/innehall-filmklipp/lagring';
 import { ledkanter } from '@scout/innehall-filmklipp/strecken';
@@ -29,6 +29,7 @@ import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
+import { type Dealerstudion, provaDealerkontona, provaDealerlaget, provaDealerraderingen } from './dealrarutterna.ts';
 import { provaDetSomInteGar, provaGorklarsKonton, provaGorklarsPerson, provaGorklarsTryck, type Rorelsestudion } from './gor-klara.ts';
 import {
   provaBeviset, provaFilerna, provaFilmensKnytning, provaHelaVagen, provaKnytningen, provaKontona, provaSammaFil, provaStangdGrind, provaTrycken, type Studion,
@@ -1361,3 +1362,24 @@ test('en docka som inte går att göra rörelser för får nej innan något köa
 test('bara Scouts utvecklare gör en dockas rörelser klara, och ett nej säger aldrig vad som finns', () => provaGorklarsKonton(rorelserna));
 test('dubbla tryck på Gör om ger ett jobb, ett nytt först när det förra har slutat, och alltid för den senaste versionen', () => provaGorklarsTryck(rorelserna));
 test('en docka som visar en person kräver grinden och personens ja, och jobbet bär personen', () => provaGorklarsPerson(rorelserna));
+
+// Dealrarna i biblioteket ----------------------------------------------------------------------------------------
+
+/** Rutterna och sidans läsning. Filerna laddas av det första fallet. */
+async function biblioteket(): Promise<Dealerstudion> {
+  const { app: studionsApp } = await studionsFil<{ app(): App }>('miljo.ts');
+  const { lasDealrarna } = await studionsFil<Pick<Dealerstudion, 'lasDealrarna'>>('app/(studion)/bibliotek/dealrar/dealerunderlag.ts');
+  const { POST: LAGE } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/lage/route.ts');
+  const { POST: DEALERN_BORT } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/radera/route.ts');
+  return {
+    rutter: { LAGE, RADERA: DEALERN_BORT }, admin, studions, kontoId: KONTON.scout, anropa, svarade, heltSvar, sparat, nyPerson, registrera, journalen, lasDealrarna,
+    sidan: async (vem) => provaSida(
+      studionsApp(), { yta: 'scout', vy: 'utvecklare', ratt: 'innehall.lasa' },
+      { huvuden: new Headers({ cookie: vem ? await kakaFor(vem) : '', host: new URL(URSPRUNG).host }), vag: '/studio/bibliotek/dealrar' }, lasDealrarna),
+  };
+}
+
+test('bara Scouts utvecklare ändrar en dealers läge och raderar den, och ett nej säger aldrig om dealern finns', async () => provaDealerkontona(await biblioteket()));
+test('två tryck och två flikar ger en dealer ett läge och en rad i journalen, och spelen som har den är orörda', async () => provaDealerlaget(await biblioteket()));
+test('en dealer i ett spel raderas aldrig, en ledig raderas en gång, och namnet står varken i svaren, loggen eller journalen', async () =>
+  provaDealerraderingen(await biblioteket()));

@@ -18,7 +18,7 @@ const STUDION = 'https://studion.example.test';
 /** Sidorna som ritar i 3D. */
 const I_3D = ['/studio/2-docka', '/studio/3-rorelser', '/studio/4-gra-studio', '/studio/5-lagg-ut'];
 /** Listsidorna med scenernas stillbilder. De ritar inget i 3D. */
-const MED_BILDER = ['/studio', '/studio/bibliotek/scener'];
+const MED_BILDER = ['/studio', '/studio/bibliotek/scener', '/studio/bibliotek/dealrar'];
 const nextConfig = { basePath: konfiguration.basePath! };
 
 const kor = (vag: string, headers: Record<string, string> = {}): Headers =>
@@ -46,7 +46,7 @@ test('bara steg 2 till 5 får det som 3D behöver, och frågan i adressen ändra
     assert.equal(vidare(kor(vag), 'content-security-policy')?.includes("'wasm-unsafe-eval'"), true, vag);
   }
   const andra = [...SIDOR.map((sida) => studioadress(sida.vag)).filter((vag) => !I_3D.includes(vag)), '/studio/3-rorelser/x', '/studio/4-gra-studio/x', '/studio/x?/4-gra-studio'];
-  assert.equal(andra.length, 8);
+  assert.equal(andra.length, 9);
   for (const vag of andra) assert.doesNotMatch(regel(vag), /wasm-unsafe-eval|blob:/, vag);
   // Steg 5 får exakt det som steg 4 har, och inget mer.
   const utanNonce = (vag: string): string => regel(vag).replace(/'nonce-[^']+'/g, "'nonce'");
