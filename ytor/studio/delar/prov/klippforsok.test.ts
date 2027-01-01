@@ -189,7 +189,8 @@ test('en dockas rörelse: Godkänn är förval på ett kort utan förval och ann
   ] as const) {
     const { anrop, forsok } = riggad(ja({ fore: null, efter: valrad({ val }) }));
     assert.equal(await forsok.granska(ny, svar, [rad({ klipp: rorelsen(2), val: andra }), ny]), true);
-    assert.deepEqual(anrop.map(({ vag, kropp }) => [vag, kropp.val]), [['/studio/api/klippval', val]], `${svar} bredvid ${andra}`);
+    // Ett förval tar bara en ledig plats: kortet kan ha fått ett annat sedan det visades.
+    assert.deepEqual(anrop.map(({ vag, kropp }) => [vag, kropp.val, kropp.baraLedigt]), [['/studio/api/klippval', val, val === 'forval' || undefined]], `${svar} bredvid ${andra}`);
     // Raden säger vad klippet blev. Ångra hade gjort det bortvalt, vad ägaren än svarade.
     assert.deepEqual(forsok.lage(), VILAR);
   }

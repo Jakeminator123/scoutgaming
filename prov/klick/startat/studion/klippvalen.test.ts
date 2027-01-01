@@ -291,6 +291,58 @@ test('ett val som bara tar en ledig plats nekas när ett annat förval spelas p�
   assert.deepEqual((await sparat(filmen)).map(({ efter }) => efter.val), ['forval', 'variant']);
 });
 
+// Två flikar på samma klippkort --------------------------------------------------------------------------------------
+
+type Flik = {
+  valj(rad: object, val: string): Promise<boolean>;
+  granska(rad: object, svar: string, pa: readonly object[]): Promise<boolean>;
+  angra(): Promise<boolean>;
+  lage(): { sist: { hande: object } | null; angras: string | null };
+};
+const { skapaKlippforsok } = await ladda<{ skapaKlippforsok(dealerId: string, val: { hamta: typeof fetch }): Flik }>(
+  join(import.meta.dirname, '../../../../ytor/studio/delar/klippforsok.ts'),
+);
+type Skicka = () => Promise<Response>;
+/** Försöket bakom knapparna i en flik, mot rutten. `natet` får varje begäran, och kan tappa den eller svaret. */
+const nyFlik = (natet: (skicka: Skicka) => Promise<Response> = (skicka) => skicka()): Flik =>
+  skapaKlippforsok(DEALER, {
+    hamta: async (_vag, val) => {
+      const headers = { cookie: await kakaFor('scout'), origin: URSPRUNG, 'content-type': 'application/json' };
+      return natet(() => PUT(new Request(`${URSPRUNG}/api/klippval`, { method: 'PUT', headers, body: val!.body! }), { params: Promise.resolve({}) }));
+    },
+  });
+type Ett = { slag: string; id: string };
+const raden = async ({ id }: Ett): Promise<{ val: string; revision: number } | undefined> =>
+  (await admin.query<{ val: string; revision: number }>('SELECT choice AS val, revision FROM studio.clip_choices WHERE coalesce(motion_id, clip_id) = $1', [id])).rows[0];
+const valen = async (...klippen: Ett[]): Promise<unknown[]> => Promise.all(klippen.map(async (klipp) => (await raden(klipp))?.val ?? null));
+/** Klippet så som kartan visar det just nu. `utanRad` är det som gäller när dealern inte har någon rad. */
+const visat = async (klipp: Ett, utanRad: object = { val: 'variant', listans: 'variant' }): Promise<object> =>
+  ({ klipp, kort: VILA, namn: 'Klipp', granskning: 'godkand', listans: null, valt: true, revision: null, fil: null, ...((await raden(klipp)) ?? utanRad) });
+/** Tre klipp på samma kort: A är förval och B variant, och C har ingen rad. */
+async function kortet(): Promise<[a: Ett, b: Ett, c: Ett]> {
+  const [a, b, c] = [await nyttKlipp(), await nyttKlipp(), await nyttKlipp()];
+  await sparat(valet(a));
+  await sparat(valet(b, 'variant'));
+  return [a, b, c];
+}
+const KROCK = { slag: 'fel', fel: 'krock' };
+
+test('två flikar: Godkänn på en rörelse tar inte platsen från ett förval som skärmen inte visade', async () => {
+  const [a, , c] = await kortet();
+  const d = await nyttKlipp();
+  // Kortet har inget förval, och två nya klipp.
+  await nyFlik().valj(await visat(a), 'bortvald');
+  const nytt = { val: 'bortvald', listans: null, valt: false, granskning: 'ny' };
+  const skarmen = [await visat(c, nytt), await visat(d, nytt)] as const;
+  await nyFlik().granska(skarmen[1], 'godkand', skarmen);
+  const flik = nyFlik();
+  await flik.granska(skarmen[0], 'godkand', skarmen);
+  assert.deepEqual([flik.lage().sist?.hande, await valen(c, d)], [KROCK, [null, 'forval']]);
+  // Sidan läses om, och då syns förvalet.
+  await flik.granska(skarmen[0], 'godkand', [skarmen[0], await visat(d)]);
+  assert.deepEqual([flik.lage().sist, await valen(c, d)], [null, ['variant', 'forval']]);
+});
+
 // Granskningen av ett filmklipp ---------------------------------------------------------------------------------------
 
 async function nyFilmdealer(): Promise<string> {

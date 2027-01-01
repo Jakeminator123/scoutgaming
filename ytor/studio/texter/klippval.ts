@@ -16,7 +16,7 @@ const lagen: Readonly<Record<Klipplage, string>> = {
 const val: Readonly<Record<Klippval, string>> = { forval: 'Förval', variant: 'Variant', bortvald: 'Välj bort' };
 
 const fel: Readonly<Record<Valfel, string>> = {
-  krock: 'Klippet ändrades på ett annat ställe, så det här valet sparades inte. Här står det som gäller nu.',
+  krock: 'Något av klippen ändrades på ett annat ställe, så inget sparades. Här står det som gäller nu.',
   borta: 'Klippet finns inte längre. Inget är ändrat.',
   raderas: 'Personen bakom dealern raderas, så klippen går inte att ändra.',
   utloggad: 'Du är utloggad, och inget är ändrat. Ladda om sidan och logga in igen.',

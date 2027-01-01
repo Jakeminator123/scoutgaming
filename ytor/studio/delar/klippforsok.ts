@@ -30,7 +30,7 @@ export const farUnderkannas = ({ klipp, granskning }: Klipprad): boolean => klip
 export const arOfardigt = (rad: Klipprad): boolean =>
   rad.klipp.slag === 'rorelse' && rad.listans === null && rad.fil === null && ['forval', 'variant'].includes(klipplaget(rad));
 
-/** krock: raden har ändrats sedan den visades. oklart: servern svarade inte rätt. utan_svar: inget kom fram. I båda kan valet vara sparat. */
+/** krock: raden, eller kortets förval, har ändrats sedan den visades. oklart: servern svarade inte rätt. utan_svar: inget kom fram. I båda kan valet vara sparat. */
 export type Valfel = 'krock' | 'borta' | 'raderas' | 'utloggad' | 'nekad' | 'oklart' | 'utan_svar' | 'gick_inte';
 /** Det som hände sist. `halvvags`: Ångra tog tillbaka en del av valet och sedan stannade det. */
 export type Valhandelse =
@@ -112,11 +112,11 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch }: { hamta?: 
     return !(hande && 'fel' in hande && hande.fel === 'utan_svar');
   };
 
-  const valj = async (rad: Klipprad, val: Klippval): Promise<boolean> => {
+  const valj = async (rad: Klipprad, val: Klippval, mer: { readonly baraLedigt?: true } = {}): Promise<boolean> => {
     if (rad.valt && rad.val === val) return false;
     const klipp = klippnyckeln(rad);
     return ettForsok(klipp, async () => {
-      const svar = await spara({ slag: 'val', dealerId, klipp: rad.klipp, val, revision: rad.revision });
+      const svar = await spara({ slag: 'val', dealerId, klipp: rad.klipp, val, revision: rad.revision, ...mer });
       if (svar.ok) {
         if (svar.data.utfall === 'sparat') {
           const begaran = tillbaka(dealerId, svar.data.andrade, rad);
@@ -136,16 +136,17 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch }: { hamta?: 
       lyssnare.add(vid);
       return () => lyssnare.delete(vid);
     },
-    valj,
+    valj: (rad: Klipprad, val: Klippval): Promise<boolean> => valj(rad, val),
     /**
      * Godkänn eller Underkänn. Ett filmklipp granskas för sig och får sitt val efteråt. En dockas rörelse har ingen egen granskning:
      * godkänd blir den förval på ett kort utan förval och annars variant, och underkänd blir den bortvald. `pa` är kortets klipp.
+     * Har kortet fått ett förval sedan det visades är det en krock: Godkänn byter aldrig förval.
      */
     granska: async (rad: Klipprad, svar: Granskningsbegaran['svar'], pa: readonly Klipprad[]): Promise<boolean> => {
       const { klipp, granskning: sag } = rad;
       if (klipp.slag === 'rorelse') {
         if (svar === 'underkand') return valj(rad, 'bortvald');
-        return valj(rad, pa.some((en) => en.val === 'forval') ? 'variant' : 'forval');
+        return pa.some((en) => en.val === 'forval') ? valj(rad, 'variant') : valj(rad, 'forval', { baraLedigt: true });
       }
       if (sag === svar) return false;
       return ettForsok(klippnyckeln(rad), async () => {
