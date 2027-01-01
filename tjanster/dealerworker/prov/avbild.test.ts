@@ -1,10 +1,10 @@
-// Reglerna för Dockerfile och Dockerfile.dockerignore, utan docker. Avbilden själv byggs och startas av jobbet dealerworker i
-// CI, med avbild.ts.
+// Reglerna för Dockerfile och Dockerfile.dockerignore, utan docker. Låsfilerna prövas av python/prov/lasfiler.test.ts. Avbilden
+// själv byggs och startas av jobbet dealerworker i CI, med avbild.ts.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { arProv, DEALERWORKERN, DOCKERFIL, instruktioner, kopieradeMappar, ROT, ROTFILER } from './avbild.ts';
+import { arProv, BLENDER, DEALERWORKERN, DOCKERFIL, instruktioner, kopieradeMappar, PYTHONMILJOER, ROT, ROTFILER } from './avbild.ts';
 
 const las = (fil: string): string => readFileSync(join(ROT, fil), 'utf8');
 type Paket = { name: string; engines?: { node: string }; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
@@ -27,17 +27,32 @@ const DOCKERFILEN = las(DOCKERFIL);
 const RADER = instruktioner(DOCKERFILEN);
 
 const INSTALLERA = `RUN npm ci --workspace=${lasPaket(DEALERWORKERN).name} --omit=dev --ignore-scripts --no-audit --no-fund --cache=/tmp/npm && rm -rf /tmp/npm`;
-const FFMPEG = [
+const DEBIAN = [
   'RUN rm -f /etc/apt/sources.list.d/*',
   "echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg check-valid-until=no] http://snapshot.debian.org/archive/debian/<datum> trixie main' > /etc/apt/sources.list",
   'apt-get update -o Acquire::Retries=5',
-  'apt-get install -y --no-install-recommends -o Acquire::Retries=5 ffmpeg=<version>',
+  'apt-get install -y --no-install-recommends -o Acquire::Retries=5 ffmpeg=<version> python3.13-venv=<version> ca-certificates curl xz-utils libegl1 libgl1 libgles2 libglib2.0-0t64 libsm6 libx11-6 libxext6 libxfixes3 libxi6 libxkbcommon0 libxrender1',
   'rm -rf /var/lib/apt/lists/*',
 ].join(' && ');
+/** Hämtas, prövas och packas upp i samma RUN. Kedjan kräver serien 5.3, så bara det sista talet får bytas utan att raden här ändras. */
+const HAMTA_BLENDER = [
+  "RUN curl --silent --show-error --fail --location --proto '=https' --retry 5 --retry-all-errors --output /tmp/blender.tar.xz https://download.blender.org/release/Blender5.3/blender-<version>-linux-x64.tar.xz",
+  "echo '<summa>  /tmp/blender.tar.xz' | sha256sum --check --strict",
+  `mkdir ${dirname(BLENDER)}`,
+  `tar --extract --xz --file /tmp/blender.tar.xz --directory ${dirname(BLENDER)} --strip-components=1 --no-same-owner`,
+  'rm /tmp/blender.tar.xz',
+].join(' && ');
+const lasfil = (miljo: string): string => `${DEALERWORKERN}/python/${miljo}.txt`;
+const PYTHON = [
+  `COPY ${PYTHONMILJOER.map(lasfil).join(' ')} /opt/python/`,
+  `RUN set -e; for miljo in ${PYTHONMILJOER.join(' ')}; do python3.13 -m venv /opt/python/$miljo; /opt/python/$miljo/bin/python -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: --require-hashes --requirement /opt/python/$miljo.txt; done`,
+];
 /** Instruktionerna som de ska vara, i ordning. En ändring i Dockerfile skrivs här också. */
 const vantade = (paket: readonly string[]): string[] => [
   `FROM node:${NODE}-trixie-slim@sha256:<summa>`,
-  FFMPEG,
+  DEBIAN,
+  HAMTA_BLENDER,
+  ...PYTHON,
   'WORKDIR /app',
   `COPY ${ROTFILER.join(' ')} ./`,
   ...paket.map((mapp) => `COPY ${mapp}/package.json ${mapp}/`),
@@ -49,10 +64,13 @@ const vantade = (paket: readonly string[]): string[] => [
   `WORKDIR /app/${DEALERWORKERN}`,
   'CMD ["node", "start.ts"]',
 ];
-/** Summan, FFmpegs version och arkivets datum går inte att räkna ut. De ska finnas, hela och i rätt form. */
+/** Summorna, versionerna och arkivets datum går inte att räkna ut. De ska finnas, hela och i rätt form. */
 const utanLasen = (rad: string): string => rad
   .replace(/^(FROM \S+)@sha256:[\da-f]{64}$/, '$1@sha256:<summa>')
   .replace(/ ffmpeg=\d+:\d+(?:\.\d+)+-[\w.+~]+ /, ' ffmpeg=<version> ')
+  .replace(/ python3\.13-venv=3\.13\.\d+-[\w.+~]+ /, ' python3.13-venv=<version> ')
+  .replace(/\/blender-5\.3\.\d+-linux-x64\.tar\.xz /, '/blender-<version>-linux-x64.tar.xz ')
+  .replace(/ echo '[\da-f]{64} {2}\/tmp\/blender/, " echo '<summa>  /tmp/blender")
   .replace(/\/archive\/debian\/\d{8}T\d{6}Z /, '/archive/debian/<datum> ');
 
 /** Felen i Dockerfile, ett per paket eller rad. */
@@ -97,26 +115,71 @@ test('paketen är precis de som package.json drar in, och felet säger vilka tv�
   for (const rad of ['COPY ytor/webb ytor/webb', 'COPY grund/planbok grund/planbok', 'COPY prov/databas prov/databas']) assert.deepEqual(fel(med(sist, sist, rad)), [`raden hör inte dit: ${rad}`]);
 });
 
-test('Node är versionen i engines, låst med sitt avtryck, och FFmpeg är låst till version och datum', () => {
+/** Varje ändring av raden fälls: den rätta raden saknas, och den ändrade hör inte dit. */
+function fallerVarForSig(rad: string, andringar: readonly (readonly [del: RegExp | string, till: string])[]): void {
+  for (const [del, till] of andringar) {
+    const andrad = rad.replace(del, () => till);
+    assert.notEqual(andrad, rad, String(del));
+    assert.equal(fel(med(rad, andrad)).length, 2, andrad);
+  }
+}
+
+test('Node är versionen i engines, låst med sitt avtryck, och FFmpeg och Python är låsta till version och datum', () => {
   assert.match(NODE, /^\d+\.\d+\.\d+$/);
   const fran = raden('FROM ');
   for (const till of [fran.replace(NODE, '24.0.0'), fran.split('@')[0]!, `${fran.split('@')[0]}@sha256:kort`, fran.replace('-trixie-slim', ''), fran.replace('trixie', 'bookworm')]) {
     assert.equal(fel(med(fran, till)).length, 2, till);
   }
-  const ffmpeg = raden('RUN rm -f /etc/apt/');
-  for (const [lasningen, utan] of [
+  fallerVarForSig(raden('RUN rm -f /etc/apt/'), [
     [/ffmpeg=\S+/, 'ffmpeg'],
     [/ffmpeg=\S+/, 'ffmpeg=7:*'],
+    [/python3\.13-venv=\S+/, 'python3.13-venv'],
+    [/python3\.13-venv=\S+/, 'python3-venv=3.13.5-1'],
     [/\/archive\/debian\/\S+/, '/debian'],
     [/\/archive\/debian\/\S+/, '/archive/debian/20261225'],
     [/signed-by=\S+/, 'trusted=yes'],
     [/rm -f \S+ && /, ''],
     [/ffmpeg=/, 'python3 ffmpeg='],
-  ] as const) {
-    const till = ffmpeg.replace(lasningen, utan);
-    assert.notEqual(till, ffmpeg);
-    assert.equal(fel(med(ffmpeg, till)).length, 2, till);
-  }
+    [' libegl1 ', ' '],
+  ]);
+});
+
+test('Blender hämtas ur den officiella källan, och avtrycket prövas innan något packas upp', () => {
+  const blender = raden('RUN curl ');
+  const prova = / && echo '[^']+' \| sha256sum --check --strict/;
+  fallerVarForSig(blender, [
+    // Utan avtryck, eller med ett som inte är helt.
+    [prova, ''],
+    [/[\da-f]{64}/, 'dacb8264'],
+    [/echo '[^']+'/, 'curl https://download.blender.org/release/Blender5.3/blender-5.3.0.sha256'],
+    // Avtrycket finns men prövas inte, eller utan att bygget stannar.
+    [' | sha256sum --check --strict', ''],
+    [' --strict', ''],
+    ['--check --strict &&', '--check --strict;'],
+    // Över http, också efter en omdirigering, eller från en annan värd.
+    ['https://', 'http://'],
+    [" --proto '=https'", ''],
+    ['download.blender.org', 'download.example.test'],
+    ['download.blender.org', 'download.blender.org.example.test'],
+    // Kedjan kräver 5.3.
+    [/Blender5\.3\/blender-5\.3\.\d+/, 'Blender5.4/blender-5.4.0'],
+    [/blender-5\.3\.\d+/, 'blender-5.4.0'],
+    [' --no-same-owner', ''],
+  ]);
+  assert.ok(blender.search(prova) < blender.indexOf(' && tar '));
+});
+
+test('Python installeras bara ur låsfilerna: avtryck krävs, inget byggs ur källkod, och ett fel i den första miljön stoppar', () => {
+  fallerVarForSig(raden('RUN set -e; for miljo in '), [
+    [' --require-hashes', ''],
+    [' --only-binary=:all:', ''],
+    [' --requirement ', ' --extra-index-url https://example.test/simple --requirement '],
+    [/ --requirement [^;]+/, ' numpy'],
+    [/$/, ' && /opt/python/rigg/bin/python -m pip install numpy'],
+    ['set -e; ', ''],
+    [' rigg;', ';'],
+  ]);
+  for (const miljo of PYTHONMILJOER) assert.equal(fel(med(PYTHON[0]!, PYTHON[0]!.replace(`${lasfil(miljo)} `, ''))).length, 2, miljo);
 });
 
 test('processen kör som node, och inget i filen öppnar en port, tar ett byggargument eller kopierar in hela repot', () => {
