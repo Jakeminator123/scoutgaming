@@ -103,7 +103,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 
 ## Steg 3, Rörelser
 
-Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Bara läsning, utan rutt. Kartan visar rörelserna som alla dealrar delar, aldrig en dealers egna klipp.
+Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. Bara läsning, utan rutt. Kartan visar rörelserna som alla dealrar delar, aldrig en dealers egna klipp.
 
 | Fil i `app/(studion)/3-rorelser/` | Innehåll |
 |---|---|
@@ -114,6 +114,9 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `rundan.tsx`, `filtren.tsx` | Summan och en knapp per stadium. *Det som krävs* eller *Allt*, nivån, och *Bara det som saknas* |
 | `rutnat.tsx`, `rutrad.tsx`, `ruta.tsx` | Tabellen plats gånger kort eller hand, rutorna utanför den, och själva rutan |
 | `utan-ruta.tsx` | Filmerna som ingen har tolkat, hopfällda |
+| `grannar.ts` | Rundans ordning, och klippet före och efter en väg. Ren kod |
+| `leden.ts` | Filens namn, korten som ligger och läggs, och var en följd delas. Ren kod |
+| `spelruta.tsx`, `dockscen.ts` | *Spela* och *Spela med grannarna*. `dockscen.ts` hämtar 3D-koden, bordet, dockan och rörelserna, utan React |
 | `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen` och `tagningen` har var sin fil |
 
 - **Det som krävs kommer ur kontraktet,** `HANDLINGAR` i `spel/blackjack`, aldrig ur listan. Annars syns inget hål.
@@ -122,6 +125,13 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Rutnätet är ett enda stopp för Tab:** rutan man stod på senast, annars den valda, annars den första. Pilarna, Home och End flyttar, och Enter väljer.
 - **Under 1 024 px** ligger klippkortet under kartan. Fokus går dit vid ett val, och *Till kartan* går tillbaka till rutan. Tabellen rullar i sin egen ram.
 - **Klickprovet läser** `data-ruta`, `data-lage`, `data-stadium`, `data-finns`, `data-av`, `data-summan` och `data-vald`.
+- **Rundans ordning är inte rutnätets.** Dealern ger kort 1 till varje plats och sig själv, sedan kort 2. `ORDNINGEN` i `grannar.ts` har en rad per handling, och en ny handling utan rad fälls av typkontrollen.
+- **Grannen** är närmaste klipp som finns i urvalet, så hål hoppas över. Den spelas på vägen som möter det valda, annars på sin första. *Dra kort* och vägen hem är bara grannar till ett klipp som börjar eller slutar mitt i samma kort.
+- **Filens namn** räknas ur rutan och vägen: `ge-kort.p2.h1.k3.A2.3-A2.3`. Avtryck och nycklar når aldrig sidan.
+- **Möts två klipp inte** delas följden i `delaDarDeInteMots`, med samma regel som dockspelaren, som annars kastar.
+- **Korten är sidans.** Valörerna är påhittade och lika varje gång, ur `spelplan.ts`, och dealerns andra kort är dolt tills det vänds.
+- **Inget 3D hämtas före första trycket,** och ett fel stannar i rutan. Kartan läser aldrig om det gick att spela. En rörelse får ta 15 sekunder och 3D-koden 30, sedan säger rutan vad som inte gick.
+- **Bilden och raden hör till klippet man tryckte på.** Väljer man något annat döljs de, men ytan är kvar i sidan, så att scenen inte byggs om.
 - **En ny del i klippkortet** är en egen fil och en rad i `hogerruta.tsx`. Orden står i `texter/kartan.ts`.
 
 ## Steg 4, Grå studio
@@ -242,13 +252,14 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 | `PUBLIK_ADRESS` | Webbens adress, exakt som i webben | Varje sida säger *Något gick fel* |
 | `STUDIO_DATABAS_URL` | Databasen, med rollen `studio`. En annan roll nekas | Den som är utloggad går till inloggningen. En inloggad får *Något gick fel* |
 
-Tre till är valfria och gäller bara steg 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
+Fyra till är valfria och gäller bara steg 3 och 4. De läses i `filer.ts`, och ett trasigt värde räknas som tomt:
 
 | Namn | Till | Om det saknas |
 |---|---|---|
-| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 4 släpper fram den | Bara filer på den egna adressen går att hämta |
-| `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | *Bordet går inte att visa här än* |
+| `FILVARD` | Det publika lagrets värd, utan `https://`. Säkerhetsregeln för steg 3 och 4 släpper fram den | Bara filer på den egna adressen går att hämta |
+| `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | Steg 4: *Bordet går inte att visa här än*. Steg 3: *Dockan går inte att visa här än* |
 | `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
+| `DOCKFILER` | Bara steg 3: början på adressen till `docka.glb` och de bakade rörelserna, bara på den egna adressen, till exempel `/lokala-filer/docka/`. Filens namn läggs till | *Dockan går inte att visa här än*. Kartan fungerar ändå |
 
 Tre gäller filerna. De har inget förval, och ett trasigt värde räknas som tomt:
 

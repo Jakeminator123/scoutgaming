@@ -19,6 +19,7 @@ import { KARTSTEGET, provaKartan, provaKartansGrans } from './kartan.ts';
 import { brister } from './lobbyn.ts';
 import { INPUTSTEGET, provaPersonerna } from './personerna.ts';
 import { provaRaderingen } from './raderingen.ts';
+import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 
 /** Egna portar, så att de två andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4540, 4545, 4550, 4555, 4560];
@@ -409,6 +410,14 @@ test('steg 3: summan är stadiernas, en ruta väljs med bara tangentbordet, ett 
   await provaKartan(sida, adress);
   await provaKartansGrans(oppna, await kakaFor(bolagets.namn, bolagets.losenord));
   assert.deepEqual(riktiga(fel), []);
+});
+
+test('steg 3: det valda klippet och dess grannar spelas med dockan, inget hämtas före trycket, och en rörelse som saknas stör inte kartan', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaSpelaPaKartan(sida, adress, () => riktiga(fel));
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

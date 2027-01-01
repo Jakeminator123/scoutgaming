@@ -93,6 +93,19 @@ export const kartan = {
   bilder: (forsta: number, sista: number) => `Bild ${forsta} till ${sista}`,
   halet: { saknas: 'Saknas', bortvald: 'Bortvald' },
   skal,
+
+  // Överst i klippkortet: spela klippet med dockan. Namnen är rutornas, ur rutnamn.
+  spela: 'Spela',
+  spelaMedGrannarna: 'Spela med grannarna',
+  scenen: 'Dockan vid bordet',
+  hamtar: 'Hämtar dockan',
+  spelar: (namn: readonly string[]) => `Spelar: ${namn.join(', ')}`,
+  spelat: (namn: readonly string[]) => `Klart: ${namn.join(', ')}`,
+  rorelseSaknas: (namn: readonly string[]) => (namn.length === 1 ? `Rörelsen gick inte att hämta: ${namn[0]}` : `Rörelserna gick inte att hämta: ${namn.join(', ')}`),
+  utanDocka: 'Dockan gick inte att hämta. Bordet och korten visas ändå.',
+  gickInte: 'Det gick inte att visa bordet.',
+  dockanInteHar: 'Dockan går inte att visa här än.',
+  forsokIgen: 'Försök igen',
 } as const;
 
 /** Rutans namn, till exempel "Kort 3 till plats 2, hand 2". Hand 1 skrivs inte ut. Kontraktet kräver kortets nummer där det står. */
