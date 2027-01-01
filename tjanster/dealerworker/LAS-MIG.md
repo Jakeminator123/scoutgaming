@@ -200,7 +200,7 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Saknas spår eller rader sparas inget,** varken version eller fil. Jobbet får felet `lagring` och görs om. Allt läses och bakas före den första filen. Ett nej om filen, och `handstorlek`, svaras innan spåren läses.
 - **Att raderna finns** syns på listans fil (`LISTANS_FIL`), för `laggInRader` sparar den i samma transaktion som raderna. Saknas bara någon av dem faller jobbet först när provet ska sparas. Också då är felet `lagring`, och ingen version sparas.
 - **Provet sparas i samma transaktion som versionen,** med ett enda anrop till `laggTillBakad`. Har versionen redan fler rörelser följer de med. En version som redan är underkänd, och en dealer ur bruk, får inget prov, men versionen är svaret ändå. Filerna är privata och bär personens märke.
-- **Rör sig inte ögonen eller munnen bakas inget.** Dockan får sin version men går inte att godkänna.
+- **Rör sig inte ögonen eller munnen bakas inget.** Dockan får sin version men går inte att godkänna, och `baka-rorelser` nekar den innan något är sparat.
 - **Klarar dockan inte en av rörelserna** är svaret `ror-sig-inte`, och inget sparas. Dit räknas bara en hand som går under filten och inte går att lyfta. Varje annat fel i bakningen, till exempel i ett spår, fäller jobbet med `okant`. Då går samma fil att skicka igen när felet är rättat.
 
 ## Rörelserna görs klara
@@ -221,7 +221,7 @@ Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften 
 - **Spåren** läses ur mappen i `DEALERWORKER_RORELSEPAKET`, hela paketet en gång, eller ur det privata lagret, en rörelses klipp i taget. Saknas mappen eller har paketet fel form blir det `underlag`.
 - **En rörelse som inte går att göra stoppar inte de andra,** till exempel när handen går under filten eller ett av dess klipp saknas i lagret. Den räknas i `gickInte`. Går ingen av dem blir det `underlag`. Svarar inte lagret görs jobbet om.
 - **Framsteget är** `{ steg, tal }`: `bakar` med `klara` och `alla`, och sist `klar` som också har `gickInte`. Det som var klart från början räknas i `klara`.
-- **Koderna:** `underlag` är också en docka utan tung fil, en underkänd version och en dealer som är tagen ur bruk. `samtycke` är ett ja som saknas eller en stängd grind. `okant` är en uppgift med fel form eller en rörelse utanför listan.
+- **Koderna:** `underlag` är också en docka utan tung fil, en docka vars ögon eller mun inte rör sig, en underkänd version och en dealer som är tagen ur bruk. `samtycke` är ett ja som saknas eller en stängd grind. `okant` är en uppgift med fel form eller en rörelse utanför listan.
 - Filerna är privata, av slaget `rorelser`, och bär personens märke.
 
 ## Containern
