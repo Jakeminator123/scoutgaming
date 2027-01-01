@@ -9,7 +9,7 @@ import { borjaRadera, korRadering, raderingsfoljd, skapaPerson, taDealerlas, taP
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, NU } from '@scout/prov-fixtur';
 import {
-  ANNAN_DOCKA, DOCKA, egen, film, FILMDEALER, gor, INAKTUELL, KEDJAN, kortet, laggIn, nyttId, paketets, rader, SAKNAS, skrivDirektiv, valen, valj, type Varld, varld,
+  andrade, ANNAN_DOCKA, aterstall, DOCKA, egen, film, FILMDEALER, gor, INAKTUELL, KEDJAN, kortet, laggIn, nyttId, paketets, rader, SAKNAS, skrivDirektiv, valen, valj, type Varld, varld,
 } from './klippval-hjalp.ts';
 
 const PERSON = { id: nyttId(121), namn: 'Provfigur Gamma' };
@@ -95,11 +95,13 @@ test('från att raderingen har börjat skrivs inget om personens dealrar, och ef
   await valj(v, { klipp, revision: null, val: 'variant', slutord: 'provfigur-gamma', beskrivning: text, stamning: PERSON.namn });
   await skrivDirektiv(v, { kort: kortet(KEDJAN), beskrivning: text, stamning: PERSON.namn });
   await valj(v, { klipp: vinken, dealerId: ANNAN_DOCKA, revision: null, val: 'forval', beskrivning: 'Grannens' });
+  const falten = { hurOfta: null, slutord: null, styrs: false, beskrivning: text, stamning: null };
 
   const nekas = async (kod: Personfelkod): Promise<void> => {
     const fore = await rader(v.admin);
     for (const val of ['forval', 'bortvald', null] as const) await assert.rejects(valj(v, { klipp, revision: 1, val, beskrivning: text }), personFel(kod), String(val));
     await assert.rejects(valj(v, { klipp: annat, revision: null, val: 'bortvald', beskrivning: text }), personFel(kod), 'ny rad');
+    await assert.rejects(aterstall(v, [{ klipp, revision: 1, kort: kortet(KEDJAN), val: 'bortvald', ...falten }]), personFel(kod), 'Ångra');
     await assert.rejects(skrivDirektiv(v, { kort: kortet(KEDJAN), revision: 1, beskrivning: 'Något annat' }), personFel(kod), 'direktivet');
     await assert.rejects(skrivDirektiv(v, { kort: { ...kortet(KEDJAN), handling: PERSON.namn }, beskrivning: text }), personFel(kod), 'ett nytt direktiv');
     assert.deepEqual(await rader(v.admin), fore, kod);
@@ -122,6 +124,18 @@ test('från att raderingen har börjat skrivs inget om personens dealrar, och ef
   assert.equal(kvar.length, 3);
   assert.ok(!kvar.some((rad) => /gamma/i.test(rad)), 'en text om personen är kvar');
   assert.ok(kvar.some((rad) => rad.includes('Grannens')));
+});
+
+test('två som flyttar till samma tomma kort samtidigt ger ett förval och en krock', async (t) => {
+  const v = await start(t);
+  const vinka = { ...KEDJAN, handling: 'vinka' };
+  const klippen = [await egen(v, 201, vinka), await egen(v, 202, vinka)];
+  const svaren = await Promise.allSettled(klippen.map((klipp) => valj(v, { klipp, revision: null, kort: kortet(KEDJAN), val: 'forval', visatForval: null })));
+  const [nekade, sparade] = [svaren.filter((svar) => svar.status === 'rejected'), svaren.filter((svar) => svar.status === 'fulfilled')];
+  assert.deepEqual([nekade.length, sparade.length], [1, 1]);
+  assert.ok(INAKTUELL(nekade[0]!.reason));
+  const [andrad] = andrade(sparade[0]!.value);
+  assert.deepEqual(await valen(v), { [andrad!.efter.klipp.id]: 'forval' });
 });
 
 test('får dealern sin person medan skrivningen väntar blir svaret inaktuell, och nästa försök går', async (t) => {

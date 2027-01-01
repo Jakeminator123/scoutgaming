@@ -116,6 +116,12 @@ export type Valrad = Valfalt & {
   readonly revision: number;
 };
 
+/** Förvalet som skärmen visade på ett kort. `revision` är radens, och null när klippet inte har någon rad: då är förvalet listans. */
+export type Visatforval = { readonly klipp: Klippref; readonly revision: number | null };
+
+/** En rad som ska bli som den var, med alla fält utskrivna. `revision` är den som raden fick av trycket. */
+export type Aterstalld = Valfalt & { readonly klipp: Klippref; readonly revision: number; readonly kort: Klippkort; readonly val: Klippval };
+
 /** Ägarens direktiv för ett kort hos en dealer. Det står kvar när klippen byts. */
 export type Kortrad = {
   readonly kort: Klippkort;
@@ -152,6 +158,11 @@ export type Kartklipp = {
   readonly rad: Valrad | null;
   /** Låses vid nästa Lägg ut. */
   readonly foljerMed: boolean;
+  /**
+   * Falskt när servern nekar förval och variant på varje kort: raden är tillbakadragen eller raderad, källan är utbytt eller
+   * filmklippet är underkänt. Ett sådant klipp ska inte lysa upp något kort.
+   */
+  readonly garAttValja: boolean;
 };
 
 /** Varför dealerns val inte går att låsa, ett kort i taget. `vag` står med när uppgiften har klipp på en annan väg: då gäller bristen bara den. */

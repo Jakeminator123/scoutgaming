@@ -39,6 +39,13 @@ const egetKort = ({ handling, mal, fran, till }: Klippuppgift): Klippkort => ({ 
 const kortnyckel = ({ handling, mal, fran, till }: Klippkort): string =>
   vagen({ handling, mal, fran: { namn: fran, version: '' }, till: { namn: till, version: '' } });
 
+/**
+ * Går klippet att välja med den här raden? `avtryck` är källans i dag. Inte när raden är tillbakadragen eller raderad, eller när
+ * källan är utbytt. En rad som vilar går bra: valet väcker den. Kartan och `sparaKlippval` räknar med samma funktion.
+ */
+export const radenGarAttValja = (avtryck: string | null, rad: Valrad | null): boolean =>
+  avtryck !== null && (rad === null || (rad.lage === 'kvar' && rad.avtryck === avtryck));
+
 /** Filmerna i en kedja står inte i databasen, så hela klippet blir en enda bit. */
 function raden(
   { klipp, uppgift, avtryck, niva, listans }: Urvalsklipp,
@@ -86,8 +93,9 @@ export function urvalet(underlag: readonly Urvalsklipp[], dealerns: Dealernsval)
     (val === 'bortvald' || !kort ? [] : [raden(ett, { kort, val, egen, direktiv: direktiven.get(nyckel!) })]));
   const fyllda = new Set(rader.map(vagen));
   return {
-    klipp: gallande.map(({ ett: { klipp, uppgift, granskning, listans }, rad, kort, val }) =>
-      ({ klipp, uppgift, kort, granskning, val, listans: listans?.val ?? null, rad, foljerMed: val !== 'bortvald' })),
+    klipp: gallande.map(({ ett: { klipp, uppgift, avtryck, granskning, listans }, rad, kort, val }) => ({
+      klipp, uppgift, kort, granskning, val, listans: listans?.val ?? null, rad, foljerMed: val !== 'bortvald', garAttValja: radenGarAttValja(avtryck, rad),
+    })),
     rader,
     tomma: underlag.flatMap((ett) => (!ett.listans || ett.listans.val === 'bortvald' || fyllda.has(vagen(ett.uppgift)) ? []
       : [raden(ett, { kort: egetKort(ett.uppgift), val: ett.listans.val, egen: null, direktiv: undefined })])),

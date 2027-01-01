@@ -54,6 +54,8 @@ const FEL_FOR_KOD: Readonly<Record<string, Valfel>> = {
   inaktuell: 'krock', saknas: 'borta', person_raderas: 'raderas', raderad: 'raderas', ej_inloggad: 'utloggad', nekad: 'nekad',
 };
 
+/** Skärmen visar inget förval på kortet. Har det fått ett blir svaret en krock. */
+const UTAN_FORVAL = { visatForval: null } as const;
 const INAKTUELL = { ok: false, kod: 'inaktuell', tappat: false } as const;
 
 export const klippnyckeln = ({ klipp }: Pick<Klipprad, 'klipp'>): string =>
@@ -61,19 +63,20 @@ export const klippnyckeln = ({ klipp }: Pick<Klipprad, 'klipp'>): string =>
 
 /**
  * En begäran per ändrad rad, i svarets ordning. Revisionen är den som raden fick, så en rad som någon annan har ändrat sedan dess
- * skrivs inte över. Ett annat klipp som har blivit förval sedan dess syns inte i revisionen, och därför tas bara en ledig plats.
- * `visad` är raden som den var före trycket.
+ * skrivs inte över. Ett annat klipp som har blivit förval sedan dess syns inte i revisionen. Därför säger raden som blir förval igen
+ * att kortet inte har något. `visad` är raden som den var före trycket.
  *
  * Null när klippet inte hade något val förut: servern kan inte göra det nytt igen, bara bortvalt. De tre valen på raden räcker då.
  */
 function tillbaka(dealerId: string, andrade: readonly Andrad<Valrad>[], visad: Klipprad): readonly Klippvalsbegaran[] | null {
   if (!visad.valt && andrade.some(({ fore }) => !fore)) return null;
   return andrade.map(({ fore, efter: { klipp, revision } }): Klippvalsbegaran => {
-    const raden = { slag: 'val', dealerId, klipp, revision, baraLedigt: true } as const;
-    // Raden fanns inte förut. Valet som gällde är inte alltid listans: har dealern ett eget förval på kortet är listans variant.
-    if (!fore) return { ...raden, val: visad.val };
-    const { val, hurOfta, slutord, styrs, beskrivning, stamning } = fore;
-    return { ...raden, val, hurOfta, slutord, styrs, beskrivning, stamning };
+    // Fanns raden inte förut är valet som gällde inte alltid listans: har dealern ett eget förval på kortet är listans variant.
+    const val = fore ? fore.val : visad.val;
+    const raden = { slag: 'val', dealerId, klipp, revision, val, ...(val === 'forval' && UTAN_FORVAL) } as const;
+    if (!fore) return raden;
+    const { hurOfta, slutord, styrs, beskrivning, stamning } = fore;
+    return { ...raden, hurOfta, slutord, styrs, beskrivning, stamning };
   });
 }
 
@@ -114,7 +117,7 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch }: { hamta?: 
     return !(hande && 'fel' in hande && hande.fel === 'utan_svar');
   };
 
-  const valj = async (rad: Klipprad, val: Klippval, mer: { readonly baraLedigt?: true } = {}): Promise<boolean> => {
+  const valj = async (rad: Klipprad, val: Klippval, mer: Partial<typeof UTAN_FORVAL> = {}): Promise<boolean> => {
     if (rad.valt && rad.val === val) return false;
     const klipp = klippnyckeln(rad);
     return ettForsok(klipp, async () => {
@@ -148,7 +151,7 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch }: { hamta?: 
       const { klipp, granskning: sag } = rad;
       if (klipp.slag === 'rorelse') {
         if (svar === 'underkand') return valj(rad, 'bortvald');
-        return pa.some((en) => en.val === 'forval') ? valj(rad, 'variant') : valj(rad, 'forval', { baraLedigt: true });
+        return pa.some((en) => en.val === 'forval') ? valj(rad, 'variant') : valj(rad, 'forval', UTAN_FORVAL);
       }
       if (sag === svar) return false;
       return ettForsok(klippnyckeln(rad), async () => {

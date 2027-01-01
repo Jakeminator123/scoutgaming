@@ -37,12 +37,12 @@ const uppgiften = (rad: Klipprad): Klippuppgift => somUppgift({
 });
 
 /**
- * Det som klippet är gjort för, filmfilens SHA-256 och om klippet är underkänt. Null när klippet saknas, hör till en annan
- * dealer eller har en beställning som gäller en annan dealer.
+ * Det som klippet är gjort för, filmfilens SHA-256, om klippet är underkänt och om det kan spelas: varken underkänt eller något som
+ * aldrig kan stå i versionen. Null när klippet saknas, hör till en annan dealer eller har en beställning som gäller en annan dealer.
  */
 export async function lasFilmuppgift(
   db: Las, { id, dealerId }: { readonly id: string; readonly dealerId: string },
-): Promise<{ readonly uppgift: Klippuppgift; readonly avtryck: string; readonly underkant: boolean } | null> {
+): Promise<{ readonly uppgift: Klippuppgift; readonly avtryck: string; readonly underkant: boolean; readonly kanSpelas: boolean } | null> {
   if (!UUID.test(id) || !UUID.test(dealerId)) return null;
   const { rows: [rad] } = await db.query<Klipprad & { sha256: string; underkant: boolean }>(
     `SELECT ${FALTEN}, f.sha256, c.review = 'rejected' AS underkant
@@ -50,7 +50,8 @@ export async function lasFilmuppgift(
     WHERE ${DEALERNS} AND c.id = $2`,
     [dealerId, id],
   );
-  return rad ? { avtryck: rad.sha256, uppgift: uppgiften(rad), underkant: rad.underkant } : null;
+  if (!rad) return null;
+  return { avtryck: rad.sha256, uppgift: uppgiften(rad), underkant: rad.underkant, kanSpelas: !rad.underkant && kanSta(rad, await lasUnderversionen(db, dealerId)) };
 }
 
 /** Filmdealrarna i bruk, efter namn. En docka och en pensionerad dealer är inte med. */
@@ -595,9 +596,22 @@ export async function granskaFilmklipp(tx: Tx, val: {
   return { utfall: 'sparat', granskning: svar };
 }
 
+type Underversion = Versionshuvud & { readonly version: number; readonly review: Filmklipp['granskning'] };
+/** Den senaste versionen som inte är underkänd. Dealerns val läggs över den. */
+async function lasUnderversionen(db: Las, dealerId: string): Promise<Underversion | null> {
+  const { rows: [version = null] } = await db.query<Underversion>(
+    `SELECT version, review, camera, table_shape, schedule_id, schedule_version FROM studio.film_dealer_versions
+    WHERE dealer_id = $1 AND review <> 'rejected' ORDER BY version DESC LIMIT 1`,
+    [dealerId],
+  );
+  return version;
+}
+/** Ett spärrat klipp, och ett för en annan kamera eller bordsform, kan aldrig stå i versionen. Det räknas som ett underkänt. */
+const kanSta = (rad: Klipprad, version: Underversion | null): boolean =>
+  rad.rights !== 'blocked' && (version === null || (rad.camera === version.camera && rad.table_shape === version.table_shape));
+
 type Underlag = {
-  /** Den senaste versionen som inte är underkänd. */
-  readonly version: (Versionshuvud & { readonly version: number; readonly review: Filmklipp['granskning'] }) | null;
+  readonly version: Underversion | null;
   readonly urval: Urval;
   /** Urvalet som det var i versionen, innan dealern valde något. */
   readonly forut: Urval;
@@ -614,11 +628,7 @@ type Underlag = {
  * egna rader, som aldrig tas bort. Annars hade en tömd text, eller ett förval som en gång fick vika, aldrig kunnat ändras tillbaka.
  */
 async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
-  const { rows: [version = null] } = await db.query<NonNullable<Underlag['version']>>(
-    `SELECT version, review, camera, table_shape, schedule_id, schedule_version FROM studio.film_dealer_versions
-    WHERE dealer_id = $1 AND review <> 'rejected' ORDER BY version DESC LIMIT 1`,
-    [dealerId],
-  );
+  const version = await lasUnderversionen(db, dealerId);
   const { rows } = await db.query<Klipprad & { id: string; review: Filmklipp['granskning']; sha256: string; choice: Klippval | null; granskat: boolean }>(
     `SELECT c.id, c.review, ${FALTEN}, f.sha256, k.choice, c.review = 'approved' OR EXISTS (
       SELECT FROM studio.film_dealer_clips g JOIN studio.film_dealer_versions v ON v.dealer_id = g.dealer_id AND v.version = g.dealer_version
@@ -629,12 +639,9 @@ async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
     WHERE ${DEALERNS} ORDER BY k.position NULLS LAST, c.id`,
     [dealerId, version?.version ?? null],
   );
-  // Ett spärrat klipp, och ett för en annan kamera eller bordsform, kan aldrig stå i versionen. Det räknas som ett underkänt.
-  const gar = (rad: Klipprad): boolean =>
-    rad.rights !== 'blocked' && (version === null || (rad.camera === version.camera && rad.table_shape === version.table_shape));
   const underlag = rows.map((rad): Urvalsklipp => ({
     klipp: { slag: 'film', id: rad.id }, uppgift: uppgiften(rad), avtryck: rad.sha256, niva: 1,
-    granskning: gar(rad) ? GRANSKNINGEN[rad.review] : 'underkand',
+    granskning: kanSta(rad, version) ? GRANSKNINGEN[rad.review] : 'underkand',
     listans: rad.choice === null ? null
       : { val: rad.choice === 'bortvald' ? 'bortvald' : 'forval', hurOfta: null, slutord: null, beskrivning: null, stamning: null, styrs: false, lugn: false },
   }));
@@ -645,7 +652,7 @@ async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
     karta: urval.klipp.flatMap((ett, nr) => {
       const rad = rows[nr]!;
       if (rad.rights === 'blocked' || (ett.rad && ett.rad.lage !== 'kvar')) return [];
-      return [{ ...ett, granskning: GRANSKNINGEN[rad.review], listans: rad.choice }];
+      return [{ ...ett, granskning: GRANSKNINGEN[rad.review], listans: rad.choice, garAttValja: ett.garAttValja && rad.review !== 'rejected' }];
     }),
   };
 }

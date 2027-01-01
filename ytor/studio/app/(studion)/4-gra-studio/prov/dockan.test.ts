@@ -76,7 +76,7 @@ function inlagt(handling: 'titta' | 'vand-kort', val: Klippval, till: string = h
   const { mal, fran, till: slut, rutor: antal } = STANDARD_1.find((rad) => rad.handling === handling && rad.val === 'forval')!;
   return {
     klipp: { slag: 'rorelse', id: handling, version: 1 }, kort: { handling: till, mal, fran: fran.namn, till: slut.namn }, granskning: 'godkand', val,
-    listans: 'forval', rad: null, foljerMed: true,
+    listans: 'forval', rad: null, foljerMed: true, garAttValja: true,
     uppgift: { slag: 'rorelse', handling, mal, fran, till: slut, rutor: antal, bilderPerSekund: 30, bordsform: 'provform', kamera: null, rattighet: 'cleared' },
   };
 }

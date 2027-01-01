@@ -47,6 +47,7 @@ test('utan egna val gäller listan, och ett nytt klipp följer inte med', () => 
   assert.deepEqual(lasta(urval), LISTANS);
   assert.deepEqual(urval.klipp.at(-1), {
     klipp: EGEN.klipp, uppgift: EGEN.uppgift, kort: kortet(EGEN), granskning: 'godkand', val: 'bortvald', listans: null, rad: null, foljerMed: false,
+    garAttValja: true,
   });
   assert.deepEqual(provaUrvalet(urval, TIDER), { brister: [], tomma: [] });
 });
@@ -91,6 +92,10 @@ test('en rad för en utbytt källa räknas inte, men väcker aldrig ett bortvalt
   const urval = valja([val(KORT, 'variant')], [], [VILA, TILL, utbytt, FRAN]);
   assert.equal(laget(urval).kort, 'forval');
   assert.deepEqual(brister(urval), []);
+  // Inget av klippen går att välja igen, inte heller utan rad. Ett som vilar gör det.
+  const gar = (valen: readonly Valrad[], pa: Urvalsklipp): boolean => valja(valen, [], [pa]).klipp[0]!.garAttValja;
+  assert.deepEqual([gar([val(EGEN, 'forval', gammal)], EGEN), gar([val(KORT, 'variant')], utbytt), gar([], utbytt)], [false, false, false]);
+  assert.deepEqual([gar([val(EGEN, 'forval', { lage: 'raderad' })], EGEN), gar([val(EGEN, 'forval', { vilande: true })], EGEN), gar([val(EGEN, 'bortvald')], EGEN)], [false, true, true]);
 });
 
 test('texterna är klippets egna, annars kortets, annars listans, och lugn är kortets', () => {

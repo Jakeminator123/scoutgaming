@@ -577,14 +577,14 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
-| `PUT /api/klippval`, med `Klippvalsbegaran` | `innehall.skriva` | Sparar ett av tre slag: `val`, `flytt` eller `direktiv`. Svaret bär raderna som de var och som de blev |
+| `PUT /api/klippval`, med `Klippvalsbegaran` | `innehall.skriva` | Sparar ett av fyra slag: `val`, `flytt`, `aterstall` eller `direktiv`. Svaret bär raderna som de var och som de blev |
 | `POST /api/klipp/[id]/granska`, med `Granskningsbegaran` | `innehall.skriva` | Ägarens ja eller nej till ett filmklipp. `sag` är det som stod på skärmen: har någon annan svarat något annat blir det `inaktuell`. Det som är utlagt ändras inte. En dockas rörelse har ingen egen granskning: där är valet ägarens ja |
 
 | Svar | När |
 |---|---|
 | 200 `sparat`, `oforandrat` | Raden är som begärt. `oforandrat` skrev inget |
 | 422 `passar_inte`, med `besked` | Klippet passar inte på kortet. `besked` säger varför, se `passar` i [rörelsescheman](../../innehall/rorelsescheman/LAS-MIG.md) |
-| 409 `inaktuell` | Raden har ändrats sedan den visades, eller så har begäran `baraLedigt` och ett annat förval spelas på kortet |
+| 409 `inaktuell` | Raden har ändrats sedan den visades, eller så är kortets förval ett annat än `visatForval`. Vid `aterstall` räcker det med en av raderna |
 | 409 `person_raderas`, `raderad` | Dealerns person är på väg bort eller borta |
 | 404 `saknas` | Dealern, klippet eller kortet finns inte, eller klippet är en annan dealers |
 | 422 `ogiltigt`, 400 `felformad` | Ett fält har fel form, saknas eller är okänt. Kroppen är inte ett JSON-objekt |
@@ -592,9 +592,11 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 - **Rutten växlar aldrig ett val.** Den tar emot det färdiga valet, så samma begäran igen är ofarlig. Skärmen växlar inte heller: samma val igen skickar inget, och *Ångra* tar tillbaka det senaste.
 - **Servern är facit.** Sidan läser om efter varje svar och visar det som är sparat, aldrig det som begärdes. Kommer inget svar alls läser den inte om: Next hade då bytt sidan mot webbläsarens felsida. En mening säger att raden kan vara gammal.
 - **Ångra finns bara när det finns något att gå tillbaka till.** Ett nytt klipp kan inte bli nytt igen, så efter *Godkänn* och *Underkänn* på det finns ingen *Ångra*. De tre valen och *Godkänn* ändrar det i stället.
-- **Ångra och Godkänn byter aldrig ett förval som någon annan har valt.** De skickar `baraLedigt`, och då är ett nyare förval en krock och står kvar. Ett *Ångra* som prövas igen efter ett tappat svar räknas som gjort när raden redan är som förut.
+- **Ångra och Godkänn byter aldrig ett förval som någon annan har valt.** När klippet ska bli förval skickar de `visatForval: null`, och då är ett nyare förval en krock och står kvar. Ett *Ångra* som prövas igen efter ett tappat svar räknas som gjort när raden redan är som förut.
+- **`visatForval` är förvalet som skärmen visade** på kortet där klippet hamnar: klippet och dess revision, eller null när kortet inte hade något. Det går att ha med i `val` och `flytt`. Utan fältet blir det gamla förvalet variant utan fråga, och så gör *Förval* än.
+- **`aterstall` lägger tillbaka ett helt tryck, eller inget.** Begäran bär en eller två rader ur svaret, som de var före trycket och med revisionen de fick av det, och varje fält utskrivet. Hade klippet ingen rad före trycket bär den kortet och valet som skärmen visade, och tomma fält. Samma begäran igen är `oforandrat`. Den väcker aldrig en rad som är tillbakadragen eller raderad. Ingen skärm använder den än: *Ångra* skickar en begäran per rad.
 - **Ett klipp utan färdig rörelse** får vara förval eller variant, och raden säger att scenen då inte går att lägga ut förrän klippet är bortvalt.
-- **Reglerna står i lagringen,** `sparaKlippval` och `sparaDirektiv`. `indata.ts` prövar bara formen, längderna och att stämningen är en av spelets (`kontrakt/onskan`), för den når spelaren.
+- **Reglerna står i lagringen,** `sparaKlippval`, `aterstallKlippval` och `sparaDirektiv`. `indata.ts` prövar bara formen, längderna och att stämningen är en av spelets (`kontrakt/onskan`), för den når spelaren.
 - **Ingen rad i journalen:** valen är utkast tills de läggs ut.
 
 ## Vem som kommer in
