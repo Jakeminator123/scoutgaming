@@ -8,7 +8,7 @@
 4. **Sedan spel att lägga ut:** två demospel i lobbyn, bolaget väljer dealer, bakgrund och bord och lägger ut egna, och en hel hand i studion med docka eller film.
 5. **Sist, när spelservern är klar:** du spelar en hand på dator och telefon, först utan 3D, sedan med docka och film. Vid bordet byter du bakgrund och bord i menyn. Dealern är bordets och byts inte där.
 
-**65 av 67 PR:er ligger på `main` (97 %, 1 januari på kvällen).** Kvar är 2: 5.1 PR 5c (hand 3 och 4, väntar på ditt svar på fråga 13) och 5.1 PR 7 (*Prova egen docka* är öppen som #1596, och eget bord är byggt men inte inne). Sist gick filmen vid spelarens bord in (5.2 PR 7) och rörelsepaketets väg till det privata lagret (5.1 F16). Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **67 PR:er, varav 40 syns och 27 är förarbeten** (räknat). Nio kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): åtta förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 47 300 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
+**65 av 67 PR:er ligger på `main` (97 %, 1 januari på kvällen).** Kvar är 2: 5.1 PR 5c (hand 3 och 4, väntar på ditt svar på fråga 13) och 5.1 PR 7 (*Prova egen docka* är inne, #1596, eget bord är byggt men inte inne, och egen sko och slask är inte byggda). Sist gick filmen vid spelarens bord in (5.2 PR 7) och rörelsepaketets väg till det privata lagret (5.1 F16). Planerna är rättade efter tre granskningar, och 30 december kom dina beslut och svar in: två avdelningar, kartan, klippmetoden, de sex reglerna om scen och bolag, och svaren på sju frågor (sist i dokumentet). **67 PR:er, varav 40 syns och 27 är förarbeten** (räknat). Nio kom med rörelsepaketet 30 december ([rorelsepaketet.md](rorelsepaketet.md)): åtta förarbeten i 5.1, och 5.1 PR 4 delades i 4a och 4b. Omkring 47 300 rader med prov (skattat). En granskare är förvalet, två för pengar och behörighet.
 
 **Förplanen för etapp 6, studion, finns:** [PLAN-6.md](../etapp-6/PLAN-6.md). Den beställer tolv saker av etapp 4 och 5. Fyra är inskrivna i 5.1 PR 5a, och fyra till i 5.1 PR 5d, PR 8 och F10 och i 5.0 PR 4. Av de fyra till etapp 4 tar etapp 6 två, en fanns redan, och en kom med hela spelbordet.
 
@@ -29,7 +29,7 @@ Alla på samma rad kan byggas samtidigt, om inte en pil visar ordningen. Fetstil
 | 4 | 5.0 PR 3b och 5 (inne) | Nytt lösenord. Skapa konto | 5.0 PR 3a |
 | 4 | 5.3 PR 1 → 2, 4 och 5 → 6 (inne) | Chefens ekonomi, bolag och konton. Bolagets spel, rapport och team | 5.0 PR 3a, 5.2 PR 2 |
 | 4 | 5.2 PR 5 (inne) | Spelarens profil och historik | 5.0 PR 3a och 6b |
-| 4 | 5.1 PR 3b → 4b och 5b (inne) → 7 (öppen, #1596) | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
+| 4 | 5.1 PR 3b → 4b och 5b (inne) → 7 (dockan inne, #1596, bordet kvar) | Scenen i studion: rum, filmklipp, klicka ett kort, prova en egen docka | 5.0 PR 4, 5.1 PR 3a |
 | 4 | 5.1 PR 5d → 5e (inne) | Kartan över klippen i studions steg 3, först för läsning, sedan med uppspelning | 5.0 PR 4, 5.1 PR 5a |
 | 5 | 5.2 PR 2b. 5.3 PR 3a → 3b (inne) | Två demospel i lobbyn. *Nytt spel* för bolaget, med tre rader med bilder: dealer, bakgrund och bord | Etapp 4 steg 6, som `provaRegler` kommer med. 5.1 PR 3a och 5a, 5.3 PR 1 |
 | 6 | 5.1 PR 6a → 6b och 8 (inne) | En hel hand i studion, med docka och med film | Etapp 4 steg 6 |

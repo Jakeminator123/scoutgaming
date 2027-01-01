@@ -86,7 +86,7 @@ Neon läser inte GitHub, så inget här byggs från `main`.
 | Säkerhetskopior: sex grenar och en ögonblicksbild i `croupier-production`, en gren i `scoutgaming-preview` | – | **Raderade 29 december** | Nej | Inget kvar att göra | – | T, 29 dec |
 | Fyra andra Neon-projekt | Utan id | **Rörs inte** | Nej | Inget | – | T, 29 dec; S i historiken |
 
-**En återställning är provad 1 januari.** En gren ur `scoutgaming-nystart`, vid en tidpunkt 13 minuter tidigare, hade 65 tabeller, 23 körda databasfiler, fem roller och 16 avräkningar. Nuet hade 17: en hand spelades emellan. Grenen togs bort efter provet. Neon sparar 24 timmars historik för projektet, så en återställning når ett dygn bakåt. Längre historik är en inställning som kan kosta, och den är inte ändrad.
+**En återställning är provad 1 januari.** En gren ur `scoutgaming-nystart`, vid en tidpunkt 13 minuter tidigare, hade 65 tabeller, 23 körda databasfiler, de fem rollerna och 16 avräkningar. Produkten har sex roller, varav fem med lösenord, och vilka fem som lästes är inte antecknat. Nuet hade 17: en hand spelades emellan. Grenen togs bort efter provet. Neon sparar 24 timmars historik för projektet, så en återställning når ett dygn bakåt. Längre historik är en inställning som kan kosta, och den är inte ändrad.
 
 ## Blob
 
