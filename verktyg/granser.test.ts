@@ -325,7 +325,7 @@ test('regel 2: en dörr i dorrar läses bara av mapparna i sin rad, det egna pak
   // Dörren, en mapp som nekas och mapparna som får. Skrivna för hand, så att en felstavad rad i granser.json syns.
   const dorrar: [string, string, string[]][] = [
     ['grund/planbok/index.ts', 'ytor/webb', ['grund/spelbord', 'tjanster/spelserver']],
-    ['grund/planbok/bocker.ts', 'tjanster/spelserver', []],
+    ['grund/planbok/bocker.ts', 'ytor/webb', ['tjanster/spelserver']],
     ['grund/databas/utfarda.ts', 'grund/planbok', ['grund/konton', 'grund/bolag']],
     ['grund/bolag/borttagning.ts', 'ytor/webb', ['grund/publicering']],
     ['grund/spelbord/index.ts', 'ytor/webb', ['tjanster/spelserver']],

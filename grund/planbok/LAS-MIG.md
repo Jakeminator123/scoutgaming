@@ -10,7 +10,8 @@ Allt som ändrar eller läser spelarnas pengar. Belopp är alltid hela ören, so
 | `@scout/grund-planbok/regler` | `WalletDenied`, `PlanbokFel`, `ledgerKey` och plånbokens typer. Ren kod | Speltypen |
 | `@scout/grund-planbok/konto` | `skapaSpelare`, `sattSpelarstatus`, `SpelarkontoFel` | Ytorna, på servern |
 | `@scout/grund-planbok/rapport` | Spelarens historik, rundor och konto, bolagets och chefens rapport, spelarlistan och pengajournalen. Bara läsning | Ytorna, på servern |
-| `@scout/grund-planbok/bocker` | `kontrolleraBocker` | Prov och drift |
+| `@scout/grund-planbok/bocker` | `kontrolleraBocker` | Bara `tjanster/spelserver`, och proven |
+| `@scout/grund-planbok/bokkontroll` | `Bokkontroll`, svaret om den senaste kontrollen, och `tolkaBokkontroll`. Ren kod | Spelservern och webbens server |
 
 Vem som får läsa dörrarna står under `dorrar` och `rena` i [granser.json](../../granser.json).
 
