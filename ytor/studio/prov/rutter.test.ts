@@ -200,10 +200,17 @@ test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma s
   const saknas = { kod: 'saknas', status: 404 };
   for (const slag of ['bord', 'bakgrunder', 'scener'] as const) await assert.rejects(lasUtlamnad(med(slag), ID), saknas, slag);
   await assert.rejects(lasUtlamnad(med('dockor', { store: 'public' }), ID), saknas);
-  // Rörelsepaketets spår och filmer ligger under samma slag som en uppladdad rörelse. Bara den typ som går att ladda upp lämnas ut.
+  // Rörelsepaketets spår och filmer ligger under samma slag. Bara en uppladdad rörelse och en bakad lämnas ut.
+  const BAKAD = 'application/gzip';
   for (const typ of Object.keys(FILTYPER)) {
-    if (typ !== TYP.rorelser) await assert.rejects(lasUtlamnad(med('rorelser', { typ }), ID), saknas, typ);
+    if (typ !== TYP.rorelser && typ !== BAKAD) await assert.rejects(lasUtlamnad(med('rorelser', { typ }), ID), saknas, typ);
   }
+  assert.equal((await lasUtlamnad(med('rorelser', { typ: BAKAD }), ID)).contentType, BAKAD);
+  // Den bakade gäller bara det slaget och det privata lagret, följer personens läge och går aldrig att ladda upp.
+  for (const slag of ['bord', 'bakgrunder', 'scener'] as const) await assert.rejects(lasUtlamnad(med(slag, { typ: BAKAD }), ID), saknas, slag);
+  await assert.rejects(lasUtlamnad(med('rorelser', { typ: BAKAD, store: 'public' }), ID), saknas);
+  for (const lage of ['erasing', 'erased'] as const) await assert.rejects(lasUtlamnad(med('rorelser', { typ: BAKAD, lage }), ID), saknas, lage);
+  assert.throws(() => lasTillstandsfraga({ ...RATT, slag: 'rorelser', typ: BAKAD }), { kod: 'fel_typ' });
   // Filerna saknar personens märke. Det är läget i databasens lista som nekar.
   for (const lage of ['erasing', 'erased'] as const) {
     for (const slag of ['personer', 'dockor'] as const) await assert.rejects(lasUtlamnad(med(slag, { lage }), ID), saknas, `${slag} ${lage}`);

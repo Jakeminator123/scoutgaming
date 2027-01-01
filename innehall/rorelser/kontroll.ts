@@ -139,6 +139,9 @@ function provaRutor(rutor: readonly unknown[]): readonly string[] {
   return [...fel].map(([brist, [forst, ...fler]]) => `Ruta ${forst}${fler.length > 0 ? ` och ${fler.length} till` : ''}: ${brist}`);
 }
 
+/** Saker på bordet eller en kortbunt i handen. Bakningen kan inte visa dem: den bakade filen har plats för ett enda kort. */
+export const harSaker = ({ frames }: Spar): boolean => frames.some(({ bord, card }) => Boolean(bord?.length) || (card?.stack ?? 1) > 1);
+
 const nara = (a: readonly number[], b: readonly number[], hogst: number): boolean => Math.hypot(...a.map((x, i) => x - b[i]!)) <= hogst;
 
 /**

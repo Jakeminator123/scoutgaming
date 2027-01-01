@@ -52,7 +52,7 @@ export async function provaHandstorlek(sida: Page, adress: string, databas: { mi
   const innehall = sida.getByRole('main');
   await innehall.getByRole('button', { name: 'Ta emot en docka' }).click();
   const rutan = sida.getByRole('dialog', { name: 'Ta emot en docka' });
-  await rutan.getByLabel('Namn').fill('Provdocka B');
+  await rutan.getByLabel('Namn').fill('Provdocka D');
   const valjaren = sida.waitForEvent('filechooser');
   await rutan.getByRole('button', { name: 'Välj fil' }).click();
   await (await valjaren).setFiles({ name: 'mellan.glb', mimeType: '', buffer: mellanDocka() });

@@ -7,7 +7,10 @@ export type Bakjobb = {
   readonly dealer: string;
   /** Dockans version. */
   readonly version: number;
-  /** Tom för hela listan, annars rörelsernas id:n i stigande ordning utan dubbletter: samma val är alltid samma jobb. */
+  /**
+   * Tom för hela listan, annars rörelsernas id:n i stigande ordning utan dubbletter: samma val är alltid samma jobb. Ett valt id
+   * får också vara en av dealerns egna rörelser. Jobbet prövar vems den är, för här finns ingen databas.
+   */
   readonly rorelser: readonly string[];
 };
 
