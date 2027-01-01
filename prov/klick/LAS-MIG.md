@@ -527,7 +527,7 @@ Sekunderna är den längsta tiden i fem gröna körningar i CI den 1 januari 202
 - **Ett flöde har gått över 30 sekunder i CI tre gånger den 1 januari:** *från rollvalet genom studions fem steg* tog 32,5, 49,9 (PR 1566) och 30,7 (`main` efter PR 1570). Vid 49,9 var de andra fallen inte långsammare än vanligt. Raden är den längsta i de fem körningarna ovan, 29,5. Flödet ska delas, och det är inte gjort än.
 - **Den grå studion med bara tangentbordet** var ett fall och tog som mest 39,6 sekunder. Det är nu de två första i `klick-studion-2`. Delningen ligger före *Nästa: Lägg ut*.
 - **De andra filerna** i `klick-studion-2` går samtidigt och räknas inte, men de gör starten längre där. Den längsta, `scenrutterna.test.ts`, tog 18 till 48 sekunder på en lastad egen dator.
-- **Inte mätt i CI än:** *Dina dealrar* i `klick-studion-2`. Raden är den längsta av sex körningar på den egna datorn, 6,2 till 11,7 sekunder. Två till, på en hårt lastad dator, tog 14,1 och 19,2 och är inte inräknade. Rätta raden efter den första körningen i CI.
+- **Inte mätt i CI än:** *Dina dealrar* i `klick-studion-2`. Raden är den längsta av sju körningar på den egna datorn, 6,2 till 11,7 sekunder. Två till, på en hårt lastad dator, tog 14,1 och 19,2 och är inte inräknade. Rätta raden efter den första körningen i CI.
 
 **Ett nytt fall** läggs i jobbet med mest luft. Räkna om tabellen när du lägger till en rad.
 
