@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
-import { lasMiljo, personfilerOppna, Startfel } from '../miljo.ts';
+import { lasMiljo, modellatkomst, personfilerOppna, Startfel } from '../miljo.ts';
 
 const REPOT = resolve(import.meta.dirname, '../../..');
 // Provadressen sätts ihop av delar, så att ingen rad i repot ser ut som en riktig inloggning.
@@ -18,8 +18,11 @@ const HEL = {
 type Namn = keyof typeof HEL;
 const NAMNEN = Object.keys(HEL) as Namn[];
 
+/** Modelltjänstens två värden. Programmet startar utan dem. */
+const MODELL = { DEALERWORKER_MODELLTJANST_ADRESS: 'https://hemlig-tjanst.example.test', DEALERWORKER_MODELLTJANST_NYCKEL: 'hemligt-ord' };
+
 /** Starten nekas med variabelns namn, och inget av det som stod i miljön syns någonstans i felet. */
-function nekas(byten: Partial<Record<Namn, string | undefined>>, namn: Namn, text: RegExp): void {
+function nekas(byten: Partial<Record<Namn | keyof typeof MODELL, string | undefined>>, namn: Namn, text: RegExp): void {
   const miljo = { ...HEL, ...byten };
   assert.throws(() => lasMiljo(miljo), (fel) => {
     assert.ok(fel instanceof Startfel);
@@ -92,4 +95,13 @@ test('bara exakt ja öppnar grinden för filer med en verklig person', () => {
   assert.equal(personfilerOppna({}), false);
   for (const varde of ['', ' ', 'nej', 'JA', 'Ja', ' ja', 'ja ', 'jaa', 'true', '1']) assert.equal(personfilerOppna({ PERSONFILER_OPPNA: varde }), false, `"${varde}"`);
   assert.equal(personfilerOppna({ PERSONFILER_OPPNA: 'ja' }), true);
+});
+
+test('modelltjänstens adress och nyckel ges bara tillsammans, hindrar aldrig starten och syns aldrig i ett fel', () => {
+  assert.deepEqual(modellatkomst(MODELL), { adress: MODELL.DEALERWORKER_MODELLTJANST_ADRESS, nyckel: MODELL.DEALERWORKER_MODELLTJANST_NYCKEL });
+  assert.equal(modellatkomst({}), null);
+  for (const namn of Object.keys(MODELL)) for (const varde of [undefined, '', '  ']) assert.equal(modellatkomst({ ...MODELL, [namn]: varde }), null, namn);
+  const startad = lasMiljo(HEL);
+  for (const byten of [MODELL, { DEALERWORKER_MODELLTJANST_ADRESS: 'inte en adress' }]) assert.deepEqual(lasMiljo({ ...HEL, ...byten }), startad);
+  nekas({ ...MODELL, DEALERWORKER_MAPP: undefined }, 'DEALERWORKER_MAPP', /saknas\.$/);
 });

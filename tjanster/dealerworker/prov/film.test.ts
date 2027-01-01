@@ -240,11 +240,16 @@ test('hamta ger läget och ett helt belopp, och det som inte går att läsa blir
   const olasliga: [number, unknown][] = [
     [200, { id, status: 'EXPIRED', cost }], [200, { id, status: 'succeeded', cost }], [200, { id, status: 'constructor', cost }], [200, { id, cost }],
     [200, { id: 'uppgift-2', status: 'SUCCEEDED', cost }], [200, { status: 'SUCCEEDED', cost }], [200, { id, status: 'SUCCEEDED', cost: 12 }],
-    [200, null], [200, HEMLIGT], [404, { error: HEMLIGT }], [500, { id, status: 'SUCCEEDED', cost }],
+    [200, null], [200, HEMLIGT], [404, { error: HEMLIGT }], [403, { id, status: 'SUCCEEDED', cost }],
   ];
   for (const [status, kropp] of olasliga) {
     tjanst.styr('hamta', { satt: 'svara', status, kropp });
     await assert.rejects(klient.hamta(id, signal), NEKAR, `${status} ${JSON.stringify(kropp)}`);
+  }
+  // Upptagen eller nere en stund: frågan får ställas igen, och det som står i svaret gäller inte.
+  for (const status of [408, 425, 429, 500, 502, 503, 504]) {
+    tjanst.styr('hamta', { satt: 'svara', status, kropp: { id, status: 'SUCCEEDED', cost } });
+    await assert.rejects(klient.hamta(id, signal), INGET_SVAR, String(status));
   }
   tjanst.styr('hamta', { satt: 'bryt' });
   await assert.rejects(klient.hamta(id, signal), INGET_SVAR);
