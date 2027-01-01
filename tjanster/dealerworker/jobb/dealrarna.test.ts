@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import { inspect } from 'node:util';
 import { type Databaspool, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
-import { kvarAttRadera } from '@scout/grund-filer';
+import { kvarAttRadera, markeraRaderad } from '@scout/grund-filer';
 import { MATT } from '@scout/innehall-bord/matt';
 import type { Dealerslag } from '@scout/innehall-dockor/format';
 import {
-  lasDealerposter, lasDealrarUtanPerson, lasDockor, lasFilmdealrar, raderaDealer, sattDealerlage, skapaDealer, sparaByggfil, startaBygge,
+  lasDealerposter, lasDealerrester, lasDealrarUtanPerson, lasDockor, lasFilmdealrar, raderaDealer, sattDealerlage, skapaDealer, sparaByggfil, startaBygge,
 } from '@scout/innehall-dockor/lagring';
 import { lasFilmdealers } from '@scout/innehall-filmklipp/lagring';
 import { RADERAD_DEALER } from '@scout/innehall-personer/kontroll';
@@ -425,4 +425,42 @@ test('biblioteket får dealrarna nyast först, med läge, person, scener och en 
 
   await rader("UPDATE studio.persons SET status = 'erasing' WHERE id = $1", PERSON);
   assert.equal(await posten(PERSONDOCKA), undefined, 'personen raderas');
+});
+
+test('en raderad dealer syns med filerna som är kvar tills städningen har tagit dem, den senast raderade först', async (t) => {
+  const v = await start(t);
+  const { fil, studio, radera } = v;
+  const resterna = () => lasDealerrester(studio);
+  // Dockan delar en fil med grannen. Filmdealerns ena film blev aldrig en tagning. Bygget har inga filer alls.
+  const dockans = [await fil(801, 'dockor'), await fil(802, 'dockor', { store: 'public' })];
+  const delad = await fil(803, 'dockor');
+  await v.dockversion(DOCKA, 1, [...dockans, delad]);
+  await v.dockversion(GRANNE, 1, [null, null, delad]);
+  const [film, olast] = [await fil(811, 'filmklipp'), await fil(812, 'filmklipp')];
+  await v.tagning(810, FILM, film);
+  for (const filId of [film, olast]) await v.jobb('las-tagning', `dealer/${FILM}/fil/${filId}`, filId === film ? 'succeeded' : 'failed');
+  await v.person();
+  // En dealer som finns är aldrig med, inte ens när en av dess filer redan är begärd bort.
+  await v.klipp(821, FILMGRANNE, { film_asset_id: await fil(820, 'filmklipp', { delete_requested_at: NU }) });
+  await v.satt(GRANNE, true);
+  assert.deepEqual(await resterna(), []);
+
+  for (const [id, filer] of [[DOCKA, 2], [BYGGE, 0], [FILM, 2]] as const) assert.deepEqual(await radera(id), { utfall: 'raderad', filer }, NAMN[id]);
+  const dockan = { id: DOCKA, slag: 'docka', totalt: 2, kvar: 2 };
+  const filmen = { id: FILM, slag: 'film', totalt: 2, kvar: 2 };
+  assert.deepEqual(await resterna(), [filmen, dockan], 'bygget hade inga filer, och den delade är inte begärd');
+
+  // Städningen tar en fil i taget. Den inlämnade räknas som de andra.
+  const stada = (id: string) => v.gor((tx) => markeraRaderad(tx, id, new Date()), v.som('dealerworker'));
+  assert.equal(await stada(olast), true);
+  assert.deepEqual(await resterna(), [{ ...filmen, kvar: 1 }, dockan]);
+  assert.equal(await stada(film), true);
+  assert.deepEqual(await resterna(), [dockan], 'filmdealerns filer är borta');
+  for (const id of dockans) await stada(id);
+  assert.deepEqual(await resterna(), []);
+
+  // Som studio.erase_person lämnar en persons dealer. Den har filer kvar, men följs på personens kort.
+  await v.rader('UPDATE studio.assets SET delete_requested_at = now() WHERE person_id = $1', PERSON);
+  await v.rader("UPDATE studio.dealers SET status = 'retired', label = $2 WHERE id = $1", PERSONDOCKA, RADERAD_DEALER);
+  assert.deepEqual(await resterna(), []);
 });
