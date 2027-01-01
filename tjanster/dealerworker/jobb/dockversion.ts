@@ -1,17 +1,15 @@
-// Det som ta-emot-docka och latta-varianter har gemensamt: dealerns person, och versionen som jobbet slutar med.
+// Det som ta-emot-docka, latta-varianter och baka-rorelser har gemensamt: dealerns person. De två första också versionen de slutar med.
 import { lasDocknummer, type Mottagning, taEmotDockversion } from '@scout/innehall-dockor/lagring';
-import { dealerbevis, kravPerson, taDealerlas } from '@scout/innehall-personer/lagring';
+import { kravPerson, taDealerlas } from '@scout/innehall-personer/lagring';
 import { Jobbstopp, type Resultat } from '../typer.ts';
-import { medStopp, skriv, sparaFil, type Val } from './filer.ts';
+import { kravDealerperson, medStopp, skriv, sparaFil, type Val } from './filer.ts';
 
 /** Filtypen på varje docka. */
 const GLB = 'model/gltf-binary';
 
-/** Jobbets person ska vara dealerns, och ha sagt ja. Utan person på jobbet får dealern inte ha någon. */
-export async function kravDealer({ hamtat: { personId }, db }: Val, dealerId: string): Promise<void> {
-  const bevis = await skriv(db, (tx) => dealerbevis(tx, { dealerId, andamal: 'bygga', nu: new Date() }));
-  if ((bevis === null) !== (personId === null)) throw new Jobbstopp('underlag');
-}
+/** Jobbets person ska vara dealerns, och ha sagt ja. Prövas när jobbet börjar, och igen av sparaFil före varje fil. */
+export const kravDealer = ({ hamtat: { personId }, db }: Val, dealerId: string): Promise<void> =>
+  skriv(db, (tx) => kravDealerperson(tx, { dealerId, personId }));
 
 export const sparaDocka = (val: Val, dealerId: string, innehall: Uint8Array): Promise<string> =>
   sparaFil(val, { innehall, slag: 'dockor', contentType: GLB, av: dealerId });

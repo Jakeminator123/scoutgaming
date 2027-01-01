@@ -9,7 +9,7 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 | `./kontroll` | `provaSchema`, `uppgifter`, `saknas`, `ospelbara`, `forLanga`, `vagen`, `uppgiftnyckel` och `hogstMs`. För klippvalen: `passar`, `nyttVal` och `arUppgift`, samma regler på skärmen och servern. `arStamning`: är ordet en av spelets stämningar? |
 | `./urval` | `urvalet`: dealerns val och direktiv lagda över en lista. `provaUrvalet`: bristerna som valen ger. Ren kod, också för webbläsaren |
 | `./lasbar-rad` | `lasbarRad` och `tolkaRad` |
-| `./lagring` | `lasKlippval`, `sparaKlippval`, `sparaDirektiv`, `frysSchema`, `frysDealernsSchema`, `lasDealernsRorelser` och `schematFinns`, som rollen `studio`. Når aldrig webbläsaren |
+| `./lagring` | `lasKlippval`, `sparaKlippval`, `sparaDirektiv`, `frysSchema`, `frysDealernsSchema`, `lasDealernsRorelser` och `schematFinns`, som rollen `studio`, och läsningen `lasListansRorelser`, också som `dealerworker`. Når aldrig webbläsaren |
 
 - Mappen läser aldrig `spel`. Speltypen fyller i sina handlingar: `Moment<Handling>`. Vilka mål en handling har står i speltypens `kontrakt/handlingar.ts`.
 - Ett moment bär bara kortets dragnummer, aldrig valören.
@@ -90,5 +90,7 @@ En uppgift är tom först när ingen av dess vägar har ett klipp, precis som h�
 ## Schemat i databasen
 
 `frysSchema` prövar allt före första skrivningen: schemats form, att varje krävd uppgift går att spela från vilan och tillbaka, att allt annat har en väg hem, att varje rad stämmer med sin rörelse i databasen (handling, mål, ankare med version, rutor och bordsform) och att den ryms i tiderna i rörelsens egen takt. Samma innehåll en gång till ger `fanns`, annat innehåll på samma version ger `inaktuell` och en brist `ogiltigt`. En ändring blir en ny version. En rad utan `lugn` är inte lugn, så standardlistans låsta scheman stämmer som förut.
+
+`lasListansRorelser` ger rörelserna i den senaste låsta versionen, i listans ordning, var och en med sin rad i dagens paket. Raden är `null` när paketet inte har rörelsen: ankarna eller filmen har bytts, eller så är den en dealers egen. Bortvalda rader är med.
 
 Proven av klippvalen ligger här. De flesta av `frysSchema` ligger i `tjanster/dealerworker/jobb`, hos den som anropar.
