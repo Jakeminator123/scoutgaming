@@ -1,7 +1,7 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, egna filmklipp, ett nekat konto, ett kort
-// som klickas, en hel hand med dockan och med film, och att spara en scen och lägga ut den. Att ladda upp och ta emot en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
+// som klickas, en hel hand med dockan, och att spara en scen och lägga ut den. Att ladda upp och ta emot en egen docka prövas också här: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
 // Ett nytt fall för den grå studion läggs här. Resten av studion står i studion.test.ts, som startar sitt eget. Här finns ingen
-// person, och en filmdealer först efter handen med film. Lösenorden finns bara i minnet, och inget fel får visa dem.
+// person och ingen filmdealer: handen med film står också där. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -15,7 +15,6 @@ import type { OppenSida } from '../../webblasare.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
-import { provaFilmhanden } from './film-hand.ts';
 import { provaHelHand } from './hel-hand.ts';
 import { provaKlickaKort } from './klicka-kort.ts';
 import { laggInProvdockan, provaLaggUt } from './lagg-ut.ts';
@@ -267,14 +266,6 @@ test('steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämt
   await provaHelHand(sida, () => riktiga(fel));
 });
 
-test('steg 4: en hel hand med en filmdealer går klart fast filmen inte går att spela, och bordet blir tomt när man byter dealer mitt i den', async (t) => {
-  const { sida, stang: stangFonster } = await fonster('/logga-in');
-  t.after(stangFonster);
-  await fyllOchSkicka(sida, scout.namn, scout.losenord);
-  await framme(sida, '/logga-in/roll');
-  await provaFilmhanden(sida, igang);
-});
-
 test('spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
@@ -294,7 +285,7 @@ test('steg 1 och 2: en trasig docka får sin mening, en grön tas emot med bara 
 });
 
 // Sist, för fallet lägger in startinnehållet och lämnar ett öppet spel hos Scout.
-test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, och två tryck ger en utläggning', async (t) => {
+test('steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, två tryck ger en utläggning, och scenens bild syns i lobbyn', async (t) => {
   const loggaIn = async () => {
     const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
     t.after(stangFonster);

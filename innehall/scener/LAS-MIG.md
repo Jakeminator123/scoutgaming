@@ -120,6 +120,7 @@ Rollen `studio` skriver. Den som anropar äger transaktionen och rullar tillbaka
 | `sparaUtkast` | Scenens namn och utkast, om `expectedRevision` stämmer. Annars `krock` med det sparade |
 | `sattScenlage` | Lägger undan scenen eller tar tillbaka den. Revisionen ändras inte |
 | `sparaScenversion` | Det sparade utkastet som en låst version, till Lägg ut. Se [nedan](#utkastet-som-en-låst-version) |
+| `kravStillbildsplats`, `harStillbild`, `stillbildsId` | Bilden av en sparad scen, före Lägg ut. Se [nedan](#sparningens-bild) |
 
 För `frysStillbild`, `frysDocka` och `frysFilm`:
 
@@ -170,6 +171,17 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 - **Revisionen höjs inte,** så den som har scenen öppen i steg 4 får ingen krock. `saved_at` står också kvar, så scenen byter inte plats i *Senaste arbetet* och *Dina scener*.
 - `inaktuell` (409) betyder att något ändrades i samma stund, till exempel att en fil togs bort. Gör om hela transaktionen: nästa försök ger en brist i ord. Heter scenen som en person blir svaret `personens_namn` (409), och en okänd eller raderad scen ger `saknas` (404).
 - En brist bär kortets, rummets eller bordets namn, aldrig ett id.
+
+#### Sparningens bild
+
+Studion tar en bild av det sparade i webbläsaren. Den blir en rad i `studio.assets` före Lägg ut, och `sparaScenversion` hittar den själv.
+
+- **Id:t räknas ur scenen och sparningens nummer,** med `stillbildsId` i `stillbild.ts`. En sparning har alltså högst en bild, och samma bild när en ny docka eller ändrade klippval ger en version till av samma sparning.
+- **Bara en ny version får bilden.** Den jämförs inte med den förra versionens, så en ny bild är ingen ändring. En låst version ändras aldrig: kom bilden för sent är versionen utan.
+- **En bild som saknas hindrar inget.** Är den okänd, begärd bort, privat eller av ett annat slag är versionens bild null.
+- **Bara en dealer utan person får en bild,** vad grinden för personfiler än säger: en publik fil kan inte bära en person. `kravStillbildsplats` säger nej före lagret (`nekad`), och `sparaScenversion` prövar det igen under dealerns lås. Får dealern en person senare hittar raderingen bilden genom versionen.
+- En film nekas också, för den går inte att lägga ut än. Den som öppnar för film bestämmer samtidigt vad som gäller för dess bild.
+- `lasScenposter` ger sökvägen i det publika lagret som `last.bild`.
 
 Raderna för valen skriver `sparaVal` i `rader.ts`:
 

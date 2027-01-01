@@ -91,3 +91,16 @@ test('beskedet efter Spara säger om spelet är pausat, och gäller bara ett utl
   assert.deepEqual(sparat(spelen, 'nattbordet'), { namn: 'Nattbordet', pausat: true });
   for (const adress of [null, '', 'finns-inte', 'Kvällsbordet', 'utkastet']) assert.equal(sparat(spelen, adress), null, String(adress));
 });
+
+test('kortet säger att bordet är bytt när versionen har bolagets bord sparat, men inte för ett utkast eller när dealern är borttagen, och aldrig vilket bord', () => {
+  const grund = spel().publicerat!;
+  const medBord = { publicerat: { ...grund, ownTableDesignId: 'bord-eget' } };
+  for (const [vantat, andrat] of [
+    [true, medBord], [true, { ...medBord, lage: 'paused', pausadAv: 'operator' }], [true, { ...medBord, lage: 'paused', pausadAv: 'scout' }],
+    [false, { ...medBord, lage: 'paused', pausadAv: 'erasure' }], [false, {}], [false, { publicerat: { ...grund, tableDesignId: 'bord-eget' } }], [false, UTKAST],
+  ] as const) {
+    const kort = kortet(spel(andrat), BOLAGET, null);
+    assert.equal(kort.bordBytt, vantat, JSON.stringify(andrat));
+    assert.ok(!JSON.stringify(kort).includes('bord-eget'));
+  }
+});

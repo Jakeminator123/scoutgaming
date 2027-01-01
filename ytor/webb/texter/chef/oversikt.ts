@@ -14,7 +14,7 @@ export const oversikt = {
     rad: 'Spel som inte är öppna, och bolag som saknar en scen eller ett spel.',
     inget: 'Inget väntar',
     spel: (bolag: string, lage: string) => `${bolag} · ${lage}`,
-    utan_scen: 'Har ingen scen. Lägg till en, så kan bolaget publicera ett spel.',
+    utan_scen: 'Har ingen scen. Den läggs ut i studion, och sedan kan bolaget publicera ett spel.',
     utan_spel: 'Har inget spel än.',
   },
 } as const;

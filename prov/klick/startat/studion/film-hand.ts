@@ -1,4 +1,4 @@
-// Stegen på en hel hand med en filmdealer i den grå studion, till gra-studion.test.ts. Handen är densamma som i hel-hand.ts.
+// Stegen på en hel hand med en filmdealer i den grå studion, till studion.test.ts. Handen är densamma som i hel-hand.ts.
 // Filmen går inte att spela, så ingen FFmpeg behövs, och handen ska ändå gå klart. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
