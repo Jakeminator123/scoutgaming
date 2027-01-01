@@ -78,7 +78,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 | Fil i `app/(skapa-dealer)/1-input/` | Innehåll |
 |---|---|
 | `personer.tsx`, `personkort.tsx` | Listan med *Ny person*, och kortet med *Läs texten* och *Samtycket är lämnat* |
-| `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, knapparna och varför *Ta emot* är låst |
+| `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, knapparna och varför *Ta emot* är låst. Också personens beteckning, och de som går att välja till en docka |
 | `bevis.tsx` | *Lämna beviset*, i läget *Bevis saknas*: filen som visar att personen har sagt ja |
 | `knyt.tsx` | *Knyt en dealer*, i läget *Klar*: en dealer som finns men saknar person |
 | `personforsok.ts` | Försöket att spara, utan React: ett id per namn, samma id när svaret tappas, en fråga i taget |
@@ -122,9 +122,10 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 ### Radera en person
 
 - **Båda knapparna öppnar samma ruta,** för att ta tillbaka samtycket är en radering. Den säger det överst. *Ta tillbaka samtycket* finns när ett ja är lämnat. Ett ja till ett utkast syns inte i läget, så då finns knappen också på *Samtycke saknas*.
+- **Två personer får heta lika.** Därför står *Beteckning*, slutet av personens id, under namnet på kortet och alltid i rutan. I valet av person till en docka står den efter namnet när någon annan i listan heter likadant.
 - **Rutan öppnas när följden är läst,** och säger varje tal, också noll. Alla spel byter namn, så det finns inget att kryssa i. Saknas något i svaret visas bara ett fel, och inget går att radera.
 - **Kvittot skickas tillbaka oläst.** Svarar servern `andrad_plan` läses rutan om, namnet töms och rutan säger varför.
-- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. `raderad` är klart, inte ett fel.
+- **Två tryck ger en fråga.** Ett tappat svar ger samma fråga en gång till av sig själv. Tappas den också säger rutan att ingen vet, och ett nytt tryck är fortfarande samma fråga. Detsamma gäller när omförsöket får ett nej som inte avgör saken, till exempel att kontot är utloggat. Kortet säger då *Oklart* tills listan är omläst. `raderad` är klart, inte ett fel.
 - **Förloppet hör till personen.** `page.tsx` läser det senaste jobbet för den som raderas, så det finns kvar efter en omladdning. *Försök igen* öppnar rutan, för namnet krävs igen.
 - **Ett nytt slag att vänta in** är ett tal i jobbets framsteg, en rad i `KVAR` i `raderingen.ts` och en mening i `radera.kvar` i `texter/personer.ts`.
 

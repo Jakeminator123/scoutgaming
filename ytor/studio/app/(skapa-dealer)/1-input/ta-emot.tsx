@@ -13,6 +13,7 @@ import { studioadress } from '../../../steg.ts';
 import { taEmotDocka as ord } from '../../../texter/docka.ts';
 import { uppladdning as filord } from '../../../texter/uppladdning.ts';
 import { dockadress, type Dockfel, provaIFliken, skapaDockforsok } from './dockforsok.ts';
+import { valbaraPersoner } from './personlage.ts';
 
 /** Servern ritar sidan som inte levande, och webbläsaren ritar om den när skripten är igång. */
 const ingenAndring = () => () => {};
@@ -109,7 +110,7 @@ function Innehall({ personer, arbetar, onArbetar }: { personer: readonly Personk
         <Filmottagning
           slag="dockor"
           rubrik={ord.fil}
-          personer={personer.flatMap(({ id, namn: personens, lage }) => (lage === 'klar' && personens !== null ? [{ id, namn: personens }] : []))}
+          personer={valbaraPersoner(personer)}
           knapp={ord.taEmot}
           utanPerson={ord.utanPerson}
           prova={async (fil) => {
