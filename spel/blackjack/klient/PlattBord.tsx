@@ -9,6 +9,7 @@ import { FILT, handmatt, handsteg, KANT, type Lage, platslage, ringlage, scenpla
 import { rutinsats, rutnamn, rutnummer, type Skarm, synligtNummer, TOMMA_RUTOR } from './skarm.ts';
 import type { Utfall } from './regler.ts';
 import type { Bordstexter } from './texter.ts';
+import { faltfarg } from './utseendeval.ts';
 
 // Ett enda träd med två ordningar. Klasser utan villkor är telefonens. min-[861px] är datorn, max-[376px] den smalaste telefonen.
 // Talen står i matt.ts, och prov/matt.test.ts fäller ett som skiljer sig.
@@ -21,8 +22,8 @@ function laget(ruta: number): CSSProperties {
   const { x, y } = platslage(ruta), steg = handsteg(ruta);
   return { '--x': `${x}%`, '--y': `${y}%`, '--dx': `${steg.x}cqw`, '--dy': `${steg.y}cqw` } as CSSProperties;
 }
-/** Scenen bakom rutorna. `bild` är ritytan, också medan den hämtas. `ringar` är var scenen har dem, i pixlar. */
-export type Scenen = Readonly<{ bild: ReactNode; syns: boolean; ringar: readonly Platspunkt[] }>;
+/** Scenen bakom rutorna. `bild` är ritytan, också medan den hämtas. `ringar` är var scenen har dem, i pixlar. `filt` är bordets färg i den. */
+export type Scenen = Readonly<{ bild: ReactNode; syns: boolean; ringar: readonly Platspunkt[]; filt: string }>;
 /** Medan scenen syns: rutan på sin ring. Summorna följer ringen, och räknas därför härifrån. */
 function iScenen(ruta: number, ringar: readonly Platspunkt[]): CSSProperties {
   const ring = ringar.find(({ plats }) => plats === scenplats(ruta)), { x, y } = ringlage(ruta);
@@ -178,7 +179,11 @@ export function PlattBord({ bild, skarm: { stor }, ord, vantar = false, onRuta, 
     <>
       {/* På dator högst så brett att konsolen också ryms på höjden, men aldrig smalare än den minsta datorns bord. */}
       <div className={klassnamn('@container mx-auto w-full min-[861px]:max-w-[max(829px,calc((100svh-17rem)*2))]', scen && 'min-[861px]:mb-[32px] min-[861px]:max-w-[max(829px,calc((100svh-19rem)*2))]')}>
-        <div className="relative flex flex-col gap-4 rounded-xl bg-bordsgron py-4 min-[861px]:block min-[861px]:aspect-2/1 min-[861px]:bg-transparent min-[861px]:py-0">
+        {/* På telefon fortsätter scenens bord i fältet under den. Det platta bordet är alltid grönt. */}
+        <div
+          data-falt style={scen && syns ? { '--falt': faltfarg(scen.filt) } as CSSProperties : undefined}
+          className={klassnamn('relative flex flex-col gap-4 rounded-xl py-4 min-[861px]:block min-[861px]:aspect-2/1 min-[861px]:bg-transparent min-[861px]:py-0', syns ? 'bg-(--falt)' : 'bg-bordsgron')}
+        >
           {syns ? null : <Filten />}
           {scen ? <div className="relative -mt-4 flex h-[208px] flex-col items-center justify-center min-[861px]:contents">{scen.bild}{dealern}</div> : dealern}
           <ol className="mx-auto flex w-full max-w-[344px] justify-between max-[376px]:flex-wrap max-[376px]:justify-center min-[861px]:absolute min-[861px]:inset-0 min-[861px]:block min-[861px]:max-w-none">

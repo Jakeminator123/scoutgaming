@@ -9,15 +9,13 @@ import { type ReactElement, useEffect, useRef, useState } from 'react';
 import type { Scenkalla } from './bordslage.ts';
 import { TELEFON } from './matt.ts';
 import { type Scenlage, skapaScenspelare } from './scenspelaren.ts';
+import { bytUtseende, rumsbilden, type Visat } from './utseendeval.ts';
 
 /** Läget och korten i scenen, från samma stund. */
 export type Scenbild = { readonly lage: Scenlage; readonly kort: readonly KortId[] };
 
 /** Utan docka eller utan bordets fil är bordet platt, och ingenting hämtas. */
 export const garAttRita = (scen: Spelscen | null): boolean => scen?.dealer.slag === 'docka' && scen.filer.bord !== null;
-
-const rumsbilden = (visning: Bakgrundsvisning, telefon: boolean): string | undefined =>
-  visning.slag === 'rum' ? ((telefon ? visning.telefonbild : null) ?? visning.bild) : undefined;
 
 /**
  * Ritytan med dealern. Bara här läses 3D-koden, och först när bordet är öppnat: utan scen laddas den aldrig. `bakgrund` och `bord`
@@ -29,7 +27,7 @@ export function Dealerbild({ kalla, scen, bakgrund, bord, lage, vidBild, vidRing
 }): ReactElement | null {
   const duk = useRef<HTMLCanvasElement>(null);
   /** Det som scenen visar nu. */
-  const visas = useRef({ bakgrund, bord });
+  const visas = useRef<Visat>(scen);
   const [oppen, setOppen] = useState<{ uppspelare: Uppspelare; telefon: boolean } | null>(null);
 
   useEffect(() => {
@@ -48,9 +46,11 @@ export function Dealerbild({ kalla, scen, bakgrund, bord, lage, vidBild, vidRing
         const { skapaUppspelare } = await import('@scout/visning-scen3d');
         const yta = duk.current, bordsfil = scen.filer.bord;
         if (!yta || bordsfil === null) throw new Error('Scenen har ingen yta eller inget bord.');
-        const rummet = rumsbilden(visas.current.bakgrund, telefon);
+        // Scenen öppnas alltid med sina egna delar, och valet byts in sedan. Så kan ett val aldrig stoppa den.
+        visas.current = scen;
+        const rummet = rumsbilden(scen.bakgrund, telefon);
         const uppspelare = skapaUppspelare({
-          yta, scen: { ...scen, ...visas.current }, filer: { bord: bordsfil, ...(rummet === undefined ? {} : { bakgrund: rummet }) },
+          yta, scen, filer: { bord: bordsfil, ...(rummet === undefined ? {} : { bakgrund: rummet }) },
           niva: telefon ? 'telefon' : 'dator', fel,
         });
         setOppen({ uppspelare, telefon });
@@ -70,14 +70,9 @@ export function Dealerbild({ kalla, scen, bakgrund, bord, lage, vidBild, vidRing
   useEffect(() => oppen?.uppspelare.vidPlatser(vidRingar), [oppen, vidRingar]);
   useEffect(() => {
     if (!oppen) return;
-    const { uppspelare, telefon } = oppen, fore = visas.current;
+    const fore = visas.current;
     visas.current = { bakgrund, bord };
-    try {
-      if (fore.bord !== bord) uppspelare.bytBord(bord);
-      if (fore.bakgrund !== bakgrund) uppspelare.bytBakgrund(bakgrund, rumsbilden(bakgrund, telefon)).catch(() => {});
-    } catch {
-      // Det går inte att visa. Då ligger det förra kvar.
-    }
+    bytUtseende(oppen.uppspelare, fore, visas.current, oppen.telefon);
   }, [oppen, bakgrund, bord]);
 
   if (lage === 'platt') return null;

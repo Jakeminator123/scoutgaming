@@ -13,10 +13,10 @@ Startar databasen, spelservern, realtidskanalen, webben, studion och dealerworke
 
 | Flagga | Gör |
 |---|---|
-| `--med-spel` | Fyller lobbyn: tre spelbord hos Provbolaget, varav *Dealerbordet* med en dealer i 3D, och två påhittade bolag till. Ger också Provbolaget tre scener till att välja i *Nytt spel*, och studions tagningsplan en påhittad filmdealer. Utan den är lobbyn tom |
+| `--med-spel` | Fyller lobbyn: tre spelbord hos Provbolaget, varav *Dealerbordet* med en dealer i 3D, och två påhittade bolag till. Ger också Provbolaget fem scener till att välja i *Nytt spel*, varav två är rum som spelaren kan byta till vid *Dealerbordet*, och studions tagningsplan en påhittad filmdealer. Utan den är lobbyn tom |
 | `--utan-bygge` | Startar det som redan är byggt |
 | `--filer <mapp>` | Visar bordets riktiga fil i studion och vid *Dealerbordet*, `bord.glb` i mappen. Utan den visas provbordet |
-| `--bilder <mapp>` | Visar rummens riktiga bilder i studion. Utan den ritas enkla provrum |
+| `--bilder <mapp>` | Visar rummens riktiga bilder i studion, och med `--med-spel` de två som går att välja vid *Dealerbordet*. Utan den ritas enkla provrum |
 | `--docka <mapp>` | Visar den riktiga dockan och hennes bakade rörelser på studions karta, och med `--med-spel` också vid *Dealerbordet*. Samma mapp som provsidan tar. Kartan nöjer sig med 3D-filen och de rörelser som finns, men med `--med-spel` ska mappen vara hel, med `docka.json` och en bakad fil per rörelse. Annars stannar starten före bygget. Utan flaggan visas provdockan |
 | `--port <nr>` | Adressen får den porten, och resten de fyra närmast efter, se tabellen nedan. Högst 65531. Databasen väljer själv. Utan den tas lediga portar från 4440 |
 
@@ -152,7 +152,8 @@ node prov/klick/start.ts --med-spel --docka <mapp med den lätta dockan och de b
 4. Ladda om mitt i given. Rätt kort ligger direkt, och hon fortsätter därifrån.
 5. Spela klart. Saldot stämmer med *Historik*.
 
-- **Kvällsbordet och Nattbordet är platta.** Deras scen har filer som inte finns på någon dator.
+- **Byt bakgrund och bord under *Mer*,** när som helst. Bilden byts direkt och valet ligger kvar efter en omladdning. Listan är det som finns i Provbolagets scener: startscenen, de två ur `egna-scener.ts` och de två rummen ur `rumsscener.ts`. `--bilder` ger de riktiga rummen.
+- **Kvällsbordet och Nattbordet är platta,** och har därför inget val av bakgrund och bord. Deras scen har filer som inte finns på någon dator.
 - **Saknas eller stoppas en fil** blir bordet platt resten av besöket, och går att spela vid som vanligt. Dealern avgör aldrig något.
 - **Mappen prövas före bygget,** med samma `lasDockfiler` som dealerworkerns kommando `startinnehall.ts` sedan använder: en fil som saknas eller hör till en annan docka stoppar starten med en mening. Dockan godkänns av den som startar, och allt försvinner vid Ctrl+C.
 - **Kortet landar när summan ändras.** Ges ett kort i samma stund som dealerns vända kort visas ligger det upp till en sekund före.
@@ -409,6 +410,7 @@ Tre filer i `startat/sidan/` startar allt, var och en en gång och med en enda C
 - **Läsningarna bakom Profil och Historik, och rutten som sparar** prövas i `startat/sidan/uppgifterna.test.ts`, mot en databas och utan webb och Chrome. En ny skrivande rutt för spelaren prövas där, med ett avtryck av kontona, spelarna och bokföringen före och efter varje nej.
 - **Ångra efter en omladdning** prövas med `startat/sidan/angra.ts`, i ett fall på några sekunder: insats, *Rensa*, ny sida och *Ångra* vid det riktiga bordet, med ett eget konto som sedan lämnar. Tappade svar, en omstart och två spelare prövas i `prov/hand`.
 - **Dealern vid bordet** prövas med `startat/sidan/dealern.ts`, i ett fall på omkring 12 sekunder på en dator med mycket annat igång, varav 4–5 är utläggningen av *Dealerbordet*. Utan dealerns fil blir bordet platt (`data-scen="platt"`) och går att spela vid. Efter en omladdning mitt i given har scenens lista (`data-scenkort`) sidans egna kort. Listan är räknad ur planen och säger inte vad som är ritat: titta själv när rörelserna ändras. Dealerns kort och den stora handen ska gå att läsa i 390 och 1280 punkter (`lasbara`). Given är ramar som provet skriver, med minuter mellan korten, så att inget nytt kommer medan provet läser. Vänta på `data-scen`, aldrig på en tid. Att en rörelse aldrig ändrar pengar prövas i `prov/hand`.
+- **Valet av bakgrund och bord** prövas med `startat/sidan/utseendet.ts`, i fallet efter dealerns, som lägger ut *Dealerbordet*. Det tar omkring 12 sekunder på en dator med mycket annat igång. Webbläsaren bär ett annat bolags bakgrund från början, och då syns förvalet. Mitt i given byts bakgrunden med fingret och bordet med tangentbordet, och efter en omladdning är båda kvar. Bilden läses ur ytan med `sparaBilden`, aldrig ur en skärmbild: då skriver Chrome ibland ett grafikfel i konsolen. Lägg ett nytt påstående i fallet, inte en omladdning till. Trasiga val och bilder som saknas prövas i klientens och webbens egna prov.
 
 ## Klickjobben i CI
 
@@ -451,6 +453,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `startprogram/egna-scener.ts` | `geEgnaScener` ger ett bolag startscenen och två stillbilder till, som går att lägga ut. Körs efter `laggUtSpelen` |
 | `startprogram/dealerbordet.ts` | `laggUtDealerbordet`: dockan, bordet med 3D-fil, scenen och Provbolagets tredje spelbord. Körs efter `laggUtSpelen` och en gång per databas |
+| `startprogram/rumsscener.ts` | `geRumsscener` ger ett bolag två scener med varsitt rum och bord, och med `annat` ett annat bolag en egen bakgrund. Körs efter `laggUtDealerbordet`. Går att köra om. Bara kommandot `start.ts --med-spel` och klickprovet använder den, aldrig `startaAllt`: andra prov räknar Provbolagets scener |
 | `startprogram/dockmapp.ts` | Provdockan som en dockmapp, gjord i kod i en tillfällig mapp: en bakad fil per rad i dockans första rader |
 | `startprogram/filmdealern.ts` | `laggInFilmdealern` lägger in en påhittad filmdealer med fyra direktiv, till studions tagningsplan. Går att köra om. Klickprovet och `--med-spel` använder den |
 | `demo.ts`, `demo/` | Demospelet: kommandot, flaggorna, frågorna i terminalen och utläggningen. Se avsnittet Demospelet |
@@ -486,6 +489,7 @@ En gräns i ett prov ändras bara med ett uppmätt skäl.
 | `startat/sidan/spelaren.ts` | Stegen på Historik och Profil: handen med belopp, menyn, frågan om osparat, namn och språk, och ut |
 | `startat/sidan/angra.ts` | Stegen till provet av *Ångra* efter *Rensa* och en omladdning |
 | `startat/sidan/dealern.ts` | Stegen till provet av dealern vid bordet, och given som provet skriver |
+| `startat/sidan/utseendet.ts` | Stegen till provet av spelarens val av bakgrund och bord |
 | `startat/film/` | Proven av `film/ffmpeg.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp |
 | `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
 

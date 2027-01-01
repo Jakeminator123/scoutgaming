@@ -27,6 +27,8 @@ export type Bordstexter = Readonly<{
   konsol: Readonly<Record<'marker' | 'lagg' | 'angra' | 'upprepa' | 'redo' | 'hit' | 'stand' | 'double' | 'split' | 'nasta' | 'lamna' | 'lamnar', string>>;
   /** knapp öppnar valen och är deras rubrik. Lämna bordet står i konsol. fyllPa får beloppet som text. tomt är radens text när saldot inte räcker. */
   mer: Readonly<{ knapp: string; paus: string; tomt: string; fyllPa(belopp: string): string }>;
+  /** Under Mer. eget är namnet på en bakgrund som bara finns i spelets egen scen. */
+  utseende: Readonly<Record<'bakgrund' | 'bord' | 'eget', string>>;
   /** pp och tp är sidoinsatsernas namn. */
   fler: Readonly<Record<'knapp' | 'pp' | 'tp' | 'alla' | 'dubbla' | 'rensa', string>>;
   /** Frågan före pausen, en mening per rad i text. till är beskedet efteråt och får tiden som text. */
@@ -80,6 +82,7 @@ const sv: Bordstexter = {
     nasta: 'Nästa runda', lamna: 'Lämna bordet', lamnar: 'Du lämnar bordet när handen är klar',
   },
   mer: { knapp: 'Mer', paus: 'Pausa i 24 timmar', tomt: 'Saldot räcker inte. Tryck på Mer och fyll på', fyllPa: (belopp) => `Fyll på ${belopp}` },
+  utseende: { bakgrund: 'Bakgrund', bord: 'Bord', eget: 'Spelets egen' },
   fler: {
     knapp: 'Fler val', pp: 'Perfekta par', tp: '21+3', alla: 'Alla mina rutor', dubbla: 'Dubbla insatsen', rensa: 'Rensa',
   },
@@ -182,6 +185,7 @@ const en: Bordstexter = {
     nasta: 'Next round', lamna: 'Leave the table', lamnar: 'You leave the table when the hand is over',
   },
   mer: { knapp: 'More', paus: 'Take a 24-hour break', tomt: 'Your balance is too low. Tap More and top up', fyllPa: (belopp) => `Top up ${belopp}` },
+  utseende: { bakgrund: 'Background', bord: 'Table', eget: 'The game\'s own' },
   fler: {
     knapp: 'More bets', pp: 'Perfect Pairs', tp: '21+3', alla: 'All my spots', dubbla: 'Double the bet', rensa: 'Clear',
   },

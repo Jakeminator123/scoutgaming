@@ -30,6 +30,7 @@ import {
 } from './registreringen.ts';
 import { menyn, provaHistoriken, provaProfilen } from './spelaren.ts';
 import { ANNANS_BORD, anslut, bordetFor, handslag } from './spelet.ts';
+import { provaUtseendet } from './utseendet.ts';
 
 /** Egna portar, så att start.test.ts, studion.test.ts och ett startprogram för hand kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4490, 4495, 4500, 4505, 4510];
@@ -761,6 +762,8 @@ test('händerna som är spelade ovan har samma tal i bolagets rapport och hos ch
 test('en omladdning efter Rensa: Ångra finns kvar och lägger tillbaka insatsen', async (t) => provaAngra(await iChrome(t), igang, pool));
 
 test('utan dealerns fil är bordet platt och går att spela vid, och med den har hon bordets egna kort mitt i en giv', async (t) => provaDealern(await iChrome(t), igang));
+
+test('bakgrunden och bordet byts under Mer mitt i en giv och ligger kvar, och ett annat bolags val ger förvalet', async (t) => provaUtseendet(await iChrome(t), igang, pool));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);
