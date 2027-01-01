@@ -156,7 +156,14 @@ function medLogg(t: TestContext): () => string {
 
 const { scout, a, b, avstangt } = ID.bolag;
 /** Ett tryck på Lägg ut, med en egen nyckel. */
-const tryck = (bolag: readonly string[], revision = 1) => ({ nyckel: randomUUID(), revision, bolag });
+const tryck = (bolag: readonly string[], revision = 1) => ({ nyckel: randomUUID(), revision, bolag, aterkallade: {} });
+/** Ett tryck från en sida som är läst nu: det bär när scenen togs bort från de valda bolagen. */
+async function lastTryck(id: string, bolag: readonly string[], revision = 1) {
+  const [status, svaret] = await kolla('utvecklare', id, { revision });
+  assert.equal(status, 200, JSON.stringify(svaret));
+  const borta = (svaret as { bolag: { id: string; aterkallad: string | null }[] }).bolag.filter((ett) => ett.aterkallad !== null && bolag.includes(ett.id));
+  return { ...tryck(bolag, revision), aterkallade: Object.fromEntries(borta.map((ett) => [ett.id, ett.aterkallad])) };
+}
 /** En sparad scen som går att lägga ut. */
 async function nyKlar(namn: string, andrat: object = {}): Promise<string> {
   const id = randomUUID();
@@ -373,19 +380,85 @@ test('öppna, pausade och ett avstängt bolags spel följer scenen, och bolagets
   assert.deepEqual(await lasAlla(), fore.map((ett) => (ett.lage === 'removed' ? ett : { ...ett, scenversion: 2 })));
 });
 
+const aterkalla = (bolag: string, sceneId: string): Promise<void> =>
+  transaktion(webbens, (tx) => aterkallaScen(tx, utvecklaren, { operatorId: bolag, sceneId, requestId: randomUUID() }));
+/** Bolagen som har scenen nu, i id-ordning. */
+const harScenen = async (sceneId: string): Promise<unknown[]> =>
+  (await steg.rader('SELECT operator_id AS bolag FROM publish.operator_scenes WHERE scene_id = $1 AND revoked_at IS NULL ORDER BY 1', [sceneId])).map(({ bolag }) => bolag);
+
 test('en återkallad scen följer med i spelet som visar den, och bolaget får den tillbaka bara när det väljs', async () => {
   const id = await nyUtlagd('återkallad');
   const spel = await steg.spelPa(a, id, 'Kvar på scenen');
-  await transaktion(webbens, (tx) => aterkallaScen(tx, utvecklaren, { operatorId: a, sceneId: id, requestId: randomUUID() }));
-  const harScenen = async () => (await steg.rader('SELECT operator_id AS bolag FROM publish.operator_scenes WHERE scene_id = $1 AND revoked_at IS NULL ORDER BY 1', [id])).map(({ bolag }) => bolag);
+  await aterkalla(a, id);
 
   const revision = await bytBord(id, 'återkallad', 'vinrod');
   const { bolag, spel: foljde } = await utlagd(id, tryck([b], revision));
   assert.deepEqual([bolag, foljde], [['Bolag B'], [{ bolag: 'Bolag A', namn: 'Kvar på scenen', bordetByts: false }]]);
   assert.equal((await steg.spelet(spel)).scenversion, 2);
-  assert.deepEqual(await harScenen(), [b]);
-  assert.deepEqual((await utlagd(id, tryck([a], revision))).bolag, ['Bolag A', 'Bolag B']);
-  assert.deepEqual(await harScenen(), [a, b]);
+  assert.deepEqual(await harScenen(id), [b]);
+  assert.deepEqual((await utlagd(id, await lastTryck(id, [a], revision))).bolag, ['Bolag A', 'Bolag B']);
+  assert.deepEqual(await harScenen(id), [a, b]);
+});
+
+test('samma tryck en gång till ger inte tillbaka en scen som återkallades emellan, men ett nytt tryck gör det', async () => {
+  // Trycket öppnade Scouts spel, eller bytte ett bolags. Bolag B har inget spel.
+  const oppnar = await nyKlar('öppnar ett spel');
+  const byter = await nyUtlagd('byter ett spel');
+  await steg.spelPa(a, byter, 'Följer med');
+  for (const [id, kropp, kvar] of [[oppnar, tryck([scout, b]), [scout]], [byter, tryck([b], await bytBord(byter, 'byter ett spel', 'vinrod')), [a]]] as const) {
+    const kvitto = await utlagd(id, kropp);
+    // Återkallandet och samma tryck står i kö på samma lås, så trycket läste bolagen före det.
+    const [aterkallad, upprepat] = await steg.iTurOchOrdning(b, () => aterkalla(b, id), () => laggUt('utvecklare', id, kropp));
+    assert.deepEqual([aterkallad.status, upprepat.status === 'fulfilled' && upprepat.value], ['fulfilled', [200, kvitto]]);
+    assert.deepEqual(await harScenen(id), kvar);
+
+    const fore = await allt();
+    assert.deepEqual(await Promise.all([utlagd(id, kropp), utlagd(id, kropp)]), [kvitto, kvitto]);
+    assert.deepEqual(await allt(), fore);
+    await utlagd(id, await lastTryck(id, kropp.bolag, kropp.revision));
+    assert.deepEqual(await harScenen(id), [...kvar, b].toSorted());
+  }
+});
+
+test('gav trycket bara ett bolag scenen nekas samma tryck när den togs bort emellan, och inget skrivs', async () => {
+  // Inget spel byts och inget öppnas, så nyckeln står ingenstans: en ny scen, en som redan är utlagd, och en som Scout har spel på.
+  const [forsta, utlagdForut, medSpel] = [await nyKlar('bara ett bolag'), await nyUtlagd('redan utlagd'), await nyKlar('Scout har spelet')];
+  await utlagd(medSpel, tryck([scout]));
+  for (const [id, kvar] of [[forsta, []], [utlagdForut, [a]], [medSpel, [scout]]] as const) {
+    const ett = await lastTryck(id, [b]);
+    await utlagd(id, ett);
+    const [aterkallad, upprepat] = await steg.iTurOchOrdning(b, () => aterkalla(b, id), () => laggUt('utvecklare', id, ett));
+    assert.deepEqual([aterkallad.status, upprepat.status === 'fulfilled' && upprepat.value], ['fulfilled', nej(422, 'ogiltigt')]);
+    assert.deepEqual(await harScenen(id), kvar);
+
+    // Sidan läses om. Då ger ett nytt tryck scenen, också när det skickas två gånger. Tas den bort igen nekas båda trycken.
+    const tva = await lastTryck(id, [b]);
+    const kvitto = await utlagd(id, tva);
+    let fore = await allt();
+    assert.deepEqual([await utlagd(id, tva), await harScenen(id)], [kvitto, [...kvar, b].toSorted()]);
+    assert.deepEqual(await allt(), fore);
+    await aterkalla(b, id);
+    fore = await allt();
+    for (const kropp of [ett, tva]) assert.deepEqual(await laggUt('utvecklare', id, kropp), nej(422, 'ogiltigt'));
+    assert.deepEqual([await allt(), await harScenen(id)], [fore, kvar]);
+  }
+});
+
+test('samma tryck en gång till skriver inget när Scouts nya spel har bytt scen eller tagits bort', async () => {
+  const [id, annan] = [await nyKlar('Scouts spel'), await nyKlar('en annan scen')];
+  const kropp = tryck([scout]);
+  const kvitto = await utlagd(id, kropp);
+  await utlagd(annan, tryck([scout]));
+  const [[spel], [granne]] = [await steg.spelen(scout, id), await steg.spelen(scout, annan)];
+  await admin.query(
+    `INSERT INTO publish.game_versions SELECT (jsonb_populate_record(n, jsonb_build_object('game_id', $1::uuid, 'version', 2, 'request_id', gen_random_uuid()))).*
+     FROM publish.game_versions n WHERE n.game_id = $2 AND n.version = 1`, [spel!.id, granne!.id]);
+  for (const andring of ['current_version = 2', "status = 'removed', removed_at = now()"]) {
+    await admin.query(`UPDATE publish.games SET ${andring} WHERE id = $1`, [spel!.id]);
+    const fore = await allt();
+    assert.deepEqual(await utlagd(id, kropp), kvitto, andring);
+    assert.deepEqual(await allt(), fore, andring);
+  }
 });
 
 test('en filmad dealer läggs inte ut, och dess granskning rörs inte', async () => {
@@ -412,7 +485,7 @@ test('passar bolagets bord inte filmen visas scenens så länge, och det egna ko
     const sagt = await transaktion(studionsPool(), async (tx) => SPELSTEGET.lasFoljder(tx, await lasSpelMedScen(tx, utvecklaren, id), scenprov), { lage: 'las' });
     const utlagt = await transaktion(studionsPool(), async (tx) => {
       const valda = await SPELSTEGET.lasDeValda(tx, [], [a]);
-      return SPELSTEGET.laggPaSpelen(tx, utvecklaren, { scenprov, namn: 'Provscen', valda, nyckel: randomUUID() });
+      return SPELSTEGET.laggPaSpelen(tx, utvecklaren, { scenprov, namn: 'Provscen', valda, aterkallade: {}, nyckel: randomUUID() });
     });
     assert.deepEqual(utlagt.spel, sagt);
     const { val, scenversion } = await steg.spelet(spel);
@@ -503,7 +576,7 @@ test('förkontrollen skriver inget, och säger det som trycket sedan gör', asyn
   const rutor = (scouts: string, bolagA: string) => [
     { id: scout, namn: 'Scout', scout: true, lage: scouts }, { id: a, namn: 'Bolag A', scout: false, lage: bolagA },
     { id: b, namn: 'Bolag B', scout: false, lage: 'valbart' }, { id: avstangt, namn: 'Bolag C', scout: false, lage: 'avstangt' },
-  ];
+  ].map((ruta) => ({ ...ruta, aterkallad: null }));
   const anmarkningar = ['Spelaren ser ett platt bord utan dealer tills bordets fil är inlagd.'];
   let fore = await allt();
   const forsta = { scen, brister: [], anmarkningar, andrad: true, nyttNamn: false, bolag: rutor('valbart', 'valbart'), spel: [] };
