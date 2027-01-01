@@ -138,11 +138,12 @@ export async function skapaPerson(
   const namn = renatNamn(val.namn);
   if (namn === null) throw new PersonFel('felformad', { falt: 'namn' });
   await taPersonlas(tx, id, 'delat');
-  // Skriver någon annan samma person just nu väntar satsen tills den raden är sparad eller borta.
+  // Skriver någon annan samma person just nu väntar satsen tills den raden är sparad eller borta. Ingen kolumn pekas ut: slug
+  // görs av id:t och är också unik, och med bara (id) kan det andra trycket krocka på den i stället och bli ett fel.
   const nya = await fraga(
     tx,
     `INSERT INTO studio.persons (id, slug, label, created_by, created_at) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (id) DO NOTHING RETURNING id`,
+     ON CONFLICT DO NOTHING RETURNING id`,
     [id, `person-${id}`, namn, kontoId, val.nu],
   );
   if (nya.length > 0) return { id, ny: true };
