@@ -1,7 +1,8 @@
-// Borttagningen av en tagning, som rollen studio. De tre sista proven kör två anslutningar mot en riktig PostgreSQL.
+// Borttagningen av en tagning, som rollen studio. De fyra sista proven kör två anslutningar mot en riktig PostgreSQL.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Databaspool, Rad, Tx } from '@scout/grund-databas';
+import type { Databaspool, Las, Rad, Tx } from '@scout/grund-databas';
+import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
 import { lasSnitt, lasTagning, lasTagningensKlipp, sparaSnitt, sparaTagning, taBortTagning } from '../lagring.ts';
@@ -23,7 +24,7 @@ const laget = async (admin: Databaspool): Promise<unknown> => [
 
 const KLIPPFILM = nyttId(719);
 /** Ett klipp gjort ur ett led i tagningen. */
-const nyttKlipp = (admin: Databaspool, nr: number, andrat: Rad): Promise<void> =>
+const nyttKlipp = (admin: Las, nr: number, andrat: Rad): Promise<void> =>
   laggIn(admin, 'studio.film_clips', {
     id: nyttId(nr), dealer_id: DEALER, action: KLIPP.handling, seat: KLIPP.plats, hand: KLIPP.hand, card: KLIPP.kort, direction: KLIPP.riktning,
     start_anchor: KLIPP.fran.namn, start_anchor_version: KLIPP.fran.version, end_anchor: KLIPP.till.namn, end_anchor_version: KLIPP.till.version,
@@ -87,6 +88,78 @@ test('ett klipp som inte är raderat nekar med sitt namn, också när det är ti
   assert.deepEqual(await begarda(admin), [FILM]);
 });
 
+test('ett klipp som har en av tagningens filer som underlag nekar, genom vilken kolumn och hos vilken dealer som helst', async (t) => {
+  const { admin, studio, tagning, bilder } = await varld(t);
+  const { id } = await tagning({ bearbetad: DOCKFILM, uppgift: KOPT });
+  await bilder(id, [0, BILD_1], [40, BILD_2]);
+  await nyFil(admin, KLIPPFILM);
+  const fore = await laget(admin);
+  const klipp = (nr: number) => ({ id: nyttId(nr), handling: 'ge-kort', led: null, plats: 4, hand: 1, kort: 1 });
+  // Inget av klippen säger vilken tagning det kommer ur, och inget har tagningens film som original.
+  const fallen: readonly (readonly [vad: string, nr: number, rad: Rad])[] = [
+    ['dockans film som bearbetning', 771, { processed_asset_id: DOCKFILM }],
+    ['originalet som referens', 772, { reference_asset_id: FILM }],
+    ['dockans film som original', 773, { original_asset_id: DOCKFILM }],
+    ['en stillbild som referens', 774, { original_asset_id: FILM_2, reference_asset_id: BILD_2 }],
+    ['flera av filerna i samma klipp', 775, { reference_asset_id: FILM, processed_asset_id: DOCKFILM }],
+    ['en annan dealers klipp', 776, { dealer_id: ANNAN, processed_asset_id: DOCKFILM }],
+  ];
+  for (const [vad, nr, rad] of fallen) {
+    await nyttKlipp(admin, nr, rad);
+    for (const gang of ['första', 'andra']) {
+      assert.deepEqual(await gor(studio, taBort(id)), { utfall: 'anvands', klipp: [klipp(nr)] }, `${vad}, ${gang} gången`);
+    }
+    assert.deepEqual(await lasTagningensKlipp(studio, { id, dealerId: DEALER }), [klipp(nr)], vad);
+    assert.deepEqual(await laget(admin), fore, `${vad}: ingen fil är begärd bort och tagningen står kvar`);
+    await valet(admin, nr, { removed_at: new Date(), removed_by: av, dealer_id: rad.dealer_id ?? DEALER });
+  }
+
+  // Två klipp på samma fil är två rader, och ett klipp som pekar på två av filerna är en.
+  await nyttKlipp(admin, 777, { processed_asset_id: DOCKFILM });
+  await nyttKlipp(admin, 778, { dealer_id: ANNAN, reference_asset_id: FILM, processed_asset_id: DOCKFILM });
+  assert.deepEqual(await gor(studio, taBort(id)), { utfall: 'anvands', klipp: [klipp(777), klipp(778)] });
+  // Ett tillbakadraget klipp låser, och ett raderat gör det inte.
+  const nu = new Date();
+  await valet(admin, 777, { withdrawn_at: nu, withdrawn_by: av });
+  await valet(admin, 778, { removed_at: nu, removed_by: av, dealer_id: ANNAN });
+  assert.deepEqual(await gor(studio, taBort(id)), { utfall: 'anvands', klipp: [klipp(777)] });
+  assert.deepEqual(await laget(admin), fore);
+  await admin.query('UPDATE studio.clip_choices SET removed_at = $1, removed_by = $2 WHERE removed_at IS NULL', [nu, av]);
+  assert.deepEqual(await gor(studio, taBort(id)), { utfall: 'borttagen' });
+  assert.deepEqual(await begarda(admin), [FILM, DOCKFILM, BILD_1, BILD_2]);
+});
+
+test('en ankarbild och en rörelse som pekar på tagningens fil stoppar allt', async (t) => {
+  const { admin, studio, tagning } = await varld(t);
+  const jobb = nyttId(780);
+  await laggIn(admin, 'studio.jobs', { id: jobb, kind: 'prov-steg', payload: '{}', max_attempts: 1, lease_seconds: 60, created_by: av });
+  const ankarbild = (dockruta: string, bild: string): Promise<unknown> => admin.query(
+    `INSERT INTO studio.film_anchor_images (dealer_id, anchor, anchor_version, camera, table_shape, light, motion_id, motion_version, motion_frame,
+      dock_asset_id, image_asset_id, job_id)
+    SELECT $1, 'A1', 'v1', 'kamera-1', 'halvcirkel', 'ljus-1', motion_id, version, 0, $2, $3, $4 FROM studio.motion_versions ORDER BY motion_id LIMIT 1`,
+    [DEALER, dockruta, bild, jobb],
+  );
+  const rorelse = (version: number, fil: Rad): Promise<unknown> => admin.query(
+    `INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(m, $1::jsonb)).* FROM studio.motion_versions m ORDER BY motion_id LIMIT 1`,
+    [JSON.stringify({ version, ...fil })],
+  );
+  const fallen: readonly (readonly [vad: string, peka: (fil: string) => Promise<unknown>])[] = [
+    ['ankarbildens dockruta', (fil) => ankarbild(fil, BILD_2)],
+    ['ankarbilden', (fil) => ankarbild(BILD_1, fil)],
+    ['rörelsen', (fil) => rorelse(91, { asset_id: fil })],
+    ['rörelsens referens', (fil) => rorelse(92, { reference_asset_id: fil })],
+  ];
+  for (const [nr, [vad, peka]] of fallen.entries()) {
+    const original = nyttId(781 + nr);
+    await nyFil(admin, original);
+    const { id } = await tagning({ original });
+    await peka(original);
+    const fore = await laget(admin);
+    await nekas(gor(studio, taBort(id)), 'anvands', vad);
+    assert.deepEqual(await laget(admin), fore, vad);
+  }
+});
+
 test('en fil som inte får tas bort stoppar allt', async (t) => {
   const { admin, studio, tagning, bilder } = await varld(t);
   const { id } = await tagning();
@@ -131,6 +204,26 @@ test('en fil som en annan tagning har kvar tas bort först med den sista', async
   await gor(studio, taBort(dockan.id));
   assert.deepEqual(await begarda(admin), [FILM]);
   await gor(studio, taBort(tva.id, ANNAN));
+  assert.deepEqual(await begarda(admin), [FILM, FILM_2, DOCKFILM]);
+});
+
+test('ett klipp på en delad dockfilm låser bara den tagning som tar filmen med sig', async (t) => {
+  const { admin, studio, tagning } = await varld(t);
+  const ett = await tagning({ bearbetad: DOCKFILM, uppgift: KOPT });
+  const tva = await tagning({ dealerId: ANNAN, original: FILM_2, bearbetad: DOCKFILM, uppgift: KOPT });
+  await nyFil(admin, KLIPPFILM);
+  await nyttKlipp(admin, 751, { processed_asset_id: DOCKFILM });
+  assert.deepEqual(await lasTagningensKlipp(studio, { id: ett.id, dealerId: DEALER }), []);
+  assert.deepEqual(await gor(studio, taBort(ett.id)), { utfall: 'borttagen' });
+  assert.deepEqual(await begarda(admin), [FILM]);
+
+  const fore = await laget(admin);
+  const klipp = [{ id: nyttId(751), handling: 'ge-kort', led: null, plats: 4, hand: 1, kort: 1 }];
+  assert.deepEqual(await lasTagningensKlipp(studio, { id: tva.id, dealerId: ANNAN }), klipp);
+  assert.deepEqual(await gor(studio, taBort(tva.id, ANNAN)), { utfall: 'anvands', klipp });
+  assert.deepEqual(await laget(admin), fore);
+  await valet(admin, 751, { removed_at: new Date(), removed_by: av });
+  assert.deepEqual(await gor(studio, taBort(tva.id, ANNAN)), { utfall: 'borttagen' });
   assert.deepEqual(await begarda(admin), [FILM, FILM_2, DOCKFILM]);
 });
 
@@ -185,4 +278,26 @@ test('två dealrar som tar bort var sin tagning med samma dockfilm samtidigt: de
   const svar = await samtidigt(admin, som('studio'), taBort(ett.id), taBort(tva.id, ANNAN));
   assert.deepEqual(svar.map((en) => en.status === 'fulfilled' && en.value), [{ utfall: 'borttagen' }, { utfall: 'borttagen' }]);
   assert.deepEqual(await begarda(admin), [FILM, FILM_2, DOCKFILM]);
+});
+
+test('ett klipp hos en annan dealer som sparas medan tagningen tas bort: den som kommer sedan väntar och nekas', async (t) => {
+  const { admin, som } = await nyProvdatabas(t);
+  await laggInVarld(admin);
+  await nyFil(admin, KLIPPFILM);
+  const { id } = await gor(som('dealerworker'), (tx) => sparaTagning(tx, { ...NY, bearbetad: DOCKFILM, uppgift: KOPT }));
+  const fore = await laget(admin);
+  const klipp = (nr: number) => async (tx: Tx): Promise<void> => {
+    await lasFilerForPekare(tx, [DOCKFILM, KLIPPFILM].map((fil) => ({ id: fil, slag: 'filmklipp' })));
+    await nyttKlipp(tx, nr, { dealer_id: ANNAN, processed_asset_id: DOCKFILM });
+  };
+  const [, andra] = await samtidigt<unknown>(admin, som('studio'), klipp(751), taBort(id));
+  const namn = { id: nyttId(751), handling: 'ge-kort', led: null, plats: 4, hand: 1, kort: 1 };
+  assert.deepEqual(andra, { status: 'fulfilled', value: { utfall: 'anvands', klipp: [namn] } });
+  assert.deepEqual(await laget(admin), fore);
+
+  await valet(admin, 751, { removed_at: new Date(), removed_by: av, dealer_id: ANNAN });
+  const [forsta, sen] = await samtidigt<unknown>(admin, som('studio'), taBort(id), klipp(752));
+  assert.deepEqual(forsta, { status: 'fulfilled', value: { utfall: 'borttagen' } });
+  await nekas(sen.status === 'rejected' ? Promise.reject(sen.reason as Error) : Promise.resolve(), 'saknas');
+  assert.deepEqual((await admin.query('SELECT id FROM studio.film_clips WHERE id = $1', [nyttId(752)])).rows, []);
 });

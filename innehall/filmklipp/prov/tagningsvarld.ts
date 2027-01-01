@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
-import { type Databaspool, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
+import { type Databaspool, type Las, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { sparaSnitt, sparaStillbilder, sparaTagning } from '../lagring.ts';
@@ -33,7 +33,7 @@ export const snittet = (sista: number): Snitt => ({
   }],
 });
 
-export async function laggIn(pool: Databaspool, tabell: string, rad: Rad): Promise<void> {
+export async function laggIn(pool: Las, tabell: string, rad: Rad): Promise<void> {
   const kolumner = Object.keys(rad);
   const platser = kolumner.map((_, nr) => `$${nr + 1}`);
   await pool.query(`INSERT INTO ${tabell} (${kolumner.join(', ')}) VALUES (${platser.join(', ')})`, Object.values(rad));
