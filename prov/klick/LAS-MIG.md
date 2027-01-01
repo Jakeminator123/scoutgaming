@@ -419,7 +419,7 @@ Sex filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `sidan/
 |---|---|---|
 | `start.test.ts` | Hälsan, inloggningen, varje sida mot sju konton, bolagets och chefens sidor, samma bygge utan databas, och stängningen | De vanliga, från 4440 |
 | `studion.test.ts` | Studion: de fem stegen, personerna och en ny filmdealer på steg 1, dubbel textstorlek, utloggningen på ett steg, valen på dockans klipp i steg 3 och 4, och samma bygge utan studion eller dess databas | 4540–4564, fem i taget. De två sista fallen startar också en webb på de vanliga |
-| `gra-studion.test.ts` | Den grå studion, steg 4: valen, ett nekat konto, ett kort som klickas, en hel hand med dockan, att spara en scen och lägga ut den, steg 5, och *Dina dealrar* | 4565–4589, fem i taget |
+| `gra-studion.test.ts` | Den grå studion, steg 4: valen, ett nekat konto, ett kort som klickas, en hel hand med dockan, *Prova egen docka*, att spara en scen och lägga ut den, steg 5, och *Dina dealrar* | 4565–4589, fem i taget |
 | `dealern.test.ts` | Dealern i studion: en egen docka från steg 1 till steg 2, handstorleken, kortet *Rörelserna*, rörelseprovet och *Godkänn dealern*, kartan, *Justera* och tagningarna på steg 3, tagningsplanen, och egna filmklipp och en hel hand med en filmdealer på steg 4, med valet och granskningen av hennes klipp | 4615–4639, fem i taget |
 | `spelaren.test.ts` | Spelarens väg: lobbyn, registreringen och vem som når bordet. Sedan det vid bordet som inte kräver en spelad runda: sidoinsatsen, *Mer*, *Ångra*, dealern och valet av bakgrund och bord. En hel hand vid *Filmbordet*. Och stängningen | 4490–4514, fem i taget |
 | `spelarens-rundor.test.ts` | Rundorna som spelas på riktig klocka, och det som räknas ur dem: en annans runda, en hel hand, historiken, profilen och bolagets rapport | 4590–4614, fem i taget |
@@ -527,6 +527,7 @@ Sekunderna är den längsta tiden i fem gröna körningar i CI den 1 januari 202
 - **Starten** är provsteget utan fallen: 22 till 33 sekunder i `klick-studion-1` och 33 till 48 i `klick-studion-2`, där fyra filer till går samtidigt. **Hämtningen** är resten av jobbet, 15 till 22 sekunder.
 - **`klick-studion-3` har inte gått i CI än.** Fallen är mätta i de två filer där de låg. Starten är satt som i `klick-studion-1`, som också kör en enda fil. Kartans fall ligger nu först och öppnar Chrome: på en lastad egen dator tog det 9 sekunder. Rätta raderna i alla tre jobben efter de första körningarna.
 - **Bara mätt på den egna datorn:** *rörelserna görs klara* och *dockan får sina tre bockar* i `klick-studion-3`. Den andra tog 7,5 till 9,7 sekunder. Rätta raderna efter den första körningen i CI.
+- **En egen docka** i `klick-studion-2` är bara mätt på en lastad egen dator: 17,3, 17,7, 18,2 och 21,1 sekunder. Raden är den längsta. Hälften är handen som delas. Rätta raden efter den första körningen i CI.
 - **Bara mätt en gång:** *steg 5*, sedan bilden kom till. Utan bilden tog det 4,1 till 6,7 sekunder i de fyra andra.
 - **Ett flöde har gått över 30 sekunder i CI tre gånger den 1 januari:** *från rollvalet genom studions fem steg* tog 32,5, 49,9 (PR 1566) och 30,7 (`main` efter PR 1570). Vid 49,9 var de andra fallen inte långsammare än vanligt. Raden är den längsta i de fem körningarna ovan, 29,5. Flödet ska delas, och det är inte gjort än.
 - **Den grå studion med bara tangentbordet** var ett fall och tog som mest 39,6 sekunder. Det är nu de två första i `klick-studion-2`. Delningen ligger före *Nästa: Lägg ut*.
@@ -539,7 +540,7 @@ Sekunderna är den längsta tiden i fem gröna körningar i CI den 1 januari 202
 | Jobb | Startfil | Summan av raderna | Luft till 200 |
 |---|---|---:|---:|
 | `klick-studion-1` | `studion.test.ts` | 162,2 | 38 |
-| `klick-studion-2` | `gra-studion.test.ts` | 159,3 | 41 |
+| `klick-studion-2` | `gra-studion.test.ts` | 180,4 | 20 |
 | `klick-studion-3` | `dealern.test.ts` | 171,8 | 28 |
 
 Fallet får en rad hos sitt jobb, med namnet som det står i provet. Sekunderna står efter namnet i jobbets logg. Kör första gången på den egna datorn och rätta raden efter CI.
@@ -572,6 +573,7 @@ Fallet får en rad hos sitt jobb, med namnet som det står i provet. Sekunderna 
 | valen i den grå studion ligger kvar efter nästa steg och en omladdning, och länken ger ett annat konto samma scen, också på en telefon | 25,0 |
 | den grå studion nekar ett konto utan utvecklarens vy, också med val i adressen | 0,7 |
 | steg 4: ett kort till plats 1, 4 och 7 med bara tangentbordet, inget hämtas före trycket, en rörelse som saknas stör inte sidan, och en hel hand går klart | 14,9 |
+| steg 4: en egen docka provas med bara tangentbordet i 390 punkter: den delar en hel hand, en trasig fil får ett skäl, och inget laddas upp | 21,1 |
 | spara scenen: med bara tangentbordet till Dina scener och tillbaka, Ångra, och krocken i två flikar, också i 390 punkter | 8,2 |
 | steg 5: med bara tangentbordet från steg 4 till Scouts lobby, ett bolag till, två tryck ger en utläggning, och scenens bild syns i lobbyn | 10,4 |
 | dina dealrar: med bara tangentbordet är den i ett spel låst, en annan tas ur listan, tillbaka och raderas, och två flikar ger samma läge | 11,7 |
@@ -687,6 +689,7 @@ De långa fallen hos spelaren:
 | `startat/studion/ta-emot.ts` | Stegen när en färdig docka tas emot, från rutan på steg 1 till dockan på steg 2. `gronDocka` är en docka utan brister |
 | `startat/studion/klicka-kort.ts` | Stegen på att klicka ett kort i den grå studion: tre kort med tangentbordet, en rörelse som saknas, och 390 och 320 punkter |
 | `startat/studion/hel-hand.ts` | Stegen på en hel hand i den grå studion, efter `klicka-kort.ts` |
+| `startat/studion/egen-docka.ts` | Stegen när en egen docka provas i den grå studion: beskedet, samma hand som i `hel-hand.ts`, en trasig fil och *Ta bort* |
 | `startat/studion/film-hand.ts` | Stegen på en hel hand med en filmdealer, samma hand som i `hel-hand.ts` |
 | `startat/studion/planen.ts` | Stegen på studions tagningsplan: länken, byte av dealer, direktiven, priset och 390 punkter |
 | `startat/studion/scenerna.ts` | Stegen för att spara en scen: steg 4, *Dina scener* och krocken i två flikar |

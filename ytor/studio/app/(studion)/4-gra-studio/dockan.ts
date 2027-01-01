@@ -42,10 +42,12 @@ const lan = (docka: Docka, har: () => boolean): Docka => ({
 /**
  * Samma regler som på kartan: inget hämtas före det första trycket, det senaste trycket gäller, och en rörelse som saknas stoppar
  * aldrig kortet. `uppspelare` ska vara klar. `stang` tar bort dockan och korten, aldrig scenen. `hamta` är till för provet.
+ *
+ * `egen` är en docka som redan står där. Då hämtas aldrig docka.glb, och `stang` lämnar henne kvar: hon ägs av egen-docka.ts.
  */
-export function skapaDockan(uppspelare: Uppspelare, dockfiler: string, vidLage: (lage: Spellage) => void, val: { hamta?: typeof fetch } = {}): Dockan {
+export function skapaDockan(uppspelare: Uppspelare, dockfiler: string, vidLage: (lage: Spellage) => void, { egen = null, ...val }: { hamta?: typeof fetch; egen?: Docka | null } = {}): Dockan {
   // En andra docka på scenen tar bort den första, så alla väntar på samma. Null före den första, och när hon inte gick att hämta.
-  let dockan: Promise<Docka> | null = null;
+  let dockan: Promise<Docka> | null = egen && Promise.resolve(egen);
   let framme: Docka | null = null;
   let stangd = false;
   /** Den som har dockan nu: korten, eller en viss hand. Bara den ritar. */

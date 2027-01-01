@@ -382,9 +382,31 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 | `handen.ts`, `ljud.ts` | Handen utan React: hämtar ett steg i taget, väljer, spelar och vaktar. Och ljudet av ett kort |
 | `filmhanden.ts` | Det som handen behöver av en filmdealer, utan React: raderna att välja ur, filmen och kortets spår, och dealern i scenen |
 | `handrader.ts`, `handtyper.ts` | Raderna som valet av rörelser läser, räknade på servern. Och typerna som delarna har gemensamt |
-| `prova-docka.tsx` | Säger bara vad som kommer. Den leverans som bygger platsen byter ut filen |
+| `prova-docka.tsx` | Rutan för en egen docka, under valet *Docka*: knappen, beskedet, det som saknas och *Mer om filen*. Läget kommer utifrån |
+| `egen-docka.ts`, `filprovet.ts`, `arbetaren.ts` | Den egna dockan utan React: storleken, provet i en webbarbetare, scenen, avbrott och ett nytt val |
+| `takt.ts` | Bilder per sekund som scenen ritar, mätt medan något rör sig. På *Enkel* ritar scenen högst 30, och `GLESAST` här ska vara samma tal som i `visning/scen3d/index.ts` |
 
 Under *Dealer* väljer man *Docka* eller *Film*. Dockan kommer fram vid första trycket på *Spela en hel hand* eller ett kort, och raden där säger om något som en runda kräver saknas. Ett nytt slag är en rad i `dealerslag.ts` och ett namn i `texter/gra-studio.ts`. Under *Film* står listan *Filmdealer* när minst en är skapad i steg 1. Den läses med `lasFilmdealrar` i [dockor](../../innehall/dockor/LAS-MIG.md), den nyaste först, och valet utan dealer ligger överst. Har dealern klipp delar hon en hel hand med dem. `scen.tsx` ger scenen till sidan genom `vidScen` när den är klar, och null när den stängs. På ytan som ritar säger `data-scen` om scenen är `laddar`, `klar` eller `fel`, och `data-bakgrund` vilken bakgrund som syns just nu. Klickprovet läser dem.
+
+### Prova egen docka
+
+Utvecklaren väljer en 3D-fil på sin dator och ser dockan vid bordet med ett av fem besked. Filen läses bara i fliken: ingen rutt, inget lager och ingen databas.
+
+| Besked | När | Vid bordet |
+|---|---|---|
+| *Klar att dela kort* | Samma ja som i steg 2 | Delar den valda handen direkt. Passar rörelserna inte står dockan stilla, och raden säger att de görs klara i steg 2 |
+| *Handprofil saknas* | Händerna känns inte igen | Står stilla, också när filen har egna rörelser |
+| *Kan röra sig, men inte dela kort* | Något saknas, men filen har egna rörelser | Spelar dem |
+| *Kan bara stå här* | Något saknas, och filen har inga rörelser | Står stilla |
+| *Filen går inte att öppna* | Trasig, över 96 MB, för långsam eller med en annan adress i sig | Den förra dealern står kvar |
+
+- **Beskedet** kommer ur `provaEgenDocka` i [dockor](../../innehall/dockor/LAS-MIG.md), som bygger på serverns egen kontroll. Samma fil får därför samma svar här som av kontrollen i steg 2. Två nej kommer först när dealerworkern gör dockan färdig. Orden står i `egenDocka` i `texter/gra-studio.ts`.
+- **Filen räknas bara i arbetaren,** aldrig på sidan. Delar dockan ber arbetaren om vilan och prövar rörelserna mot den. Allt ryms i samma 20 sekunder, och *Avbryt* eller ett nytt val stänger arbetaren mitt i räkningen.
+- **Kan den egna dockan inte dela** är *Spela en hel hand* och *Korten* avstängda, med en mening om varför.
+- **Inget sparas.** Filen står inte i adressen, i flikens minne eller i en sparad scen. *Film*, *Ta bort* och en lämnad sida släpper den. En ny nivå ställer fram samma docka igen, utan att börja handen.
+- **Filnamnet** kan bära ett personnamn. Det visas bara i rutan, aldrig i ett fel, en adress eller konsolen.
+- **Klickprovet läser** `data-egen` (beskedet, tomt utan svar), `data-framme` (`egen` eller `vanlig`) och `data-laser`. De skrivs i samma rendering.
+- **Varje besked** ritas utan webbläsare i `4-gra-studio/prov/prova-docka.test.ts`, med `rita` ur `prov/rita.ts`.
 
 ### Klicka ett kort
 
