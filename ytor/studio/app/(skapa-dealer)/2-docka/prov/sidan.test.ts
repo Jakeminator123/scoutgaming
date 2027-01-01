@@ -8,6 +8,7 @@ import { type Dockdel, RORELSEPROVET } from '@scout/innehall-dockor/format';
 import { oppnaSida } from '../../../../prov/rita.ts';
 import { lasDockfraga } from '../../../api/dockor/indata.ts';
 import { dockan as ord } from '../../../../texter/docka.ts';
+import { dockbesked, namnBort } from '../../../../texter/dockbesked.ts';
 import { granska } from '../../../../texter/granska.ts';
 import { jobb as jobbord } from '../../../../texter/jobb.ts';
 import type { Dockval } from '../dockan.tsx';
@@ -20,12 +21,16 @@ const KLAR = { id: DOCKA, namn: 'Provdocka A', medPerson: true, version: 1, tele
 /** Kontot bakom bockarna och besluten. Det får aldrig nå webbläsaren. */
 const KONTO = id(8);
 const NAR = new Date('2027-01-01T12:00:00Z');
-/** Det som står i databasen om dockans version. bakad är falskt när provets rörelser saknas, och version när ingen docka finns än. */
-type Granskat = { version?: boolean; bakad?: boolean; review?: 'pending' | 'approved' | 'rejected'; bockar?: readonly Dockdel[] };
+/**
+ * Det som står i databasen om dockans version. bakad är falskt när provets rörelser saknas, och version när ingen docka finns än.
+ * stel: ögonen eller munnen rör sig inte.
+ */
+type Granskat = { version?: boolean; bakad?: boolean; stel?: boolean; review?: 'pending' | 'approved' | 'rejected'; bockar?: readonly Dockdel[] };
 const PROVET = RORELSEPROVET.map((rorelse, nr) => ({ ...rorelse, fil: `00000000-0000-4000-a000-00000000000${nr}` }));
 
 const KLAR_VALD = {
   id: DOCKA, namn: KLAR.namn, telefon: LATT, kontroll: null, granskning: { version: 1, lage: 'vantar', nar: null, rorelser: PROVET, bockar: [] },
+  stel: false,
 };
 
 let skapade = 0;
@@ -42,13 +47,13 @@ type Lagrat = { kvar?: boolean; granskat?: Granskat };
 
 /** kvar är falskt när varje inlämnad fil är begärd bort. */
 function databasen(jobben: readonly Jobb[], { kvar = true, granskat = {} }: Lagrat = {}): Tx {
-  const { version = true, bakad = true, review = 'pending', bockar = [] } = granskat;
+  const { version = true, bakad = true, stel = false, review = 'pending', bockar = [] } = granskat;
   const svarat = review === 'pending' ? { av: null, nar: null } : { av: KONTO, nar: NAR };
   const SVAR: [RegExp, (varden: readonly unknown[]) => readonly object[]][] = [
     [/^SELECT d\.id, d\.label AS namn, .* WHERE d\.kind = 'docka'/, () => [version ? { ...KLAR, review } : { ...KLAR, version: null, review: null, telefon: null, fil: FIL }]],
     // lasGranskning: att dockan får visas, den senaste versionen, provets rörelser och bockarna.
     [/^SELECT FROM studio\.dealers d /, ([dealer]) => (dealer === DOCKA ? [{}] : [])],
-    [/^SELECT v\.version, v\.review, .* AS stel FROM studio\.dealer_versions v /, () => (version ? [{ version: 1, review, ...svarat, stel: false }] : [])],
+    [/^SELECT v\.version, v\.review, .* AS stel FROM studio\.dealer_versions v /, () => (version ? [{ version: 1, review, ...svarat, stel }] : [])],
     [/^SELECT DISTINCT ON \(p\.nr\) p\.nr, k\.asset_id AS fil /, () => (bakad ? PROVET.map(({ fil }, nr) => ({ nr, fil })) : [])],
     [/^SELECT d\.del, .* JOIN studio\.dealer_version_checks c /, () => bockar.map((del) => ({ del, av: KONTO, nar: NAR }))],
     [/^SELECT DISTINCT ON \(target_key\) .* WHERE kind = 'tvatta-bild'/, ([dealer]) =>
@@ -125,7 +130,7 @@ test('omförsöket bär filen vars kontroll har svarat, så att bara bilden gör
 // Granskningen -----------------------------------------------------------------------------------------------------------
 
 /** Dockan i länken, så som servern ritar den: dess kryssrutor, och knapparna med sina attribut. Inget konto får följa med. */
-async function granskad(granskat: Granskat, { jobben = [kontrollen()], sok = `dealer=${DOCKA}` } = {}) {
+async function granskad(granskat: Granskat, { jobben = [kontrollen()], sok = `dealer=${DOCKA}` }: { jobben?: readonly Jobb[]; sok?: string } = {}) {
   const { html, data } = await (await sidan(jobben, { granskat }))(sok);
   assert.ok(!`${html}${JSON.stringify(data)}`.includes(KONTO), 'kontots id når webbläsaren');
   const knapp = (namn: string): string | undefined => html.split('<button').slice(1).map((en) => en.slice(0, en.indexOf('</button>'))).find((en) => en.endsWith(`>${namn}`));
@@ -141,23 +146,49 @@ const [LEDIG, SATT] = [{ satt: false, last: true }, { satt: true, last: true }];
 const UTAN_RUTOR = { rutor: [], godkann: 'saknas' };
 const valen = ({ rutor, godkann }: Awaited<ReturnType<typeof granskad>>) => ({ rutor, godkann });
 
-test('inte bakat: sidan säger det med jobbets rad, och att en docka vars ögon eller mun inte rör sig aldrig går att godkänna', async () => {
+test('inte bakat: sidan säger det med jobbets rad, och Godkänn inte finns ändå', async () => {
   const iLanken = `dealer=${DOCKA}&fil=${FIL}`;
   // Ingen version än: kontrollen pågår, och det finns inget att svara om.
   const fore = await granskad({ version: false }, { jobben: [kontrollen(FIL, 'running', null)], sok: iLanken });
   assert.deepEqual({ ...valen(fore), inte: fore.inte }, { ...UTAN_RUTOR, inte: false });
   assert.deepEqual(fore.har(granska.provetSen, ord.kontrollen, `>${jobbord.lagen.running}<`), [true, true, true]);
 
-  // En version utan prov. Länken i listan saknar filen, så den senaste kontrollen säger varför. Godkänn inte finns ändå.
-  const ogonMun = { ...kontrollen(), framsteg: { steg: 'klar', tal: { version: 1, ogonMun: 1 } } };
+  // En version utan prov, med och utan filen i länken.
   for (const sok of [`dealer=${DOCKA}`, iLanken]) {
-    const utan = await granskad({ bakad: false }, { jobben: [ogonMun], sok });
+    const utan = await granskad({ bakad: false }, { sok });
     assert.deepEqual({ ...valen(utan), inte: utan.inte }, { ...UTAN_RUTOR, inte: true }, sok);
-    assert.deepEqual(utan.har(granska.ingetProv, granska.ogonMun, granska.provetSaknas, granska.inteRad, ord.kontrollen), [true, true, false, true, true], sok);
+    assert.deepEqual(utan.har(granska.ingetProv, granska.provetSaknas, dockbesked['ogon-mun'], granska.inteRad, ord.kontrollen), [true, true, false, true, true], sok);
   }
   const igen = await granskad({ bakad: false }, { jobben: [kontrollen(ANNAN), kontrollen(FIL, 'running', null)] });
   assert.deepEqual(igen.har(granska.provetSen, granska.provetSaknas), [true, false], 'den senaste kontrollen gäller');
   assert.deepEqual((await granskad({ bakad: false }, { jobben: [] })).har(granska.ingetProv, granska.provetSaknas, ord.kontrollen), [true, true, false]);
+});
+
+test('ögon eller mun som inte rör sig: sidan säger det en gång, i stället för att provet saknas, och dockan går aldrig att godkänna', async () => {
+  const klar = (fil: string, tal: Record<string, number>): Jobb => ({ ...kontrollen(fil), framsteg: { steg: 'klar', tal } });
+  const bristen = klar(FIL, { version: 1, ogonMun: 1 });
+  const MENING = dockbesked['ogon-mun'];
+  const [iListan, iLanken, medAnnan] = [`dealer=${DOCKA}`, `dealer=${DOCKA}&fil=${FIL}`, `dealer=${DOCKA}&fil=${ANNAN}`];
+  // Rörelserna är bakade, men provet visas ändå inte. En senare fil som nekas eller kontrolleras ändrar inget för versionen.
+  const fall: [string, readonly Jobb[], string, string | null][] = [
+    ['ur listan', [bristen], iListan, null], ['med filen', [bristen], iLanken, null],
+    ['en senare nekad', [bristen, kontrollen(ANNAN, 'succeeded', 'olaslig')], iListan, dockbesked.olaslig],
+    ['den nekade i länken', [bristen, kontrollen(ANNAN, 'succeeded', 'olaslig')], medAnnan, dockbesked.olaslig],
+    ['en senare pågår', [bristen, kontrollen(ANNAN, 'running', null)], medAnnan, `>${jobbord.lagen.running}<`],
+  ];
+  for (const [vad, jobben, sok, medan] of fall) {
+    const sida = await granskad({ stel: true }, { jobben, sok });
+    assert.deepEqual({ ...valen(sida), inte: sida.inte }, { ...UTAN_RUTOR, inte: true }, vad);
+    assert.deepEqual([antal(sida.html, MENING), ...sida.har(granska.ingetProv, ord.kontrollen, granska.provetSaknas, granska.provetSen, ord.klar)], [1, true, true, false, false, false], vad);
+    if (medan !== null) assert.equal(antal(sida.html, medan), 1, vad);
+  }
+  // Ett namn som togs bort sägs ändå, och efter Godkänn inte säger kontrollen bristen.
+  const namnet = await granskad({ stel: true }, { jobben: [klar(FIL, { version: 1, ogonMun: 1, namnBort: 1 })] });
+  assert.deepEqual([antal(namnet.html, MENING), antal(namnet.html, namnBort)], [1, 1]);
+  assert.equal(antal((await granskad({ stel: true, review: 'rejected' }, { jobben: [bristen] })).html, MENING), 1);
+  // Bristen hos en annan version säger inget om den här.
+  const annans = await granskad({ bakad: false }, { jobben: [klar(ANNAN, { version: 2, ogonMun: 1 }), klar(FIL, { version: 1, ogonMun: 0 })] });
+  assert.deepEqual(annans.har(MENING, granska.provetSaknas), [false, true]);
 });
 
 test('inga bockar: provet ersätter den stilla bilden, bockarna är låsta tills dockan syns, och Godkänn dealern är låst', async () => {

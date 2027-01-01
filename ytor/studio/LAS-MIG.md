@@ -225,7 +225,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 - **Bockarna hör till en version.** Kommer en ny, till exempel genom en annan flik, är de tomma igen, och *Godkänn inte* som stod öppen stängs.
 - **En bock gäller filerna som skärmen visade.** Den bär deras id:n, och rutten jämför dem med `lasGranskning` efter `sattBock`, i samma transaktion. Har en rörelse i provet gjorts om emellan blir svaret `inaktuell`, inget sparas och sidan visar det nya provet med tomma bockar. Ett godkännande behöver dem inte: bockar för andra filer räknas aldrig.
 - **En bock är låst tills dockan har synts i provet.** En fil som saknas eller hänger kan alltså aldrig leda till en bock. Den går inte att ta bort.
-- **Saknas provet** och adressen saknar `fil` läses den senaste kontrollen ur databasen. Säger den att ögonen eller munnen inte rör sig går dockan aldrig att godkänna. En docka som togs emot innan provet fanns säger bara att det saknas.
+- **Saknas provet** läses kontrollerna ur databasen, och utan `fil` i adressen visas den senaste. Säger den som gav versionen att ögonen eller munnen inte rör sig står `dockbesked['ogon-mun']`, en enda gång, och dockan går aldrig att godkänna, inte heller när rörelserna är gjorda. En docka som togs emot innan provet fanns säger bara att det saknas.
 - ***Godkänn dealern* köar samma jobb som *Gör klara rörelserna*,** i samma transaktion. Görs de redan, eller går de inte att göra, gäller godkännandet ändå. Ett omförsök av godkännandet köar inget.
 - ***Godkänn inte* frågar en gång till,** för det går inte att ångra.
 - **En godkänd docka går inte att välja i steg 4** förrän resten av rörelserna är gjorda. Texten säger det, så den får inte lova mer.

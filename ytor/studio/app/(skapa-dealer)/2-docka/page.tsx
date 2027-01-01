@@ -50,6 +50,10 @@ async function lasKontrollerna(tx: Tx, dealerId: string): Promise<readonly Inlam
   return alla.sort((a, b) => a.skapad.getTime() - b.skapad.getTime());
 }
 
+/** Säger kontrollen att ögonen eller munnen inte rör sig hos versionen? Då visas provet aldrig, inte ens när rörelserna är gjorda. */
+const arStel = (kontroller: readonly Inlamnad[], version: number): boolean =>
+  kontroller.findLast(({ lage, framsteg }) => lage === 'succeeded' && framsteg?.steg === 'klar' && framsteg.tal.version === version)?.framsteg?.tal.ogonMun === 1;
+
 /** Till webbläsaren: kontona stannar här. */
 const utanKonton = ({ version, lage, granskad, rorelser, bockar }: Granskning): Granskad => ({
   version, lage, nar: granskad?.nar.toISOString() ?? null, rorelser, bockar: bockar.map(({ del }) => del),
@@ -65,11 +69,13 @@ async function las(tx: Tx, sok: URLSearchParams): Promise<Uppgifter> {
   const { id, namn, telefon } = docka;
   const granskning = await lasGranskning(tx, id);
   const bilder = await lasBilderna(tx, id);
-  const gemensamt = { id, namn, telefon, granskning: granskning && utanKonton(granskning), bilder };
+  // Saknar hon sitt prov säger kontrollerna varför.
+  const utanProv = granskning !== null && granskning.rorelser === null;
+  const inlamnade = utanProv || (fil === null && bilder.kvar) ? await lasKontrollerna(tx, id) : [];
+  const stel = utanProv && arStel(inlamnade, granskning.version);
+  const gemensamt = { id, namn, telefon, granskning: granskning && utanKonton(granskning), stel, bilder };
   if (fil === null) {
-    // Så ser länken i listan ut när dockan är klar. Saknar hon sitt prov säger den senaste kontrollen varför.
-    const utanProv = granskning !== null && granskning.rorelser === null;
-    const inlamnade = utanProv || bilder.kvar ? await lasKontrollerna(tx, id) : [];
+    // Så ser länken i listan ut när dockan är klar.
     const senaste = inlamnade.at(-1);
     if (utanProv && senaste) return { dockor, vald: { ...gemensamt, kontroll: jobbuppgift(senaste), fraga: fragan(docka, senaste) } };
     // Utan frågan går en bild inte att skicka om. Helst den senaste filen vars kontroll har svarat: då gör servern bara om bilden.

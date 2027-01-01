@@ -38,9 +38,8 @@ export const granska = {
 
   /** Före provet: dockan kontrolleras än, eller väntar på en handstorlek. */
   provetSen: 'Rörelseprovet är inte klart än. Det visas här när dockan är klar.',
-  /** Dockan är klar, men utan prov. */
+  /** Dockan är klar, men utan prov. Rör sig inte ögonen eller munnen står meningen ur dockbesked.ts under. */
   ingetProv: 'Dockan går inte att godkänna.',
-  ogonMun: 'Ögonen eller munnen rör sig inte, och då går rörelseprovet inte att göra.',
   provetSaknas: 'Rörelseprovet saknas för den här dockan.',
 
   /** Hur många av delarna som har en bock. */
