@@ -193,7 +193,7 @@
     { "tjanst": "GitHub", "sokvag_eller_namn": "Node-versionen läses ur apps/admin/package.json", "var_det_star": "croupier.yml, environments.yml, kretslopp.yml, foreign-branch-guard.yml och volta-raderna i tjänsternas package.json" },
     { "tjanst": "GitHub", "sokvag_eller_namn": "Hemligheterna CROUPIER_GAME_DATABASE_URL och CROUPIER_PREVIEW_DATABASE_URL samt VERCEL_TOKEN i miljön kretslopp-moln", "var_det_star": ".github/workflows/croupier.yml och environments.yml" },
     { "tjanst": "GitHub", "sokvag_eller_namn": "Skyddade grenar: tre medarbetares (ett mönster per person), två av ägarens, en för roulette och preview", "var_det_star": "Rulesets 25556822 och 26090808. De kan inte raderas utan att reglerna ändras." },
-    { "tjanst": "GitHub", "sokvag_eller_namn": "Det privata paketet ghcr.io/jakeminator123/moving-gpu-worker", "var_det_star": "docs/operations/images.json och .github/workflows/moving-gpu-publish.yml. En version får inte raderas så länge en GPU-plats kör den." },
+    { "tjanst": "GitHub", "sokvag_eller_namn": "Det privata paketet moving-gpu-worker hos ägarens konto på GitHub", "var_det_star": "docs/operations/images.json och .github/workflows/moving-gpu-publish.yml. En version får inte raderas så länge en GPU-plats kör den." },
     { "tjanst": "RunPod", "sokvag_eller_namn": "GPU-platser per dealer: Maud, Vera, Blankurius, Pamela och två av en medarbetares", "var_det_star": "packages/studio-registry/server/studio-jobs-contract.mjs, talprofilerna i miljövariablerna och docs/NEXT-AGENT.md. Raderas koden finns ingen lista kvar över vad som ska stängas; spara id:na först." }
   ],
   "insikter": [
