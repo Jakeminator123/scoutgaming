@@ -218,7 +218,7 @@ De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. 
 | Mätningen av bilder och film | `/opt/python/matning/bin/python` | mediapipe 1.2.2, numpy 2.5.4, opencv-contrib-python 5.0.0.93, pillow 13.0.0, och 15 paket som mediapipe drar in | PyPI | sha256 per paket i `python/matning.txt` | Apache 2.0, BSD, MIT-CMU. certifi har MPL 2.0 |
 | Bygget av kropp och skelett | `/opt/python/rigg/bin/python` | numpy 2.4.4, scipy 1.17.1, opencv-python 4.13.0.92, pillow 12.1.1 | PyPI | sha256 per paket i `python/rigg.txt` | BSD, Apache 2.0, MIT-CMU |
 
-- **Blender har flera källor,** för den officiella nekar byggmaskiner i molnet: den svarade 403 i CI:s första körning. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
+- **Blender har flera källor,** för den officiella nekar ibland byggmaskiner i molnet: den svarade 403 i CI:s första körning och lämnade ut filen i nästa. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
 - **Blenders licens gäller programmet.** Det startas som ett eget program och byggs aldrig in i vår kod. Licenstexterna ligger i `/opt/blender/license`. OpenCV-paketen bär egna kopior av FFmpeg (LGPL 2.1) och Qt 5 (LGPL 3).
 - **Miljöerna är två** för att mätningen och bygget kräver olika versioner av numpy, pillow och OpenCV, och båda OpenCV-paketen lägger modulen `cv2`. Blender har dessutom en egen Python med eget numpy. Den rörs inte, och inget installeras i den.
 - **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
@@ -251,14 +251,16 @@ Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöv
 python3.13 -m pip download --require-hashes --only-binary=:all: --implementation cp --python-version 3.13 --abi cp313 --abi abi3 --abi none --platform manylinux_2_28_x86_64 --platform manylinux_2_27_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 -r tjanster/dealerworker/python/matning.txt -d <mapp>
 ```
 
-**Vad molnet måste klara.** Inget är skapat, och en tjänst kräver ägarens ja.
+**Vad molnet måste klara.** Inget är skapat, och en tjänst kräver ägarens ja. Talen från CI är ur den första gröna körningen av jobbet `dealerworker` med Blender, den 1 januari 2027. Där hade båda miljöerna Python 3.13.5, med 19 paket i `matning` och 4 i `rigg`.
 
 | Vad | Tal | Hur vi vet det |
 |---|---|---|
 | Blender, uppackad | 1,3 GB | Mätt, ur arkivet |
-| Avbilden, uppackad | 3 GB. Jobbet i CI blir rött vid 4 GB | Skattat. CI:s tal skrivs in efter första körningen |
+| Avbilden, uppackad | 3 060,8 MB. Jobbet i CI blir rött över 4 000 | Mätt i CI |
+| Bygget och alla prov av avbilden | 2 minuter och 5 sekunder för hela jobbet, av högst tio minuter | Mätt i CI, utan cache |
 | Avbilden, komprimerad | Under värdens gräns på 10 GB | Skattat. Gränsen är läst i värdens dokumentation |
-| Minnet när Blender läser den tunga dockan | 972 MB | Mätt på Windows, utan minnesgräns. CI:s tal, raden `Blenderminne:`, skrivs in efter första körningen |
+| Minnet när Blender skriver och läser det lilla provet | Högst 434,3 MB | Mätt i CI, raden `Blender:` |
+| Minnet när Blender läser den tunga dockan, 339 096 trianglar | Högst 1 206,8 MB i processen och 1 020,6 MB i containern, av 4 295 | Mätt i CI, raden `Blenderminne:`. På Windows, utan minnesgräns, 972 MB |
 | Minnet för hela bygget av en dealer | Okänt | Inte mätt. 2 GB är inte visat räcka |
 | mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
 
