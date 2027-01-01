@@ -301,6 +301,8 @@ test('fel roll, en variabel som saknas, en klocka som går fel och en mapp som i
     [{ PROVETS_KLOCKA: '-120000' }, 'klocka', /klocka skiljer/],
     // Certifikatet är en fil, så ingen mapp kan ligga i det.
     [{ DEALERWORKER_FILMAPP: join(v.mapp, '../../ca.crt/filer') }, 'lagring', /DEALERWORKER_FILMAPP går inte att skriva i/],
+    // I produktionen nekar den lokala filklienten, och felet säger det i stället för att skylla på disken.
+    [{ NODE_ENV: 'production' }, 'lagring', /lokala filklienten körs inte i produktionen/],
   ];
   for (const [andrat, kod, text] of fall) {
     const korning = v.starta(andrat);

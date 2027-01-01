@@ -23,7 +23,9 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `klippvalsrutter.ts`, `app/api/klippval/` | Klippvalen: kontraktet med webbläsaren och rutten. Se *Klippvalen* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
-| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. I *Dina scener* och i krocken |
+| `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
+| `senaste.ts` | Vilka scener som står under *Nyaste scenerna*. Ren kod |
+| `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener* och i krocken |
 | `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
 | `delar/jobbrad.tsx`, `delar/jobblage.ts`, `texter/jobb.ts` | Raden som visar ett jobb medan det pågår. `jobblage.ts` frågar servern, utan React. Se *Visa ett jobb* |
 | `delar/filmottagning.tsx`, `delar/uppladdning.ts`, `texter/uppladdning.ts` | Skärmen där man laddar upp: välj, dra, frågan om en verklig person, förlopp och avbryt. `uppladdning.ts` gör stegen, utan React |
@@ -43,6 +45,17 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - Det tredje argumentet läser sidans uppgifter, i samma läsning som prövar behörigheten. Säg deras typ: `skyddadSida<Mina>(…)`.
 - Vanliga länkar inom studion skrivs med `studioadress('/2-docka')`, och länkar till webben som de är: `/chef`. Next lägger själv till `/studio` i `Link` och `redirect()`.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`.
+
+## Första sidan och menyn
+
+`/studio` har ett stort kort per avdelning, som leder till avdelningens första steg, och under dem *Nyaste scenerna*.
+
+- **Nyaste scenerna** är de tre översta ur `lasScenposter` som inte är undanlagda. Ordningen är när scenen skapades, så orden lovar aldrig det senast sparade, och ingen *Fortsätt* är fylld. En äldre scen som nyss ändrades nås med *Visa alla i Dina scener*. *Senaste arbetet* kan den heta när `Scenpost` säger när scenen sparades. Kortet och länken räknas av samma `scenkort` som i *Dina scener*, och *Fortsätt* är samma länk som *Öppna*. Utan scener står en mening där.
+- **Scenerna läses i sidans tredje argument,** alltså i samma läsning som prövar rätten.
+- **Tagningsplanen** nås med en knapp i kortet *Studion*. Den ligger ovanpå kortets länk.
+- **Menyn** står i sidhuvudet på varje sida: *Skapa dealer*, *Studion* och *Dina scener*. Märket till vänster går till första sidan. Under menyn står bara den egna avdelningens steg, och på första sidan inga.
+- **`menyFor` räknar menyn ur det som sidan ger `Skal` som `aktuellt`:** stegets nummer, eller `'scener'` för *Dina scener*. *Tagningsplan* säger steg 3, så där är *Studion* markerad.
+- **Länkarna i menyn bär inga val.** Steg 4 minns valen och scenen i fliken.
 
 ## Steg 1, Input
 
@@ -141,7 +154,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 
 ## Tagningsplanen
 
-`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står på studions första sida.
+`/3-rorelser/tagningsplan` säger vilka tagningar en filmdealer behöver, vad dealern gör i dem med kortens direktiv, hur många sekunder det blir och vad det skulle kosta. Länken dit står i kortet *Studion* på första sidan.
 
 **Inget går att köpa här.** Sidan har ingen knapp, inget fält och ingen rutt, och når varken köpen eller en leverantör. `prov/tagningsplansidan.test.ts` fäller den annars.
 
@@ -278,7 +291,7 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 
 ### Dina scener
 
-`/bibliotek/scener` har ett kort per scen, den nyaste först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i steg 4, och från studions första sida kommer den senare i bygget.
+`/bibliotek/scener` har ett kort per scen, den nyaste först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i menyn på varje sida, och i steg 4.
 
 | Fil i `app/(studion)/bibliotek/scener/` | Innehåll |
 |---|---|

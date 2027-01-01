@@ -68,7 +68,7 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     await provaSidan(STUDION);
     const forsta = await innehall.innerText();
     assert.match(forsta, /Skapa dealer[^]*Input[^]*Docka[^]*Studion[^]*Rörelser[^]*Grå studio[^]*Lägg ut/);
-    await innehall.getByRole('link', { name: /^Börja/ }).click();
+    await innehall.getByRole('link', { name: 'Skapa dealer', exact: true }).click();
     const rubriker: string[] = [];
     for (const [plats, steg] of STEGEN.entries()) {
       await provaSidan(`${STUDION}/${steg}`);
