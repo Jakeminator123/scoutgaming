@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Stallning } from '@scout/innehall-rigg/bakfil';
 import { HANDPROFILER as HANDMATT } from '@scout/innehall-rigg/format';
+import { KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { PROVSPAR } from '@scout/prov-klick/provdocka';
-import { MathUtils, Matrix4, Vector3 } from 'three';
+import { Bone, Group, MathUtils, Matrix4, type Object3D, SkinnedMesh, Vector3 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Egenbesked, Egenbrist } from '../format.ts';
 import { provaEgenDocka, rorelsernaPassar, STORSTA_DOCKFIL } from '../kontroll.ts';
 import { taEmotDocka } from '../ta-emot.ts';
@@ -171,6 +173,39 @@ test('standardens rörelser passar en docka med mindre händer, längre armar el
   for (const [namn, [fil, passar]] of Object.entries(fall)) assert.equal(rorelsernaPassar(fil, vila), passar, namn);
 });
 
+/** Lägger en ny nod mellan leden och det som är ovanför den, och svarar med dess nummer. */
+const over = (led: string, nod: object) => (dok: Dokument): number => {
+  const under = dok.nodes.indexOf(noden(dok, led));
+  const nr = dok.nodes.length;
+  for (const lista of [dok.scenes[0].nodes, ...dok.nodes.map(({ children }: Dokument) => children ?? [])]) {
+    if (lista.includes(under)) lista[lista.indexOf(under)] = nr;
+  }
+  return dok.nodes.push({ name: 'Armature', ...nod, children: [under] }) - 1;
+};
+/** Så skriver Blender och Mixamo ofta noden ovanför skelettet. */
+const LIGGER = { rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], scale: [0.01, 0.01, 0.01] };
+
+/** En led till i skelettet, ovanför `led` och utan hud. Dess bindmatris läggs sist i filen, efter de andra. */
+function medLedOver(led: string, nod: object, andra: (dok: Dokument) => void = () => {}): Uint8Array<ArrayBuffer> {
+  const fil = med((dok) => {
+    const [skin] = dok.skins;
+    skin.joints.push(over(led, nod)(dok));
+    const grund = dok.accessors[skin.inverseBindMatrices];
+    const vy = dok.bufferViews[grund.bufferView];
+    assert.equal(vy.byteOffset + vy.byteLength, dok.buffers[0].byteLength, 'bindmatriserna ligger sist');
+    grund.count += 1;
+    vy.byteLength += 64;
+    dok.buffers[0].byteLength += 64;
+    andra(dok);
+  });
+  const ny = new Uint8Array(fil.length + 64);
+  ny.set(fil);
+  new Matrix4().elements.forEach((tal, i) => new DataView(ny.buffer).setFloat32(fil.length + i * 4, tal, true));
+  const tal = new DataView(ny.buffer);
+  for (const plats of [8, 20 + tal.getUint32(12, true)]) tal.setUint32(plats, tal.getUint32(plats, true) + 64, true);
+  return ny;
+}
+
 /** Vrider leden `grader` runt z utan att flytta någon led i sin förälder: i noden, i bindmatriserna (ledens egen, eller också de under) eller båda. */
 function medBindrotation(led: string, grader: number, { nod = true, bundna }: { nod?: boolean; bundna: 'ingen' | 'leden' | 'alla' }): Uint8Array {
   const halv = MathUtils.degToRad(grader / 2);
@@ -191,11 +226,15 @@ function medBindrotation(led: string, grader: number, { nod = true, bundna }: { 
   return fil;
 }
 
-test('en led som huden är bunden vid med en annan vridning passar inte, fast alla leder sitter på samma plats', () => {
-  // Vilan är en ställning med böjda armar. Dess vridningar är inte standardens bindrotation och säger inget om filen.
-  const { leder, ...resten } = vilaUr(docka());
+/** En ruta med böjda armar. Dess vridningar är en ställning och säger inget om filens bindrotation. */
+const bojdVila = (fil: Uint8Array): Stallning => {
+  const { leder, ...resten } = vilaUr(fil);
   const vridningar = PROVSPAR.vila.rutor[0]!.vridningar;
-  const vila: Stallning = { ...resten, leder: Object.fromEntries(Object.entries(leder).map(([led, lagen]) => [led, { ...lagen, vridning: [...(vridningar[led] ?? [0, 0, 0, 1])] }])) };
+  return { ...resten, leder: Object.fromEntries(Object.entries(leder).map(([led, lagen]) => [led, { ...lagen, vridning: [...(vridningar[led] ?? [0, 0, 0, 1])] }])) };
+};
+
+test('en led som huden är bunden vid med en annan vridning passar inte, fast alla leder sitter på samma plats', () => {
+  const vila = bojdVila(docka());
   const fall: Record<string, readonly [Uint8Array, boolean]> = {
     'samma docka': [docka(), true],
     'mindre händer': [docka(HANDMATT.profiler.kvinna!), true],
@@ -209,13 +248,69 @@ test('en led som huden är bunden vid med en annan vridning passar inte, fast al
     'armen och allt under den, en avrundning': [medBindrotation('LeftArm', 0.1, { bundna: 'alla' }), true],
     // Scenen skriver över nodens vridning, så huden hamnar på samma ställe som standardens.
     'bara noden': [medBindrotation('LeftArm', 90, { bundna: 'ingen' }), true],
-    'hela dockan vriden och i en annan skala': [med((dok) => {
-      const hoft = dok.nodes.indexOf(noden(dok, 'Hips'));
-      const nr = dok.nodes.push({ name: 'Armature', children: [hoft], rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], scale: [0.01, 0.01, 0.01] }) - 1;
-      dok.scenes[0].nodes = dok.scenes[0].nodes.map((en: number) => (en === hoft ? nr : en));
-    }), true],
+    // Scenen skriver bara över lederna, så noden ovanför dem gör dockan liten och lägger henne ned.
+    'hela dockan vriden och i en annan skala': [med(over('Hips', LIGGER)), false],
   };
   for (const [namn, [fil, passar]] of Object.entries(fall)) assert.equal(rorelsernaPassar(fil, vila), passar, namn);
+});
+
+/** Händerna och all hud i världen när vilan är ställd som i scenen: bara skelettets leder och dockans rot skrivs över. */
+async function iScenen(fil: Uint8Array<ArrayBuffer>, vila: Stallning): Promise<{ hander: Vector3[]; hud: Vector3[] }> {
+  const rot = new Group();
+  rot.add((await new GLTFLoader().parseAsync(fil.buffer, '')).scene);
+  const leder = new Map<string, Object3D>([['', rot]]);
+  let nat: SkinnedMesh | undefined;
+  rot.traverse((del) => {
+    if (del instanceof Bone) leder.set((del.userData as { name?: string }).name ?? del.name, del);
+    if (del instanceof SkinnedMesh) nat = del;
+  });
+  for (const [namn, { vridning, lage, skala }] of Object.entries(vila.leder)) {
+    const led = leder.get(namn)!;
+    if (vridning) led.quaternion.fromArray(vridning);
+    if (lage) led.position.fromArray(lage);
+    if (skala) led.scale.fromArray(skala);
+  }
+  rot.updateMatrixWorld(true);
+  return {
+    hander: ['LeftHand', 'RightHand'].map((led) => leder.get(led)!.getWorldPosition(new Vector3())),
+    hud: Array.from({ length: nat!.geometry.attributes.position!.count }, (_, i) => nat!.getVertexPosition(i, new Vector3()).applyMatrix4(nat!.matrixWorld)),
+  };
+}
+
+test('en docka som vilan ställer på en annan plats, åt ett annat håll eller i en annan storlek än standarden passar inte', async () => {
+  const ovanfor = (nod: object) => med(over('Hips', nod));
+  /** Den riktiga standarddockan har leden rot överst, och en nod ovanför den som flyttar henne. */
+  const riktig = (translation: number[] | null) => medLedOver('Hips', { name: 'rot' }, (dok) => void (translation && over('rot', { name: 'rigg', translation })(dok)));
+  const [prov, standard] = [docka(), riktig([0.0379, 0, -0.2])];
+  const fall: Record<string, readonly [standard: Uint8Array<ArrayBuffer>, fil: Uint8Array<ArrayBuffer>, passar: boolean]> = {
+    'samma docka': [prov, prov, true],
+    'en nod utan egna tal': [prov, ovanfor({}), true],
+    'flyttad 1 mm': [prov, ovanfor({ translation: [0, 0.001, 0] }), true],
+    'flyttad 2 cm': [prov, ovanfor({ translation: [0, 0.02, 0] }), false],
+    'liggande i centimeter': [prov, ovanfor(LIGGER), false],
+    'vänd åt andra hållet': [prov, ovanfor({ rotation: [0, 1, 0, 0] }), false],
+    'samma vridning i en matris': [prov, ovanfor({ matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1] }), false],
+    'noden är en led som vilan inte har': [prov, medLedOver('Hips', LIGGER), false],
+    'en skalad nod mellan två leder': [prov, med((dok) => void over('Spine', { scale: [1.2, 1.2, 1.2] })(dok)), false],
+    // En yta som följer ett skelett hamnar där lederna är, var nätets egen nod än är.
+    'nätets nod vriden och skalad': [prov, med((dok) => void Object.assign(dok.nodes.at(-1), LIGGER)), true],
+    'den riktiga standarden': [standard, standard, true],
+    'den riktiga standarden, flyttad 2 mm': [standard, riktig([0.0395, 0, -0.2]), true],
+    'samma skelett utan standardens nod': [standard, riktig(null), false],
+    'samma skelett på en annan plats': [standard, riktig([-0.0152, 0, -0.38]), false],
+  };
+  for (const [namn, [ur, fil, passar]] of Object.entries(fall)) {
+    const vila = bojdVila(ur);
+    const [ska, star] = [await iScenen(ur, vila), await iScenen(fil, vila)];
+    const ifran = (['hander', 'hud'] as const).map((del) => Math.max(...ska[del].map((punkt, i) => punkt.distanceTo(star[del][i]!))));
+    assert.deepEqual(ifran.map((meter) => meter < 0.005), [passar, passar], `${namn}: i scenen är händerna och huden ${ifran.join(' och ')} m ifrån`);
+    assert.equal(rorelsernaPassar(fil, vila), passar, namn);
+  }
+});
+
+test('standardens nod är mätt i den basdocka som paketet är gjort med', () => {
+  const MATT_I = '97739c8fd8103f679a550e437b8b7e59c521543463d58c8e0003654bc718e426';
+  assert.equal(KVITTO.basdocka, MATT_I, 'basdockan är utbytt: läs av noden ovanför leden rot i den nya, rätta STANDARDENS_NOD och byt avtrycket här');
 });
 
 test('en led som dockan saknar ger nej, och en vila utan lägen prövas bara på namnen', () => {

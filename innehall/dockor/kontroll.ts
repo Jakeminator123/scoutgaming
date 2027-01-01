@@ -482,10 +482,38 @@ function hudenLangsLederna(fil: Uint8Array, dok: Dokument, vila: Stallning): boo
   });
 }
 
+/** Så långt från standardens plats får en led hamna, i meter. I provspårets vila är händerna 5 till 8 mm över filten, och mer syns. */
+const HOGST_IFRAN = 0.005;
+/**
+ * Standarddockans fil har en nod ovanför skelettets översta led, `rot`, som flyttar henne så här, i meter. En bakad ruta bär bara
+ * leder, så vilan säger inget om den. Mätt i basdockan i paketets kvitto: byts hon ut ska talen mätas om.
+ */
+const STANDARDENS_NOD = { under: 'rot', lage: [0.0379, 0, -0.2] };
+
+/**
+ * Hamnar lederna på standardens plats när vilan är ställd? Scenen skriver bara över lederna i vilan. En annan nod ovanför eller
+ * mellan dem behåller filens vridning, skala och läge, och jämförs därför med en docka som bara har standardens nod. Nätets egen
+ * nod spelar ingen roll: en yta som följer ett skelett ritas där lederna är.
+ */
+function starSomStandarden({ nodes, skins }: Dokument, { leder }: Stallning): boolean {
+  const iSkelett = new Set(skins.flatMap(({ joints }) => joints));
+  const lagen = nodes.map((nod, nr) => (iSkelett.has(nr) ? leder[String(scennamn(nod))] : undefined));
+  const stallda = (andra: (nod: Nod) => Nod): Matris[] =>
+    varldar(nodes.map((nod, nr): Nod => {
+      const led = lagen[nr];
+      if (!led) return andra(nod);
+      const { children = [], translation = [0, 0, 0], rotation = [0, 0, 0, 1], scale = [1, 1, 1] } = nod;
+      return { children, translation: led.lage ?? translation, rotation: led.vridning ?? rotation, scale: led.skala ?? scale };
+    }));
+  const [star, ska] = [stallda((nod) => nod), stallda(({ children = [] }) => ({ children }))];
+  const plats = STANDARDENS_NOD.under in leder ? STANDARDENS_NOD.lage : [0, 0, 0];
+  return lagen.every((led, nr) => !led || Math.hypot(...plats.map((tal, k) => star[nr]![12 + k]! - ska[nr]![12 + k]! - tal)) <= HOGST_IFRAN);
+}
+
 /**
  * Går standardens bakade rörelser att spela på dockan? `vila` är en ruta ur dem. En bakad ruta bär varje leds läge, så dockan får
- * standardens längder, och vridningarna stämmer bara när hennes leder pekar åt samma håll och huden ligger längs dem. Höften räknas
- * inte: hennes läge säger bara var i filen dockan står. Kastar aldrig.
+ * standardens längder, och vridningarna stämmer bara när hennes leder pekar åt samma håll och huden ligger längs dem. Höftens läge
+ * räknas inte, för scenen skriver över det. Det som står ovanför skelettet räknas. Kastar aldrig.
  */
 export function rorelsernaPassar(fil: Uint8Array, vila: Stallning): boolean {
   try {
@@ -505,7 +533,7 @@ export function rorelsernaPassar(fil: Uint8Array, vila: Stallning): boolean {
       const rakt = gange(a, b) / (har * ska);
       return har >= PASSAR.kortast * ska && har <= PASSAR.langst * ska && rakt >= Math.cos((PASSAR.grader * Math.PI) / 180);
     });
-    return ledernaPassar && hudenLangsLederna(fil, dok as unknown as Dokument, vila);
+    return ledernaPassar && starSomStandarden(dok as unknown as Dokument, vila) && hudenLangsLederna(fil, dok as unknown as Dokument, vila);
   } catch {
     return false;
   }
