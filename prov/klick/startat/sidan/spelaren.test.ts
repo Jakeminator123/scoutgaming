@@ -18,6 +18,7 @@ import {
 } from './allt.ts';
 import { provaAngra } from './angra.ts';
 import { laggSko, matRutorna, noteraNar, sedda, syns } from './bordet.ts';
+import { provaDealern } from './dealern.ts';
 import {
   bokfort, enter, fokus, harLamnat, iMer, knappen, matKonsolen, noteraUtfall, peka, raden, rundansSlut, rutan, sammaPunkt, styrNatet, upptagna, utanNat,
   utfallen,
@@ -759,6 +760,8 @@ test('sidoinsatsen, Mer och pausfrågan, och delade händer och försäkring i f
 test('händerna som är spelade ovan har samma tal i bolagets rapport och hos chefen', async (t) => provaRapporten(await iChrome(t), igang, pool));
 
 test('en omladdning efter Rensa: Ångra finns kvar och lägger tillbaka insatsen', async (t) => provaAngra(await iChrome(t), igang, pool));
+
+test('utan dealerns fil är bordet platt och går att spela vid, och med den har hon bordets egna kort mitt i en giv', async (t) => provaDealern(await iChrome(t), igang));
 
 test('efter stängningen är allt som spelarens prov startade borta, och mapparna', async () => {
   assert.deepEqual(await igangNu(igang), ALLT_IGANG);

@@ -41,5 +41,5 @@ test('bara page.tsx läser underlaget, och ingen annan fil i studion läser list
   const laser = (monster: RegExp) => filer.filter((fil) => monster.test(readFileSync(join(STUDION, fil), 'utf8')));
   const har = 'app/(studion)/3-rorelser';
   assert.deepEqual(laser(/^import (?!type )[^;]*(?:rorelser\/paket\/lista|blackjack\/standard-1)'/m), [`${har}/underlag.ts`]);
-  assert.deepEqual(laser(/^import (?!type )[^;]*\/underlag\.ts'/m).filter((fil) => fil !== `${har}/page.tsx`), []);
+  assert.deepEqual(laser(/^import (?!type )[^;]*\/underlag\.ts'/m).filter((fil) => ![`${har}/page.tsx`, 'app/(studion)/4-gra-studio/page.tsx'].includes(fil)), []);
 });

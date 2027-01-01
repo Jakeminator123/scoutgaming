@@ -286,6 +286,18 @@ BEGIN
   -- Vyn studio.person_scenes under den får ingen roll läsa.
   GRANT SELECT ON studio.person_games TO studio;
 
+  -- ==== Etapp 6: tagningar (069) ===============================================================================
+
+  -- Dealerworkern lägger till allt utom borttagningen. Den som tar bort en tagning står i studion. En stillbild kan visa ett
+  -- ansikte, så webben når ingen av tabellerna, och inte heller klippets tre nya kolumner.
+  GRANT SELECT, UPDATE (removed_at, removed_by) ON studio.film_takes TO studio;
+  GRANT SELECT, INSERT (id, dealer_id, dealer_kind, order_id, camera, table_shape, method, quality, original_asset_id,
+    processed_asset_id, frames, fps, width, height, cards, measured, created_by, created_at)
+    ON studio.film_takes TO dealerworker;
+  GRANT SELECT ON studio.film_take_stills TO studio;
+  GRANT SELECT, INSERT ON studio.film_take_stills TO dealerworker;
+  GRANT SELECT, INSERT ON studio.film_take_cuts TO studio, dealerworker;
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;

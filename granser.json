@@ -106,7 +106,9 @@
     "grund/jobb/kop.ts",
     "grund/jobb/leverantorer.ts",
     "grund/jobb/skicka.ts",
-    "grund/jobb/red-ut.ts"
+    "grund/jobb/red-ut.ts",
+    "grund/filer/blob.ts",
+    "@vercel/blob"
   ],
   "nar_aldrig": {
     "spel/*/klient": ["innehall/rigg/figur", "innehall/rigg/baka.ts", "innehall/rigg/handprov.ts"],
@@ -187,6 +189,9 @@
     "studio.person_scenes": { "agare": "innehall/personer", "lasare": [] },
     "studio.person_games": { "agare": "innehall/personer", "lasare": [] },
     "studio.film_anchor_images": { "agare": "innehall/filmklipp", "lasare": [] },
+    "studio.film_takes": { "agare": "innehall/filmklipp", "lasare": [] },
+    "studio.film_take_stills": { "agare": "innehall/filmklipp", "lasare": [] },
+    "studio.film_take_cuts": { "agare": "innehall/filmklipp", "lasare": [] },
 
     "ops.schema_migrations": { "agare": "grund/databas", "lasare": [] }
   },

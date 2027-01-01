@@ -72,7 +72,7 @@ Hämtningen gäller filer packade med brotli. Programkoden för three.js tillkom
 | `dealer.mjs` på grunddockan | **Kraschade.** Verktyget kräver färgbild, ytbild och glansbild |
 | `dealer.mjs` på tunga dockan, oändrat | Gick på 19 s, men **händerna räknades som hals**. Regeln "allt över y = 0,55" förutsätter ett annat nollplan än golvet. Resultat: 177 699 trianglar |
 | `dealer.mjs` med tre ändrade rader | Fungerade. Handen prövas före halsen, höjdgränsen och andelarna är inställningar |
-| `rorelser.mjs` på grunddockan | Gick, men kräver jakobo-nystart och äldre rörelser. Används inte här |
+| `rorelser.mjs` på grunddockan | Gick, men kräver det fjärde repot och äldre rörelser. Används inte här |
 | Ny bakning med Games egen figurmodell (`games/baka.ts`) | Fungerade. Grunddockan tog 3–4 ms per ruta i Node |
 | `bord.mjs` | Fungerade oändrat: 1,1 MB på disk |
 

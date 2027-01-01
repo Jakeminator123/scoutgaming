@@ -98,20 +98,20 @@ Det som står fast: 215 spår, 8 950 rutor i manifestet, 45 leder plus hals, 57 
 **Före flytten, i ordning**
 1. Målbilden låser `c639131` i stället för `ef1210e`. Commiten bör pushas, annars finns den i ett enda exemplar.
 2. Kör games egna prov på den commiten. Jag har bara sett en Node-logg, ingen ny Pythonlogg efter 16.30.
-3. Ta en ny kopia av `material/`. Kopian på D: heter `Games-20261229-ef1210e` och är från cirka 16.06. Den saknar v3-riggarna och den nya basen (sökt, inga träffar).
+3. Ta en ny kopia av `material/`. Säkerhetskopian heter `Games-20261229-ef1210e` och är från cirka 16.06. Den saknar v3-riggarna och den nya basen (sökt, inga träffar).
 4. Räkna om kartan bara för filerna i avsnitt 1. Domarna i `games.json` behöver inte ändras; texten "tre animationer" på rad 182 och 514 gör det.
 
 ## 4. Det jag inte kunde avgöra
 
-- Om fler ändringar kommer. Jakob säger att games är klart för tillfället, och commiten stämmer med det.
-- Om den nya A1, kameran och höjdintervallet är godkända av Jakob med ögonen. Jag hittade inget sådant besked i koden eller dokumenten.
+- Om fler ändringar kommer. Ägaren säger att games är klart för tillfället, och commiten stämmer med det.
+- Om den nya A1, kameran och höjdintervallet är godkända av ägaren med ögonen. Jag hittade inget sådant besked i koden eller dokumenten.
 - Om händerna fortfarande träffar korten med casinos lätta docka. Ingen v3-docka är provad där.
 - Hur räknetiden per bildruta påverkas. Talen i `studio-kontrakt.md:168` är från före den slutliga koden.
 - Om 5,6 cm fotstöd och knäböjning håller för fler kroppar. Regeln bygger på en skattning, 58,5 % av längden, från provriggarna.
 
 ## 5. Tillägg från ledaren, 29 december kväll
 
-- **Målbilden tar games ur kopian på D: (`ef1210e`), inte ur `c639131`.** Det bestämde Jakob efter att den här filen skrevs. Avsnitt 1 till 3 är alltså listan över det som tas in senare, som egna uppdrag.
+- **Målbilden tar games ur säkerhetskopian (`ef1210e`), inte ur `c639131`.** Det bestämde ägaren efter att den här filen skrevs. Avsnitt 1 till 3 är alltså listan över det som tas in senare, som egna uppdrag.
 - `c639131` är nu pushad till games `main`. Punkten om att den bara finns på en dator gäller inte längre.
 - Games-agenten uppger samma kväll att ännu en ändring finns, `56bb5f3`, med rättade handleder och tummar. Den ligger lokalt i en egen arbetskopia och är inte pushad. Vi har inte läst den.
 - Samma besked säger att riggningen kan placera fingerleder fel på en ny person. Det är ett skäl till att studions steg 2 kräver att en människa godkänner händerna, och till att ledernas lägen bör prövas av en kontroll innan dockan får bakas (Bedömning).

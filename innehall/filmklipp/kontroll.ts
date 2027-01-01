@@ -1,7 +1,7 @@
 // Prövar ett filmklipp som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt. Reglerna är de som
 // databasen har för studio.film_clips.
 import { arPost, id, provaPost, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
-import { ANKARE, heltal, MAL, nagot, RUTOR, tomt } from './falt.ts';
+import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKvalitet, RUTOR, tomt } from './falt.ts';
 import type { Filmklipp } from './format.ts';
 
 /** Så många makroblock om 16 gånger 16 punkter måste en telefon klara i en bild. Större filmer kan bli svarta där. */
@@ -15,37 +15,29 @@ const KLIPP: Falt = {
   dealer: ['dealerns id', id],
   handling: ['handlingen', text(80)],
   ...MAL,
+  ...FILMEN,
   handbyte: ['handbytets ruta', tomt(heltal(0))],
   slappruta: ['släpprutan', tomt(heltal(0))],
-  metod: ['metoden', nagot('docka-filmad', 'genererad-dockfilm', 'genererad-ankarbild', 'filmad-person')],
-  kvalitet: ['kvaliteten', tomt(nagot('prov', 'slutlig'))],
-  rutor: ['antalet rutor', heltal(1)],
-  bilderPerSekund: ['antalet bilder per sekund', heltal(1)],
   genomskinlighet: ['genomskinligheten', nagot('gron', 'mask')],
   generation: ['generationen', text(40)],
-  kamera: ['kameran', text(40)],
-  bordsform: ['bordets form', text(40)],
   rattighet: ['rättigheten', nagot('unclear', 'cleared', 'blocked')],
   granskning: ['granskningen', nagot('pending', 'approved', 'rejected')],
 };
 const RORELSE: Falt = { ...RUTOR, id: ['id', id], version: ['versionen', heltal(1)] };
 const GJORD_UR: Falt = { klipp: ['källans id', id], satt: ['sättet', nagot('flyttat-kort', 'baklanges')] };
-const BILD: Falt = { bredd: ['bredden', heltal(1)], hojd: ['höjden', heltal(1)] };
 const UTSNITT: Falt = { x: ['x', tal], y: ['y', tal], bredd: ['bredden', langd], hojd: ['höjden', langd] };
 
 /** Fältet får inte utelämnas. Finns inget att säga är det null. */
 const helEllerNull = (v: unknown, vad: string, falt: Falt): readonly string[] => (v === null ? [] : provaPost(v, vad, falt));
 
 /** Hur fälten hänger ihop. Körs bara när varje fält för sig är rätt. */
-function provaSamband({ id: klippets, tagning, rorelse, handbyte, slappruta, metod, kvalitet, gjordUr, rutor }: Filmklipp): readonly string[] {
-  const brister: string[] = [];
+function provaSamband(klipp: Filmklipp): readonly string[] {
+  const { id: klippets, tagning, rorelse, handbyte, slappruta, gjordUr, rutor } = klipp;
+  const brister = [...provaKvalitet(klipp, 'Klippet')];
   if (tagning && tagning.sista < tagning.forsta) brister.push('Tagningen: sista rutan kommer före den första.');
   if (rorelse && rorelse.sista < rorelse.forsta) brister.push('Rörelsen: sista rutan kommer före den första.');
   if (handbyte !== null && handbyte >= rutor) brister.push('Klippet: handbytets ruta finns inte i klippet.');
   if (slappruta !== null && slappruta >= rutor) brister.push('Klippet: släpprutan finns inte i klippet.');
-  const genererad = metod === 'genererad-dockfilm' || metod === 'genererad-ankarbild';
-  if (genererad && kvalitet === null) brister.push('Klippet: en genererad film ska ha en kvalitet.');
-  if (!genererad && kvalitet !== null) brister.push('Klippet: bara en genererad film har en kvalitet.');
   if (gjordUr?.klipp === klippets) brister.push('Ursprunget: ett klipp kan inte vara gjort ur sig självt.');
   return brister;
 }

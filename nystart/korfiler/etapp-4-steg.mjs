@@ -36,7 +36,7 @@ Arbetskopia: ${A.rot} (gren ${A.gren}). Arbeta bara där. Andra steg byggs samti
 Läs först, i den här ordningen: ${A.rot}/AGENTS.md, ${A.rot}/granser.json, ${A.rot}/verktyg/LAS-MIG.md.
 
 Underlag (läs det som rör ditt uppdrag, inte allt):
-- ${N}/MALBILD.md: avsnitt 4 till 10 (träd, form, gränsregler, data), avsnitt 12 "Etapp 4, kärnan" (raderna för steg ${A.steg} i tabellen) och avsnitt 14 (Jakobs beslut går alltid först).
+- ${N}/MALBILD.md: avsnitt 4 till 10 (träd, form, gränsregler, data), avsnitt 12 "Etapp 4, kärnan" (raderna för steg ${A.steg} i tabellen) och avsnitt 14 (ägarens beslut går alltid först).
 - ${N}/flyttlista/LISTA.md: avsnittet "## Etapp 4, steg ${A.steg}" är facit för vilka filer som bärs över, vart och hur. ${N}/flyttlista/NOTER.md har noter per fil.
 - ${N}/slutdomar/KRAV.md: 20 krav ur raderad kod som måste överleva.
 - ${N}/malbild/datamodell.md (tabeller, invarianter, rättigheter), ${N}/malbild/skyddsnat.md (acceptanskrav och prov som måste överleva), ${N}/malbild/ts-kedja-ci.md (kedja och CI).

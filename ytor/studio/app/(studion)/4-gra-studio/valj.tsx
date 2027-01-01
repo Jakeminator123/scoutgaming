@@ -87,15 +87,15 @@ function Filmdealrarna({ val, filmdealrar, andra }: { val: Scenval; filmdealrar:
 
 const DEALRAR = DEALERSLAG.map(({ id }) => ({ varde: id, namn: ord.dealrar[id] }));
 
-/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `provaFilm` visas under valet Film. */
-export function Valj({ val, utbud, andra, provaFilm }: { val: Scenval; utbud: Utbud; andra: Andra; provaFilm: ReactNode }) {
+/** Det man väljer: dealer, bakgrund och bord, och under Fler val sko och slask. `omDockan` är raden under Docka, och `provaFilm` visas under Film. */
+export function Valj({ val, utbud, andra, omDockan, provaFilm }: { val: Scenval; utbud: Utbud; andra: Andra; omDockan: string; provaFilm: ReactNode }) {
   // En vald filmdealer är också film. Då står dess id i valet.
   const film = val.dealer !== 'docka';
   // En länk med en annan sko eller slask ska inte gömma det.
   const andrat = val.sko !== utbud.skor[0]?.id || val.slask !== utbud.slaskar[0]?.id;
   return (
     <>
-      <Sektion rubrik={ord.dealer} rad={film ? undefined : ord.dealerKommer}>
+      <Sektion rubrik={ord.dealer} rad={film ? undefined : omDockan}>
         <Segment etikett={ord.valjDealer} val={DEALRAR} valt={film ? 'film' : 'docka'} onByt={(dealer) => andra({ dealer })} />
         {film ? (
           <div className="mt-6 flex min-w-0 flex-col gap-6">
