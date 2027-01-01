@@ -1,8 +1,8 @@
 // Hopsättningen av Lägg ut. Det enda stället som når både scenens versioner och bolagens spel.
 //
 // Allt sker i ruttens transaktion, i den här ordningen: bolagens lås, personens och dealerns, scenens rad och versionen, provet,
-// tilldelningen, spelen, Scouts spel och journalen. Kontots lås kommer efter dealerns, så spelen läses inte förrän då. Ett nej
-// från rutten rullar tillbaka allt.
+// spelen som följer med, tilldelningen, Scouts spel och journalen. Kontots lås kommer efter dealerns, så spelen läses inte förrän
+// då. Ett nej från rutten rullar tillbaka allt.
 import { skrivJournal } from '@scout/grund-bolag';
 import { transaktion, type Tx } from '@scout/grund-databas';
 import type { ScoutAktor } from '@scout/grund-konton';
@@ -45,21 +45,21 @@ export async function forkontrollera(
 }
 
 /**
- * Ett tryck på Lägg ut. Samma tryck en gång till ger samma kvitto och skriver inget. Vid en krock och vid brister ska rutten svara
- * nej, så att allt rullas tillbaka. Kvittots bolag är alla som har scenen efteråt: de övrigas lås är inte tagna, så de kommer ur
- * `underlag`.
+ * Ett tryck på Lägg ut. Samma tryck en gång till ger samma kvitto eller ett nej, och skriver inget. Vid en krock och vid brister ska
+ * rutten svara nej, så att allt rullas tillbaka. Kvittots bolag är alla som har scenen efter trycket: de övrigas lås är inte tagna, så
+ * de kommer ur `underlag`.
  */
 export async function laggUt(
   tx: Tx, aktor: ScoutAktor, { sceneId, fraga, underlag, nu }: { sceneId: string; fraga: Laggutfraga; underlag: Underlag; nu: Date },
 ): Promise<Krock | Brister | { readonly utfall: 'klar'; readonly kvitto: Kvittosvar }> {
-  const { nyckel, revision } = fraga;
+  const { nyckel, revision, aterkallade } = fraga;
   const medSpel = underlag.spelen.map(({ bolag }) => bolag.id);
   const valda = await lasDeValda(tx, fraga.bolag, medSpel);
   const fryst = await frysScenen(tx, { sceneId, revision, kontoId: aktor.kontoId, nu });
   if (fryst.utfall !== 'klar') return fryst;
 
   const { scen: { namn }, scenprov, dealerId, andrad, nyttNamn } = fryst;
-  const { spel, scoutspel, nytt, upprepad } = await laggPaSpelen(tx, aktor, { scenprov, namn, valda, nyckel });
+  const { spel, scoutspel, nytt, upprepad } = await laggPaSpelen(tx, aktor, { scenprov, namn, valda, aterkallade, nyckel });
   const { sceneVersion: version } = scenprov;
   if (andrad || nyttNamn || nytt) {
     // Raderna för bolagen och spelen skrivs av publiceringen. antal är spelen som bytte, och Scouts nya. Namnet står aldrig här.

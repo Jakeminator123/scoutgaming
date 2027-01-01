@@ -33,6 +33,19 @@ test('en hel inställning ger en avsändare, och brevet har länken till den egn
   assert.ok(String(text).includes(`https://prov.example/logga-in/valj-losenord?t=${KOD}`));
 });
 
+test('bolagets inbjudan skriver rollen på svenska, i texten och i html', async () => {
+  const { breven, hamta } = leverantor();
+  // Rollen som grund/bolag skriver den i brevet.
+  for (const roll of ['member', 'admin']) {
+    await lasMejl(HEL, { ...WEBBEN, hamta })?.skicka({ ...BREV, slag: 'invite', bolag: 'Bolag A', roll });
+  }
+  assert.equal(breven.length, 2);
+  for (const [nr, ord] of ['Läsare', 'Administratör'].entries()) {
+    const { text, html } = breven[nr]!.kropp;
+    for (const del of [text, html]) assert.match(String(del), new RegExp(`bolagspersonal hos Bolag A med rollen ${ord}\\.`));
+  }
+});
+
 test('en halv, trasig eller osäker inställning är ingen avsändare, och kastar aldrig', () => {
   const fel: Miljo[] = [
     {}, { MEJL_NYCKEL: '', MEJL_AVSANDARE: '' }, { MEJL_NYCKEL: NYCKEL }, { MEJL_AVSANDARE: HEL.MEJL_AVSANDARE },
