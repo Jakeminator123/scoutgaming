@@ -449,6 +449,21 @@ const [KVALLSBORDET] = PROVSPEL;
 const BORDSVAG = adressFor(BORDSSIDAN);
 const TILL_INLOGGNINGEN = `/logga-in?${new URLSearchParams({ till: BORDSVAG })}`;
 
+test('från lobbyn laddas bordet om, så att det får sin egen säkerhetsregel, och kanalen svarar', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await loggaInSpelaren(sida, igang, { namn: extra('spelare'), losenord: scout.losenord });
+  for (const lobbyn of [`/${PROVBOLAG.slug}?bord=${KVALLSBORDET.adress}`, `/lobby?bolag=${PROVBOLAG.slug}&bord=${KVALLSBORDET.adress}`]) {
+    await sida.goto(`${adress}${lobbyn}`);
+    const kanalen = sida.waitForEvent('websocket').then((kanal) => kanal.waitForEvent('framereceived'));
+    await sida.getByRole('region', { name: 'Ditt val' }).getByRole('link', { name: 'Spela' }).click();
+    await framme(sida, BORDSVAG);
+    await kanalen;
+    // Regeln hör till dokumentet, och webbläsaren räknar upp bara det som laddades på riktigt.
+    assert.equal(await sida.evaluate("performance.getEntriesByType('navigation')[0].name"), `${adress}${BORDSVAG}`, lobbyn);
+  }
+  assert.deepEqual(utanSidbytet(fel), []);
+});
+
 test('bordets sida mot sju konton, två andra bolags spelare, ett stängt konto och ett spel som inte är öppet', async () => {
   const sidor = await byggdaSidor();
   const rad = sidor.find(({ vag }) => vag === BORDSSIDAN);
