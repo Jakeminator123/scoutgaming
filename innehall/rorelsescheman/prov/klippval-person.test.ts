@@ -9,9 +9,9 @@ import { borjaRadera, korRadering, raderingsfoljd, skapaPerson, taDealerlas, taP
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, NU } from '@scout/prov-fixtur';
 import type { Borttagen } from '../format.ts';
-import { taBortKlipp } from '../lagring.ts';
+import { flyttaOverValen, taBortKlipp } from '../lagring.ts';
 import {
-  andrade, ANNAN_DOCKA, aterstall, DOCKA, egen, film, FILMDEALER, gor, INAKTUELL, KEDJAN, kortet, laggIn, laggInLista, lasFilmen, lasKartan, nyttId, paketets, rader, SAKNAS,
+  andrade, ANNAN_DOCKA, aterstall, DOCKA, egen, film, FILMDEALER, gor, INAKTUELL, KEDJAN, kortet, laggIn, laggInLista, lasFilmen, lasKartan, nyttId, paketets, PROVLISTAN, rader, SAKNAS,
   skrivDirektiv, taBort, valen, valj, type Varld, varld,
 } from './klippval-hjalp.ts';
 
@@ -106,6 +106,8 @@ test('från att raderingen har börjat skrivs inget om personens dealrar, och ef
     await assert.rejects(valj(v, { klipp: annat, revision: null, val: 'bortvald', beskrivning: text }), personFel(kod), 'ny rad');
     await assert.rejects(aterstall(v, [{ klipp, revision: 1, kort: kortet(KEDJAN), val: 'bortvald', ...falten }]), personFel(kod), 'Ångra');
     for (const lage of ['tillbakadragen', 'raderad'] as const) await assert.rejects(taBort(v, { klipp, revision: 1, lage }), personFel(kod), lage);
+    const over = { dealerId: DOCKA, lista: PROVLISTAN, forslag: [{ klipp, revision: 1, till: { klipp: annat, revision: null } }] };
+    await assert.rejects(gor(v.studio, (tx) => flyttaOverValen(tx, over)), personFel(kod), 'Flytta över valen');
     await assert.rejects(skrivDirektiv(v, { kort: kortet(KEDJAN), revision: 1, beskrivning: 'Något annat' }), personFel(kod), 'direktivet');
     await assert.rejects(skrivDirektiv(v, { kort: { ...kortet(KEDJAN), handling: PERSON.namn }, beskrivning: text }), personFel(kod), 'ett nytt direktiv');
     assert.deepEqual(await rader(v.admin), fore, kod);
