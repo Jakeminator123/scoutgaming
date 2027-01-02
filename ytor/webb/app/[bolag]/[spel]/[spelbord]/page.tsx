@@ -1,5 +1,5 @@
 import { slaUppAdress } from '@scout/grund-publicering';
-import { Lankknapp, Sidfot } from '@scout/visning-utseende';
+import { Lankknapp } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -46,8 +46,8 @@ export default skyddadSida<'/[bolag]/[spel]/[spelbord]', Bordsstart>(
     const loggaIn = `/logga-in?${new URLSearchParams({ till: bordsvag(await headers()) })}`;
     return (
       <div lang={data.sprak} className="flex flex-1 flex-col">
-        {/* På dator är bordet högst så brett att det också ryms på höjden. Luften runt bordet ger klienten själv. */}
-        <main className="mx-auto flex w-full flex-1 flex-col min-[861px]:max-w-[max(54rem,calc((100svh-13rem)*2))]">
+        {/* Bordet fyller skärmen, och klienten räknar med att raden under den bara är en låg rad. */}
+        <main className="flex w-full flex-1 flex-col">
           <h1 className="sr-only">{bordet[data.sprak].titel}</h1>
           <Bordet
             spel={data.spel}
@@ -58,7 +58,7 @@ export default skyddadSida<'/[bolag]/[spel]/[spelbord]', Bordsstart>(
             vagar={{ loggaIn, lobby, historik: '/historik' }}
           />
         </main>
-        <Sidfot bred>{bordet[data.sprak].upplysning}</Sidfot>
+        <footer className="px-4 py-1.5 text-center text-2xs text-svag">{bordet[data.sprak].upplysning}</footer>
       </div>
     );
   },

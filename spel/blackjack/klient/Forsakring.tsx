@@ -9,6 +9,9 @@ import type { Konsoldel } from './Mer.tsx';
 export const RAD = '@container grid w-full grid-cols-6 gap-2 empty:hidden min-[861px]:col-start-2 min-[861px]:row-start-1';
 export const RAD_UNDER = '@container grid w-full grid-cols-6 gap-2 empty:hidden min-[861px]:col-start-1 min-[861px]:row-start-1 min-[861px]:max-w-[328px] min-[861px]:justify-self-end';
 
+/** En knapp i skivan som inte är den fyllda. */
+export const LUGN = 'border-skrift/15 bg-upphojd not-disabled:hover:border-skrift/40';
+
 /** Ja och Nej där Ta kort och Stanna annars ligger. I paus finns bara Nej, på sin egen plats. Beloppet är för alla mina händer. */
 export function Forsakring({ bild: { konsol: { forsakra }, valuta, sprak }, kommando, ansluten, ord: { forsakring: texter }, vidTryck }: Konsoldel): ReactElement | null {
   const id = useId();
@@ -17,9 +20,9 @@ export function Forsakring({ bild: { konsol: { forsakra }, valuta, sprak }, komm
     const nyckel = knappnyckel({ slag: 'forsakra', ja });
     return (
       <Knapp
-        storlek="stor" sprak={sprak} data-knapp={nyckel} aria-describedby={id} laddar={kommando.lage === 'skickar' && knappnyckel(kommando.tryck) === nyckel}
+        storlek="stor" rund={false} sprak={sprak} data-knapp={nyckel} aria-describedby={id} laddar={kommando.lage === 'skickar' && knappnyckel(kommando.tryck) === nyckel}
         aria-disabled={kommando.lage !== 'ledig' || undefined} onClick={() => vidTryck({ slag: 'forsakra', ja })}
-        className={klassnamn('min-w-0 px-1', plats, kommando.lage === 'osakert' && 'opacity-60')}
+        className={klassnamn('min-w-0 px-1', LUGN, plats, kommando.lage === 'osakert' && 'opacity-60')}
       >
         {ja ? texter.ja : texter.nej}
       </Knapp>

@@ -210,7 +210,7 @@ test('två spelare och en hel hand: med tryck på en telefon, och med bara tange
   await raden(datorn.sida).getByText('Kontakten med bordet bröts').waitFor();
   assert.equal(await datorn.sida.locator('[data-konsol] button').count(), 0, 'utan nät finns inget att trycka på');
 
-  await raden(telefonen.sida).getByText('Din tur').waitFor();
+  await raden(telefonen.sida).getByText('Din tur', { exact: true }).waitFor();
   await mattPaTelefonen('turen', ['Ta kort', 'Stanna']);
   const [korten, kvitton] = [await syns(telefonen.sida), await sparat(telefonen)];
   // Datorns 11 står vid dess ruta. Telefonens 12 står både vid rutan och vid den stora handen, som ensam visar korten.

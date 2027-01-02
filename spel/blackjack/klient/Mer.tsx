@@ -1,9 +1,10 @@
 import { Bekrafta, Dialog, Knapp, Segment } from '@scout/visning-utseende';
 import { antal, belopp } from '@scout/visning-utseende/belopp';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
-import { type ReactElement, type ReactNode, useState } from 'react';
+import { type CSSProperties, type ReactElement, type ReactNode, useState } from 'react';
 import type { Bordsbild } from './bordsvy.ts';
 import { type Dialoglage, type Dialogval, harFler, harMer, knappnyckel } from './fokus.ts';
+import { markfarg } from './matt.ts';
 import { rutnummer } from './skarm.ts';
 import type { Kommandolage } from './spela.ts';
 import { type Bordstexter, felord } from './texter.ts';
@@ -18,6 +19,15 @@ type Dialogdel = Konsoldel & Readonly<{ dialog: Dialoglage | null; vidDialog(val
 /** Ett belopp utan kronor och ören där det är trångt. Skärmläsaren får alltid hela. */
 export const kortBelopp = (oren: number, { valuta, sprak }: Pick<Bordsbild, 'valuta' | 'sprak'>): string =>
   (oren % 100 === 0 ? antal(oren / 100, sprak) : belopp(oren, valuta, sprak));
+
+/** En mark uppifrån: sex ljusa fält runt kanten, och mitten i markens färg där talet står. */
+function markens(mark: number): CSSProperties {
+  const farg = markfarg(mark), ljus = 'var(--color-skrift)';
+  return {
+    background: `radial-gradient(closest-side, ${farg} 72%, color-mix(in srgb, ${farg} 65%, black) 73% 78%, transparent 79%) border-box, `
+      + `repeating-conic-gradient(from -12deg, ${ljus} 0 24deg, ${farg} 24deg 60deg) border-box`,
+  };
+}
 
 /** Marker på rad. En som inte går att välja syns men gör inget. tryck säger vad en mark blir. */
 export function Markrad({ marker, namn, tryck, bild, kommando, ord, vidTryck, className }: Pick<Konsoldel, 'bild' | 'kommando' | 'ord' | 'vidTryck'> & {
@@ -34,12 +44,19 @@ export function Markrad({ marker, namn, tryck, bild, kommando, ord, vidTryck, cl
             aria-disabled={vantar || !valbar || undefined} aria-busy={iVag === nyckel || undefined} onClick={() => { if (valbar) vidTryck(tryck(mark)); }}
             className={klassnamn(
               // Minsta måttet i rem: med dubbel textstorlek växer marken, så att talet ryms.
-              'grid size-[48px] min-h-9 min-w-9 place-items-center rounded-full border-3 border-dashed border-accent bg-upphojd font-tal text-sm font-semibold text-skrift max-[376px]:size-[44px]',
-              text.length > 4 && 'text-2xs tracking-tighter', valbar ? 'cursor-pointer hover:bg-dampad' : 'cursor-not-allowed border-faltkant text-svag opacity-60',
+              // Ramen är osynlig, men i tvingade färger är den det enda som visar marken.
+              'group/mark grid size-[48px] min-h-9 min-w-9 rounded-full border border-transparent font-rubrik text-sm font-bold text-skrift tabular-nums max-[376px]:size-[44px]',
+              text.length > 4 && 'text-2xs tracking-tighter', valbar ? 'cursor-pointer' : 'cursor-not-allowed opacity-35 saturate-50',
               (iVag === nyckel || kommando.lage === 'osakert') && 'opacity-60',
             )}
           >
-            {text}
+            {/* Bara bilden lyfts under pekaren. Själva knappen ligger still. */}
+            <span
+              style={markens(mark)}
+              className="grid size-full place-items-center rounded-full shadow-[0_3px_8px_#0009] transition-[translate] duration-200 ease-mjuk group-not-aria-disabled/mark:group-hover/mark:-translate-y-[3px] group-not-aria-disabled/mark:group-active/mark:translate-y-0"
+            >
+              {text}
+            </span>
           </button>
         );
       })}

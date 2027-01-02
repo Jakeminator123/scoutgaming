@@ -3,6 +3,7 @@
 import type { Platspunkt } from '@scout/visning-scen3d';
 import { Knapp, Lankknapp } from '@scout/visning-utseende';
 import { belopp } from '@scout/visning-utseende/belopp';
+import { PilVanster } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { type MouseEvent, type ReactElement, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Scenkalla } from './bordslage.ts';
@@ -34,6 +35,22 @@ export type Spelbordsval = {
 
 /** Resultatets färg på raden. Orden säger samma sak. */
 const RADFARG = { vinst: 'text-godkant', lika: 'text-skrift', forlust: 'text-skrift' } as const;
+/**
+ * Tiden som en linje som krymper mot mitten, en sekund i taget. Hur lång den var från början säger ingen, så det första talet i
+ * varje nedräkning är hela linjen. Sekunderna som tal står ovanför, och linjen är bara för ögat.
+ */
+function Klocklinje({ sekunder }: { sekunder: number | null }): ReactElement {
+  const [runda, setRunda] = useState({ nr: 0, hela: 1, sedda: 0 });
+  if (sekunder !== null && sekunder !== runda.sedda) setRunda(sekunder > runda.sedda ? { nr: runda.nr + 1, hela: Math.max(1, sekunder), sedda: sekunder } : { ...runda, sedda: sekunder });
+  if (sekunder === null && runda.sedda !== 0) setRunda({ ...runda, sedda: 0 });
+  return (
+    <div aria-hidden className="mt-1 mb-3 h-[3px] shrink-0 overflow-hidden rounded-full bg-linje">
+      {sekunder === null ? null : (
+        <div key={runda.nr} style={{ scale: `${Math.max(0, sekunder - 1) / runda.hela} 1` }} className="size-full rounded-full bg-accent transition-[scale] duration-1000 ease-linear starting:scale-x-100!" />
+      )}
+    </div>
+  );
+}
 const UTAN_SCEN: Scenbild = { lage: 'platt', kort: [] };
 
 export function Spelbord({ bordId, spelareId, sprak, paket, hamtaScen, vagar }: Spelbordsval): ReactElement {
@@ -119,6 +136,7 @@ export function Spelbord({ bordId, spelareId, sprak, paket, hamtaScen, vagar }: 
   const sekunder = sekunderKvar(oppning);
   const ansluten = oppning?.anslutning.lage === 'ansluten';
   const utseendet = utbud && scenbild.lage !== 'platt' ? { lista: utbud, valt: valtUtseende(utbud, sparat), valj: utseendeval.valj } : null;
+  const kanGora = ansluten && bild !== null && (bild.konsol.marker.length > 0 || bild.konsol.drag.length > 0 || bild.konsol.forsakra !== null || bild.konsol.rutor.length > 0);
   const vidTryck = (t: Tryck): void => bord.current?.tryck(t);
   function tryckt(): void {
     if (knapp?.val === 'laddaOm') return location.reload();
@@ -140,42 +158,58 @@ export function Spelbord({ bordId, spelareId, sprak, paket, hamtaScen, vagar }: 
   return (
     <section
       ref={sektion} data-bord={bordId} data-scen={scenbild.lage} data-scenkort={scenbild.kort.join(' ')} lang={sprak}
-      className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3"
+      className="relative isolate flex w-full flex-1 flex-col"
       onClickCapture={sparra}
       onFocus={({ target }) => { rutfokus.current = target.closest('[data-ruta]') !== null; }}
       // Byter webbläsaren fönster är rutan kvar som den aktiva. En ruta som försvinner säger inget, och då ligger svaret kvar.
       onBlur={({ target }) => { if (document.activeElement !== target) rutfokus.current = false; }}
     >
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4">
-        <p className="text-md text-svag">
-          {ord.saldo} <span className="font-tal text-skrift">{belopp(bild?.saldo, bild?.valuta, sprak)}</span>
-        </p>
-        {knapp?.val === 'lobby' || vag?.val === 'lobby' ? null : <Lankknapp slag="tyst" href={vagar.lobby}>{ord.vagar.lobby}</Lankknapp>}
-      </div>
-      {/* På telefon två rader höjd hela tiden: beskedet om ett fullt bord tar två, och bordet ska inte flytta sig när det kommer. */}
-      <div className="flex min-h-[2lh] flex-wrap items-center gap-x-4 gap-y-2 text-lg min-[861px]:min-h-11">
-        <output className="min-w-0 flex-1 basis-40">
-          <span className={klassnamn('block text-lg font-medium', larm ? 'text-fel' : RADFARG[utfall ?? 'lika'])}>{rad}</span>
-          {orsak ? <span className="block text-sm text-svag">{orsak}</span> : null}
-        </output>
-        {sekunder === null ? null : <span role="timer" className="font-tal text-lg text-skrift">{sekunder} s</span>}
-        {knapp === null ? null : knapp.val === 'loggaIn' || knapp.val === 'lobby' ? (
-          <Lankknapp slag="primar" href={vagar[knapp.val]}>{knapp.text}</Lankknapp>
-        ) : (
-          <Knapp slag="primar" onClick={tryckt}>{knapp.text}</Knapp>
+      {/* Raden ligger ovanpå bilden. Bara hörnen är mörka, så att dealern är fri i mitten. Luften åt sidorna är pixlar, så att den
+          inte tar plats från orden när läsaren har stor text. */}
+      <div className="absolute inset-x-0 top-0 z-10 flex min-h-[52px] items-center justify-between gap-x-[16px] px-[16px] min-[861px]:min-h-[64px] min-[861px]:px-kant">
+        {scenbild.lage === 'dealer' ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[110px] bg-linear-to-b from-bakgrund/90 via-bakgrund/50 mask-[linear-gradient(to_right,black_22%,transparent_44%_56%,black_78%)]" /> : null}
+        {knapp?.val === 'lobby' || vag?.val === 'lobby' ? <span /> : (
+          <Lankknapp slag="tyst" href={vagar.lobby} ikon={<PilVanster aria-hidden />} className="-ml-[12px] min-w-0 shrink px-[12px] whitespace-nowrap text-[length:min(1rem,5vw)] text-skrift max-[376px]:gap-1.5 [&_svg]:size-[min(1rem,5vw)]">{ord.vagar.lobby}</Lankknapp>
         )}
-        {vag === null ? null : <Lankknapp slag={knapp ? 'sekundar' : 'primar'} href={vagar[vag.val]}>{vag.text}</Lankknapp>}
+        <p className="text-right text-sm text-svag">
+          <span className="max-[376px]:block max-[376px]:text-2xs">{ord.saldo}</span> <span className="font-rubrik text-[length:min(1.125rem,5.6vw)] font-medium whitespace-nowrap text-skrift tabular-nums">{belopp(bild?.saldo, bild?.valuta, sprak)}</span>
+        </p>
       </div>
-      {/* Raden säger vems tur det är. Här får skärmläsaren korten: ett nytt nr ger ett nytt stycke, och det läses upp. */}
-      <div data-upplast aria-live="polite" aria-atomic className="sr-only"><p key={upplast.nr}>{upplast.text}</p></div>
       <PlattBord
         bild={bild} skarm={skarm} ord={ord} vantar={oppning?.kommando.lage !== 'ledig'} onRuta={ansluten ? (ruta) => vidTryck({ slag: 'ruta', ruta }) : undefined}
-        konsol={bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} utseende={utseendet} /> : null}
         scen={oppnad && visas && {
           syns: scenbild.lage === 'dealer', ringar, filt: visas.bord.filt,
           bild: kalla && !haller && <Dealerbild kalla={kalla} scen={oppnad} klipp={gallande.klipp} {...visas} lage={scenbild.lage} vidBild={vidBild} vidRingar={setRingar} />,
         }}
       />
+      {/* Raden säger vems tur det är. Här får skärmläsaren korten: ett nytt nr ger ett nytt stycke, och det läses upp. */}
+      <div data-upplast aria-live="polite" aria-atomic className="sr-only"><p key={upplast.nr}>{upplast.text}</p></div>
+      {/* Skivan: läget, klockan och det som går att göra nu. */}
+      <div className="relative z-10 mx-auto -mt-4 flex w-full flex-1 flex-col rounded-t-xl border-t border-linje bg-bakgrund px-4 pt-2.5 pb-1 min-[861px]:mt-[32px] min-[861px]:max-w-[55rem] min-[861px]:flex-none min-[861px]:rounded-xl min-[861px]:border min-[861px]:bg-yta/85 min-[861px]:px-3 min-[861px]:py-2.5">
+        {/* På telefon två rader höjd hela tiden: beskedet om ett fullt bord tar två, och skivan ska inte flytta sig när det kommer. */}
+        <div className="flex min-h-[2lh] flex-wrap items-center gap-x-4 gap-y-2 text-lg min-[861px]:min-h-11">
+          <output className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+            {/* Pricken lyser när det går att göra något nu. */}
+            <span aria-hidden className={klassnamn('size-2 shrink-0 rounded-full', kanGora ? 'bg-accent' : 'bg-faltkant')} />
+            <span className="min-w-0">
+              <span className={klassnamn('block font-rubrik text-lg leading-tight font-medium tracking-tight text-balance', utfall && 'text-2xl', larm ? 'text-fel' : RADFARG[utfall ?? 'lika'])}>{rad}</span>
+              {orsak ? <span className="block text-sm leading-snug text-svag">{orsak}</span> : null}
+            </span>
+          </output>
+          {sekunder === null ? null : <span role="timer" className="font-rubrik text-xl font-medium text-skrift tabular-nums">{sekunder} s</span>}
+          {knapp === null ? null : knapp.val === 'loggaIn' || knapp.val === 'lobby' ? (
+            <Lankknapp slag="primar" href={vagar[knapp.val]}>{knapp.text}</Lankknapp>
+          ) : (
+            <Knapp slag="primar" onClick={tryckt}>{knapp.text}</Knapp>
+          )}
+          {vag === null ? null : <Lankknapp slag={knapp ? 'sekundar' : 'primar'} href={vagar[vag.val]}>{vag.text}</Lankknapp>}
+        </div>
+        <Klocklinje sekunder={sekunder} />
+        {/* Lika hög också innan bordet har svarat, så att skivan inte växer när knapparna kommer. */}
+        <div className="min-h-[172px] min-[861px]:min-h-[52px]">
+          {bild && oppning ? <Konsol bild={bild} kommando={oppning.kommando} ansluten={ansluten} ord={ord} vidTryck={vidTryck} rutfokus={rutfokus} vidDialogbyte={noteraByte} utseende={utseendet} /> : null}
+        </div>
+      </div>
     </section>
   );
 }

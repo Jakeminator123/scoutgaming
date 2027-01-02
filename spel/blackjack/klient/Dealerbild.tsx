@@ -83,5 +83,6 @@ export function Dealerbild({ kalla, scen, klipp, bakgrund, bord, lage, vidBild, 
   }, [oppen, bakgrund, bord]);
 
   if (lage === 'platt') return null;
-  return <canvas ref={duk} aria-hidden className={klassnamn('pointer-events-none absolute inset-0 block size-full rounded-xl', lage === 'hamtar' && 'opacity-0')} />;
+  // Nederkanten tonar ut i fältet på telefon och i sidan på dator.
+  return <canvas ref={duk} aria-hidden className={klassnamn('pointer-events-none absolute inset-0 block size-full mask-b-from-80%', lage === 'hamtar' && 'opacity-0')} />;
 }

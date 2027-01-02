@@ -10,7 +10,7 @@ import { type Bordstexter, feltext, TEXTER } from '../texter.ts';
 
 const SPRAK = ['sv', 'en'] as const;
 /** Spelets eget namn är samma på båda språken, och pausens längd är ett tal. Ingen annan text får ha en siffra. */
-const NAMN = '.fler.tp', MED_TAL: ReadonlySet<string> = new Set([NAMN, '.mer.paus', '.paus.fraga']);
+const NAMN = '.fler.tp', MED_TAL: ReadonlySet<string> = new Set([NAMN, '.filten.betalar', '.filten.stannar', '.mer.paus', '.paus.fraga']);
 /** Orden där ett belopp, en tid eller en hand sätts in. */
 const medInsatt = ({ mer, paus, forsakring, delning, sidoutfall }: Bordstexter): string[] => [
   mer.fyllPa('X'), paus.till('X'), forsakring.kostar('X'), delning.hand(2), delning.paRuta('X', 2), ...(['vinst', 'lika', 'forlust'] as const).map((utfall) => sidoutfall('X', utfall, 'Y')),
