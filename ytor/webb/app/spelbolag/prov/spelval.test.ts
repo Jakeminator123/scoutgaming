@@ -10,7 +10,7 @@ import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
 import { EGET } from '../bolagsval.ts';
 import { type Forsoksminne, skapaForsoksminne } from '../forsoksminne.ts';
 import {
-  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kropp, kvarvalen, lobbyraden, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
+  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kropp, kvarvalen, lobbyraden, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval, stegetAttRatta,
 } from '../spelval.ts';
 
 const id = (nr: number) => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
@@ -146,6 +146,14 @@ test('formuläret och servern nekar samma namn, och ett nej i formuläret skicka
     assert.deepEqual(lagen, [nekas ? { ...REDO, brist: true } : LADDAR], JSON.stringify(namn));
     assert.equal(await servernsNej(namn), nekas, JSON.stringify(namn));
   }
+});
+
+test('ett fel öppnar steget med det som ska rättas, och ett fel som inte hör till ett fält byter inget steg', () => {
+  const nej = (kod: string) => ({ ...REDO, fel: { ok: false, kod } }) as Forsokslage;
+  assert.equal(stegetAttRatta({ ...REDO, brist: true }), 'namn');
+  for (const kod of ['scen_ej_tilldelad', 'scen_ej_godkand', 'radering_paus']) assert.equal(stegetAttRatta(nej(kod)), 'dealer', kod);
+  for (const kod of ['okant', 'lagring', 'inaktuell', 'nekad', 'ogiltigt']) assert.equal(stegetAttRatta(nej(kod)), null, kod);
+  assert.equal(stegetAttRatta(REDO), null);
 });
 
 test('två tryck skickar en gång, rutten godtar kroppen, och bara ett ja med en adress öppnar Era spel, med beskedet om spelet', async () => {
