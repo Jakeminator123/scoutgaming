@@ -1,10 +1,10 @@
-// Läser ett uppackat rörelsepaket till minnet: manifestet, underlaget och spåret. Filmerna öppnas inte här.
+// Läser ett uppackat rörelsepaket till minnet: manifestet, underlaget, spåret och styrkodens avtryck. Filmerna öppnas inte här.
 //
 // `Paket` bär paketets egna id:n, sökvägar och bildnummer. Därför når ingenting härifrån en dörr i package.json, och inget
 // av det får skrivas ut. Fel från JSON.parse och filsystemet bär text ur källan och görs alltid om till ett Paketfel.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
@@ -87,6 +87,8 @@ export type Paket = {
   readonly basdocka: string;
   /** SHA-256 av varje fil i underlaget, med filens namn som nyckel. */
   readonly underlag: Readonly<Record<string, string>>;
+  /** Avtrycken av filerna i mappen styrkod, se `lasStyrkod`. Saknas när paketet inte har mappen. */
+  readonly styrkod?: readonly string[];
 };
 
 type Post = Readonly<Record<string, unknown>>;
@@ -190,6 +192,47 @@ export function lasPost(v: unknown, vad: string, sedda?: Sedda): Paketpost & { r
     // Felet kommer ur rutaUr och nämner bara formatets egna fält.
     throw new Paketfel(`${vad}: ${fel instanceof TypeError ? fel.message : 'rutan har fel form.'}`);
   }
+}
+
+/** `filer` är filer och mappar i mappen styrkod, och `byte` är filernas storlek tillsammans. */
+export type Styrkodsgranser = { readonly filer: number; readonly byte: number };
+
+/** Säkerhetstak, som SPARGRANSER: satta med god marginal, och inga tal ur ett paket. */
+export const STYRKODSGRANSER: Styrkodsgranser = { filer: 1024, byte: 32 * 1024 * 1024 };
+
+/**
+ * Avtrycken av varje fil i paketets mapp styrkod, sorterade, eller undefined när mappen saknas. Ett avtryck är sha256 av
+ * filens text med radslutet LF. Det är samma räkning som avtryck() i innehall/rigg/ta-in.ts, så att talen går att jämföra med
+ * `fore` i riggens kvitto. Mappen är paketets kopia av koden som ställer dockan. Filernas namn och sökvägar lämnas, och
+ * en länk följs aldrig.
+ */
+export async function lasStyrkod(rot: string, granser: Styrkodsgranser = STYRKODSGRANSER): Promise<readonly string[] | undefined> {
+  const nej = (): never => {
+    throw new Paketfel('Mappen styrkod i paketet går inte att läsa.');
+  };
+  const slag = await lstat(join(rot, 'styrkod')).catch((fel: NodeJS.ErrnoException) => (fel.code === 'ENOENT' ? null : nej()));
+  if (slag === null) return undefined;
+  if (!slag.isDirectory()) throw new Paketfel('styrkod i paketet är ingen mapp.');
+  const avtryck: string[] = [];
+  let [antal, storlek] = [0, 0];
+  const mappar = [join(rot, 'styrkod')];
+  for (let mapp = mappar.pop(); mapp !== undefined; mapp = mappar.pop()) {
+    for (const sak of await readdir(mapp, { withFileTypes: true }).catch(nej)) {
+      antal += 1;
+      if (antal > granser.filer) throw new Paketfel(`Mappen styrkod har fler än ${granser.filer} filer och mappar.`);
+      const sokvag = join(mapp, sak.name);
+      if (sak.isDirectory()) mappar.push(sokvag);
+      else if (!sak.isFile()) throw new Paketfel('Mappen styrkod har något som varken är en fil eller en mapp.');
+      else {
+        // Storleken prövas innan filen läses, så att en enda stor fil aldrig når minnet.
+        storlek += (await lstat(sokvag).catch(nej)).size;
+        if (storlek > granser.byte) throw new Paketfel(`Mappen styrkod är större än ${granser.byte} byte.`);
+        const text = await readFile(sokvag, 'utf8').catch(nej);
+        avtryck.push(createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex'));
+      }
+    }
+  }
+  return avtryck.sort();
 }
 
 async function lasSparet(rot: string, fil: string): Promise<Pick<Paket, 'spar' | 'falt'> & { raknat: number; avtryck: string }> {
@@ -355,6 +398,7 @@ async function lasSchema1(rot: string, { innehall: manifest, avtryck }: Manifest
   const { kamera, grundmodellSha256 } = post(profiler!.innehall, 'Underlagets profiler.json');
   const { raknat, avtryck: sparetsAvtryck, ...sparet } = await lasSparet(rot, 'underlag/rorelser.ndjson.gz');
   const poser = lasPoser(poses, a3s, sparet.spar);
+  const styrkod = await lasStyrkod(rot);
   return {
     avtryck,
     schema: 1,
@@ -375,6 +419,7 @@ async function lasSchema1(rot: string, { innehall: manifest, avtryck }: Manifest
       'rorelser.json': hela!.avtryck,
       'rorelser.ndjson.gz': sparetsAvtryck,
     },
+    ...(styrkod ? { styrkod } : {}),
   };
 }
 
