@@ -10,9 +10,9 @@ import { brister } from './lobbyn.ts';
 const PASEN = 5000;
 
 const talet = (text: string): number => Number(text.replaceAll(/\D/g, ''));
-/** Markerna man har och insatsen på bordet, så som de står i rutan. Blir det lika står också "Insatsen tillbaka" där. */
+/** Markerna man har och insatsen på bordet, så som de står i rutan. Ordgränsen skiljer raden Insats från utfallet «Insatsen tillbaka». */
 async function markerna(bord: Locator): Promise<{ marker: number; insats: number }> {
-  const [marker, insats] = await Promise.all([/^Övningsmarker/, /^Insats(?!en)/].map(async (namn) => talet(await enRad(bord.getByRole('paragraph').filter({ hasText: namn })))));
+  const [marker, insats] = await Promise.all([/^Övningsmarker\b/, /^Insats\b/].map(async (namn) => talet(await enRad(bord.getByRole('paragraph').filter({ hasText: namn })))));
   return { marker: marker!, insats: insats! };
 }
 /** Vad rundan gav enligt raden, som också skärmläsaren läser. */
