@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
-import type { Kartklipp, Klippref, Schemarad, Valrad } from '@scout/innehall-rorelsescheman/format';
+import type { Kartklipp, Klippkort, Klippref, Kortrad, Schemarad, Valrad } from '@scout/innehall-rorelsescheman/format';
 import { forstaVagen, grannarna } from '../grannar.ts';
 import { halskal, type Klipp, laget, type Ruta, STADIER, type Urval } from '../karta.ts';
 import { filnamn, planera } from '../leden.ts';
@@ -50,7 +50,8 @@ const AVTRYCK = 'ab'.repeat(32);
 function inlagt({ handling, mal, fran, till, rutor }: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp {
   const klipp: Klippref = { slag: 'rorelse', id: nyttId(), version: 1 };
   return {
-    klipp, kort: { handling, mal, fran: fran.namn, till: till.namn }, granskning: 'godkand', val: 'forval', listans: 'forval', rad: null, foljerMed: true,
+    klipp, kort: { handling, mal, fran: fran.namn, till: till.namn }, granskning: 'godkand', val: 'forval', listans: 'forval', viker: false, rad: null, foljerMed: true,
+    garAttValja: true,
     uppgift: { slag: 'rorelse', handling, mal, fran, till, rutor, bilderPerSekund: LISTA.bilderPerSekund, bordsform: 'provform', kamera: null, rattighet: 'cleared' }, ...falt,
   };
 }
@@ -60,6 +61,9 @@ const eget = (rad: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp =>
 const sparad = ({ klipp, kort }: Kartklipp, falt: Partial<Valrad> = {}): Valrad => ({
   klipp, kort, avtryck: AVTRYCK, val: 'variant', hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null, vilande: false, lage: 'kvar', revision: 1, ...falt,
 });
+
+const TEXTEN = 'Lägg kortet mjukt.';
+const direktiv = (kort: Klippkort, falt: Partial<Kortrad> = {}): Kortrad => ({ kort, beskrivning: TEXTEN, stamning: null, lugn: false, revision: 1, ...falt });
 
 const ALLT: Urval = { bara: 'allt', hogstaNiva: null };
 const INLAGDA = FORSTA_RADERNA.map((rad) => inlagt(rad));
@@ -189,14 +193,49 @@ test('en filmdealer har bara sina egna klipp, och ett klipp med okänd handling 
 test('dealerns rader bär varken avtryck, ankarnas versioner eller något annat underlag', () => {
   const egna = [eget(GIVEN), eget(GIVEN, { val: 'variant', granskning: 'godkand' })].map((ett) => ({ ...ett, rad: sparad(ett) }));
   const karta = somKarta(DOCKAN, [...INLAGDA, ...egna]);
-  for (const skickat of [karta.rader, kartanFor(karta)]) {
+  // Också med en sparad text, och med ett val på ett kort som inget klipp ligger på.
+  const sparat = somKarta(DOCKAN, [...INLAGDA, ...egna], { kort: [direktiv(egna[0]!.kort!)], val: egna.map(({ rad }) => rad) });
+  assert.ok(samla(kartanFor(sparat)).texter.includes(TEXTEN));
+  for (const skickat of [karta.rader, kartanFor(karta), sparat.rader, kartanFor(sparat)]) {
     const { texter, falt } = samla(skickat);
-    assert.deepEqual(['avtryck', 'kedja', 'kallor', 'uppgift', 'listrad', 'bordsform', 'rattighet', 'segment', 'mapp'].filter((namn) => falt.includes(namn)), []);
+    assert.deepEqual(['avtryck', 'kedja', 'kallor', 'sparade', 'uppgift', 'listrad', 'bordsform', 'rattighet', 'segment', 'mapp'].filter((namn) => falt.includes(namn)), []);
     // Klippens egna id:n är det enda som får likna ett avtryck.
     const resten = texter.filter((text) => !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(text)).join(' ');
     assert.doesNotMatch(resten, /[0-9a-f]{12}/);
     assert.ok(!texter.includes(AVTRYCK));
   }
+});
+
+test('direktiven följer med sin revision, också på ett hål och när de är tömda, men aldrig för en handling som spelet inte har', () => {
+  const given: Klippkort = { handling: 'ge-kort', mal: GIVEN.mal, fran: GIVEN.fran.namn, till: GIVEN.till.namn };
+  const skrivna = [direktiv(given, { stamning: 'glad', revision: 3 }), direktiv({ ...given, handling: 'titta', mal: {} }, { beskrivning: null, revision: 2 })];
+  for (const dealer of [DOCKAN, FILMDEALERN]) {
+    const karta = somKarta(dealer, [], { kort: [...skrivna, direktiv({ ...given, handling: 'okand-handling' })], val: [] });
+    assert.deepEqual(kartanFor(karta).skrivna, skrivna);
+    // Hålets kort är detsamma för båda, så texten hamnar där den andra letar.
+    assert.deepEqual(rutan(kartanFor(karta).rutor, GIVENS_RUTA).fast, { fran: given.fran, till: given.till });
+  }
+  assert.deepEqual(kartanFor(null).skrivna, []);
+});
+
+test('en variant bär fälten ur sin sparade rad, tomma utan rad, och inget annat klipp har dem', () => {
+  const falt = { hurOfta: 'ofta', slutord: 'nick', styrs: true, beskrivning: TEXTEN, stamning: 'glad' } as const;
+  const [med, utan, bortvalt] = [eget(GIVEN, { val: 'variant' }), eget(GIVEN, { val: 'variant' }), eget(GIVEN)];
+  const { rader } = somKarta(DOCKAN, [inlagt(GIVEN), { ...med, rad: sparad(med, falt) }, utan, { ...bortvalt, rad: sparad(bortvalt, { ...falt, val: 'bortvald' }) }]);
+  assert.deepEqual(rader.map(({ variant }) => variant), [
+    undefined, falt, { hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null }, undefined,
+  ]);
+});
+
+test('ett kort med ankare som listan inte har är låst tills dealern har en rad på det', () => {
+  const kort: Klippkort = { handling: 'ge-kort', mal: GIVEN.mal, fran: 'PROV1', till: 'PROV1' };
+  const klipp = eget(GIVEN, { klipp: { slag: 'film', id: nyttId() }, kort });
+  const last = (sparat?: Parameters<typeof somKarta>[2], ett = klipp) => rutan(kartanFor(somKarta(FILMDEALERN, [ett], sparat)).rutor, GIVENS_RUTA).vagar.map((vag) => vag.last);
+  assert.deepEqual(last(), [true]);
+  assert.deepEqual(last({ kort: [direktiv(kort)], val: [] }), [undefined]);
+  assert.deepEqual(last({ kort: [], val: [sparad(klipp)] }), [undefined]);
+  assert.deepEqual(last(undefined, eget(GIVEN)), [undefined]);
+  assert.ok(kartanFor(somKarta(DOCKAN, INLAGDA)).rutor.every(({ vagar }) => vagar.every((vag) => !vag.last)));
 });
 
 test('bara page.tsx läser underlaget, och ingen annan fil i studion läser listan eller standard-1', () => {

@@ -23,6 +23,7 @@ import { hamtaFil } from './modell.ts';
 import type { LaddaModell } from './typer.ts';
 
 const FILEN = 'Filen';
+export const GAR_INTE = 'Filen går inte att visa.';
 /** Utanför de här gränserna är filen nog i en annan enhet än meter, och då visas modellen som en person i vanlig längd. */
 const HOJD = { lagst: 1, hogst: 2.3, annars: 1.73 };
 /** Där dealerns axlar brukar vara, i djupled. */
@@ -42,7 +43,7 @@ function ritatI(rot: Object3D): Ritat[] {
 }
 const materialI = (ritat: readonly Ritat[]): Set<Material> => new Set(ritat.flatMap(({ material }) => material));
 
-function slappAllt(rot: Object3D): void {
+export function slappAllt(rot: Object3D): void {
   rot.removeFromParent();
   const ritat = ritatI(rot);
   for (const del of ritat) {
@@ -60,14 +61,29 @@ function slappAllt(rot: Object3D): void {
   }
 }
 
-async function las(fil: ArrayBuffer): Promise<GLTF> {
+/** Läser en fil ur minnet. Den får inget med sig som ändrar resten av bilden. Varje fel är en mening som går att visa. */
+export async function lasEgen(adress: string, avbryt?: AbortSignal): Promise<GLTF> {
+  // Annars hade en okänd adress kunnat hämtas från nätet.
+  if (!adress.startsWith('blob:')) throw new Error('Bara en fil på den här datorn går att prova.');
+  const fil = await hamtaFil(FILEN, adress, (svar) => svar.arrayBuffer(), avbryt);
   // Kontrollen har redan nekat en fil med adresser ut. Skulle en slinka igenom hämtas den ändå inte.
   const hamtare = new LoadingManager();
-  hamtare.setURLModifier((adress) => {
-    if (!adress.startsWith('blob:')) throw new Error('Filen hämtar något från en annan adress.');
-    return adress;
+  hamtare.setURLModifier((en) => {
+    if (!en.startsWith('blob:')) throw new Error('Filen hämtar något från en annan adress.');
+    return en;
   });
-  return new GLTFLoader(hamtare).parseAsync(fil, '');
+  const gltf = await new GLTFLoader(hamtare).parseAsync(fil, '').catch((fel: unknown) => {
+    throw new Error(GAR_INTE, { cause: fel });
+  });
+  // Filens egna lampor hade lyst på bordet och korten.
+  const lampor: Light[] = [];
+  gltf.scene.traverse((del) => {
+    if (del instanceof Light) lampor.push(del);
+  });
+  for (const lampa of lampor) lampa.removeFromParent();
+  // Genomsläppligt glas ritas i en egen bild som three aldrig lämnar tillbaka.
+  for (const material of materialI(ritatI(gltf.scene))) if (material instanceof MeshPhysicalMaterial) material.transmission = 0;
+  return gltf;
 }
 
 /** Skalan och platsen som ställer modellen bakom bordet, med fötterna på golvet. I filen ser den mot z, och dit är spelarna. */
@@ -90,20 +106,10 @@ function stallBakom(rot: Object3D): number {
 }
 
 export const laddaModell: LaddaModell = async (scen, adress, avbryt) => {
-  // Annars hade en okänd adress kunnat hämtas från nätet.
-  if (!adress.startsWith('blob:')) throw new Error('Bara en fil på den här datorn går att prova.');
-  const fil = await hamtaFil(FILEN, adress, (svar) => svar.arrayBuffer(), avbryt);
+  const { scene, animations } = await lasEgen(adress, avbryt);
   const rot = new Group();
+  rot.add(scene);
   try {
-    const { scene, animations } = await las(fil);
-    rot.add(scene);
-    // Filens egna lampor hade lyst på bordet och korten.
-    const lampor: Light[] = [];
-    rot.traverse((del) => {
-      if (del instanceof Light) lampor.push(del);
-    });
-    for (const lampa of lampor) lampa.removeFromParent();
-
     const hojd = stallBakom(rot);
     const ritat = ritatI(rot);
     for (const del of ritat) {
@@ -112,8 +118,6 @@ export const laddaModell: LaddaModell = async (scen, adress, avbryt) => {
       del.frustumCulled = false;
       if (del instanceof SkinnedMesh) del.boundingSphere = del.boundingBox!.getBoundingSphere(new Sphere());
     }
-    // Genomsläppligt glas ritas i en egen bild som three aldrig lämnar tillbaka.
-    for (const material of materialI(ritat)) if (material instanceof MeshPhysicalMaterial) material.transmission = 0;
 
     // En rörelse med en enda ruta är en ställning. Samma räkning som i kontrollen av filen.
     const klippen = animations.filter(({ duration, tracks }) => duration > 0 && tracks.some(({ times }) => times.length > 1));
@@ -152,6 +156,6 @@ export const laddaModell: LaddaModell = async (scen, adress, avbryt) => {
     };
   } catch (fel) {
     slappAllt(rot);
-    throw new Error(`${FILEN} går inte att visa.`, { cause: fel });
+    throw new Error(GAR_INTE, { cause: fel });
   }
 };

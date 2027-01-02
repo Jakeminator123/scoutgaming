@@ -22,6 +22,7 @@
       ]
     },
     "tjanster/spelserver": { "laser_aldrig": ["visning", "innehall", "spel/*/klient", "grund/filer", "grund/jobb"] },
+    "tjanster/sprites": { "laser_aldrig": ["spel", "visning", "innehall", "grund"] },
     "tjanster/dealerworker": {
       "laser_aldrig": ["grund/konton", "grund/bolag", "grund/planbok", "grund/publicering", "grund/spelbord", "spel", "grund/slump/kalla.ts"]
     },

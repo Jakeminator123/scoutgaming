@@ -4,7 +4,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 
 | Dörr | Gör |
 |---|---|
-| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse`. `Spelscen` är scenen till spelarens bord, med `Scenrorelse`, och `Scenbyte` är bolagets val. `Scenutkast`, `Sparadscen`, `Scenpost` och `Sparsvar` är studions egna och når aldrig spelaren |
+| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse`. `Spelscen` är scenen till spelarens bord, med `Scenrorelse`, och `Scenbyte` är bolagets val. `Scenutkast`, `Sparadscen`, `Scenpost`, `Sparsvar` och `Klippscen` är studions egna och når aldrig spelaren |
 | `./kontroll` | `provaBordsscen` prövar scenens form, och `provaSpelscen` också filerna och rörelserna. `provaScen` säger om en låst scen får läggas ut. `scenbrister` är bristerna i själva versionen. `provaUtkast` prövar att ett utkast är exakt fem koder. En tom lista betyder godkänt. `FILMBRIST` är bristen för en film. `kortbrister` och `tommaKort` gör det som är fel på dealerns klippval till meningar |
 | `./lagring` | Läsningarna och skrivningen nedan. Bara för servern |
 | `./startscen` | `STARTSCEN`: den första scenens fasta id, version och namn |
@@ -29,6 +29,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 | `lasStudioval` | Alla bakgrunder, bord, skor och slaskar, också de som ingen scen har än. **Bara rollen `studio`**: `webb` nekas av databasen (`42501`) |
 | `lasBordsformer` | Formen på varje bord du ger, med id:t i gemener, som `foljScenen` i `grund/publicering` tar dem. Ett okänt bord är inte med |
 | `lasScenposter` | Studions scener med namn, utkast, läge och den låsta versionen, den senast sparade först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. **Bara rollen `studio`** |
+| `lasKlippscener` | De låsta versionerna som har ett klipp, och om ett bolag kan välja dem. Se [nedan](#ett-klipp-som-raderas). **Bara rollen `studio`** |
 
 - **`null` från `lasPublikScen`** betyder att versionen inte finns eller inte går att visa: något som krävs saknas eller har fel form. Visa bordets reservbild, aldrig ett fel med tekniska ord. Saknas bara stillbilden, telefonbilden eller stolen är det fältet tomt och scenen kvar.
 - **`lasPublikScen` prövar inte behörighet**, tilldelning, granskning eller status. Ett spel som redan använder scenen fortsätter, också när scenen är återkallad. Den som anropar har redan prövat spelaren.
@@ -40,7 +41,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - En dealer, en bakgrund och ett bord visas en gång. **Den scen bolaget fick senast gäller,** och dess bakgrund och bord är dealerns förval. En scen som bolaget får tillbaka räknas som ny. Lades två till i samma stund avgör scenens id.
 - **En dealer kan ha flera scener.** `perScen` har var och en med id, version, form och förval, den senast tilldelade först. Klarar den inte `provaScen` kan en äldre göra det.
 - Bilden av en dealer och ett bord är stillbilden ur den första scenen som har en. En scen med en spärrad dealer ger ingen bild, för stillbilden visar dealern. Finns ingen annan är bilden tom.
-- **I `lasBolagsval` är bara en dealer med status `ready` ett val.** En som är `draft` eller `retired` utelämnas som en spärrad: scenens bakgrund och bord är kvar, utan bilden. En stillbild har ingen dealer och är alltid ett val. `publiceraVersion` i `grund/publicering` har samma villkor: ändra dem tillsammans. De andra läsningarna prövar inte status.
+- **I `lasBolagsval` är bara en dealer med status `ready` ett val.** En som är `draft` eller `retired` utelämnas som en spärrad: scenens bakgrund och bord är kvar, utan bilden. En stillbild har ingen dealer och är alltid ett val. `publiceraVersion` i `grund/publicering` har samma villkor: ändra dem tillsammans. Här står villkoret i `GAR_ATT_VALJA` och `DEALERN_KLAR`, som `lasKlippscener` delar. De andra läsningarna prövar inte status.
 - **`lasScenval`, `lasAllaScener` och `lasPublikScen` prövar inte rättigheten.** Listorna ger stillbilden också för en spärrad dealer, med märket `blocked`. Listornas bild visas därför aldrig för en spelare.
 - **Den rökiga skon och slasken har koden `rokig` som id ut till spelaren,** för spelarens ritning väljer utseendet på den. Alla andra behåller sitt id.
 - En filmdealer vars film är borta, eller vars alla klipp är underkända, är kvar som val. Detsamma gäller en docka vars bakade rörelser är borta. `provaScen` nekar en sådan docka, och tills vidare alla filmer.
@@ -189,5 +190,29 @@ Raderna för valen skriver `sparaVal` i `rader.ts`:
 - **En rad ändras aldrig.** Ändras `BORDEN`, `MATT.form` eller `FASTA` under samma kod blir svaret `inaktuell` varje gång, också för startinnehållet. Ge det ändrade en ny kod.
 - **Ett rum läggs aldrig in här,** för bilden kommer med startinnehållet. Saknas raden eller bilden är det en brist med rummets namn.
 - **Bordets 3D-fil** tas ur det senast sparade bordet med samma form, när filen är publik och inte begärd bort. Varje fil ger bordet ett eget id. Utan fil är `harBordsfil` falskt, och då ser spelaren ett platt bord utan dealer.
+
+## Ett klipp som raderas
+
+Dörrarna till *Radera* och *Dra tillbaka* i studion, som rollen `studio`.
+
+| Dörr | Gör |
+|---|---|
+| `lasKlippscener(db, { dealerId, klipp })` | De låsta versionerna där klippet inte är bortvalt, som `Klippscen`, ett svar per klipp i frågans ordning. Tar inga lås |
+| `taKlippfiler(tx, { dealerId, klipp })` | Tar låsen och svarar med filerna som bara dockans klipp har. Ändrar inget. Filmens filer ger `taFilmklippfiler` i `innehall/filmklipp` |
+
+- **Versionerna är de som vyn `locked_scene_assets` räknar,** för en docka och en film. Gamla, undanlagda och raderade scener är med, för ett spel kan använda dem. Svaret säger aldrig vilket bolag det är.
+- **`valbar`** är sant när ett bolag kan välja scenen i just den versionen, med samma villkor som i `lasBolagsval`. Är alla scenens versioner spärrade är den senaste ändå valbar. Klippet dras då tillbaka i stället för att raderas.
+- **Ett klipp kan dela fil med ett som redan är raderat,** hos samma dealer eller en annan. Då är det klippets versioner också med, för de visar filen.
+- **Ett okänt klipp och en annan dealers** ger en tom lista i `lasKlippscener` och `saknas` (404) i `taKlippfiler`. En tom lista betyder alltså inte att klippet finns: det prövar `taBortKlipp`.
+- **Dockans filer** är filen till dealerns egen rörelse, och de bakade filerna i varje dockversion och bakning. Paketets rörelse och fil är aldrig med.
+- **En fil hålls kvar** när ett filmklipp har den, eller en rörelse som inte är raderad, hos den här dealern eller en annan. Filen till en egen rörelse hålls också kvar så länge en rörelse som är gjord ur den finns kvar, och följer sedan med den sista av dem. En rörelses referens är en originaltagning och står alltid kvar. En raderad dealer håller inget.
+- **En låst version ändras aldrig.** Bara filen begärs bort. Tas scenen i bruk igen får bolaget som väljer den nej av `provaScen`, tills den läggs ut på nytt utan klippet.
+
+**Låsordningen är bolagen i id-ordning, personen delat, dealern ensamt, filernas rader i id-ordning och sist kontot.** `lasAnvandning` i `grund/publicering` låser kontot, så den går inte att köra före de andra i en skrivande transaktion. Ytan följer därför fyra steg, och `prov/radera-klipp.test.ts` kör dem:
+
+1. **En läsande transaktion:** `lasKlippscener`, `lasAnvandning` på versionerna och bolagen ur svaret.
+2. **En skrivande:** bolagens lås, och sedan `taKlippfiler` eller `taFilmklippfiler`, som tar resten.
+3. **`lasKlippscener` och `lasAnvandning` igen.** Står ett bolag i svaret som inte är låst blir det `inaktuell`, och inget skrivs.
+4. **Inget spel och ingen `valbar`:** `taBortKlipp` med `raderad`, och `begarRadering` med filerna och versionerna som `friaVersioner`. Annars `taBortKlipp` med `tillbakadragen`, och ingen fil rörs.
 
 Proven som läser databasen körs med `node prov/databas/kor.ts innehall/scener`.

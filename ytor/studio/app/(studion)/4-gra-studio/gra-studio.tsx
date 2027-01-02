@@ -11,12 +11,14 @@ import { harVal, lasValen, type Scenval, skrivValen } from '../../../valen.ts';
 import type { Ruta } from '../3-rorelser/karta.ts';
 import { useDockan } from './dockhallaren.ts';
 import { type Egenlage, skapaEgenDocka } from './egen-docka.ts';
+import { skapaEgetBord } from './eget-bord.ts';
 import { type Filmunderlag, filmrader } from './filmhanden.ts';
 import { Korten } from './korten.tsx';
 import { bortvalda, dealernsKarta } from './ledklipp.ts';
 import type { Handrad, Handval, Provhandval } from './handtyper.ts';
 import { Kopiera } from './kopiera.tsx';
 import { minns, senastValda } from './minnet.ts';
+import { ProvaBord } from './prova-bord.tsx';
 import { ProvaDocka } from './prova-docka.tsx';
 import { ProvaFilm } from './prova-film.tsx';
 import { Rundan } from './rundan.tsx';
@@ -106,6 +108,8 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
   const handval: Handval = { ...egna, bort: bortvalda(film ? [] : karta?.rader ?? [], rader) };
   const [egendocka] = useState(() => skapaEgenDocka({ dockfiler }));
   const egen = useSyncExternalStore(egendocka.vidAndring, egendocka.lage, egendocka.lage);
+  const [egetbord] = useState(() => skapaEgetBord());
+  const bordslaget = useSyncExternalStore(egetbord.vidAndring, egetbord.lage, egetbord.lage);
   /** En egen docka står framme men kan inte dela. Då går varken handen eller korten att spela, och den vanliga dockan tas bort. */
   const egenStilla = dockaVald && egen.framme && egen.docka === null;
   const dockan = useDockan({ uppspelare, dockfiler, vald: dockaVald && !egenStilla, egen: egen.docka, film, rader, val: handval });
@@ -120,12 +124,21 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
   // Servern vet inte bredden och svarar som för en bred skärm.
   const bred = useSyncExternalStore(foljBredden, () => window.matchMedia(BRED).matches, () => true);
 
-  useEffect(() => egendocka.vidScen(uppspelare), [egendocka, uppspelare]);
+  useEffect(() => {
+    egendocka.vidScen(uppspelare);
+    egetbord.vidScen(uppspelare);
+  }, [egendocka, egetbord, uppspelare]);
   // Film, en lämnad sida och Ta bort släpper filen. Den står aldrig i adressen, i minnet eller i en sparad scen.
   useEffect(() => {
     if (!dockaVald) egendocka.taBort();
   }, [egendocka, dockaVald]);
-  useEffect(() => () => egendocka.taBort(), [egendocka]);
+  useEffect(
+    () => () => {
+      egendocka.taBort();
+      egetbord.taBort();
+    },
+    [egendocka, egetbord],
+  );
 
   /** Filen är vald men har inte fått sitt svar än. En ny nivå ställer fram samma docka igen, och då börjar ingen hand. */
   const nyFil = useRef(false);
@@ -206,6 +219,15 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
                   egendocka.avbryt();
                 }}
                 onTaBort={egendocka.taBort}
+              />
+            }
+            provaBord={
+              <ProvaBord
+                lage={bordslaget}
+                harScen={uppspelare !== null}
+                onValj={(fil) => void egetbord.valj(fil)}
+                onAvbryt={() => egetbord.avbryt()}
+                onTaBort={egetbord.taBort}
               />
             }
             // En film i taget på scenen: de egna klippen visas inte när dealern har sina.

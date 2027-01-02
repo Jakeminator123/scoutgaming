@@ -4,7 +4,9 @@ import type { Belopp } from '@scout/innehall-filmklipp/tagningspris';
 import type { Klippmal, Uppgift } from '@scout/innehall-rorelsescheman/format';
 import { antal, belopp, usd } from '@scout/visning-utseende/belopp';
 import type { Del, Planlage } from '../tagningsplanen.ts';
+import { direktiv } from './direktiv.ts';
 import { film } from './film.ts';
+import { stamningsord } from './stamningar.ts';
 
 const OKANT = 'Okänt';
 const DELEN: Readonly<Record<Del, string>> = { borjan: ', början', slut: ', slutet', byte: ' och byter ställning' };
@@ -42,8 +44,8 @@ export const tagningsplan = {
     film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null }) + (del === null ? '' : DELEN[del]),
   vagen: 'Bara för att komma vidare till nästa. Klippet används inte.',
   ingetDirektiv: 'Inget direktiv',
-  stamning: (ord: string): string => `Stämning: ${ord}`,
-  lugn: 'Lugn',
+  stamning: (stamning: string): string => `Stämning: ${stamningsord(stamning)}`,
+  lugn: direktiv.lugn,
 
   onadda: { rubrik: 'Går inte att planera', rad: 'De här klippen passar inte i någon tagning. Därför är hela priset okänt.' },
 

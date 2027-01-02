@@ -8,8 +8,9 @@ import { arNytt, dealernsVagar, harFil, type Klipp, type Ruta, type Urval, type 
 /**
  * `valen` är Förval, Variant, Välj bort och Ångra, och `tagningen` de bilder som klippen är gjorda av. `underkann` hör till ett nytt
  * klipp och `underkann-igen` till ett filmklipp som redan är godkänt. `andra-vagar` är listans vägar som dealern inte har klipp på.
+ * `direktiv` är fälten för hur dealern gör, som hör till kortet och inte till ett klipp.
  */
-export type Knapp = 'godkann' | 'underkann' | 'valen' | 'spela' | 'justera' | 'tagningen' | 'underkann-igen' | 'andra-vagar';
+export type Knapp = 'godkann' | 'underkann' | 'valen' | 'spela' | 'justera' | 'tagningen' | 'underkann-igen' | 'andra-vagar' | 'direktiv';
 export type Lage = 'hal' | 'nytt' | 'granskat' | 'justera';
 /** Varje knapp står på högst en plats. Det som inte står med visas inte. */
 export type Ordning = {
@@ -30,20 +31,26 @@ const garAttValja = (klipp: Klipp): boolean => klipp.rad !== undefined && !arNyt
 
 /**
  * `vag` är kortet som visas, och null när rutan inte har något klipp. `justerar` är sant när läget Justera är begärt, och `harSpar`
- * när kortets rörelse har ett spår.
+ * när kortets rörelse har ett spår. `harDirektiv` är sant när en dealer är vald och servern har gett rutan ett kort att skriva på.
  *
  * - **Justera öppnas bara för en rörelse med spår.** Knappen står kvar utan spår, och säger då att det kommer.
  * - **Spela gäller klippet som ska granskas,** alltså det första nya som har en egen fil, och annars kortets första klipp.
  * - **Justera gäller alltid kortets första klipp.** Utan egen fil hade Spela och Justera visat en annan rörelse, så då är de borta.
  * - **Valen** finns när något klipp är inlagt och går att välja, också bredvid ett nytt.
  * - **Godkänn** är fylld bara för ett nytt klipp. Ett underkänt filmklipp har den utan fyllning.
+ * - **Direktivet** står sist bredvid, också på ett hål. I Justera finns det inte.
+ * - **Ett hål har ingen fylld knapp än.** Platsen är Beställ:s, som kommer i 6.4-2.
  * - **Under Mer** ligger det man sällan behöver: också att ta tillbaka ett godkännande, och vägarna där inget går att välja.
  */
-export function hogerruta({ ruta, vag, justerar, harSpar }: { ruta: Ruta; vag: Vag | null; justerar: boolean; harSpar: boolean }): Ordning {
+export function hogerruta({ ruta, vag, justerar, harSpar, harDirektiv }: {
+  ruta: Ruta; vag: Vag | null; justerar: boolean; harSpar: boolean; harDirektiv: boolean;
+}): Ordning {
   const klippen = vag && ruta.vagar.some(({ id }) => id === vag.id) ? vag.klipp : [];
   const [forsta] = klippen;
   const utanKnappar = { fylld: null, bredvid: [], mer: [], spelas: null } as const;
-  if (!forsta) return { lage: 'hal', ...utanKnappar };
+  const direktiv: readonly Knapp[] = harDirektiv ? ['direktiv'] : [];
+  // Beställ (6.4-2) blir hålets fyllda knapp.
+  if (!forsta) return { lage: 'hal', ...utanKnappar, bredvid: direktiv };
   const kanJusteras = harFil(forsta) && farJusteras(forsta) === 'ja';
   // Läget har sina egna knappar, i justera.tsx.
   if (justerar && harSpar && kanJusteras) return { lage: 'justera', ...utanKnappar };
@@ -58,6 +65,6 @@ export function hogerruta({ ruta, vag, justerar, harSpar }: { ruta: Ruta; vag: V
     ['andra-vagar', dealernsVagar(ruta.vagar).length < ruta.vagar.length],
   ];
   const mer = underMer.flatMap(([knapp, finns]) => (finns ? [knapp] : []));
-  if (klippen.some(arNytt)) return { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', ...valen, ...spela], mer, spelas };
-  return { lage: 'granskat', fylld: spelas ? 'spela' : null, bredvid: [...valen, ...igen], mer, spelas };
+  if (klippen.some(arNytt)) return { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', ...valen, ...spela, ...direktiv], mer, spelas };
+  return { lage: 'granskat', fylld: spelas ? 'spela' : null, bredvid: [...valen, ...igen, ...direktiv], mer, spelas };
 }
