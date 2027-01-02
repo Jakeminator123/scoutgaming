@@ -116,7 +116,7 @@ export async function kor(
     stopp.throwIfAborted();
     const servern = (spelserver = delar.skapaSpelserver({
       ingress: miljo.ingress, pool: databasen, slump: secureRandom(), klocka: { nu: Date.now },
-      commit: miljo.commit, karnsumma: delar.raknaKarnsumma(logga), logga,
+      commit: miljo.commit, karnsumma: delar.raknaKarnsumma(logga), logga, sprites: miljo.sprites,
     }));
     await steg('korning', () => servern.starta());
     stopp.throwIfAborted();

@@ -7,7 +7,7 @@ import process from 'node:process';
 import { test } from 'node:test';
 import { felkod, skapaLogg } from '../logg.ts';
 import type { Logga } from '../typer.ts';
-import { BORD, INGRESSMILJO, spelaren } from './hjalp.ts';
+import { BORD, INGRESSMILJO, SKO, spelaren } from './hjalp.ts';
 
 type Handelse = Parameters<Logga>[0];
 
@@ -143,6 +143,13 @@ test('raden om bokföringen har utfallet och antalet, aldrig vem eller hur mycke
   const fallen = { slag: 'bokforing', utfall: 'gick_inte', kod: '57014', tidMs: 15_000 };
   assert.deepEqual(skriven({ ...fallen, ...HEMLIGT }), fallen);
   assert.equal(skriven({ ...rad, utfall: HEMLIGT.aktor }), null);
+});
+
+test('raden om bordsbilden har orsaken och bordet, aldrig en spelare, en referens eller ett belopp', () => {
+  const rad = { slag: 'bordsbild', orsak: 'bilden_nekad', kod: 'ECONNREFUSED', falt: 'platser_0_namn', status: 503, bordId: BORD, bolagId: SKO, tidMs: 12, antal: 3 };
+  assert.deepEqual(skriven({ ...rad, ...HEMLIGT, spelare: 'a1'.repeat(32), kort: ['A♠'], netto: -500, text: 'hej' }), rad);
+  assert.deepEqual(skriven({ ...rad, falt: 'a1'.repeat(32), kod: HEMLIGT.adress, bolagId: HEMLIGT.session }), { slag: 'bordsbild', orsak: rad.orsak, status: 503, bordId: BORD, tidMs: 12, antal: 3 });
+  assert.equal(skriven({ ...rad, orsak: 'platser[0].namn är fel' }), null);
 });
 
 test('ett okänt fel blir sin kod eller namnet på sin typ, aldrig sin text', () => {
