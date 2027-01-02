@@ -1,5 +1,5 @@
 {
-  // All kod som Node kör direkt. Sidorna i ytor/ och komponenterna i visning/utseende har egna inställningar, eftersom de är React och byggs av Next.
+  // All kod som Node kör direkt. Sidorna i ytor/, komponenterna i visning/utseende och visning/uppslag och 3D-rummet i visning/salong har egna inställningar, eftersom de byggs av Next och kör i webbläsaren.
   "extends": "./tsconfig.bas.json",
   "compilerOptions": {
     "module": "nodenext",
@@ -8,5 +8,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "exclude": ["ytor", "visning/utseende", "spel/blackjack/klient", "nystart", "**/node_modules", "**/dist"]
+  "exclude": ["ytor", "visning/utseende", "visning/salong", "visning/uppslag", "spel/blackjack/klient", "nystart", "**/node_modules", "**/dist"]
 }
