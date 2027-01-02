@@ -6,6 +6,7 @@
   "exports": {
     "./bakjobb": "./bakjobb.ts",
     "./byggformat": "./byggformat.ts",
+    "./byggjobb": "./byggjobb.ts",
     "./format": "./format.ts",
     "./kontroll": "./kontroll.ts",
     "./lagring": "./lagring.ts",

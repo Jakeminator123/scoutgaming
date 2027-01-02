@@ -11,8 +11,9 @@
 // i minnet, så ett fel lämnar inget halvt efter sig. Repot är publikt: ett personnamn visas aldrig, bara var det står.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, posix, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { arLank, iGit, verkligPlats } from '../utanfor-git.ts';
 import { INTAG, type Intag, type Kallfil } from './regler.ts';
 import { baraKod, Lasfel, rensa, texterna } from './rensa.ts';
 
@@ -201,21 +202,11 @@ function provaCommit(mapp: string, fran: string): void {
 const orden = (texter: Iterable<string>): Set<string> =>
   new Set([...texter].flatMap((text) => text.replace(/^(?:#.*\n){2}/, '').match(/[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []));
 
-const iGit = (mapp: string): boolean => existsSync(join(mapp, '.git')) || (dirname(mapp) !== mapp && iGit(dirname(mapp)));
-const arLank = (vag: string): boolean => lstatSync(vag, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
-
-/**
- * Mappens verkliga plats, också när de sista delarna inte finns än. En länk på vägen följs, precis som skrivningen följer den:
- * annars hade en länk in i ett repo sett ut att ligga utanför Git.
- */
+/** Mappens verkliga plats, så att en länk in i ett repo inte ser ut att ligga utanför Git. */
 function verkligMapp(mapp: string): string {
-  const hel = resolve(mapp);
-  try {
-    return realpathSync(hel);
-  } catch {
-    if (arLank(hel)) throw new Kallfel('Mappen efter --utanfor är en länk som inte leder någonstans.');
-    return dirname(hel) === hel ? hel : join(verkligMapp(dirname(hel)), basename(hel));
-  }
+  const plats = verkligPlats(mapp);
+  if (plats === null) throw new Kallfel('Mappen efter --utanfor är en länk som inte leder någonstans.');
+  return plats;
 }
 
 type Val = {

@@ -1,6 +1,8 @@
 // Filerna som jobben om dockor, rörelser och bilder läser och skriver i det privata lagret, och vilka fel som betyder att jobbet
 // inte går vidare. Inget härifrån bär ett namn, ett filnamn eller en sökväg.
 import { createHash } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { type Databaspool, STUDIOGRANSER, transaktion, type Tx } from '@scout/grund-databas';
 import { type Fil, FilFel, type FilFelKod, filsokvag, lasFil, registreraFil, type Slag } from '@scout/grund-filer';
 import type { Hamtat } from '@scout/grund-jobb';
@@ -67,20 +69,34 @@ export async function lasPost({ hamtat, db }: Val, id: string, slag: Slag): Prom
 export const lasInnehall = ({ privat, avbryt }: Val, post: Privat): Promise<Buffer> =>
   privat.medProvadFil(post, (fil) => fil.readFile({ signal: avbryt }), avbryt);
 
+/** Filen till jobbets mapp, prövad mot sitt avtryck och utan att den någonsin är hel i minnet. Svaret är sökvägen. */
+export async function hamtaTill({ privat, mapp, avbryt }: Val, post: Privat, namn: string): Promise<string> {
+  const plats = await mapp.plats(namn);
+  await privat.medProvadFil(post, (fil) => pipeline(fil.createReadStream({ start: 0, autoClose: false }), createWriteStream(plats), { signal: avbryt }), avbryt);
+  return plats;
+}
+
 /** Samma innehåll åt samma dealer eller person får samma id, så ett omförsök skriver ingen fil till. */
 function idAv(delar: readonly (string | null)[]): string {
   const h = createHash('sha256').update(JSON.stringify(delar)).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+/** Skriver raden som säger vad en ny fil hör till. Prövas och sparas ihop med filens egen rad. */
+export type Knyt = (tx: Tx, filId: string) => Promise<void>;
+
 /**
  * Lägger en ny fil i det privata lagret, med personens märke, och ger dess id. Raden skrivs före filen, i en egen transaktion som
  * prövar personens ja: bryts jobbet mitt i hittar raderingen av personen filen ändå. `av` är personen för slaget personer och annars
  * dealern. Har dealern fått sin person sedan jobbet köades sparas inget: filen hade saknat märket.
+ *
+ * En fil utan person har inget märke. `knyt` skriver därför raden som säger vems den är i samma transaktion, så att raderingen av
+ * dealern hittar den också när jobbet bryts före versionen.
  */
 export async function sparaFil(
   { hamtat: { personId }, db, privat, avbryt }: Val,
   ny: { innehall: Uint8Array; slag: 'dockor' | 'personer' | 'rorelser'; contentType: string; av: string },
+  knyt?: Knyt,
 ): Promise<string> {
   const { innehall, slag, contentType, av } = ny;
   kravGrinden(personId);
@@ -91,6 +107,7 @@ export async function sparaFil(
     if (slag !== 'personer') await kravDealerperson(tx, { dealerId: av, personId });
     else if (personId !== null) await kravPerson(tx, { personId, andamal: 'bygga', nu: new Date() });
     await registreraFil(tx, fil);
+    await knyt?.(tx, id);
   });
   // Ett tidigare försök kan ha hunnit spara den. En sökväg skrivs aldrig över.
   const lage = await privat.provaMetadata(fil, avbryt);

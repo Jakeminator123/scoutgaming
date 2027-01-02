@@ -47,7 +47,7 @@ export const JOBB: Readonly<Record<string, string>> = {
  */
 export const PYTHONKEDJAN = [
   'tjanster/dealerworker/python', 'tjanster/dealerworker/Dockerfile', 'tjanster/dealerworker/Dockerfile.dockerignore', 'tjanster/dealerworker/som-node.sh',
-  'tjanster/dealerworker/steg.ts', 'innehall/rigg/leder.json', 'innehall/rigg/standard.json', 'innehall/rigg/mimik.json',
+  'tjanster/dealerworker/steg.ts', 'tjanster/dealerworker/utanfor-git.ts', 'innehall/rigg/leder.json', 'innehall/rigg/standard.json', 'innehall/rigg/mimik.json',
 ];
 /** Prövar dokumenten, gränserna och all kod som inte behöver databas, Chrome eller docker. Körs alltid. */
 export const ALLTID = 'kod';

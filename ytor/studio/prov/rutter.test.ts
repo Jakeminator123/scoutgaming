@@ -218,6 +218,8 @@ test('bara fyra slag i det privata lagret lämnas ut, och allt annat ger samma s
   for (const typ of Object.keys(FILTYPER)) {
     if (typ !== TYP.rorelser && typ !== BAKAD) await assert.rejects(lasUtlamnad(med('rorelser', { typ }), ID), saknas, typ);
   }
+  // Munnens förval till bygget av en docka är JSON under samma slag, i det privata lagret och utan person. De lämnas aldrig ut.
+  await assert.rejects(lasUtlamnad(med('rorelser', { typ: 'application/json' }), ID), saknas, 'munnens förval');
   assert.equal((await lasUtlamnad(med('rorelser', { typ: BAKAD }), ID)).contentType, BAKAD);
   // Den bakade gäller bara det slaget och det privata lagret, följer personens läge och går aldrig att ladda upp.
   for (const slag of ['bord', 'bakgrunder', 'scener'] as const) await assert.rejects(lasUtlamnad(med(slag, { typ: BAKAD }), ID), saknas, slag);

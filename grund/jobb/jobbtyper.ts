@@ -37,6 +37,7 @@ export const REGLER: Readonly<Record<Jobbtyp, Jobbregel>> = {
   'kopa-yta': { ...KOP, tidsgransS: 60 * MINUT },
   'kapa-tagning': { ...BYGGE, tidsgransS: 30 * MINUT },
   'rakna-kort': { ...BYGGE, tidsgransS: 30 * MINUT },
+  'bygg-docka': { ...BYGGE, tidsgransS: 30 * MINUT },
 };
 
 /** null för en typ som koden inte känner. En sådan räknas som betald. */

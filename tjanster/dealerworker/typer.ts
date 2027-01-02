@@ -50,7 +50,7 @@ export type Allalager = Raderingslager & Klipplager;
 /** Det publika lagret, som programmet öppnar en gång. */
 export type Offentligt = Pick<Raderingslager, 'adressenNekar'> & { readonly publikt: Pick<PubliktLager, 'taBort' | 'spara'> };
 
-/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. Undantagen är radera-person, baka-rorelser som sparar rörelserna medan det går, kapa-tagning som sparar ett klipp i taget före dess filer, och filernas rader i las-tagning, kopa-vyer och kopa-yta, se LAS-MIG.md. */
+/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. Undantagen är radera-person, baka-rorelser som sparar rörelserna medan det går, kapa-tagning som sparar ett klipp i taget före dess filer, bygg-docka som skriver varje fils rad i bygget före filen, och filernas rader i las-tagning, kopa-vyer och kopa-yta, se LAS-MIG.md. */
 export type Jobbkod<Lager extends Jobblager = Jobblager> = (val: {
   readonly hamtat: Hamtat;
   readonly db: Databaspool;

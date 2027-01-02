@@ -15,7 +15,7 @@ import { oppnaSparkalla } from './sparkalla.ts';
 const arProfil = (varde: unknown): varde is Handprofil | null => varde === null || (HANDPROFILER as readonly unknown[]).includes(varde);
 
 /** Namnet att leta efter i filen. Saknas det går jobbet inte vidare: då hade filen sparats otvättad. */
-async function lasNamn(db: Databaspool, personId: string | null): Promise<string | null> {
+export async function lasNamn(db: Databaspool, personId: string | null): Promise<string | null> {
   if (personId === null) return null;
   const namn = (await lasPersoner(db, new Date())).find(({ id }) => id === personId)?.namn;
   if (!namn) throw new Jobbstopp('samtycke');
