@@ -153,7 +153,7 @@ export async function provaHelaSpelet({ sida, fel }: OppenSida, igang: Igang, po
     handen(3, ['8♦', '8♣'], { insured: 2_500 }),
   ];
   ramarna.visa(medRunda(sittande, { hands: delade, dealer: korten('A♠'), phase: 'decisions', legalActions: ['hit', 'stand', 'double', 'split'] }));
-  await raden(sida).getByText('Din tur').waitFor();
+  await raden(sida).getByText('Din tur', { exact: true }).waitFor();
   const synliga = (vad: string): Promise<number> => sida.locator(vad).filter({ visible: true }).count();
   await provaVyn(sida, 'Delade händer', async () => {
     const iRaden = await synliga('[data-delning] [data-hand]'), iRutan = await synliga(`[data-ruta="${RUTA}"] [data-hand]`);
