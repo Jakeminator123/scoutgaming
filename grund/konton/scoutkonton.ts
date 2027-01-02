@@ -3,7 +3,7 @@
 import type { Las, Tx } from '@scout/grund-databas';
 import { kravScoutratt, lasOmAktor } from './aktor.ts';
 import { KontoFel } from './fel.ts';
-import { kontotsEpost, lasKontoEnsamt } from './konto.ts';
+import { kontotsEpost, lasKontoEnsamt, NAMNLOS, UUID } from './konto.ts';
 import { skapaInbjudet, skapaLank } from './lank.ts';
 import { maskeraEpost, normaliseraEpost } from './regler.ts';
 import { type Ratt, type Roll, ytaFor } from './roller.ts';
@@ -23,6 +23,26 @@ export async function lasScoutkonton(db: Las, aktor: ScoutAktor): Promise<readon
      ORDER BY a.created_at, a.id`,
   );
   return rows;
+}
+
+/**
+ * Visningsnamnen på de av id:na som är Scouts egna konton, för studions listor över vem som beställde och godkände. Ett annat id
+ * saknas i svaret: en spelares och ett bolags konto går inte att skilja från ett som inte finns. Ett stängt konto är med, för
+ * raden pekar på det. null är ett Scoutkonto som inte har valt ett namn, och det gäller varje inbjudet konto: säg aldrig
+ * platshållaren som ett namn. Inloggningsnamn läser den aldrig, och ett visningsnamn som är en e-postadress maskeras.
+ */
+export async function lasScoutnamn(db: Las, aktor: ScoutAktor, ids: readonly string[]): Promise<ReadonlyMap<string, string | null>> {
+  kravScoutratt(db, aktor, 'innehall.lasa');
+  const { rows } = await db.query<{ id: string; visningsnamn: string }>(
+    `SELECT a.id, a.display_name AS visningsnamn FROM identity.accounts a
+     WHERE a.id = ANY($1::uuid[]) AND a.role IN ('admin', 'chief', 'developer')`,
+    [ids.filter((id) => UUID.test(id))],
+  );
+  const namnet = (namn: string): string | null => {
+    if (namn === NAMNLOS) return null;
+    return normaliseraEpost(namn) === null ? namn : maskeraEpost(namn);
+  };
+  return new Map(rows.map(({ id, visningsnamn }) => [id, namnet(visningsnamn)]));
 }
 
 export async function bjudInScout(

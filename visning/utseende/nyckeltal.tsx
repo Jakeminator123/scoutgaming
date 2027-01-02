@@ -6,7 +6,7 @@ import { klassnamn } from './klassnamn.ts';
  */
 export function Nyckeltal({ tal, ord, className }: { tal: string; ord: string; className?: string }) {
   return (
-    <div className={klassnamn('min-w-0 border-t border-faltkant pt-3', className)}>
+    <div className={klassnamn('min-w-0 border-t-3 border-skrift/25 pt-4', className)}>
       <p className="font-rubrik text-nyckeltal font-medium tracking-[-0.02em] whitespace-nowrap">{tal}</p>
       <p className="mt-1.5 text-base text-svag">{ord}</p>
     </div>

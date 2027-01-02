@@ -1,6 +1,7 @@
-import { Lankknapp } from '@scout/visning-utseende';
+import { knappklass } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Beskedsida } from '../../../delar/beskedsida.tsx';
 import { bolagslagret } from '../../../bolagslager.ts';
@@ -9,6 +10,7 @@ import { inloggade, oppenSida } from '../../../sida.ts';
 import { lobbyadress } from '../../../sidor.ts';
 import { registrera } from '../../../texter/spelare/registrera.ts';
 import { type Sprak, valjSprak } from '../../../texter/sprak.ts';
+import { LANK } from '../lank.ts';
 import { Ram } from '../ram.tsx';
 import { avgorLage, type Inloggad, landning } from '../tillbaka.ts';
 import { lasTillSidan } from './bolaget.ts';
@@ -39,9 +41,16 @@ export default oppenSida('/logga-in/registrera', async ({ sprak, sok, alla }) =>
   if (!bolag) return <Besked slag="nej" sprak={sprak} />;
 
   const ord = registrera[sprak];
+  const inloggningen = `/logga-in?${new URLSearchParams({ till })}`;
   return (
-    <Ram sprak={sprak} rubrik={ord.rubrik} ingress={bolag.hus ? ord.hosAlla : ord.hosBolaget(bolag.namn)} langt>
-      <Formular sprak={sprak} bolag={begarda[0] ?? null} till={till} />
+    <Ram sprak={sprak} rubrik={ord.rubrik} ingress={bolag.hus ? ord.hosAlla : ord.hosBolaget(bolag.namn)}>
+      <Formular sprak={sprak} bolag={begarda[0] ?? null} till={till} inloggningen={inloggningen} />
+      <p className="-mt-2 flex flex-wrap items-center gap-x-2 text-base text-svag">
+        {ord.harKonto}
+        <Link href={inloggningen} prefetch={false} transitionTypes={['bakat']} className={LANK}>
+          {ord.loggaIn}
+        </Link>
+      </p>
     </Ram>
   );
 });
@@ -49,10 +58,10 @@ export default oppenSida('/logga-in/registrera', async ({ sprak, sok, alla }) =>
 function Besked({ slag, sprak }: { slag: 'stangt' | 'nej'; sprak: Sprak }) {
   const ord = registrera[sprak];
   return (
-    <Beskedsida sprak={sprak} rubrik={ord[slag].rubrik} ingress={ord[slag].ingress} langtOrd>
-      <Lankknapp href="/" slag="primar" storlek="stor" rund>
+    <Beskedsida sprak={sprak} rubrik={ord[slag].rubrik} ingress={ord[slag].ingress}>
+      <Link href="/" transitionTypes={['bakat']} className={knappklass({ slag: 'primar', storlek: 'stor' })}>
         {ord.hem}
-      </Lankknapp>
+      </Link>
     </Beskedsida>
   );
 }

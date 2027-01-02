@@ -9,7 +9,7 @@ export type Knappval = {
   /** Primär är fylld i lime. Högst en per vy. */
   slag?: 'primar' | 'sekundar' | 'tyst' | 'fara';
   storlek?: 'mellan' | 'stor';
-  /** Rund på entré, lobby och rollval. Annars hörn på 8 px. */
+  /** Ett piller. Med false blir hörnen 14 px, för knappar som ligger tätt i en konsol. */
   rund?: boolean;
   className?: string;
 };
@@ -19,21 +19,24 @@ type Ikoner = { ikon?: ReactNode; ikonEfter?: ReactNode };
 // Alla slag har en ram, också en osynlig: i tvingade färger är ramen det enda som visar att det är en knapp.
 const BAS =
   'relative inline-flex max-w-full shrink-0 select-none items-center justify-center border border-transparent text-center font-medium ' +
-  'transition-[background-color,border-color,color] duration-150 ease-out ' +
+  'transition-[background-color,border-color,color,translate] duration-200 ease-mjuk ' +
   'disabled:cursor-not-allowed disabled:opacity-60 aria-busy:cursor-progress aria-busy:opacity-60 [&_svg]:shrink-0';
 
+// Knappen lyfter två punkter under pekaren och går ned igen när man trycker.
+const LYFT = 'not-disabled:hover:-translate-y-0.5 not-disabled:active:translate-y-0';
+
 const SLAG = {
-  primar: 'bg-accent font-semibold text-pa-accent not-disabled:hover:bg-accent/85 not-disabled:active:bg-accent/75',
+  primar: `bg-accent font-semibold text-pa-accent not-disabled:active:bg-accent/80 ${LYFT}`,
   sekundar:
-    'border-faltkant bg-dampad text-skrift not-disabled:hover:border-svag not-disabled:hover:bg-upphojd ' +
+    `border-skrift/30 bg-pa-accent/55 font-semibold text-skrift backdrop-blur-md not-disabled:hover:bg-upphojd ${LYFT} ` +
     'aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:text-accent',
-  tyst: 'text-svag not-disabled:hover:bg-upphojd not-disabled:hover:text-skrift aria-pressed:bg-upphojd aria-pressed:text-skrift',
-  fara: 'border-fel/50 bg-fel/10 text-fel not-disabled:hover:border-fel not-disabled:hover:bg-fel/15',
+  tyst: 'text-svag not-disabled:hover:bg-skrift/10 not-disabled:hover:text-skrift aria-pressed:bg-skrift/15 aria-pressed:text-skrift',
+  fara: `border-fel/50 bg-fel/10 text-fel not-disabled:hover:border-fel not-disabled:hover:bg-fel/15 ${LYFT}`,
 } as const;
 
 const STORLEK = {
-  mellan: 'min-h-11 gap-2 px-4 py-2 text-md [&_svg]:size-4',
-  stor: 'min-h-13 gap-2.5 px-6 py-2.5 text-lg [&_svg]:size-5',
+  mellan: 'min-h-11 gap-2 px-5 py-2 text-md [&_svg]:size-4',
+  stor: 'min-h-13 gap-2.5 px-7 py-2.5 text-md [&_svg]:size-5',
 } as const;
 
 // En sida som inte finns än. Ingen fyllning, men samma färg på kant och text, så att valet syns utan att se trasigt ut.
@@ -47,7 +50,7 @@ const KOMMER = {
 const FYRKANT = { mellan: 'size-11 [&_svg]:size-5', stor: 'size-13 [&_svg]:size-6' } as const;
 
 /** Knappens klasser, för en länk som ska se ut som en knapp: <Link className={knappklass({ slag: 'primar' })}>. */
-export function knappklass({ slag = 'sekundar', storlek = 'mellan', rund = false, className }: Knappval = {}): string {
+export function knappklass({ slag = 'sekundar', storlek = 'mellan', rund = true, className }: Knappval = {}): string {
   return klassnamn(BAS, SLAG[slag], STORLEK[storlek], rund ? 'rounded-full' : 'rounded-md', className);
 }
 
@@ -122,7 +125,7 @@ export function Ikonknapp({
   ikon,
   slag = 'tyst',
   storlek = 'mellan',
-  rund,
+  rund = true,
   className,
   laddar = false,
   sprak = 'sv',

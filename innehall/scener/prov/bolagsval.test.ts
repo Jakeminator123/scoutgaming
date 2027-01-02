@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Databaspool, Rad } from '@scout/grund-databas';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { MATT } from '@scout/innehall-bord/matt';
 import { ID } from '@scout/prov-fixtur';
 import type { Bolagsval, Dealerval } from '../format.ts';
@@ -161,7 +162,7 @@ test('bakgrundens bild är telefonens när den finns, och tom för färg och stu
   const { pool, webb } = await medScener(t);
   await nyFil(pool, nyttId(1311), 'bakgrunder', 'prov/bakgrund-telefon.webp');
   await kopiera(pool, 'studio.backgrounds', "r.label = 'Bakgrund 2'", { id: nyttId(1312), label: 'Bakgrund 3', mobile_asset_id: nyttId(1311) });
-  await laggIn(pool, 'studio.backgrounds', { id: nyttId(1313), label: 'Bakgrund 4', kind: 'farg', colour: '#00b140' });
+  await laggIn(pool, 'studio.backgrounds', { id: nyttId(1313), label: 'Bakgrund 4', kind: 'farg', colour: GRONT });
   await laggIn(pool, 'studio.backgrounds', { id: nyttId(1314), label: 'Bakgrund 5', kind: 'studio' });
   for (const nr of [1312, 1313, 1314]) {
     await nyScen(pool, nyttId(nr + 30), `scen-${nr}`, { ...SOM_STILLBILD, background_id: nyttId(nr) });
@@ -172,7 +173,7 @@ test('bakgrundens bild är telefonens när den finns, och tom för färg och stu
       id: nyttId(1312), namn: 'Bakgrund 3', bild: '/blob/prov/bakgrund-telefon.webp',
       visning: { ...BAKGRUND[2], telefonbild: '/blob/prov/bakgrund-telefon.webp' },
     },
-    { id: nyttId(1313), namn: 'Bakgrund 4', bild: null, visning: { slag: 'farg', farg: '#00b140' } },
+    { id: nyttId(1313), namn: 'Bakgrund 4', bild: null, visning: { slag: 'farg', farg: GRONT } },
     { id: nyttId(1314), namn: 'Bakgrund 5', bild: null, visning: { slag: 'studio' } },
   ]);
 });

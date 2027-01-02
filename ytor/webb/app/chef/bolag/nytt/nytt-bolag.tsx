@@ -1,6 +1,6 @@
 'use client';
 
-import { Bekrafta, Falt, Knapp, Kort, Lankknapp } from '@scout/visning-utseende';
+import { Bekrafta, Falt, Knapp, Lankknapp } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { felmening } from '../../../../delar/felmening.ts';
@@ -60,8 +60,8 @@ export function NyttBolag({ bas }: { bas: string }) {
   }
 
   return (
-    <Kort className="w-full max-w-2xl p-5 sm:p-8">
-      <form noValidate onSubmit={skicka} className="grid gap-6">
+    <>
+      <form noValidate onSubmit={skicka} className="grid w-full max-w-md gap-6">
         {/* readOnly medan den laddar: då är det som står här fortfarande det som skickades, och fältet behåller fokus. */}
         <Falt
           ref={namn}
@@ -122,6 +122,6 @@ export function NyttBolag({ bas }: { bas: string }) {
         onJa={lamna}
         onAvbryt={stanna}
       />
-    </Kort>
+    </>
   );
 }

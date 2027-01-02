@@ -6,7 +6,7 @@ import { schematFinns } from '@scout/innehall-rorelsescheman/lagring';
 import { frysDocka, skapaScen } from '@scout/innehall-scener/lagring';
 import { bordMedFil, SKO, SLASK } from './bord.ts';
 import { DEALERN } from './dealern.ts';
-import { fastId } from './id.ts';
+import { bakgrundsId, fastId } from './id.ts';
 import { sparaMedRad } from './rad.ts';
 
 /** Fasta nummer, aldrig det senaste. Annars är en scen som redan är låst inte längre samma scen efter ett byte. */
@@ -17,7 +17,7 @@ export const SCHEMAT = { id: fastId('schema', 'standard-1'), version: 1 } as con
 type Dockscen = { readonly sceneId: string; readonly namn: string; readonly bakgrund: string; readonly filt: string; readonly bord: string };
 /** Rummet och bordet är id:n ur listorna i innehall/bakgrunder och innehall/bord. */
 const scen = (namn: string, rum: string, bord: string): Dockscen => ({
-  sceneId: fastId('scen', rum), namn, bakgrund: fastId('bakgrund', rum), filt: bord, bord: fastId('bord', bord),
+  sceneId: fastId('scen', rum), namn, bakgrund: bakgrundsId(rum), filt: bord, bord: fastId('bord', bord),
 });
 export const DOCKSCENER: readonly Dockscen[] = [
   scen('Takvåningen', 'takvaning', 'casinogron'),

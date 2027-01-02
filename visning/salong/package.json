@@ -1,0 +1,23 @@
+{
+  "name": "@scout/visning-salong",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./typer": "./typer.ts",
+    "./vyer": "./kamera/vyer.ts",
+    "./platser": "./giv/platser.ts",
+    "./filmdelar": "./film/delar.ts"
+  },
+  "scripts": {
+    "typer": "tsc"
+  },
+  "dependencies": {
+    "@scout/innehall-bord": "0.0.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0"
+  }
+}

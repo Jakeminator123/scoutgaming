@@ -1,6 +1,9 @@
-import { Lankknapp, Sektion, Sida } from '@scout/visning-utseende';
+import { MENYORD } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Arbetsuppslag, SIST, Tillbaka } from '../../../../delar/arbetssida.tsx';
+import { dukningen } from '../../../../delar/dukning.ts';
 import { lasKalla } from '../../../../delar/las.ts';
 import { lobbylank } from '../../../../delar/lobbylank.ts';
 import { Lobbyrad } from '../../../../delar/lobbyrad.tsx';
@@ -8,7 +11,7 @@ import { menyFor } from '../../../../delar/meny.ts';
 import { lasVal } from '../../../../delar/rapport.ts';
 import { Skal } from '../../../../delar/skal.tsx';
 import { skyddadSida } from '../../../../sida.ts';
-import { bolaget } from '../../../../texter/chef/bolag.ts';
+import { bolaget, lista } from '../../../../texter/chef/bolag.ts';
 import { installningar } from '../../../../texter/chef/kontroll.ts';
 import { lasBolaget, lasBolagetsRapport, lasScener } from '../bolaget.ts';
 import { Knapplas } from './knapplas.tsx';
@@ -18,6 +21,7 @@ import { Spel } from './spel.tsx';
 
 export const metadata: Metadata = { title: bolaget.titel };
 
+// En sak per skärm: spelen, resultatet och scenerna. Pekar man på ett spel får bordet i rummet spelets filt.
 export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasBolaget>>>(
   '/chef/bolag/[bolag]',
   async ({ aktor, sok, data }) => {
@@ -28,29 +32,34 @@ export default skyddadSida<'/chef/bolag/[bolag]', Awaited<ReturnType<typeof lasB
       lasKalla('Bolagets scener', (tx) => lasScener(tx, aktor, bolag.id)),
     ]);
     const aktivt = bolag.lage === 'active';
+    const vag = `/chef/bolag/${bolag.slug}`;
     return (
       <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef/bolag')}>
-        <Sida
-          rubrik={bolag.namn}
-          ingress={aktivt ? undefined : bolaget.avstangt}
-          atgarder={
-            <>
-              <Lankknapp href={`/chef/bolag/${bolag.slug}/team`}>{bolaget.team}</Lankknapp>
-              <Lankknapp href={`/chef/bolag/${bolag.slug}/installningar`}>{installningar.titel}</Lankknapp>
-            </>
-          }
-        >
+        <main className="flex flex-1 flex-col">
           <Knapplas>
-            {aktivt ? (
-              <Sektion rubrik={bolaget.lobbyn}>
-                <Lobbyrad adress={lobbylank(bolag)} />
-              </Sektion>
-            ) : null}
-            <Spel bolag={bolag} spelen={spelen} />
+            <Arbetsuppslag
+              vy="plats"
+              rader={Object.fromEntries(spelen.map(({ adress }) => [adress, { ...dukningen(adress), bild: null }]))}
+              ovan={<Tillbaka href="/chef/bolag" namn={lista.rubrik} />}
+              rubrik={bolag.namn}
+              ingress={aktivt ? undefined : bolaget.avstangt}
+            >
+              {aktivt ? <Lobbyrad adress={lobbylank(bolag)} /> : null}
+              <ul className="-ml-3.5 flex flex-wrap gap-1">
+                {[{ href: `${vag}/team`, namn: bolaget.team }, { href: `${vag}/installningar`, namn: installningar.titel }].map(({ href, namn }) => (
+                  <li key={href}>
+                    <Link href={href} prefetch={false} transitionTypes={['framat']} className={MENYORD}>
+                      {namn}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Spel bolag={bolag} spelen={spelen} />
+            </Arbetsuppslag>
             <Resultat rapport={rapport} slug={bolag.slug} />
-            <Scener scenerna={scenerna} bolag={aktivt ? bolag.slug : null} />
+            <Scener scenerna={scenerna} bolag={aktivt ? bolag.slug : null} className={SIST} />
           </Knapplas>
-        </Sida>
+        </main>
       </Skal>
     );
   },

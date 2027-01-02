@@ -40,7 +40,7 @@ function Ruta({
   return (
     <Radix.Root open={oppen} onOpenChange={onOpenChange}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-40 animate-tona-in bg-bakgrund/80" />
+        <Radix.Overlay className="fixed inset-0 z-40 animate-tona-in bg-bakgrund/75 backdrop-blur-sm" />
         <Radix.Content
           {...stoppar}
           role={roll ?? 'dialog'}
@@ -61,18 +61,18 @@ function Ruta({
           }}
           className={
             'fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-2rem)] animate-upp-in flex-col overflow-y-auto overscroll-contain scroll-pb-24 ' +
-            'rounded-t-xl border border-faltkant bg-yta text-skrift ' +
+            'rounded-t-xl border border-linje bg-yta text-skrift shadow-djup ' +
             'sm:inset-4 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-xl'
           }
         >
-          <div className="flex flex-col gap-3 px-5 pt-5 pb-4">
-            <Radix.Title className={klassnamn('text-xl wrap-break-word', kryss && 'pr-10')}>{rubrik}</Radix.Title>
+          <div className="flex flex-col gap-3 px-6 pt-6 pb-4">
+            <Radix.Title className={klassnamn('text-2xl wrap-break-word', kryss && 'pr-10')}>{rubrik}</Radix.Title>
             {children}
           </div>
           {/* Toningen ovanför knapparna visar att texten fortsätter. */}
           <div
             className={
-              'sticky bottom-0 mt-auto flex flex-col gap-3 bg-yta px-5 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))] ' +
+              'sticky bottom-0 mt-auto flex flex-col gap-3 bg-yta px-6 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))] ' +
               'before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-yta'
             }
           >

@@ -6,7 +6,9 @@ import { normaliseraNamn } from './regler.ts';
 import type { Inloggningskonto, Konto, ScoutAktor } from './typer.ts';
 
 /** Ett annat värde hade gett ett databasfel, och det fäller anroparens transaktion. */
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Visningsnamnet på ett inbjudet konto tills personen har valt ett eget. Databasen kräver 2 till 40 tecken. */
+export const NAMNLOS = 'Inbjuden';
 /** Vad account_logins tar emot. Ett annat namn kan inte finnas där. */
 // eslint-disable-next-line no-control-regex
 const NAMN = /^[^\s\u0000-\u001f\u007f-\u009f]{1,254}$/;

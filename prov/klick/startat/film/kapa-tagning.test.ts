@@ -7,6 +7,7 @@ import { mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { GRONT as SKARMEN } from '@scout/innehall-bakgrunder/fasta';
 import { lasFilm } from '@scout/tjanster-dealerworker/film/ffmpeg';
 import { kapaFilmen, type Kapled } from '@scout/tjanster-dealerworker/film/kapa';
 
@@ -22,7 +23,7 @@ const ffmpeg = (...argument: string[]): Buffer => execFileSync('ffmpeg', ['-v', 
 
 const ANTAL = 30;
 const BILD = { bredd: 160, hojd: 90 };
-const GRON = [0, 177, 64] as const;
+const GRON = [...Buffer.from(SKARMEN.slice(1), 'hex')];
 const GRONT = { form: 1, kolumner: 1, rader: 1, farger: GRON } as const;
 /** Rutans ljus i bild n. Aldrig nära svart, för mörkt intill det gröna kan vara en skugga. */
 const ljuset = (n: number): number => 60 + 6 * n;

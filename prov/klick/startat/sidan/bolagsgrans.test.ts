@@ -14,7 +14,7 @@ import {
 import { provaBolagsborttagning, skapaSpel, taBortBolagMedSpel } from '@scout/grund-publicering';
 import { type Fixturid, ID, INLOGGNING, laggInFixtur, laggInRunda, NU, PROVLOSENORD } from '@scout/prov-fixtur';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
-import { EGNA_SCENER, geEgnaScener } from '../../startprogram/egna-scener.ts';
+import { EGNA_SCENER, egnaVersionen, geEgnaScener } from '../../startprogram/egna-scener.ts';
 import { medPool } from '../../startprogram/konton.ts';
 import { loggaInMed, provapp } from '../../startprogram/spelen.ts';
 
@@ -471,9 +471,9 @@ test('Ändra spel visar spelets egna val och det som bara är kvar, och bara ett
   const [start, , salong] = EGNA_SCENER.map(({ sceneId }) => sceneId) as [string, string, string];
   const { valen: { dealers } } = data(await bolagets(a, 'bolag-a', 'spel.skapa', lasNyttSpelsidan));
   const [startens, salongens] = [start, salong].map((scen) => dealers.find((rad) => rad.scen === scen) ?? assert.fail(scen));
-  const nytt = { sprak: 'en', grans: 'high', version: 1, bakgrund: null, bord: null };
-  await skriv((p) => publiceraNytt(p, { ...nytt, nyckel: randomUUID(), namn: 'Egna val', scen: start, bakgrund: salongens!.bakgrund }));
-  await skriv((p) => publiceraNytt(p, { ...nytt, nyckel: randomUUID(), namn: 'Salongen', scen: salong }));
+  const nytt = (scen: string) => ({ nyckel: randomUUID(), sprak: 'en', grans: 'high', scen, version: egnaVersionen(scen), bakgrund: null, bord: null });
+  await skriv((p) => publiceraNytt(p, { ...nytt(start), namn: 'Egna val', bakgrund: salongens!.bakgrund }));
+  await skriv((p) => publiceraNytt(p, { ...nytt(salong), namn: 'Salongen' }));
   await skriv(({ tx, aktor, bolag }) => skapaSpel(tx, aktor, { operatorId: bolag.id, spel: 'blackjack', namn: 'Utkastet', adress: null, requestId: randomUUID() }));
 
   const fore = await spelet('egna-val');
@@ -873,7 +873,7 @@ test('ett spel med ett bytt bord: bara det egna bolaget ser det, aldrig vilket b
     assert.equal((await kor(begaran, { params: Promise.resolve({ bolag: 'bolag-a', spel: 'bytt-bord' }) })).status, 200);
   };
   const [start, , salong] = EGNA_SCENER.map(({ sceneId }) => sceneId) as [string, string, string];
-  const val = { sprak: 'sv', grans: 'prive', scen: start, version: 1, bakgrund: null, bord: null };
+  const val = { sprak: 'sv', grans: 'prive', scen: start, version: egnaVersionen(start), bakgrund: null, bord: null };
   await skriv((p) => publiceraNytt(p, { ...val, nyckel: randomUUID(), namn: 'Bytt bord' }));
 
   /** Spelets versioner som de står i databasen, äldst först. */

@@ -36,7 +36,7 @@ export { fornyaInbjudan, skapaInbjudet, valjMedLank } from './lank.ts';
 export { skapaMejl } from './mejl.ts';
 export { lasEgenProfil, sparaProfil } from './profil.ts';
 export { registreraSpelare } from './registrering.ts';
-export { bjudInScout, bytRoll, lasScoutkonton, skickaOm, taBortScout } from './scoutkonton.ts';
+export { bjudInScout, bytRoll, lasScoutkonton, lasScoutnamn, skickaOm, taBortScout } from './scoutkonton.ts';
 export { oppen, provaSida, skyddad } from './skydd.ts';
 export { sattSpelarlosenord } from './spelarlosenord.ts';
 export { filsvar, svar } from './svar.ts';

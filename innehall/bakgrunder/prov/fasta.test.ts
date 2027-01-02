@@ -11,7 +11,7 @@ test('de fasta bakgrunderna godkänns och har olika id och namn', () => {
 
 test('Grön kommer först och sedan Studio', () => {
   assert.deepEqual(FASTA.map(({ namn, visning }) => [namn, visning]), [
-    ['Grön', { slag: 'farg', farg: '#00b140' }],
+    ['Grön', { slag: 'farg', farg: '#02a83f' }],
     ['Studio', { slag: 'studio' }],
   ]);
 });

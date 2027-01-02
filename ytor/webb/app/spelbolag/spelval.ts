@@ -1,12 +1,12 @@
 // Valen i Nytt spel och Ändra spel, och händelserna bakom Publicera och Spara, utan React. Formuläret ger samma nej som
 // servern, och servern avgör.
 import { arSpeladress } from '@scout/grund-publicering/adress';
+import type { LobbySpel } from '@scout/grund-publicering/lobbyform';
 import { type Gransniva, spelgranser, type Sprak } from '@scout/spel-blackjack/kontrakt/granser';
 import { roomLimitProfiles } from '@scout/spel-blackjack/kontrakt/gransnivaer';
 import { antal } from '@scout/visning-utseende/belopp';
 import { felmening } from '../../delar/felmening.ts';
 import { ettITaget, skicka, type Utfall } from '../../delar/skicka.ts';
-import type { Kortspel } from '../../delar/spelkort.tsx';
 import { publiceringsfel } from '../../texter/fel/publicering.ts';
 import { andra } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
@@ -24,11 +24,21 @@ export type Spelval = { scen: string; bakgrund: string; bord: string; namn: stri
 export type Forsokslage = { laddar: boolean; last: boolean; brist: boolean; fel: Extract<Utfall<never>, { ok: false }> | null };
 export type Spelforsok = { publicera(p: { bolag: string; val: Spelval; valen: Valen }): Promise<void> };
 
+/** Stegen i formuläret, i ordning. Bakgrunden väljs i samma steg som bordet. */
+export const STEGEN = ['dealer', 'bord', 'namn', 'grans'] as const;
+export type Steg = (typeof STEGEN)[number];
+
 export const REDO: Forsokslage = { laddar: false, last: false, brist: false, fel: null };
 
 /** Meningarna till ett nej i Nytt spel och i Ändra spel. lagring är också ett oklart svar. */
 export const nyttfel = felmening({ ...publiceringsfel, ...ord.fel, okant: ord.oklart, lagring: ord.oklart });
 export const andringsfel = felmening({ ...publiceringsfel, ...andra.fel, okant: andra.oklart, lagring: andra.oklart });
+
+/** Steget med det som ska rättas. null: felet hör inte till något av fälten, och då står man kvar. */
+export function stegetAttRatta({ brist, fel }: Forsokslage): Steg | null {
+  if (brist) return 'namn';
+  return fel && OM_DEALERN.has(fel.kod) ? 'dealer' : null;
+}
 
 /** Nivåerna med spelets egna namn och tal, i hela kronor. */
 export const NIVAER = roomLimitProfiles().map(({ id, label, min, max }) => ({ varde: id, namn: label, rad: ord.grans.franTill(antal(min), antal(max)) }));
@@ -95,15 +105,16 @@ export const kropp = (val: Spelval, valen: Valen, nyckel: string): NyttSpel => (
 /** Allt skickas, också det som är orört, och då som det är sparat. revision är den som sidan läste, och servern avgör vad som är nytt. */
 export const andringskropp = (val: Spelval, valen: Valen, revision: number): Spelandring => ({ revision, ...innehall(val, valen) });
 
-/** Kortet som spelaren får se. Bildens ljus räknas ur adressen, som servern bildar av namnet på samma sätt. En färdig adress står kvar. */
-export function lobbykort({ namn, sprak, grans }: Spelval, valuta: string, ljusUr = namn): Kortspel {
+/** Det som lobbyn säger om ett spelbord. */
+export type Lobbyns = Pick<LobbySpel, 'namn' | 'sprak' | 'valuta' | 'minMinor' | 'maxMinor'>;
+
+/** Raden som spelaren får se. */
+export function lobbyraden({ namn, sprak, grans }: Spelval, valuta: string): Lobbyns {
   const { minMinor, maxMinor } = spelgranser(grans);
-  const adress = ljusUr.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '')
-    .slice(0, LANGSTA_ADRESS).replace(/-$/, '');
-  return { namn: namn.trim() || ord.lobbyn.utanNamn, adress: arSpeladress(adress) ? adress : 'spel', sprak, valuta, minMinor, maxMinor };
+  return { namn: namn.trim() || ord.lobbyn.utanNamn, sprak, valuta, minMinor, maxMinor };
 }
 
-/** Bilden på kortet, och raden om den. Lobbyn visar alltid scenens egen bild, också när bolaget har valt annat, och då säger raden det. */
+/** Bilden på raden, och meningen om den. Lobbyn visar alltid scenens egen bild, också när bolaget har valt annat, och då säger raden det. */
 export function kortbild(val: Spelval, valen: Valen): { bild: string | null; rad: string } {
   const dealer = dealern(valen, val.scen);
   const { rad, medBild, egnaVal } = ord.lobbyn;
@@ -181,12 +192,15 @@ const AVGJORT: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godk
 /** Svaren som gör att Ändra spel inte längre vet vad spelet har. Ändringen kan vara sparad, eller så är sidans revision gammal. */
 const LAS_IN: ReadonlySet<string> = new Set(['okant', 'lagring', 'inaktuell']);
 
+/** Svaren om det som är valt. Bakgrund och bord följer dealern, så valet börjar om där. */
+const OM_DEALERN: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godkand', 'radering_paus']);
+
 /** Samma tecken och längd som grund/publicering nekar. */
 const FORBJUDET = /[\p{Cc}\p{Zl}\p{Zp}\p{Cf}\p{Cs}]/u;
 const LANGSTA_NAMN = 100;
-const LANGSTA_ADRESS = 48;
 
-function harNamnbrist(varde: string): boolean {
+/** Formuläret frågar före nästa steg, och försöket frågar innan något skickas. */
+export function harNamnbrist(varde: string): boolean {
   const namn = varde.trim();
   return namn === '' || [...namn].length > LANGSTA_NAMN || FORBJUDET.test(namn);
 }

@@ -45,7 +45,7 @@ export async function provaRapporten({ sida, fel }: OppenSida, { adress, konton:
   const { rundor, insats, ater, aktiva } = await avraknat(pool);
   // Resultatet är bolagets: det spelarna satsade minus det de fick.
   const [insatsen, utbetalningen, resultatet] = [insats, ater, insats - ater].map(kronor) as [string, string, string];
-  const talen = `Insats ${insatsen} Utbetalning ${utbetalningen} Resultat ${resultatet} Rundor ${rundor}`;
+  const talen = `Insats ${insatsen} Utbetalning ${utbetalningen} Rundor ${rundor}`;
   const innehall = sida.getByRole('main');
   const innehaller = async (del: Locator, text: string, vad: string): Promise<void> => {
     const hela = await enRad(del);
@@ -53,7 +53,10 @@ export async function provaRapporten({ sida, fel }: OppenSida, { adress, konton:
   };
   /** Rapporten, lika hos bolaget och hos chefen. Allt är spelat vid samma spelbord. */
   const provaTalen = async (vad: string): Promise<void> => {
-    await innehaller(innehall, `${talen} En hand räknas när den är avgjord.`, vad);
+    // Resultatet är det stora talet och står först.
+    await innehaller(innehall, `${resultatet} Resultat de senaste `, vad);
+    await innehaller(innehall, talen, vad);
+    await innehaller(innehall, 'En hand räknas när den är avgjord.', vad);
     const spelen = innehall.getByRole('list', { name: 'Per spel' }).getByRole('listitem');
     assert.equal(await spelen.count(), 1, vad);
     for (const text of [PROVSPEL[0].namn, `Insats ${insatsen}`, `Utbetalning ${utbetalningen}`, `Rundor ${rundor}`, `Resultat ${resultatet}`]) await innehaller(spelen, text, vad);
@@ -79,10 +82,11 @@ export async function provaRapporten({ sida, fel }: OppenSida, { adress, konton:
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await sida.waitForURL(`${adress}/chef`);
   await sida.getByRole('heading', { level: 1, name: 'Översikt', exact: true }).waitFor();
-  await innehaller(innehall, `${insatsen} Insats ${utbetalningen} Utbetalning ${resultatet} Resultat ${rundor} Rundor Aktiva spelare ${aktiva} `, 'översikten');
+  await innehaller(innehall, `${talen} Aktiva spelare ${aktiva} `, 'översikten');
+  await innehaller(innehall, `${resultatet} Resultat de senaste 7 dagarna`, 'översikten');
   const bolagen = innehall.getByRole('list', { name: 'Bolagen' }).getByRole('listitem');
   assert.equal(await bolagen.count(), 1, 'bara Provbolaget har rundor');
-  await innehaller(bolagen, `${PROVBOLAG.namn} ${talen} Aktiva spelare ${aktiva}`, 'bolagets rad');
+  for (const text of [PROVBOLAG.namn, `Insats ${insatsen}`, `Utbetalning ${utbetalningen}`, `Rundor ${rundor}`, `Aktiva spelare ${aktiva}`, `Resultat ${resultatet}`]) await innehaller(bolagen, text, 'bolagets rad');
   // Före listan, så att en läsning som gick fel säger det direkt.
   assert.doesNotMatch(await enRad(innehall), /Kunde inte läsas|—/);
   // Fixturens pausade spel.
@@ -93,7 +97,7 @@ export async function provaRapporten({ sida, fel }: OppenSida, { adress, konton:
   await sida.waitForURL(`${adress}/chef/bolag/${PROVBOLAG.slug}`);
   await sida.getByRole('heading', { level: 1, name: PROVBOLAG.namn, exact: true }).waitFor();
   await provaTalen('chefens sida för bolaget');
-  await innehaller(innehall, `Varav Scouts spelare Insats ${kronor(0)} Utbetalning ${kronor(0)} Rundor 0`, 'Scouts del');
+  await innehaller(innehall, `Varav Scouts spelare Insats ${kronor(0)} · Utbetalning ${kronor(0)} · Rundor 0`, 'Scouts del');
   await felfri(sida);
 
   assert.deepEqual(await avraknat(pool), { rundor, insats, ater, aktiva }, 'ingen hand avgjordes medan sidorna lästes');

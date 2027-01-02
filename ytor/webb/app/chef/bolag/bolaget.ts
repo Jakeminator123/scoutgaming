@@ -43,6 +43,8 @@ export async function lasScener(tx: Tx, aktor: ScoutAktor, bolagId: string): Pro
 /** rad är språk och gräns, och saknas tills spelet har publicerats. revision skickas med varje ändring. */
 export type Spelrad = {
   id: string;
+  /** Spelets adress i lobbyn. Rummet väljer filten ur den. */
+  adress: string;
   namn: string;
   ord: Spelord;
   rad: string | null;
@@ -61,6 +63,7 @@ export function spelrader(lage: Bolag['lage'], spelen: readonly Bolagetsspel[]):
     const ute = spel.publicerat;
     return {
       id: spel.id,
+      adress: spel.adress,
       namn: spel.namn,
       ord: ord === 'oppet' && lage !== 'active' ? 'avstangt' : ord,
       rad: ute && bolaget.spel.rad(bolaget.spel.sprak[ute.sprak], belopp(ute.granser.minMinor, spel.valuta), belopp(ute.granser.maxMinor, spel.valuta)),

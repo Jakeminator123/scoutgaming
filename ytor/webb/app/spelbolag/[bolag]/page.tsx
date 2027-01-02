@@ -1,7 +1,11 @@
-import { Lankknapp, Sektion, Sida, Tomt } from '@scout/visning-utseende';
+import { knappklass } from '@scout/visning-utseende';
 import { Bock } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Listbesked, Radlista } from '../../../delar/arbetsrad.tsx';
+import { Arbetssida } from '../../../delar/arbetssida.tsx';
+import { dukningen } from '../../../delar/dukning.ts';
 import { lasKalla } from '../../../delar/las.ts';
 import { lobbylank } from '../../../delar/lobbylank.ts';
 import { Lobbyrad } from '../../../delar/lobbyrad.tsx';
@@ -26,32 +30,42 @@ export default skyddadSida<'/spelbolag/[bolag]', Spelsidan>(
     const andrat = sparat(spelen, sok.get('sparat'));
     return (
       <Bolagsskal bolag={bolag} harFlera={harFlera} vag="/spelbolag/[bolag]">
-        <Sida
+        <Arbetssida
+          vy="plats"
+          rader={Object.fromEntries(spelen.map(({ adress }) => [adress, { ...dukningen(adress), bild: null }]))}
           rubrik={start.rubrik}
           ingress={spelen.some(({ publicerat }) => publicerat !== null) ? start.demo : undefined}
-          atgarder={farSkapa ? <Lankknapp href={`${bolagetsAdress(bolag.slug)}/nytt`} slag="primar">{start.nytt}</Lankknapp> : undefined}
         >
           {nytt ? (
             <Besked text={start.utlagt.rad(nytt.namn)}>
-              <Lankknapp href={nytt.href}>{start.utlagt.lank}</Lankknapp>
+              <Link href={nytt.href} prefetch={false} transitionTypes={['framat']} className={knappklass()}>{start.utlagt.lank}</Link>
             </Besked>
           ) : null}
           {andrat ? <Besked text={start.sparat[andrat.pausat ? 'pausat' : 'oppet'](andrat.namn)} /> : null}
-          <Sektion {...start.lobbyn}>
+          <section aria-label={start.lobbyn.rubrik}>
             <Lobbyrad adress={lobbylank(bolag)} />
-          </Sektion>
+            <p className="text-base text-pretty text-svag">{start.lobbyn.rad}</p>
+          </section>
+          {farSkapa ? (
+            <Link
+              href={`${bolagetsAdress(bolag.slug)}/nytt`}
+              prefetch={false}
+              transitionTypes={['framat']}
+              className={knappklass({ slag: 'primar', storlek: 'stor', className: 'self-start' })}
+            >
+              {start.nytt}
+            </Link>
+          ) : null}
           {spelen.length === 0 ? (
-            <Tomt rubrik={start.tomt.rubrik}>{start.tomt.rad}</Tomt>
+            <Listbesked rubrik={start.tomt.rubrik}>{start.tomt.rad}</Listbesked>
           ) : (
-            <ul aria-label={start.rubrik} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
+            <Radlista namn={start.rubrik}>
               {spelen.map((spel) => (
-                <li key={spel.id} className="min-w-0">
-                  <Bolagsspel spel={kortet(spel, bolag, rundor)} knappar={knapparna(spel, bolag.slug, farSkapa)} bolag={bolag.slug} />
-                </li>
+                <Bolagsspel key={spel.id} spel={kortet(spel, bolag, rundor)} knappar={knapparna(spel, bolag.slug, farSkapa)} bolag={bolag.slug} />
               ))}
-            </ul>
+            </Radlista>
           )}
-        </Sida>
+        </Arbetssida>
       </Bolagsskal>
     );
   },
@@ -61,9 +75,9 @@ export default skyddadSida<'/spelbolag/[bolag]', Spelsidan>(
 /** Det som just blev gjort, överst på sidan. */
 function Besked({ text, children }: { text: string; children?: ReactNode }) {
   return (
-    <output className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border border-godkant/40 bg-godkant/10 p-3 text-base sm:px-4">
+    <output className="flex flex-wrap items-center gap-x-4 gap-y-3 text-lg">
       <span className="flex min-w-0 flex-1 basis-56 items-start gap-2.5 wrap-anywhere">
-        <Bock aria-hidden className="mt-0.5 size-5 shrink-0 text-godkant" />
+        <Bock aria-hidden className="mt-1 size-5 shrink-0 text-godkant" />
         {text}
       </span>
       {children}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { lamnarSidan, skapaVakt, useOsparat } from '../osparat.ts';
+import { lamnarSidan, skapaHistorikvakt, skapaVakt, useOsparat } from '../osparat.ts';
 
 /** En vakt med det som hänt: om frågan syns, och hur många gånger man har gått vidare. */
 function provvakt() {
@@ -99,4 +99,80 @@ test('bara ett vanligt klick på en länk som byter eller laddar om sidan lämna
     { href: 'mailto:hjalp@exempel.test' },
   ];
   for (const annat of andraLankar) assert.equal(lamnarSidan(klick, { ...lank, ...annat }, har), false, JSON.stringify(annat));
+});
+
+/** Ett fönster med en historik. Varje steg ger händelsen, som i webbläsaren, och Nexts lyssnare får den bara när vakten släpper den. */
+function provfonster(andrat: boolean) {
+  const historik = ['https://scout.test/chef', 'https://scout.test/chef/bolag', 'https://scout.test/chef/bolag/nytt', 'https://scout.test/chef/bolag/nytt#innehall'];
+  const lage = { plats: 2, next: 2, fragar: false };
+  let nyss = { fran: historik[2]!, steg: -1 };
+  const vakt = skapaVakt({ arAndrat: () => andrat, onFraga: (fragar) => void (lage.fragar = fragar) });
+  const ga = (steg: number): void => {
+    nyss = { fran: historik[lage.plats]!, steg };
+    lage.plats += steg;
+    let stoppad = false;
+    lyssna({ stopImmediatePropagation: () => void (stoppad = true) });
+    if (!stoppad) lage.next = lage.plats;
+  };
+  const laggOverst = (): void => assert.fail('webbläsaren säger hur långt det gick');
+  const lyssna = skapaHistorikvakt(vakt.provaLamna, { har: () => historik[lage.plats]!, hopp: () => nyss, ga, laggOverst });
+  return { lage, vakt, ga };
+}
+
+/** Ett fönster som inte säger hur långt det gick. Formuläret ligger mitt i historiken, så att det går att gå åt båda hållen. */
+function tystFonster() {
+  const FORMULARET = 'https://scout.test/chef/bolag/nytt';
+  const lage = { historik: ['https://scout.test/chef', 'https://scout.test/chef/bolag', FORMULARET, 'https://scout.test/chef/konton'], plats: 2, visas: FORMULARET, fragar: false };
+  const vakt = skapaVakt({ arAndrat: () => true, onFraga: (fragar) => void (lage.fragar = fragar) });
+  const har = (): string => lage.historik[lage.plats]!;
+  const ga = (steg: number): void => {
+    lage.plats += steg;
+    let stoppad = false;
+    lyssna({ stopImmediatePropagation: () => void (stoppad = true) });
+    if (!stoppad) lage.visas = har();
+  };
+  const laggOverst = (): void => void (lage.historik = [...lage.historik.slice(0, ++lage.plats), FORMULARET]);
+  const lyssna = skapaHistorikvakt(vakt.provaLamna, { har, hopp: () => ({ fran: FORMULARET, steg: null }), ga, laggOverst });
+  return { FORMULARET, lage, vakt, ga, har };
+}
+
+test('bakåt med något skrivet: adressen går tillbaka, sidan ligger kvar och frågan ställs varje gång', () => {
+  const { lage, vakt, ga } = provfonster(true);
+  for (const steg of [-1, -2]) {
+    ga(steg);
+    assert.deepEqual(lage, { plats: 2, next: 2, fragar: true }, `${steg}`);
+    vakt.stanna();
+    assert.deepEqual(lage, { plats: 2, next: 2, fragar: false }, `${steg}`);
+  }
+});
+
+test('lämna efter bakåt går lika långt som första gången, utan en fråga till', () => {
+  const { lage, vakt, ga } = provfonster(true);
+  ga(-2);
+  vakt.lamna();
+  assert.deepEqual(lage, { plats: 0, next: 0, fragar: false });
+});
+
+test('bakåt utan något skrivet, och ett hopp på samma sida, går förbi vakten', () => {
+  const tomt = provfonster(false);
+  tomt.ga(-1);
+  assert.deepEqual(tomt.lage, { plats: 1, next: 1, fragar: false });
+  const skrivet = provfonster(true);
+  skrivet.ga(1);
+  assert.deepEqual(skrivet.lage, { plats: 3, next: 3, fragar: false });
+});
+
+test('en webbläsare som inte säger hur långt det gick: stanna visar formuläret på sin egen adress, och lämna når målet, åt båda hållen', () => {
+  for (const [steg, mal] of [[-1, 'https://scout.test/chef/bolag'], [-2, 'https://scout.test/chef'], [1, 'https://scout.test/chef/konton']] as const) {
+    const { FORMULARET, lage, vakt, ga, har } = tystFonster();
+    // Två gånger: den andra frågan får inte vänta på något från den första.
+    for (const varv of [1, 2]) {
+      ga(varv === 1 ? steg : -1);
+      assert.deepEqual([har(), lage.visas, lage.fragar], [FORMULARET, FORMULARET, true], `${steg}, varv ${varv}`);
+      vakt.stanna();
+    }
+    ga(-1);
+    vakt.lamna();
+    assert.deepEqual([har(), lage.visas, lage.fragar], [mal, mal, false], `${steg}`);
+  }
 });

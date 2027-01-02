@@ -100,7 +100,8 @@ test('lobbyn från startsidan till Ditt val, och bolagets egen lobby utan de and
   };
 
   await sida.goto(adress);
-  await sida.getByRole('link', { name: 'Spela', exact: true }).click();
+  // Samma länk står en gång till längst ned på startsidan.
+  await sida.getByRole('link', { name: 'Till spelborden' }).first().click();
   await sida.waitForURL(`${adress}/lobby`);
   for (const { namn } of [...FIXTURBOLAG, PROVBOLAG]) assert.ok(await lank(namn).isVisible(), namn);
   // Det låsta steget säger vad som ska göras först. Det är ingen länk, för spelbolagen är redan framme.
@@ -141,6 +142,28 @@ test('lobbyn från startsidan till Ditt val, och bolagets egen lobby utan de and
   const html = await sida.content();
   for (const ord of FIXTURBOLAG.flatMap(({ namn, spel }) => [namn, spel])) assert.ok(!html.includes(ord), `${ord} står i bolagets egen lobby`);
   await felfri();
+});
+
+test('utan grafikkort byts sidan direkt, och på andra datorer glider den', async (t) => {
+  const byten = async (skript: string): Promise<unknown> => {
+    const { sida, fel, stang } = await nyttFonster('about:blank', { sprak: 'sv-SE' });
+    t.after(stang);
+    await sida.addInitScript(`{ const byt = Document.prototype.startViewTransition; globalThis.byten = 0;
+      Document.prototype.startViewTransition = function (...val) { globalThis.byten += 1; return byt.apply(this, val); }; } ${skript}`);
+    await sida.goto(`${adress}/lobby`);
+    // Då är skripten igång och datorn prövad.
+    await sida.locator('[data-rum="saknas"]').waitFor({ state: 'attached' });
+    await sida.getByRole('main').getByRole('link', { name: PROVBOLAG.namn }).click();
+    await sida.waitForURL(`${adress}/lobby?bolag=${PROVBOLAG.slug}`);
+    await lobbyns(sida).waitFor();
+    // three säger själv till när det inte finns någon 3D.
+    assert.deepEqual(utanSidbytet(fel).filter((rad) => !rad.endsWith('Error creating WebGL context.')), []);
+    return sida.evaluate('globalThis.byten');
+  };
+  const lobbyns = (sida: Page): Locator => sida.getByRole('main').getByRole('link', { name: PROVSPEL[0].namn });
+  assert.equal(await byten(''), 0, 'Chrome ritar här på processorn');
+  // Utan 3D finns inget rum att bygga, så sidan hinner glida också på en långsam dator.
+  assert.equal(await byten('HTMLCanvasElement.prototype.getContext = () => null;'), 1, 'sidan ska glida');
 });
 
 test('en inloggad spelare når sitt eget bolags bord genom kanalen och webben, men inte ett annat bolags', async (t) => {
@@ -425,6 +448,21 @@ test('registreringen ryms på 320 och 390 punkter och med dubbel textstorlek, oc
 const [KVALLSBORDET] = PROVSPEL;
 const BORDSVAG = adressFor(BORDSSIDAN);
 const TILL_INLOGGNINGEN = `/logga-in?${new URLSearchParams({ till: BORDSVAG })}`;
+
+test('från lobbyn laddas bordet om, så att det får sin egen säkerhetsregel, och kanalen svarar', async (t) => {
+  const { sida, fel } = await iChrome(t);
+  await loggaInSpelaren(sida, igang, { namn: extra('spelare'), losenord: scout.losenord });
+  for (const lobbyn of [`/${PROVBOLAG.slug}?bord=${KVALLSBORDET.adress}`, `/lobby?bolag=${PROVBOLAG.slug}&bord=${KVALLSBORDET.adress}`]) {
+    await sida.goto(`${adress}${lobbyn}`);
+    const kanalen = sida.waitForEvent('websocket').then((kanal) => kanal.waitForEvent('framereceived'));
+    await sida.getByRole('region', { name: 'Ditt val' }).getByRole('link', { name: 'Spela' }).click();
+    await framme(sida, BORDSVAG);
+    await kanalen;
+    // Regeln hör till dokumentet, och webbläsaren räknar upp bara det som laddades på riktigt.
+    assert.equal(await sida.evaluate("performance.getEntriesByType('navigation')[0].name"), `${adress}${BORDSVAG}`, lobbyn);
+  }
+  assert.deepEqual(utanSidbytet(fel), []);
+});
 
 test('bordets sida mot sju konton, två andra bolags spelare, ett stängt konto och ett spel som inte är öppet', async () => {
   const sidor = await byggdaSidor();
