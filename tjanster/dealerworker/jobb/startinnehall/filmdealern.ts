@@ -12,7 +12,7 @@ import { frysFilm, skapaScen } from '@scout/innehall-scener/lagring';
 import { lasFilmmapp } from '../../filma/mapp.ts';
 import { SKO, SLASK } from './bord.ts';
 import { SCHEMAT } from './dockscener.ts';
-import { fastId } from './id.ts';
+import { bakgrundsId, fastId } from './id.ts';
 import { avtryck, InteILagret, type Lagerfil, skrivFil, tillLagerfil } from './lagret.ts';
 import { sparaMedRad, Stopp } from './rad.ts';
 
@@ -104,7 +104,7 @@ async function laggInFilmscenen(pool: Databaspool, skapadAv: string): Promise<st
       await skapaScen(tx, { id: sceneId, namn, skapadAv });
       return frysFilm(tx, {
         // Studio är en av de fasta bakgrunderna, utan bild.
-        sceneId, version, bord: fastId('bord', BORDEN[0].id), bakgrund: fastId('bakgrund', 'studio'), sko: SKO.id, slask: SLASK.id,
+        sceneId, version, bord: fastId('bord', BORDEN[0].id), bakgrund: bakgrundsId('studio'), sko: SKO.id, slask: SLASK.id,
         stol: null, stillbild: null, skapadAv, filmdealer: { id: FILMDEALERN.id, version: KLAR.version }, schema: SCHEMAT,
       });
     }));

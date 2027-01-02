@@ -785,7 +785,7 @@ Startar allt som `start.ts` och lägger ut ett riktigt spelbord hos Scout och et
 **En databas som redan finns.** Mot molnet kör bara ledaren det, efter ägarens ja. Webben startas inte och inget startinnehåll läggs in.
 
 1. Databasfilerna och Scouts första konto ska redan finnas.
-2. Lägg in startscenen, en gång per databas. Lägg studions adress i miljön: `$env:SCOUT_STUDIO_ADRESS = Read-Host -MaskInput`. Kör `node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>` och ta bort adressen: `Remove-Item Env:SCOUT_STUDIO_ADRESS`. Vad som läggs in står i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#startinnehållet). Saknas scenen stannar demokommandot innan något är skrivet.
+2. Lägg in startscenen, en gång per databas och igen när `startscen.ts` har fått en ny version. Lägg studions adress i miljön: `$env:SCOUT_STUDIO_ADRESS = Read-Host -MaskInput`. Kör `node tjanster/dealerworker/jobb/startinnehall.ts --vard <värd> --databas <namn> --konto <Scoutkontots id>` och ta bort adressen: `Remove-Item Env:SCOUT_STUDIO_ADRESS`. Vad som läggs in står i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#startinnehållet). Saknas scenen stannar demokommandot innan något är skrivet.
 3. Lägg webbens adress i miljön utan att den syns, i PowerShell 7: `$env:SCOUT_WEBB_ADRESS = Read-Host -MaskInput`. Rollen ska vara `webb`.
 4. Kör `node prov/klick/demo.ts --vard <värd> --databas <namn>`. Båda ska vara exakt de i adressen, annars blir det nej.
 5. Skriv in Scoutkontots namn och lösenord. Första gången väljs sedan lösenord till bolagets konto (minst 8 tecken) och till provspelaren (minst 12), två gånger var. Nästa gång skrivs samma lösenord in, en gång var.

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { provaBordsscen } from '../kontroll.ts';
 import {
   bolagsvalUr, scenUr, scenvalUr, underlagUr, type Filadress, type Listrad, type Scenrad, type Underlagsrad, type Valrad,
@@ -62,7 +63,7 @@ test('film och stillbild bär bara sina egna fält, också när placement har me
 
 test('färg, studio och platt bild bär bara slagets fält', () => {
   const visning = (bakgrund: Scenrad['bakgrund']) => scenUr({ ...RAD, bakgrund }, adress)?.bakgrund;
-  assert.deepEqual(visning({ ...TOMT, slag: 'farg', farg: '#00b140' }), { slag: 'farg', farg: '#00b140' });
+  assert.deepEqual(visning({ ...TOMT, slag: 'farg', farg: GRONT }), { slag: 'farg', farg: GRONT });
   assert.deepEqual(visning({ ...TOMT, slag: 'studio' }), { slag: 'studio' });
   assert.deepEqual(visning({ ...RUM, slag: 'platt', vridning: null, speglad: null }), {
     slag: 'platt', bild: '/rum.webp', telefonbild: '/rum-telefon.webp', horisont: -5, ljusstyrka: 2, oskarpa: 4, ljus: null,

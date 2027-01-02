@@ -9,18 +9,20 @@ import { type TestContext, test } from 'node:test';
 import { databasensNamn, type Databaspool, provaAdress, transaktion } from '@scout/grund-databas';
 import { lasBildform } from '@scout/grund-filer/bildform';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
-import { FASTA } from '@scout/innehall-bakgrunder/fasta';
+import { FASTA, GRONT } from '@scout/innehall-bakgrunder/fasta';
+import { sparaBakgrund } from '@scout/innehall-bakgrunder/lagring';
 import { type Rum, RUMMEN, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { provaScen } from '@scout/innehall-scener/kontroll';
-import { lasScenunderlag } from '@scout/innehall-scener/lagring';
+import { frysStillbild, lasPublikScen, lasScenposter, lasScenunderlag, skapaScen } from '@scout/innehall-scener/lagring';
 import { STARTSCEN } from '@scout/innehall-scener/startscen';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import sharp from 'sharp';
+import { laggInBord, SKO, SLASK } from './startinnehall/bord.ts';
 import { DEALERN, RIGG } from './startinnehall/dealern.ts';
 import { DOCKSCENER } from './startinnehall/dockscener.ts';
-import { fastId, type Startslag } from './startinnehall/id.ts';
+import { bakgrundsId, fastId, type Startslag } from './startinnehall/id.ts';
 import { laggInIDatabasen, laggInStartinnehall } from './startinnehall.ts';
 
 type Provrum = { readonly rum: Rum; readonly innehall: Uint8Array };
@@ -67,7 +69,7 @@ async function start(t: TestContext, bilderna: readonly Provrum[] = ALLA) {
     laggInStartinnehall({ pool: studio, klient: skapaLokalKlient(filer), bilder, skapadAv: ID.konton.scout, rum: ALLA.map(({ rum }) => rum), ...andrat });
   /** Raderna om rummen, utan de fasta sakerna först, och rummen utan bild, dockan och scenerna sist. */
   const rummen = async (andrat?: Parameters<typeof kor>[0]) => (await kor(andrat)).slice(BORDEN.length + 2 + FASTA.length + 2 + 1, -(UTAN.length + VANTAR.length));
-  return { pool, mapp, bilder, filer, laggBild, kor, rummen };
+  return { pool, studio, mapp, bilder, filer, laggBild, kor, rummen };
 }
 
 /** Varje rad i studion, också i tabeller som startinnehållet aldrig ska röra, och varje fil med sitt avtryck. */
@@ -87,7 +89,7 @@ const bakgrunden = async (pool: Databaspool, { rum }: Provrum) => {
   const { rows } = await pool.query<{ label: string; rotation: number; mirrored: boolean; licence: string; bild: string; telefon: string | null; lager: string }>(
     `SELECT b.label, b.rotation, b.mirrored, b.licence, f.path AS bild, f.store AS lager, m.path AS telefon FROM studio.backgrounds b
      JOIN studio.assets f ON f.id = b.asset_id LEFT JOIN studio.assets m ON m.id = b.mobile_asset_id WHERE b.id = $1`,
-    [fastId('bakgrund', rum.id)],
+    [bakgrundsId(rum.id)],
   );
   return rows[0];
 };
@@ -121,6 +123,59 @@ test('allt läggs in en gång, och en körning till ändrar ingenting', async (t
   // Bilderna behövs inte när allt redan är inne.
   assert.deepEqual(await kor({ bilder: null }), await kor());
   assert.deepEqual(await allt(pool, filer), fore);
+  const { rows: farger } = await pool.query<{ colour: string }>("SELECT colour FROM studio.backgrounds WHERE kind = 'farg'");
+  assert.deepEqual(farger, [{ colour: GRONT }], 'en ny databas har bara den enda gröna');
+});
+
+/** Den gröna och startscenens version 1 som de står i en databas från före bytet av färg. */
+const GAMLA = { id: fastId('bakgrund', 'gron'), farg: '#00b140', version: 1 } as const;
+const delar = { bord: fastId('bord', 'grafit'), sko: SKO.id, slask: SLASK.id, stol: null, stillbild: null, skapadAv: ID.konton.scout };
+/** Startscenen med en version, som rollen studio. Borden läggs in först, om de saknas. */
+const medStartscen = (pool: Databaspool, version: number, bakgrund: string, farg: string): Promise<void> => transaktion(pool, async (tx) => {
+  await laggInBord(tx);
+  await sparaBakgrund(tx, { id: bakgrund, namn: 'Grön', visning: { slag: 'farg', farg }, ursprung: null, filer: null });
+  await skapaScen(tx, { id: STARTSCEN.sceneId, namn: STARTSCEN.namn, skapadAv: ID.konton.scout });
+  await frysStillbild(tx, { ...delar, sceneId: STARTSCEN.sceneId, version, bakgrund });
+});
+
+test('en databas med den gamla gröna får den nya och startscenens nästa version, och det gamla står kvar som det var', async (t) => {
+  const { pool, studio, filer, kor } = await start(t);
+  await medStartscen(studio, GAMLA.version, GAMLA.id, GAMLA.farg);
+  const gamla = async () => (await pool.query(
+    `SELECT to_jsonb(b) AS bakgrund, to_jsonb(s) AS scen FROM studio.backgrounds b JOIN studio.scene_versions s ON s.background_id = b.id WHERE b.id = $1`,
+    [GAMLA.id])).rows;
+  const fore = await gamla();
+  assert.equal(fore.length, 1);
+
+  const forst = await kor();
+  for (const rad of ['Bakgrunden Grön: inlagd', `Scenen ${STARTSCEN.namn}: inlagd`]) assert.ok(forst.includes(rad), rad);
+  assert.deepEqual(await gamla(), fore);
+  const efter = await allt(pool, filer);
+  const igen = await kor();
+  for (const rad of ['Bakgrunden Grön: fanns redan', `Scenen ${STARTSCEN.namn}: fanns redan`]) assert.ok(igen.includes(rad), rad);
+  assert.deepEqual(await allt(pool, filer), efter);
+
+  const fonden = async (version: number) => (await lasPublikScen(pool, STARTSCEN.sceneId, version, () => null))?.bakgrund;
+  assert.deepEqual([await fonden(GAMLA.version), await fonden(STARTSCEN.version)], [{ slag: 'farg', farg: GAMLA.farg }, { slag: 'farg', farg: GRONT }]);
+});
+
+test('en äldre låst scen heter Grön i studion, så den blir den enda gröna när den öppnas igen', async (t) => {
+  const { studio } = await start(t);
+  await medStartscen(studio, GAMLA.version, GAMLA.id, GAMLA.farg);
+  const [post] = await lasScenposter(studio, [STARTSCEN.sceneId]);
+  // Studion har inget utkast att gå på här. Den hittar koden på namnet, i listan som har FASTA först.
+  assert.equal(post?.utkast, null);
+  assert.deepEqual(FASTA.filter(({ namn }) => namn === post?.last?.bakgrund), [{ id: 'gron', namn: 'Grön', visning: { slag: 'farg', farg: GRONT }, ursprung: null }]);
+});
+
+test('har studion redan en egen version på startscenens nummer står den kvar, och resten läggs in', async (t) => {
+  const { pool, studio, kor } = await start(t);
+  await medStartscen(studio, STARTSCEN.version, GAMLA.id, GAMLA.farg);
+  const rader = await kor();
+  assert.ok(rader.includes(`Scenen ${STARTSCEN.namn}: inte inlagd, scenen har redan en annan version ${STARTSCEN.version}`));
+  assert.ok(rader.includes('Bakgrunden Grön: inlagd') && rader.includes(`${STORT.rum.namn}: inlagd`));
+  const { rows } = await pool.query('SELECT version, background_id FROM studio.scene_versions WHERE scene_id = $1', [STARTSCEN.sceneId]);
+  assert.deepEqual(rows, [{ version: STARTSCEN.version, background_id: GAMLA.id }]);
 });
 
 test('en databas som redan har allt utom riggen och dealern får exakt tre rader till, scenerna som väntar ger ingen, och de som finns står orörda', async (t) => {

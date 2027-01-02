@@ -6,7 +6,7 @@ Det som syns bakom bordet: en färg, den grå studion, ett rum runt hela scenen 
 |---|---|
 | `./format` | Typerna `Bakgrund`, `Bakgrundsvisning`, `Bildljus`, `Ursprung` och `UtanFiler`, visningen utan bildernas adresser |
 | `./kontroll` | `provaBakgrund` prövar en bakgrund ur startinnehållet, `provaEgenBakgrund` en som utvecklaren lägger till, `provaLicens` en licens som fylls i efteråt och `provaBakgrundsvisning` bara det som syns. `filadress` prövar adressen till en fil |
-| `./fasta` | `FASTA`: *Grön* (förvalet) och *Studio*, färdiga poster som alltid finns |
+| `./fasta` | `FASTA`: *Grön* (förvalet) och *Studio*, färdiga poster som alltid finns. `GRONT`: den enda gröna i repot, samma som i filmmodellens ankarbilder |
 | `./rummen` | `RUMMEN`: de tjugo rummen med bild. `UTAN_BILD`: de två som är byggda i kod, med skälet |
 | `./lagring` | `sparaBakgrund` och `lasBakgrundsfiler`, och för biblioteket `sparaEgenBakgrund`, `harEgenBakgrund` och `sattLicens`. Bara för servern |
 
@@ -17,12 +17,13 @@ Det som syns bakom bordet: en färg, den grå studion, ett rum runt hela scenen 
 - Källa och licens följer aldrig med till scenen. Den bär bara `Bakgrundsvisning`.
 - Skriv inga personnamn i källan.
 - Mappen har egna små hjälpare, eftersom den inte får läsa `innehall/bord`.
+- **Det finns bara en grön,** `GRONT`. Skriv aldrig ett eget grönt: läs det härifrån. Flera gröna ger en sämre friläggning.
 - Bilderna ligger aldrig i Git.
 
 ## Lagringen
 
 - Rollen `studio` sparar. Den som anropar äger transaktionen. `filer` är id:n i `studio.assets`, och null för färg och studio.
-- Bakgrundens id i databasen är ett uuid. De korta id:na i `FASTA` och `RUMMEN` räknas om av den som lägger in dem.
+- Bakgrundens id i databasen är ett uuid. De korta id:na i `FASTA` och `RUMMEN` räknas om av `bakgrundsId` i [scener](../scener/LAS-MIG.md).
 - Samma bakgrund en gång till ger `fanns`. En sparad bakgrund ändras aldrig: annat innehåll på samma id ger felet `inaktuell` (409).
 - En brist ger `ogiltigt` (422) innan databasen får en fråga. En raderad, okänd eller felaktig fil ger `saknas` (404). Filen är låst tills raden är sparad.
 - `lasBakgrundsfiler` ger också namnet och `saknarLicens`, som är sant bara för en bild. Den ger null när raden inte finns. En fil är null när bakgrunden inte har någon, och `'borttagen'` när raden pekar på en fil som är raderad. Spara aldrig om en rad med null för en borttagen fil: det är annat innehåll. Den läses med rollen `studio`. Rollen `webb` nekas: den ser bara filer genom vyn `studio.scene_files`.
