@@ -7,9 +7,11 @@ import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1'
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { valjRorelser } from '@scout/spel-blackjack-klient/valj-rorelse';
 import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
+import { HANDLINGAR } from '@scout/spel-blackjack/kontrakt/handlingar';
 import type { Bordskort, Klipprad } from '@scout/visning-klippvaljare';
+import type { Klipprad as Dealerklipp } from '../../../../klippvalsrutter.ts';
 import { kartunderlag } from '../../3-rorelser/underlag.ts';
-import { handrader } from '../handrader.ts';
+import { dealernsHandrader, handrader } from '../handrader.ts';
 
 const RADER = handrader(kartunderlag().rutor);
 const FORVALEN = STANDARD_1.filter(({ val }) => val === 'forval');
@@ -68,4 +70,44 @@ test('varje förval är en rad med listans krav och längd, och inget avtryck el
   assert.equal(versioner.filter((version) => skickat.includes(`"version":"${version}"`)).length, 0);
   assert.equal(LISTA.rader.filter(({ avtryck }) => skickat.includes(avtryck)).length, 0);
   assert.doesNotMatch(skickat, /[0-9a-f]{12}/);
+});
+
+// Dealerns klipp på korten de ligger på nu ------------------------------------------------------------------------------
+
+let nr = 0;
+/** Listans rad som den är inlagd hos dealern, innan någon har valt något. */
+const inlagd = ({ handling, mal, fran, till, fil }: (typeof RADER)[number], falt: Partial<Dealerklipp> = {}): Dealerklipp => ({
+  klipp: { slag: 'rorelse', id: `klipp-${++nr}`, version: 1 }, kort: { handling, mal, fran: fran.namn, till: till.namn }, namn: 'Klipp 1', granskning: 'godkand',
+  val: 'forval', listans: 'forval', valt: true, revision: null, fil, ...falt,
+});
+const INLAGDA = RADER.map((rad) => inlagd(rad));
+
+test('har inget klipp bytt kort är dealerns rader listans egna, samma objekt, vilka val som än är gjorda', () => {
+  assert.equal(dealernsHandrader(RADER, []), RADER);
+  assert.equal(dealernsHandrader(RADER, INLAGDA), RADER);
+  assert.equal(dealernsHandrader(RADER, INLAGDA.map((rad, i) => ({ ...rad, val: (['forval', 'variant', 'bortvald'] as const)[i % 3]! }))), RADER);
+  // Ett eget klipp utan fil har ingen rad att flytta, och ett på en handling som spelet inte har står inte på kartan.
+  const given = INLAGDA.find(({ kort }) => kort.handling === 'ge-kort' && kort.mal.plats === 2 && kort.mal.kort === 1)!;
+  assert.equal(dealernsHandrader(RADER, [...INLAGDA, { ...given, fil: null, listans: null, kort: { ...given.kort, handling: 'hand-hem' } }]), RADER);
+  assert.equal(dealernsHandrader(RADER, INLAGDA.map((rad) => (rad === given ? { ...rad, kort: { ...rad.kort, handling: 'toString' } } : rad))), RADER);
+});
+
+test('ett flyttat klipp spelar sin egen fil på kortet det ligger på nu, och bara den raden ändras', () => {
+  const given = INLAGDA.find(({ kort }) => kort.handling === 'ge-kort' && kort.mal.plats === 2 && kort.mal.kort === 1)!;
+  const hemma = { ...given.kort, handling: 'hand-hem' };
+  const flyttat = INLAGDA.map((rad) => (rad === given ? { ...rad, kort: hemma } : rad));
+  const nu = dealernsHandrader(RADER, flyttat);
+  const [listans, flyttad] = [RADER.find(({ fil }) => fil === given.fil)!, nu.find(({ fil }) => fil === given.fil)!];
+  // Kortets handling och mål, klippets egna ankare, och allt annat som i listan.
+  assert.deepEqual(flyttad, { ...listans, handling: 'hand-hem', kravs: HANDLINGAR['hand-hem'].kravs });
+  assert.deepEqual([flyttad.fran.namn, flyttad.till.namn, flyttad.mal], [given.kort.fran, given.kort.till, given.kort.mal]);
+  assert.deepEqual(nu.map((rad, i) => rad === RADER[i]), RADER.map((rad) => rad !== listans));
+  assert.deepEqual(Object.keys(flyttad).sort(), Object.keys(listans).sort());
+
+  // Samma svar igen är samma objekt: en ny lista för varje omläsning hade varit en ny hand. Ett nytt kort är en ny lista.
+  assert.equal(dealernsHandrader(RADER, flyttat.map((rad) => ({ ...rad })), nu), nu);
+  const annat = dealernsHandrader(RADER, flyttat.map((rad) => (rad.fil === given.fil ? { ...rad, kort: { ...hemma, handling: 'ratta-kort' } } : rad)), nu);
+  assert.ok(annat !== nu && annat.find(({ fil }) => fil === given.fil)!.handling === 'ratta-kort');
+  // Tillbaka på sitt eget kort är raderna listans igen.
+  assert.equal(dealernsHandrader(RADER, INLAGDA, nu), RADER);
 });

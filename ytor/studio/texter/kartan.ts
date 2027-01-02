@@ -121,6 +121,33 @@ export const kartan = {
   tillGraStudio: 'Öppna Grå studio',
   mer: 'Mer',
 
+  // Flytten av ett klipp till ett annat kort: handtaget på klippets rad, raden medan man drar, och listan under Mer.
+  flytta: {
+    rubrik: 'Flytta till …',
+    rad: 'Ett klipp kan ligga på ett annat kort, om det passar där. Korten som passar lyser på kartan.',
+    handtag: (namn: string) => `Flytta ${namn}: dra till ett kort som lyser, eller tryck för att välja kort`,
+    oppna: (namn: string) => `Flytta ${namn} …`,
+    passar: (namn: string) => `Kort som passar för ${namn}`,
+    blirForval: 'Klippet blir förval där.',
+    blirVariant: 'Kortet har redan ett förval, så klippet blir variant där. Du kan göra det till förval efteråt.',
+    synsInte: 'Syns inte på kartan nu.',
+    // Klippet behåller sin början och sitt slut. Handen i steg 4 tar det bara när dealerns hand redan står där det börjar.
+    spelasNar: 'I en hel hand spelas klippet på sitt nya kort bara när dealerns hand står där klippet börjar.',
+    ingetPassar: { rorelse: 'Inget annat kort passar. En rörelse kan bara flyttas till ett kort för samma plats och samma kort.', film: 'Inget annat kort passar. Ett filmklipp kan bara ligga på kortet det är gjort för.' },
+    passarInte: (antal: number) => (antal === 1 ? 'Ett kort till passar inte.' : `${antal} andra kort passar inte.`),
+    garInte: 'Klippet går inte att flytta just nu.',
+    // På rutan, för den som lyssnar på sidan.
+    lyser: 'passar för klippet',
+    // Raden som följer med medan man drar.
+    lyft: (namn: string, antal: number) => (antal === 0 ? `${namn}: inget annat kort passar.` : antal === 1 ? `${namn}: ett kort passar och lyser.` : `${namn}: ${antal} kort passar och lyser.`),
+    dolda: (antal: number) => (antal === 1 ? 'Det syns inte på kartan nu. Släpp klippet här:' : `${antal} av dem syns inte på kartan nu. Släpp klippet här:`),
+    flerDolda: (antal: number) => `Och ${antal} till, under Mer och Flytta till …`,
+    slappHar: (kort: string) => `Släpp för att lägga klippet på ${kort}.`,
+    passarInteHar: (kort: string, skal: string) => `Passar inte på ${kort}${skal === '' ? '' : `, för ${skal}`}.`,
+    liggerHar: 'Klippet ligger redan här.',
+    slappUtanfor: 'Släpp på ett kort som lyser. Esc avbryter.',
+  },
+
   // Överst i klippkortet: spela klippet med dockan. Namnen är rutornas, ur rutnamn.
   spela: 'Spela',
   spelaKlippet: (namn: string) => `Spela ${namn}`,

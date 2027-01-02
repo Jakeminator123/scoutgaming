@@ -30,17 +30,41 @@ export function ledkorten(led: Uppgift, spelat: Pick<Handrad, 'fran' | 'till'> |
   return [...korten.values()];
 }
 
+/** Kortet: handlingen, målet och ankarnas namn. */
+const kortet = ({ handling, mal: { plats, hand, kort, riktning } }: Uppgift, fran: string, till: string): string => JSON.stringify([handling, plats, hand, kort, riktning, fran, till]);
+
 /**
- * Filerna i `listans` som handen går utan: dockans rörelser som är bortvalda. Ett eget klipp utan fil har inget att visa, så det
- * ersätter inte listans rörelse: den spelas tills den själv väljs bort. Är varje rörelse som dealern har till kortet bortvald går
- * handen också utan listans andra vägar dit. Annars hade den bytt till en som hon inte har.
+ * Filerna i `handens` rader som handen går utan. Det räknas per kort och fil: en rörelse spelas på kortet där klippet ligger nu, och
+ * bara där. På varje kort spelas förvalet, och har förvalet ingen fil den första rörelsen som inte är bortvald. Ett eget klipp utan
+ * fil har inget att visa, så det ersätter inte listans rörelse: den spelas tills den själv väljs bort. En rad vars klipp inte är
+ * inlagt hos dealern spelas som förut.
+ *
+ * Är varje rörelse som dealern har till ett mål bortvald går handen också utan listans andra vägar dit. Annars hade den bytt till en
+ * som hon inte har. Det gäller målet där det bortvalda klippet ligger nu: ett flyttat klipp lämnar kortet det kom ifrån i fred.
  */
-export function bortvalda(rader: readonly Klipprad[], listans: readonly Handrad[]): ReadonlySet<string> {
+export function bortvalda(rader: readonly Klipprad[], handens: readonly Handrad[]): ReadonlySet<string> {
   const spelbara = rader.filter(({ fil }) => fil !== null);
-  const bort = spelbara.filter(({ val }) => val === 'bortvald');
-  const utan = bort.map(({ kort }) => passar(kort)).filter((hit) => spelbara.every(({ kort, val }) => val === 'bortvald' || !hit(kort)));
-  return new Set([...bort.flatMap(({ fil }) => fil ?? []), ...listans.filter((rad) => utan.some((hit) => hit(rad))).map(({ fil }) => fil)]);
+  const kvar = spelbara.filter(({ val }) => val !== 'bortvald');
+  const inlagda = new Set(spelbara.map(({ fil }) => fil));
+  /** Filen som spelas på varje kort. */
+  const spelas = new Map<string, string>();
+  for (const { kort, fil } of [...kvar.filter(({ val }) => val === 'forval'), ...kvar]) {
+    const nyckel = kortet(kort, kort.fran, kort.till);
+    if (!spelas.has(nyckel)) spelas.set(nyckel, fil!);
+  }
+  const utan = spelbara.filter(({ val }) => val === 'bortvald').map(({ kort }) => passar(kort)).filter((hit) => kvar.every(({ kort }) => !hit(kort)));
+  const gar = (rad: Handrad): boolean =>
+    (!inlagda.has(rad.fil) || spelas.get(kortet(rad, rad.fran.namn, rad.till.namn)) === rad.fil) && !utan.some((hit) => hit(rad));
+  // Filen är handens nyckel. Den är borta först när ingen rad med den går att spela.
+  return new Set([...Map.groupBy(handens, ({ fil }) => fil)].filter(([, med]) => !med.some(gar)).map(([fil]) => fil));
 }
+
+/**
+ * Det som Spela en hel hand går utan, för dealern som är vald. En filmdealers klipp ändras först när en ny version är låst, och
+ * utan en inlagd dealer finns inget val att följa: då är inget borta.
+ */
+export const handensBort = ({ karta, medFilm, rader }: { karta: Dealerkarta | null; medFilm: boolean; rader: readonly Handrad[] }): ReadonlySet<string> =>
+  bortvalda(medFilm ? [] : karta?.rader ?? [], rader);
 
 /** Förvalet går inte att spela här, så handen tar listans rörelse så länge. */
 export const spelarListans = (rader: readonly Klipprad[]): boolean =>

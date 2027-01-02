@@ -10,11 +10,12 @@ import { arNytt, dealernsVagar, harFil, type Klipp, type Ruta, type Urval, type 
  * klipp och `underkann-igen` till ett filmklipp som redan är godkänt. `andra-vagar` är listans vägar som dealern inte har klipp på.
  * `gor-om` leder till tagningen som ett nytt eller underkänt filmklipp är kapat ur, och `gor-om-godkant` till ett godkänts. `om-filen`
  * är filmens mått. `spela` är en egen knapp för ett av kortets klipp, och `spela-film` står på varje filmklipps rad.
- * `direktiv` är fälten för hur dealern gör, som hör till kortet och inte till ett klipp.
+ * `direktiv` är fälten för hur dealern gör, som hör till kortet och inte till ett klipp. `flytta` är listan Flytta till …, som lägger ett
+ * klipp på ett annat kort.
  */
 export type Knapp =
   | 'spela-film' | 'godkann' | 'underkann' | 'valen' | 'spela' | 'justera' | 'tagningen' | 'underkann-igen' | 'andra-vagar' | 'gor-om' | 'gor-om-godkant' | 'om-filen'
-  | 'direktiv';
+  | 'direktiv' | 'flytta';
 export type Lage = 'hal' | 'nytt' | 'granskat' | 'justera';
 /** Varje knapp står på högst en plats. Det som inte står med visas inte. */
 export type Ordning = {
@@ -49,6 +50,7 @@ const garAttValja = (klipp: Klipp): boolean => klipp.rad !== undefined && !arNyt
  * - **Direktivet** står sist bredvid, också på ett hål. I Justera finns det inte.
  * - **Ett hål har ingen fylld knapp än.** Platsen är Beställ:s, som kommer i 6.4-2.
  * - **Under Mer** ligger det man sällan behöver: också att ta tillbaka ett godkännande, och vägarna där inget går att välja.
+ * - **Flytta till …** ligger sist under Mer, när något klipp går att välja. Handtaget på klippets rad öppnar samma lista.
  */
 export function hogerruta({ ruta, vag, justerar, harSpar, harDirektiv }: {
   ruta: Ruta; vag: Vag | null; justerar: boolean; harSpar: boolean; harDirektiv: boolean;
@@ -76,6 +78,7 @@ export function hogerruta({ ruta, vag, justerar, harSpar, harDirektiv }: {
     ['andra-vagar', dealernsVagar(ruta.vagar).length < ruta.vagar.length],
     ['gor-om-godkant', klippen.some((klipp) => harTagning(klipp) && klipp.rad!.granskning === 'godkand')],
     ['om-filen', medFilm],
+    ['flytta', klippen.some(garAttValja)],
   ];
   const mer = underMer.flatMap(([knapp, finns]) => (finns ? [knapp] : []));
   if (klippen.some(arNytt)) {
@@ -83,3 +86,26 @@ export function hogerruta({ ruta, vag, justerar, harSpar, harDirektiv }: {
   }
   return { lage: 'granskat', fylld: spelas ? 'spela' : medFilm ? 'spela-film' : null, bredvid: [...valen, ...igen, ...gorOm, ...direktiv], mer, spelas };
 }
+
+// Listan Flytta till … och Mer ---------------------------------------------------------------------------------------------------
+
+/** `klipp` är nyckeln till klippet vars lista är öppen, och `bett` hur många gånger ett handtag har bett om listan. */
+export type Flyttlista = { readonly klipp: string | null; readonly bett: number };
+export type Listhandelse =
+  | { readonly slag: 'handtag'; readonly klipp: string }
+  | { readonly slag: 'knapp'; readonly klipp: string | null }
+  | { readonly slag: 'mer-stangd' };
+
+/**
+ * Handtaget på ett klipp ber om listan varje gång, också för klippet som redan är valt: då öppnas Mer igen och fokus går dit.
+ * Knappen i listan öppnar och stänger den. Stängs Mer för hand stängs listan också, så att kartan slutar lysa för klippet.
+ */
+export function flyttlistan({ bett }: Flyttlista, hande: Listhandelse): Flyttlista {
+  if (hande.slag === 'handtag') return { klipp: hande.klipp, bett: bett + 1 };
+  return { klipp: hande.slag === 'knapp' ? hande.klipp : null, bett };
+}
+
+/** `oppen` är sant när något under Mer ska synas: listan Flytta till …, eller knappen Justera när läget just har stängts. */
+export type Merlage = { readonly oppen: boolean; readonly bett: number };
+/** Mer öppnas när något där inne just har blivit öppet, och varje gång ett handtag ber om listan. Den stängs bara för hand. */
+export const merOppnas = (forra: Merlage, nu: Merlage): boolean => (nu.oppen && !forra.oppen) || nu.bett !== forra.bett;
