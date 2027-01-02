@@ -89,6 +89,30 @@ test('spårfilen bär de fyra fälten sist i armen och kortet, och en ruta utan 
   assert.ok(!utan!.includes('kantstod') && !utan!.includes('grepp'));
 });
 
+test('den mjuka öppningen läses, räknas som formatets och står sist i spårfilen, men provfack lämnas', () => {
+  const sedda: Sedda = { med: new Set(), utan: new Set() };
+  for (const mjukOppning of [true, false]) assert.deepEqual(rutaUr({ ...RUTA, provfack: 1, mjukOppning }, sedda), { ...RUTA, mjukOppning });
+  assert.ok(sedda.med.has('mjukOppning'));
+  assert.deepEqual([...sedda.utan], ['provfack']);
+  assert.ok(!Object.hasOwn(rutaUr(RUTA), 'mjukOppning'));
+  assert.notEqual(ankarversion({ ...RUTA, mjukOppning: false }), ankarversion(RUTA));
+  for (const fel of ['Provnamn', 1, null]) {
+    assert.throws(() => rutaUr({ ...RUTA, mjukOppning: fel }), (v: Error) => /Fältet mjukOppning /.test(v.message) && !v.message.includes('Provnamn'));
+  }
+
+  const film = 'e'.repeat(64);
+  const rad = { avtryck: film, kategori: 'klipp', fran: 'A1', till: 'A2.3', rutor: 2 } as Rad;
+  const kalla = (mer: { mjukOppning?: boolean }): Sparkalla => ({
+    hoft: [0, 0.9, 0], skon: null, klipp: () => [{ bild: 1, ruta: { ...mer, ...RUTA }, synlig: true }, { bild: 2, ruta: RUTA, synlig: false }],
+  });
+  const text = (k: Sparkalla): string => new TextDecoder().decode(skrivKlippfil(film, k));
+  const med = text(kalla({ mjukOppning: true }));
+  assert.ok(med.split('\n')[1]!.includes(',"mjukOppning":true},"synlig":true'), 'fältet står inte sist');
+  // Tas det bort ur texten är filen byte för byte den som skrivs utan det, så numret på formatet höjs inte.
+  assert.equal(med.replace(',"mjukOppning":true', ''), text(kalla({})));
+  assert.deepEqual(lasKlippfil(Buffer.from(med), rad).rutor.map(({ ruta }) => ruta.mjukOppning), [true, undefined]);
+});
+
 test('lika bilder ger lika rutavtryck, och ordningen räknas', () => {
   assert.match(rutavtryck([1, 2, 3]), /^[0-9a-f]{12}$/);
   assert.equal(rutavtryck([1, 2, 3]), rutavtryck([1, 2, 3]));

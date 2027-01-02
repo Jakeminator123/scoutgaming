@@ -241,7 +241,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 
 ## Nytt spel
 
-`/spelbolag/[bolag]/nytt` lägger ut ett spel: tre rader med bilder, namn, språk och gräns, allt ifyllt från början. Bara administratören ser länken på *Era spel*, och sidan prövar rätten själv.
+`/spelbolag/[bolag]/nytt` lägger ut ett spel i fyra steg, allt ifyllt från början: dealer, bord och bakgrund, namn och språk, och gräns. Bara administratören ser länken på *Era spel*, och sidan prövar rätten själv.
 
 | Fil | Gör |
 |---|---|
@@ -251,6 +251,9 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | `app/spelbolag/publicera.ts` | Enda vägen i webben till ett nytt spel och en ny version |
 | `delar/lager.ts` | Filens adress. `lageradress` ger bara rätt form, så att scenen står i valen också utan lager. `bildadress` gör den till en riktig adress, se *Scenernas bilder*. Bordets scen använder `lasLager`, se *Spelbordet* |
 
+- **Ett steg i taget, men ett enda formulär.** `STEGEN` i `spelval.ts` är ordningen. Raden överst visar det som är ifyllt i varje steg och öppnar vilket som helst. *Publicera* finns i alla steg, och skickar allt. Enter i ett fält går till nästa steg. Det sista steget visar raden i lobbyn.
+- **Ett fel öppnar steget med det som ska rättas** (`stegetAttRatta`): ett namn som inte går, eller en dealer som inte längre får väljas. Vid andra fel står man kvar.
+- **Ett nytt steg börjar överst och får fokus.** Länken *Välj bord.* på *Era spel* slutar med `#bord` och öppnar steget med borden. Inget steg får en egen plats i historiken, så bakåt leder alltid till *Era spel*.
 - **Bakgrund, bord och namn följer dealern** tills bolaget har ändrat dem. Scenens egna skickas som `null`.
 - **Nyckeln** i begäran är ny för varje försök, utom efter ett oklart svar (`okant` och `lagring`). Då är fälten låsta, och *Försök igen* skickar exakt samma begäran, så att det aldrig blir två spel. Låset släpper vid ett nej som gör utfallet känt (`AVGJORT` i `spelval.ts`). Fliken minns försöket i `sessionStorage` tills dess (`app/spelbolag/forsoksminne.ts`), så att samma val efter en omladdning får samma nyckel. Andra val, ett annat konto och ett annat bolag får en egen.
 - **Gränserna** skickas som nivåns nyckel, aldrig som belopp. Sidan läser bara `@scout/spel-blackjack/kontrakt/`, aldrig `./spelbord`.

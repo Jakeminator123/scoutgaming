@@ -21,7 +21,7 @@ export class Nekat extends Error {}
 /** Schemats rad, i den form som mappen får känna till. En Schemarad passar. */
 export type Filmrad = {
   readonly handling: string;
-  readonly mal: { readonly plats?: number; readonly hand?: number; readonly kort?: number; readonly riktning?: 'ut' | 'in' };
+  readonly mal: { readonly plats?: number; readonly hand?: number; readonly kort?: number; readonly riktning?: 'ut' | 'in'; readonly franHand?: number };
   readonly fran: Ankare;
   readonly till: Ankare;
   readonly kedja: readonly { readonly avtryck: string }[];
@@ -52,14 +52,14 @@ export function franSkon(rorelse: Rorelse): Rorelse {
  * vänder dealerns kort lägger det också, men dess mål har inget nummer, och då nekar kontrollen både landningen och spårets `rests`.
  */
 export function delUr(lista: Lista, { rests, ...spar }: Spar, rad: Rad, vad: string): Prov {
-  const { plats = null, hand = null, kort = null, riktning = null } = rad.mal ?? {};
+  const { plats = null, hand = null, kort = null, riktning = null, franHand } = rad.mal ?? {};
   const landning = kort === null && riktning === null ? null : (rests ?? null);
   const ankare = (pos: string): Ankare => ({ namn: lista.poser[pos]!.ankare, version: lista.poser[pos]!.version });
   return {
     vad,
     avtryck: rad.avtryck,
     rorelse: {
-      id: 'del', version: 1, namn: vad, handling: rad.handling!, plats, hand, kort, riktning, bordsform: MATT.form,
+      id: 'del', version: 1, namn: vad, handling: rad.handling!, plats, hand, ...(franHand && { franHand }), kort, riktning, bordsform: MATT.form,
       fran: ankare(rad.fran), till: ankare(rad.till), bilderPerSekund: lista.bilderPerSekund,
       landning, handbyte: null, gjordUr: null, spar: { ...spar, ...(landning === null ? {} : { rests: landning }) },
     },
@@ -69,9 +69,9 @@ export function delUr(lista: Lista, { rests, ...spar }: Spar, rad: Rad, vad: str
 const sammaAnkare = (a: Ankare, b: Ankare): boolean => a.namn === b.namn && a.version === b.version;
 
 /** Startinnehållet parar varje bakad fil med sin rad på just det här. Hellre ett nej nu än efter bakningen. */
-function arRadens({ handling, plats, hand, kort, riktning, fran, till, spar }: Rorelse, rad: Filmrad): boolean {
+function arRadens({ handling, plats, hand, franHand, kort, riktning, fran, till, spar }: Rorelse, rad: Filmrad): boolean {
   const { mal } = rad;
-  return handling === rad.handling && plats === (mal.plats ?? null) && hand === (mal.hand ?? null) && kort === (mal.kort ?? null)
+  return handling === rad.handling && plats === (mal.plats ?? null) && hand === (mal.hand ?? null) && franHand === mal.franHand && kort === (mal.kort ?? null)
     && riktning === (mal.riktning ?? null) && sammaAnkare(fran, rad.fran) && sammaAnkare(till, rad.till) && spar.frames.length === rad.rutor;
 }
 

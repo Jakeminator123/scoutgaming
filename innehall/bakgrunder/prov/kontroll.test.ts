@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { GRONT } from '../fasta.ts';
 import type { Bakgrund } from '../format.ts';
 import { filadress, provaBakgrund, provaBakgrundsvisning, provaEgenBakgrund, provaLicens } from '../kontroll.ts';
 import type { EgenBakgrund } from '../lagring.ts';
@@ -9,7 +10,7 @@ const PLATT = { slag: 'platt', bild: '/filer/bild-1.jpg', telefonbild: null, hor
 const VISNING = { ...PLATT, slag: 'rum', vridning: -115, speglad: false } as const;
 const URSPRUNG = { kalla: 'Gjord för spelet', licens: 'Egen bild' };
 const RUM: Bakgrund = { id: 'rum-1', namn: 'Kasinosal', visning: VISNING, ursprung: URSPRUNG };
-const FARG: Bakgrund = { id: 'gron', namn: 'Grön', visning: { slag: 'farg', farg: '#00b140' }, ursprung: null };
+const FARG: Bakgrund = { id: 'gron', namn: 'Grön', visning: { slag: 'farg', farg: GRONT }, ursprung: null };
 const STUDIO: Bakgrund = { id: 'studio', namn: 'Studio', visning: { slag: 'studio' }, ursprung: null };
 
 test('en bakgrund av varje slag godkänns', () => {

@@ -16,7 +16,7 @@ import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { spelgranser } from '@scout/spel-blackjack/kontrakt/granser';
 import { speltider } from '@scout/spel-blackjack/kontrakt/tider';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
-import { EGNA_SCENER, geEgnaScener } from '../../startprogram/egna-scener.ts';
+import { EGNA_SCENER, egnaVersionen, geEgnaScener } from '../../startprogram/egna-scener.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 
 const { bolag: BOLAG, bord: BORD, konton: KONTON, scener: SCENER, spel: SPEL, spelare: SPELARE } = ID;
@@ -175,9 +175,10 @@ const medlemmen = async (bolagId: string, namn: string): Promise<Medlemsrad | un
    FROM identity.operator_memberships m JOIN identity.account_logins l ON l.account_id = m.account_id
    LEFT JOIN identity.account_tokens t ON t.account_id = m.account_id WHERE m.operator_id = $1 AND l.name_key = $2`, [bolagId, namn]))[0];
 
-/** Det som formuläret skickar: startscenen med dess egen bakgrund och eget bord, och en ny nyckel. */
-const nyttSpel = (byt: object = {}): object => ({
-  nyckel: randomUUID(), namn: 'Nya bordet', sprak: 'sv', grans: 'prive', scen: START, version: 1, bakgrund: null, bord: null, ...byt,
+type Spelbyte = { scen?: string; [val: string]: unknown };
+/** Det som formuläret skickar: startscenen med dess egen bakgrund och eget bord, och en ny nyckel. Versionen är scenens. */
+const nyttSpel = ({ scen = START, ...byt }: Spelbyte = {}): object => ({
+  nyckel: randomUUID(), namn: 'Nya bordet', sprak: 'sv', grans: 'prive', scen, version: egnaVersionen(scen), bakgrund: null, bord: null, ...byt,
 });
 
 const OKAND = '00000000-0000-4000-8000-0000000003ff';
@@ -657,7 +658,7 @@ const publicera = async (kropp: object, vem: Person = 'aAdmin', slug = 'bolag-a'
 type Delar = { bakgrund: string; bord: string };
 /** Scenens egen bakgrund och eget bord. */
 const delarna = async (scen: string): Promise<Delar> => (await rader<Delar>(
-  'SELECT background_id AS bakgrund, table_design_id AS bord FROM studio.scene_versions WHERE scene_id = $1 AND version = 1', [scen]))[0]!;
+  'SELECT background_id AS bakgrund, table_design_id AS bord FROM studio.scene_versions WHERE scene_id = $1 AND version = $2', [scen, egnaVersionen(scen)]))[0]!;
 
 test('två samtidiga tryck på Publicera ger ett spel och samma svar, och nyckeln går inte att använda till något annat', async () => {
   const nytt = nyttSpel({ namn: ' Dubbla trycket ' });
@@ -672,7 +673,7 @@ test('två samtidiga tryck på Publicera ger ett spel och samma svar, och nyckel
   assert.deepEqual(await publicera(nytt), ja);
   const andra = await delarna(STUDIO);
   for (const byt of [
-    { namn: 'Ett annat' }, { sprak: 'en' }, { grans: 'high' }, { scen: STUDIO }, { version: 2 }, { bakgrund: andra.bakgrund }, { bord: andra.bord },
+    { namn: 'Ett annat' }, { sprak: 'en' }, { grans: 'high' }, { scen: STUDIO }, { version: egnaVersionen(START) + 1 }, { bakgrund: andra.bakgrund }, { bord: andra.bord },
   ]) assert.deepEqual(await publicera({ ...nytt, ...byt }), [409, 'nyckel_anvand'], JSON.stringify(byt));
   assert.deepEqual(await publicera(nytt, 'bAdmin', 'bolag-b'), [409, 'nyckel_anvand']);
   assert.deepEqual(await sparat(), fore);
@@ -735,7 +736,7 @@ test('det bolaget inte får välja ger samma svar oavsett varför, och efter var
     'UPDATE studio.dealers SET status = $2 WHERE id = (SELECT dealer_id FROM studio.scene_versions WHERE scene_id = $1 AND version = 2)', [SCENER.scen1, status]);
 
   const fore = await sparat();
-  const nekas = async (byt: object, vantat: [number, string] = [422, 'scen_ej_tilldelad']) => {
+  const nekas = async (byt: Spelbyte, vantat: [number, string] = [422, 'scen_ej_tilldelad']) => {
     assert.deepEqual(await tryck('aAdmin', 'spel', 'bolag-a', nyttSpel(byt)), { status: vantat[0], kropp: { kod: vantat[1] }, vanta: null }, JSON.stringify(byt));
     assert.deepEqual(await sparat(), fore, `${JSON.stringify(byt)} ändrade något`);
   };
@@ -783,15 +784,16 @@ test('spelet står i bolagets lobby och inte i ett annat bolags, med nivåns gr�
 });
 
 test('en scen som har fått en nyare version och en scen med brister går inte att lägga ut', async () => {
+  const forra = egnaVersionen(START);
   await admin.query(
-    `INSERT INTO studio.scene_versions SELECT (jsonb_populate_record(s, jsonb_build_object('version', 2, 'table_design_id', $2::text))).*
-     FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = 1`, [START, (await delarna(STUDIO)).bord]);
+    `INSERT INTO studio.scene_versions SELECT (jsonb_populate_record(s, jsonb_build_object('version', s.version + 1, 'table_design_id', $2::text))).*
+     FROM studio.scene_versions s WHERE s.scene_id = $1 AND s.version = $3`, [START, (await delarna(STUDIO)).bord, forra]);
   const fore = await sparat();
-  for (const byt of [{ version: 1 }, { scen: SCENER.scen1, version: 2 }]) {
+  for (const byt of [{ version: forra }, { scen: SCENER.scen1, version: 2 }]) {
     assert.deepEqual(await publicera(nyttSpel(byt)), [422, 'scen_ej_godkand'], JSON.stringify(byt));
   }
   assert.deepEqual(await sparat(), fore);
-  assert.equal((await publicera(nyttSpel({ version: 2 })))[0], 200);
+  assert.equal((await publicera(nyttSpel({ version: forra + 1 })))[0], 200);
 });
 
 // Ändra, pausa och öppna -----------------------------------------------------------------------------------------

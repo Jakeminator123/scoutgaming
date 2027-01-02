@@ -68,6 +68,24 @@ test('dealerworkern får samma klipp och samma giv ur lagret som ur mappen, och 
   }
 });
 
+test('den mjuka öppningen följer med ruta för ruta genom paketet och lagret, och provfack gör det aldrig', async (t) => {
+  const drag = ({ filmer }: Kalla): number[] => filmer.find(({ fil }) => fil === FILMER.drag)!.bilder;
+  let antal = 0;
+  const [provpaket, lagring] = [await oppnaPaket(t, {
+    kalla: (kalla) => {
+      antal = drag(kalla).length;
+      for (const [n, bild] of drag(kalla).entries()) if (n > 1) Object.assign(kalla.poster.find(({ id }) => id === bild)!.f, { mjukOppning: n > 2, provfack: n });
+    },
+  }), await oppnaLagring(t)];
+  await laggInSpar(lagring, provpaket);
+  const { paket, lista, kvitto, avtryck } = provpaket;
+  assert.deepEqual([paket.falt.medMottagare['mjukOppning'], paket.falt.utanMottagare['provfack']], [antal - 2, antal - 2]);
+  const spar = await lasSparUrLagret({ db: lagring.som('dealerworker'), lager: lagring.nyttLager() }, lista, kvitto, { klipp: [avtryck('drag')] });
+  const { frames } = spar.klipp(avtryck('drag'));
+  assert.deepEqual(frames.map(({ mjukOppning }) => mjukOppning), Array.from({ length: antal }, (_, n) => (n > 1 ? n > 2 : undefined)));
+  assert.ok(antal > 4 && frames.every((ruta) => !Object.hasOwn(ruta, 'provfack')));
+});
+
 test('bara de begärda klippen läses, vart och ett en gång, och ett annat klipp säger att det inte begärdes', async (t) => {
   const { lista, kvitto, avtryck, rader, lagret, lagring } = await oppna(t);
   const lasta: string[] = [];

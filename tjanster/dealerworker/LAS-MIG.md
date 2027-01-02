@@ -601,7 +601,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Bara den egna datorn,** utom med `--vard`, se nedan. Kommandot nekar en annan värd än `localhost` och `127.0.0.1`, en annan roll än `studio`, `production` och en filmapp i repot.
 - **Svaret är en rad per sak:** *inlagd*, *fanns redan*, *saknas* eller *väntar* med skälet. Ett rum som saknas är inget fel, och resten läggs in.
 - **Kör det hur många gånger som helst.** Id:na är fasta. En fil som är borta eller trasig skrivs på nytt. En borttagen bild kommer aldrig tillbaka.
-- **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version.
+- **Annat innehåll på samma id stoppar kommandot.** Det gäller också rummets bild: ett nytt avtryck i listan är annat innehåll. Ändra aldrig en rad som redan är inlagd. Ett ändrat bord eller rum får ett nytt id i sin lista, och en ändrad startscen en ny version. Har studion redan en egen version på det numret står den kvar, raden säger det och resten läggs in.
 - **Riggen och dealern** står i `dealern.ts`. Riggens fil är ledlistan i repot, så bara dess rad skrivs. Dealern är ett utkast tills dockan är godkänd, och har studion bytt dess namn står det kvar. En ny ledlista ger en rigg till.
 - **De tre scenerna med dockan** står i `dockscener.ts`: Takvåningen med Casinogrön, Brasrummet med Vinröd och Akvariet med Nattblå. De läggs in sist och pekar fast på dealerns version 1, bakning 1 och version 1 av schemat standard-1. En ny docka eller ett nytt schema får en ny scenversion i listan, aldrig ett ändrat nummer. Version 2 är upptagen: den är samma scen med bordets 3D-fil.
 - **En scen väntar** tills rummet är inlagt, dockan är godkänd och bakad och schemat finns. Raden säger vad som fattas, och inget låses. Resten av startinnehållet läggs in ändå.
@@ -638,7 +638,7 @@ node tjanster/dealerworker/jobb/startinnehall.ts --filer <mapp utanför repot> -
 - **Ett bord som är sparat ändras aldrig.** De fyra borden utan fil står kvar, och filen ger fyra nya rader med samma namn och färger. Radens id räknas ur bordet och filens id. En ny fil ger alltså fyra rader till.
 - **De tre scenerna med dockan får version 2,** lika med version 1 utom bordet. Ett nytt spel får den senaste versionen. Ett spel som redan visar version 1 fortsätter med den.
 - **Har scenen redan en annan version 2,** från studion eller med en annan fil, står den kvar och raden säger det. Lägg då ut scenen från studion.
-- **Startbordet och Filmscenen får inte filen.** Demokommandot lägger ut Startbordets version 1, och det nekas när det finns en nyare. Filmscenen går inte att lägga ut än.
+- **Startbordet och Filmscenen får inte filen.** Demokommandot lägger ut Startbordet i versionen ur `startscen.ts`, och det nekas när det finns en nyare. Filmscenen går inte att lägga ut än.
 
 ### En databas som redan finns
 

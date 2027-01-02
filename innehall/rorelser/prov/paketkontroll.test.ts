@@ -138,6 +138,41 @@ test('en film som inte börjar eller slutar i sin ställning nekas', async (t) =
   await nekas(minipaket(t, { filer: ({ manifest }) => (film(manifest.filmer).tillId += 1) }), /slutar inte/, FILMER.vantan);
 });
 
+/** Minipaketets delning med ett annat id, och en till när `fler` finns. */
+const delning = (id: string, fler?: string): Andring => ({
+  kalla: ({ filmer }) => {
+    const film = filmer.find(({ fil }) => fil === FILMER.dela)!;
+    film.id = id;
+    if (fler) filmer.push({ ...film, fil: TILL, id: fler });
+  },
+});
+const TILL = 'L2/prov/film-13.mp4';
+/** Manifestets uppgift om källhanden på en av filmerna. */
+const sager = (fil: string, franHand: unknown, andring: Andring = {}): Andring => ({
+  ...andring, filer: ({ manifest }) => { manifest.filmer.find((film: { fil: string }) => film.fil === fil).franHand = franHand; },
+});
+
+test('delningar från olika händer går igenom, också när manifestet säger källhanden', async (t) => {
+  for (const andring of [
+    delning('split-P2H2-fran-H1'), delning('split-P2H3', 'split-P2H3-fran-H1'), delning('split-P2H4-fran-H2', 'split-P2H4-fran-H1'),
+    sager(FILMER.dela, 1), sager(FILMER.dela, null), sager(FILMER.drag, null), sager(FILMER.dela, 1, delning('split-P2H3-fran-H1')),
+  ]) assert.equal((await prova(minipaket(t, andring))).kodning.profil, 100);
+});
+
+test('en delning vars källhand inte duger, och två med samma väg, nekas', async (t) => {
+  for (const id of ['split-P2H2-fran-H2', 'split-P2H3-fran-H4', 'split-P2H3-fran-H0', 'split-P2H1']) await nekas(minipaket(t, delning(id)), /ska vara lägre än handen som får det/, FILMER.dela);
+  for (const [id, fler] of [['split-P2H2', 'split-P2H2'], ['split-P2H3', 'split-P2H3-fran-H2'], ['split-P2H3-fran-H1', 'split-P2H3-fran-H1']] as const) {
+    await nekas(minipaket(t, delning(id, fler)), /en annan delning har samma plats/, TILL);
+  }
+});
+
+test('säger manifestet en annan källhand än id:t, eller en på något annat än en delning, nekas paketet', async (t) => {
+  await nekas(minipaket(t, sager(FILMER.dela, 2)), /inte samma hand/, FILMER.dela);
+  await nekas(minipaket(t, sager(FILMER.dela, 2, delning('split-P2H3-fran-H1'))), /inte samma hand/, FILMER.dela);
+  for (const fil of [FILMER.drag, FILMER.giv, FILMER.okand, FILMER.serie]) await nekas(minipaket(t, sager(fil, 1)), /ingen delning/, fil);
+  for (const fel of ['1', 0, 1.5, [1]]) await nekas(minipaket(t, sager(FILMER.dela, fel)), /handen som kortet tas från har fel form/, FILMER.dela);
+});
+
 test('en del med andra bilder än källans utsnitt nekas', async (t) => {
   const mapp = minipaket(t, { filer: ({ manifest }) => (manifest.filmer.find((f: any) => f.fil === FILMER.byte).start -= 1) });
   await nekas(mapp, /andra bilder/, FILMER.byte);

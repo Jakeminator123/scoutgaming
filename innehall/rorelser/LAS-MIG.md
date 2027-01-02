@@ -13,13 +13,14 @@ En rörelse är en sak dealern gör, ruta för ruta: ge ett kort, lägga ut en m
 | `./paket/lista` | `LISTA`: en rad per film i rörelsepaketet, med handling, mål, skarvar och var korten ligger |
 | `./paket/kvitto` | `KVITTO`: vilket paket listan är gjord ur, och vad intaget räknade och jämförde |
 | `./paket/format` | Typerna för listan och kvittot, `ankarversion` och `rutavtryck`, och `namnlisttext` som läser namnlistans fil |
+| `./paket/delning` | `kallhand` säger vilken hand en delning tar kortet från, `arAlternativ` om det är en annan än den närmast före, och `delningsbrister` vilka delningar i en lista som nekas. Ren räkning |
 | `./paket/graf` | `grafUr` gör listan till en graf, `spela` ger den kortaste följden av filmer för en runda och `kedja` för ett steg |
 | `./paket/spar` | `lasSpar` läser ett uppackat paket och ger en films rutor som `Spar`, och flera filmer i följd som en hel giv från skon till skon |
 | `./paket/lagret` | `lasSparUrLagret` svarar som `lasSpar`, men läser klippens spår ur det privata lagret. Bara servern, som rollen `studio` eller `dealerworker` |
 | `./lagring` | `sparaPaketlistan` och `sparaRorelse` skriver paketets rörelser i databasen, och `laggEgenfil` och `sparaEgen` en dealers egen, som rollen `studio`. `lasEgna` och `lasEgenfil` läser en dealers egna, också som `dealerworker`. Når aldrig webbläsaren |
 | `./prov/provspar` | Påhittade rörelser till prov i andra mappar. Bara prov får läsa den |
 
-**I webbläsaren:** `./vagar`, `./paket/lista`, `./paket/kvitto` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler. `./paket/lagret` och `./rakna-fram` når aldrig webbläsaren.
+**I webbläsaren:** `./vagar`, `./paket/lista`, `./paket/kvitto`, `./paket/delning` och `./paket/graf` går att läsa som de är. Ur `./paket/format` och `./paket/spar` tar webbläsarkod bara typerna, med `import type`, eftersom de läser Node-moduler. `./paket/lagret` och `./rakna-fram` når aldrig webbläsaren.
 
 De här filerna är interna:
 
@@ -41,6 +42,7 @@ De här filerna är interna:
 - Spår ligger aldrig i Git. Proven använder påhittade spår ur `prov/provspar.ts` och `prov/minipaket.ts`.
 - `Spar` har samma fält som figurmodellen i `innehall/rigg/figur` läser, så ett spår lämnas över som det är. Paketet läser inte riggen: ändras fälten där ändras de här också.
 - Rutorna räknas från 0. `landning` är rutan där kortet eller markern ligger på bordet, och där ligger det helt stilla. Hur det räknas åt andra hållet står i `format.ts`.
+- **Rutans `mjukOppning`** är ett valfritt ja eller nej ur paketet. Det följer med genom läsningen, lagret och en egen rörelse, men ingen kod använder det än. Fältet `provfack` är inte med i formatet: intaget lämnar det och räknar det i kvittot, och `provaRorelse` nekar det.
 - Var korten ligger och hur många klipp som finns står aldrig här. Målet kommer som argument, ur `@scout/innehall-bord/platser`.
 
 ## Lagringen
@@ -105,7 +107,7 @@ Spåren ligger i paketets mapp på den egna datorn och, när kommandot nedan har
 - **Ett nytt paket ger nya spårfiler,** också för en film som är oförändrad. Det gamla paketets ligger kvar.
 - **Spårfilen är JSON:** formatets nummer, filmens avtryck, höftens punkt, numret på bilden vid skon och en rad per ruta. Bara formatets fält följer med. Bildnumren är paketets, och står aldrig i det som `lasSparUrLagret` svarar.
 - **`SPARFORMAT` i `paket/klippfil.ts` höjs när en fil som redan kan ligga i ett lager skulle få annat innehåll,** också när bara ordningen på fälten är ny. Då får varje klipp ett nytt id, och kommandot körs igen. Utan ett nytt nummer stannar det med att filen redan finns med annat innehåll.
-- **Ett nytt valfritt fält som utelämnas när det saknas höjer inte numret.** Filerna som redan ligger i ett lager skrivs då likadant som förut. Så kom armens `kantstod` och kortets `oppningsgrepp`, `tumgrepp` och `langgrepp` in. Fältet ställs sist i sin tabell i `paket/format.ts`.
+- **Ett nytt valfritt fält som utelämnas när det saknas höjer inte numret.** Filerna som redan ligger i ett lager skrivs då likadant som förut. Så kom armens `kantstod`, kortets `oppningsgrepp`, `tumgrepp` och `langgrepp` och rutans `mjukOppning` in. Fältet ställs sist i sin tabell i `paket/format.ts`.
 
 **Läs en rad i schemat i taget**, så att minnet räcker. `klipp` är filmerna i radens kedja, och bara de läses:
 
@@ -203,6 +205,18 @@ Grafen vet vilka filmer som går att spela efter varandra. Vad en runda är säg
 - **Kortast** räknas i rutor över alla steg på en gång. Skarvrutan räknas en gång, och ett steg med `vantar` kostar inget. Samma lista och samma steg ger alltid samma svar.
 - **Stegets mål ska vara exakt filmens.** Ett steg utan mål får bara en film utan mål. Säg också `fran` och `till` när en handling har filmer mellan olika ställningar, som vilan och insamlingen. De gäller bitarna som gör handlingen, inte hela filmen.
 - **Ett steg utan film är en lucka:** handen går till vilan och står kvar där, och stegets `sedan` gäller inte. Går filmen, stegets `sedan` eller vilan inte att nå slutar följden, och `stopp` säger vid vilket steg.
+
+- **En delning utan `franHand` är den från handen närmast före,** både i filmen och i steget. De andra är egna kanter och väljs bara när steget säger deras `franHand`. Finns bara en sådan är steget utan `franHand` en lucka.
+
+## Handen som en delning tar kortet från
+
+En spelare kan dela flera gånger, så kortet till hand 3 kan komma från hand 1 eller 2. `mal.franHand` säger vilken, och `mal.hand` är handen som får kortet.
+
+- **Saknas fältet är det handen närmast före.** Så är varje delning skriven som fanns innan fältet kom, och därför ändras inget i deras rader, kanter och id:n. Fältet står bara när källan är en annan: läs den med `kallhand`, aldrig direkt.
+- **Id:t säger källan på två sätt:** `split-PxHy` är från handen närmast före, och `split-PxHy-fran-Hz` från hand z. Säger det långa id:t just den närmaste lämnas fältet tomt.
+- **Paketet nekas** när källan inte är lägre än målet, när något annat än en delning har en källa, och när två delningar har samma plats, källa och mål. Säger manifestet själv källan i `franHand` ska den vara id:ts.
+- **En delning från en annan hand står sist i listan,** efter den vanliga. Det räcker inte som skydd: är den vanliga parkerad eller borta är den andra den enda med en nivå. Den som slår upp en film på bara plats och hand prövar därför `arAlternativ` först. Så gör standardschemat i `innehall/rorelsescheman`, där den inte får någon rad, och `innehall/filmklipp`, där den räknas som otolkad.
+- **En rörelse bär sin källa i `franHand`,** och `provaRorelse` prövar den. Databasen har ingen kolumn för den än, så `sparaRorelse` och `laggEgenfil` svarar `ogiltigt`. Annars hade den blivit den vanliga delningen när den lästes tillbaka.
 
 ## Så blir filmer en hel giv
 
