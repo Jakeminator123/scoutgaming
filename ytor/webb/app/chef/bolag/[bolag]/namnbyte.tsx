@@ -1,6 +1,6 @@
 'use client';
 
-import { Falt, Knapp, Kort } from '@scout/visning-utseende';
+import { Falt, Knapp } from '@scout/visning-utseende';
 import { type SyntheticEvent, useRef, useState } from 'react';
 import { type Andringslage, skapaAndring } from '../../../../delar/andring.ts';
 import { felmening } from '../../../../delar/felmening.ts';
@@ -50,25 +50,24 @@ export function Namnbyte({ slug, namn, revision }: { slug: string; namn: string;
   }
 
   return (
-    <Kort className="max-w-xl">
-      <form method="post" noValidate onSubmit={spara} className="grid gap-5">
-        <Falt
-          ref={falt}
-          etikett={ord.etikett}
-          fel={brist ? ord.brist : fel}
-          value={skrivet}
-          onChange={({ target }) => {
-            setSkrivet(target.value);
-            setBrist(false);
-          }}
-          readOnly={arbetar || gammal}
-          autoComplete="off"
-          required
-        />
-        <Knapp type="submit" disabled={!levande} laddar={arbetar} className="justify-self-start max-sm:w-full">
-          {gammal ? oklart.knapp : ord.knapp}
-        </Knapp>
-      </form>
-    </Kort>
+    <form method="post" noValidate onSubmit={spara} className="grid w-full max-w-md gap-5">
+      <Falt
+        ref={falt}
+        etikett={ord.etikett}
+        hjalp={ord.rad}
+        fel={brist ? ord.brist : fel}
+        value={skrivet}
+        onChange={({ target }) => {
+          setSkrivet(target.value);
+          setBrist(false);
+        }}
+        readOnly={arbetar || gammal}
+        autoComplete="off"
+        required
+      />
+      <Knapp type="submit" slag="primar" storlek="stor" disabled={!levande} laddar={arbetar} className="justify-self-start">
+        {gammal ? oklart.knapp : ord.knapp}
+      </Knapp>
+    </form>
   );
 }

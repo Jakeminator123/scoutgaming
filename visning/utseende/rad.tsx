@@ -40,7 +40,7 @@ export function Snurra({ namn = ord.sv.laser, className }: { namn?: string; clas
   );
 }
 
-/** En rad i en lista. Är en <li>, så den ligger i en <ul>. Med href går hela raden att trycka på. */
+/** En rad i en lista, med en tunn linje mot raden ovanför. Är en <li>, så den ligger i en <ul>. Med href går hela raden att trycka på. */
 export function Listrad({
   rubrik,
   rad,
@@ -57,22 +57,23 @@ export function Listrad({
   return (
     <li
       className={klassnamn(
-        'relative flex min-h-14 flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-linje bg-yta p-4',
-        href && 'transition-colors duration-150 hover:border-faltkant hover:bg-upphojd',
+        'group relative isolate flex min-h-18 flex-wrap items-center gap-x-5 gap-y-3 border-t border-linje py-4 first:border-t-0',
+        // Ljuset bakom raden når lite utanför den, så att texten står kvar i linje med rubriken.
+        href && 'before:absolute before:-inset-x-4 before:inset-y-0 before:-z-10 before:rounded-lg before:bg-skrift/5 before:opacity-0 before:transition-opacity before:duration-200 hover:before:opacity-100',
       )}
     >
       {bild ? <div className="grid shrink-0 place-items-center text-svag [&_svg]:size-5">{bild}</div> : null}
       <div className="min-w-0 flex-1 basis-40 wrap-break-word">
-        <div className="text-md font-medium">
+        <div className="font-rubrik text-lg font-medium tracking-[-0.02em]">
           {href ? (
-            <a href={href} className="after:absolute after:inset-0 after:rounded-lg">
+            <a href={href} className="after:absolute after:-inset-x-4 after:inset-y-0 after:rounded-lg">
               {rubrik}
             </a>
           ) : (
             rubrik
           )}
         </div>
-        {rad ? <div className="mt-0.5 text-sm text-svag">{rad}</div> : null}
+        {rad ? <div className="mt-0.5 text-base text-svag">{rad}</div> : null}
       </div>
       {/* Över radens länk, så att knapparna går att trycka på. */}
       {atgarder ? <div className="relative z-10 flex flex-wrap items-center gap-2">{atgarder}</div> : null}

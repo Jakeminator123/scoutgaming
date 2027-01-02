@@ -7,7 +7,7 @@ const olast = { rubrik: 'Kunde inte läsas', rad: 'Vänta en stund och ladda om 
 
 export const lista = {
   rubrik: 'Konton',
-  ingress: 'Spelarna hos alla bolag. Allt spel är med demokrediter.',
+  ingress: 'Spelarna hos alla bolag.',
   sok: { etikett: 'Sök på namn', knapp: 'Sök', alla: 'Visa alla' },
   /** Raden över listan, utan och med ett sökord. */
   nyaste: 'Nyast först.',
@@ -83,7 +83,6 @@ export const orsak = {
 } as const;
 
 export const saknas = {
-  titel: 'Spelaren finns inte',
-  rubrik: ['Spelaren', 'finns inte'],
+  rubrik: 'Spelaren finns inte',
   ingress: 'Kontrollera adressen, eller sök på namnet.',
 } as const;

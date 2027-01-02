@@ -75,8 +75,8 @@ test('summor som inte gick att läsa blir aldrig nollor, och sidan säger inte a
   assert.deepEqual([bild.summor, bild.rader.length], [null, 1]);
   // Sidan är .tsx och går inte att köra här, så villkoren läses ur koden.
   const sidan = readFileSync(join(import.meta.dirname, '../app/historik/page.tsx'), 'utf8');
-  assert.match(sidan, /\{summor \? \(\s*<Sektion [\s\S]*\) : \(\s*<Fel rubrik=\{ord\.olast\.rubrik\}>/);
-  assert.match(sidan, /\{rader\.length === 0 && summor \? \(\s*<Tomt\s+rubrik=\{ord\.tomt\.rubrik\}/);
+  assert.match(sidan, /\{summor \? \([\s\S]*\{ord\.summor\.rubrik\}[\s\S]*\) : \(\s*<div role="alert"[\s\S]*\{ord\.olast\.rubrik\}/);
+  assert.match(sidan, /\{rader\.length === 0 && summor \? \(\s*<section [^>]*>\s*<h2 [^>]*>\{ord\.tomt\.rubrik\}/);
 });
 
 test('en ny spelare har noll rundor i sin egen valuta och ingen rad', () => {

@@ -7,8 +7,8 @@ import { Marke } from './rad.tsx';
 
 // Raden bryts när texten inte ryms bredvid ikonen, till exempel med dubbel textstorlek på en telefon.
 const BAS =
-  'group flex min-h-24 flex-wrap w-full min-w-0 items-center gap-4 rounded-xl border border-faltkant bg-dampad p-5 text-left text-skrift ' +
-  'transition-[background-color,border-color] duration-200 not-disabled:hover:border-accent not-disabled:hover:bg-upphojd ' +
+  'group glas flex min-h-24 flex-wrap w-full min-w-0 items-center gap-4 p-5 text-left text-skrift ' +
+  'transition-[background-color,border-color,translate] duration-200 ease-mjuk not-disabled:hover:-translate-y-0.5 not-disabled:hover:border-skrift/45 ' +
   'disabled:cursor-not-allowed disabled:border-linje disabled:text-svag sm:gap-5 sm:p-7';
 
 /**

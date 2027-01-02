@@ -28,6 +28,7 @@ import { provaKonton } from './konton.ts';
 import { provaKontrollen } from './kontrollen.ts';
 import { provaKortleken, provaNekadKortlek } from './kortleken.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
+import { provaOvningen } from './ovningen.ts';
 import { handslag } from './spelet.ts';
 
 const {
@@ -215,7 +216,7 @@ test('återvägen till /chef: fel uppgifter ger samma ord, rätt ger sidan, och 
   assert.match(menyn, /Översikt[^]*Bolag[^]*Konton/);
   // Ingen har spelat. Talen är riktiga nollor, och inget är ett streck eller gick inte att läsa.
   const oversikten = await enRad(sida.getByRole('main'));
-  assert.match(oversikten, /0,00 kr Insats 0,00 kr Utbetalning 0,00 kr Resultat 0 Rundor Aktiva spelare 0 .*Inga rundor under perioden/);
+  assert.match(oversikten, / 0,00 kr Resultat de senaste 7 dagarna Inga rundor under perioden .*Insats 0,00 kr Utbetalning 0,00 kr Rundor 0 Aktiva spelare 0 /);
   assert.doesNotMatch(oversikten, /—|Kunde inte läsas/);
 
   const gammal = (await sida.context().cookies()).map(({ name, value }) => `${name}=${value}`).join('; ');
@@ -256,6 +257,8 @@ test('Scouts konto väljer roll, och en främmande adress i till leder aldrig di
     await stangFonster();
   }
 });
+
+test('en övningshand och ett snurr på hjulet går att spela på startsidan, och servern frågas aldrig', async (t) => provaOvningen(await iChrome(t)));
 
 test('bolagets konto går från startsidan till sitt bolag, bredvid Scouts, och loggar bara ut sig självt', async () => {
   const { sida, fel, stang: stangFonster } = await fonster('/');
@@ -338,7 +341,7 @@ test('utan databasens adress lever webben: startsidan och hälsan svarar, och in
     assert.equal((await fetch(`${tom}/lobby`)).status, 200);
 
     const { sida, fel, stang: stangFonster } = await nyttFonster(tom, { sprak: 'sv-SE' });
-    assert.match(await sidrubrik(sida), /Live\s+blackjack/);
+    assert.equal(await sidrubrik(sida), 'Från ett foto till ditt bord');
     const inloggningen = await sida.goto(`${tom}/logga-in?till=%2Fchef`);
     assert.equal(inloggningen?.status(), 200);
     assert.match(await sida.getByRole('main').innerText(), /Det går inte att logga in just nu/);

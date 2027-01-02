@@ -145,7 +145,7 @@ test('återkallelsen och sändningen väntar på varandra, åt båda hållen', a
   const v = await medTak(t);
   const { admin, studio, arbetare } = v;
   await sagJa(studio, A, JA_LEVERANTOR);
-  const tillbaka = (tx: Tx): Promise<void> => draTillbaka(tx, { personId: A.id, nu: efter(1) });
+  const tillbaka = (tx: Tx): Promise<string | null> => draTillbaka(tx, { personId: A.id, nu: efter(1) });
 
   // Återkallelsen först: sändningen väntar, ser den och skickar inget.
   await kop(studio, A.dealer, 361);

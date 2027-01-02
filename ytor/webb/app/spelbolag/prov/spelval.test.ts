@@ -10,7 +10,7 @@ import type { Dealerrad, Forval, Valen } from '../[bolag]/nytt/nytt.ts';
 import { EGET } from '../bolagsval.ts';
 import { type Forsoksminne, skapaForsoksminne } from '../forsoksminne.ts';
 import {
-  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kropp, kvarvalen, lobbykort, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
+  andrat, andringsfel, andringskropp, borden, bytDealer, dealernsBord, egetBordSparat, type Forsokslage, forvalt, kortbild, kropp, kvarvalen, lobbyraden, NIVAER, REDO, skapaAndringsforsok, skapaSpelforsok, type Spelforsok, type Spelval,
 } from '../spelval.ts';
 
 const id = (nr: number) => `00000000-0000-4000-8000-${String(nr).padStart(12, '0')}`;
@@ -72,19 +72,18 @@ test('kortet visar scenens bild som lobbyn gör, och raden säger när bolaget h
 });
 
 // room-limit-profiles.
-test('nivåerna heter Låg, Mellan och Hög, och kortet visar gränserna som spelet får', () => {
+test('nivåerna heter Låg, Mellan och Hög, och raden visar gränserna som spelet får', () => {
   const lika = (text: string) => text.replaceAll(/\s/g, ' ');
   assert.deepEqual(NIVAER.map(({ varde, namn, rad }) => [varde, namn, lika(rad)]), [
     ['casual', 'Låg', '1 till 500'], ['prive', 'Mellan', '5 till 2 000'], ['high', 'Hög', '100 till 25 000'],
   ]);
   for (const { varde } of NIVAER) {
     const { minMinor, maxMinor } = spelgranser(varde);
-    assert.deepEqual(lobbykort({ ...forst, namn: ' Åkes bord nr 2! ', grans: varde }, 'EUR'), {
-      namn: 'Åkes bord nr 2!', adress: 'akes-bord-nr-2', sprak: 'sv', valuta: 'EUR', minMinor, maxMinor,
+    assert.deepEqual(lobbyraden({ ...forst, namn: ' Åkes bord nr 2! ', grans: varde }, 'EUR'), {
+      namn: 'Åkes bord nr 2!', sprak: 'sv', valuta: 'EUR', minMinor, maxMinor,
     });
   }
-  const { namn, adress } = lobbykort({ ...forst, namn: ' ' }, 'SEK');
-  assert.deepEqual([namn, adress], ['Namn saknas', 'spel']);
+  assert.equal(lobbyraden({ ...forst, namn: ' ' }, 'SEK').namn, 'Namn saknas');
 });
 
 // Publicera ------------------------------------------------------------------------------------------------------

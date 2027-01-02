@@ -7,7 +7,7 @@ import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.j
 import { NextRequest } from 'next/server.js';
 import konfiguration from '../next.config.ts';
 import { config, proxy } from '../proxy.ts';
-import { LANKVAG } from '../sidor.ts';
+import { LANKVAG, SIDOR } from '../sidor.ts';
 
 const PUBLIK = 'https://webb.example.test';
 const SPEL = 'https://spel.example.test';
@@ -292,7 +292,7 @@ function reglerna(vag: string, val: Omit<Parameters<typeof csp>[0], 'nonce'>, ba
   return [regel, csp({ nonce: nonceUr(regel)!, ...val })];
 }
 
-test('3D släpps fram bara vid ett bord, och alla sidor utan bilder har samma regel som utan lager', () => {
+test('3D släpps fram bara vid ett bord, och sidan med den hemliga koden har samma regel som utan lager', () => {
   satt({ ...kopplad, FILVARD: 'lager.example.test' });
   for (const vag of [BORDET, `${BORDET}?a=1`]) {
     const [regel, vantad] = reglerna(vag, { bord: 'webb.example.test', tredimension: true, lager: 'lager.example.test' });
@@ -300,19 +300,20 @@ test('3D släpps fram bara vid ett bord, och alla sidor utan bilder har samma re
     assert.match(regel!, /'wasm-unsafe-eval'/);
     for (const del of ['img-src', 'media-src', 'connect-src']) assert.match(regel!, new RegExp(`(?:^|; )${del} [^;]*https://lager\\.example\\.test(?: |;|$)`), del);
   }
-  for (const vag of [
-    '/', '/visning', '/logga-in', '/profil', '/provbolaget/blackjack', `${BORDET}/mer`, '/provbolaget/okant/kvallsbordet', '/chef', '/chef/bolag/provbolaget',
-    '/chef/blackjack/kvallsbordet', '/spelbolag', '/spelbolag/provbolaget', '/spelbolag/provbolaget/team', '/spelbolag/provbolaget/spel/kvallsbordet/kortleken',
-    '/lobby/mer', `/?till=${BORDET}`, KOMMANDO,
-  ]) {
+  for (const vag of [LANKVAG, `${LANKVAG}?t=x`, '/api/konto/logga-in', KOMMANDO]) {
     const [regel, vantad] = reglerna(vag, {});
     assert.equal(regel, vantad, vag);
     assert.doesNotMatch(regel!, /wasm-unsafe-eval|blob:|lager/, vag);
   }
 });
 
-test('lobbyerna, Nytt spel och Ändra spel får hämta bilder ur lagret, men inget annat, och aldrig 3D', () => {
-  const sidorna = ['/lobby', '/lobby?bolag=provbolaget', '/provbolaget', '/spelbolag/provbolaget/nytt', '/spelbolag/provbolaget/spel/kvallsbordet'];
+test('varje sida som går att lämna utan omladdning får hämta bilder ur lagret, men inget annat, och aldrig 3D', () => {
+  const sidorna = [
+    ...SIDOR.map(({ vag }) => vag).filter((vag) => vag !== LANKVAG && vag !== '/[bolag]/[spel]/[spelbord]').map((vag) => vag.replaceAll(/\[\w+\]/g, 'provbolaget')),
+    // Också sidor som inte finns: därifrån går det att gå hem, och vidare till lobbyn.
+    '/lobby?bolag=provbolaget', '/provbolaget/blackjack', `${BORDET}/mer`, '/provbolaget/okant/kvallsbordet', '/chef/blackjack/kvallsbordet', '/lobby/mer', `/?till=${BORDET}`,
+  ];
+  for (const vag of ['/', '/lobby', '/spelbolag/provbolaget', '/spelbolag/provbolaget/nytt']) assert.ok(sidorna.includes(vag), vag);
   satt({ ...kopplad, FILVARD: 'lager.example.test' });
   for (const vag of sidorna) {
     const [regel, vantad] = reglerna(vag, { lager: 'lager.example.test' });

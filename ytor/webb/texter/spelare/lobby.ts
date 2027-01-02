@@ -3,7 +3,7 @@ import type { Tvasprakig } from '../sprak.ts';
 type Rubrik = readonly [string, string];
 
 const sv = {
-  // Rubrikerna: den andra delen står i lime. Bolagets egen lobby har bolagets namn i den första.
+  // Rubrikerna i två delar. Bolagets egen lobby har bolagets namn i den första.
   valjBolag: { rubrik: ['Välj', 'spelbolag'] as Rubrik, ingress: 'Titta in hos ett spelbolag och se vilka spelbord som är öppna. Du behöver inget konto.' },
   valjBord: { rubrik: ['Välj', 'spelbord'] as Rubrik, ingress: 'Insats och språk står på varje spelbord.' },
   /** Ett namn på s, x eller z får inget s till. */

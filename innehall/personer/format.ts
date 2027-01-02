@@ -16,8 +16,16 @@ export type Personlage = (typeof PERSONLAGEN)[number];
 export const KORTLAGEN = ['samtycke-saknas', 'bevis-saknas', 'klar', 'raderas', 'raderad'] as const;
 export type Kortlage = (typeof KORTLAGEN)[number];
 
+/**
+ * Läget för personens andra ja, att skicka till en leverantör. galler betyder att kravPerson ger ett bevis för leverantor.
+ * raknas-inte är ett ja som är lämnat men gäller ett utkast av texten, saknar sin fil eller saknar ett första ja som gäller.
+ * inte-lamnat är också ett återkallat ja, och varje ja hos den som raderas eller är raderad.
+ */
+export const LEVERANTORSLAGEN = ['inte-lamnat', 'raknas-inte', 'galler'] as const;
+export type Leverantorslage = (typeof LEVERANTORSLAGEN)[number];
+
 /** En person i listan. En raderad har inget namn: databasen har bytt det mot samma ord för alla. */
-export type Personkort = { readonly id: string; readonly namn: string | null; readonly lage: Kortlage };
+export type Personkort = { readonly id: string; readonly namn: string | null; readonly lage: Kortlage; readonly leverantor: Leverantorslage };
 
 /** Det som rutan visar före en radering. */
 export type Raderingsfoljd = {

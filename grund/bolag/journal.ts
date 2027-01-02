@@ -68,6 +68,7 @@ const HANDLINGAR: Readonly<Record<Handling, true | Krav>> = {
   'dealer.removed': scouts('antal'),
   'take.removed': scouts('dealerId', 'version'),
   'dealer.created': scouts(),
+  'purchase.resolution_started': scouts('dealerId', 'personId', 'jobbId'),
 };
 
 export const JOURNALHANDLINGAR: readonly Handling[] = Object.freeze(Object.keys(HANDLINGAR) as Handling[]);

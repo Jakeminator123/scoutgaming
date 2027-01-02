@@ -1,5 +1,6 @@
 // De ikoner vi använder, med svenska namn. Bara här läses lucide-react.
 export {
+  ArrowLeft as PilVanster,
   ArrowRight as PilHoger,
   Check as Bock,
   ChartNoAxesColumn as Chefsikon,

@@ -1,5 +1,4 @@
 import type { Bolag } from '@scout/grund-bolag';
-import { Lankknapp } from '@scout/visning-utseende';
 import type { ReactNode } from 'react';
 import { menyFor } from '../../delar/meny.ts';
 import { Skal } from '../../delar/skal.tsx';
@@ -24,7 +23,7 @@ export function Bolagsskal({ bolag, harFlera, vag, children }: Val) {
       vem={bolag.namn}
       yta="operator"
       meny={menyFor('spelbolag', vag, bolag.slug)}
-      hoger={harFlera ? <Lankknapp href="/spelbolag">{meny.bytBolag}</Lankknapp> : null}
+      hoger={harFlera ? { href: '/spelbolag', namn: meny.bytBolag } : null}
     >
       {children}
     </Skal>
