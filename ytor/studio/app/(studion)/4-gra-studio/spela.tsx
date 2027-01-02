@@ -47,7 +47,7 @@ function utanBild({ hallare: { lage, spela }, medFilm }: Handens): string | null
   return lage.utanDocka ? ord.handenUtanDocka : null;
 }
 
-/** Den stora knappen under scenen. Under spel börjar den om från början, med handen som är vald då. */
+/** Den stora knappen under scenen, och bredvid den var handen är. Under spel börjar den om från början, med handen som är vald då. */
 export function Spela(handens: Handens & Hinder) {
   const stora = useRef<HTMLButtonElement>(null);
   const { hallare: { lage, spela, stoppa }, hand } = handens;
@@ -55,7 +55,7 @@ export function Spela(handens: Handens & Hinder) {
   const varning = utanBild(handens);
   return (
     // Läget, stegen och korten skrivs i samma rendering, så att den som läser sidan aldrig ser det ena utan det andra.
-    <div data-hand={lage.slag} data-steg={lage.steg} data-kort={lage.kort} className="flex min-w-0 flex-col gap-3">
+    <div data-hand={lage.slag} data-steg={lage.steg} data-kort={lage.kort} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-3">
       <div className="flex flex-wrap gap-3">
         <Knapp ref={stora} storlek="stor" disabled={!spela} onClick={() => spela?.(hand)}>
           {igang ? ord.borjaOm : ord.spela}
@@ -73,7 +73,7 @@ export function Spela(handens: Handens & Hinder) {
           </Knapp>
         ) : null}
       </div>
-      <output className="flex min-h-6 flex-col gap-1 text-base text-pretty text-svag">
+      <output className="flex min-h-6 min-w-0 flex-1 basis-52 flex-col gap-1 text-base text-pretty text-svag">
         <span>{raden(handens)}</span>
         {varning ? <span className="text-varning">{varning}</span> : null}
       </output>
@@ -99,7 +99,7 @@ export function Handvalen({ hallare: { lage, spela, nasta }, hander, hand, medFi
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <div>
-        <h2 className="text-lg">{ord.handen.rubrik}</h2>
+        <h3 className="text-lg">{ord.handen.rubrik}</h3>
         <p className="mt-1 text-base text-svag">{ord.handen.rad}</p>
       </div>
       <Rullista

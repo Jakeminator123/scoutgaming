@@ -15,8 +15,11 @@ const SIDA = new URL('../sida.ts', import.meta.url).href;
 /** Skyddet prövas i sida.test.ts. Här är sidan de två funktioner som den lämnar dit. */
 const OPPEN = 'export const skyddadSida = (_vag, rita, las) => ({ rita, las });';
 
-/** Node ger Nexts bild som ett helt paket, och Next själv bara komponenten. */
-const BILD = "import paketet from 'next/dist/shared/lib/image-external.js'; export default paketet.default;";
+/** Node ger Nexts bild som ett helt paket, och Next själv bara komponenten. Länken kräver Nexts byggare, så här är den en vanlig länk. */
+const PAKET = {
+  '/next/image.js': "import paketet from 'next/dist/shared/lib/image-external.js'; export default paketet.default;",
+  '/next/link.js': "import { createElement } from 'react'; export default ({ prefetch, transitionTypes, ...resten }) => createElement('a', resten);",
+} as const;
 
 await loadBindings();
 registerHooks({
@@ -24,7 +27,10 @@ registerHooks({
   resolve: (namn, sammanhang, nasta) => nasta(/^next\/[a-z]+$/.test(namn) ? `${namn}.js` : namn, sammanhang),
   load: (adress, sammanhang, nasta) => {
     if (adress === SIDA) return { format: 'module', source: OPPEN, shortCircuit: true };
-    if (adress.endsWith('/next/image.js')) return { format: 'module', source: BILD, shortCircuit: true };
+    const paket = Object.entries(PAKET).find(([fil]) => adress.endsWith(fil));
+    if (paket) return { format: 'module', source: paket[1], shortCircuit: true };
+    // Utseendet syns inte i texten.
+    if (adress.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
     if (!adress.endsWith('.tsx')) return nasta(adress, sammanhang);
     const { code } = transformSync(readFileSync(fileURLToPath(adress), 'utf8'), JSX) as { code: string };
     return { format: 'module', source: code, shortCircuit: true };

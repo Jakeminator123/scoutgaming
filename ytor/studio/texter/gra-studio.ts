@@ -41,7 +41,9 @@ export const graStudio = {
   valjBord: 'Välj bord',
   visaAlla: 'Visa alla',
   visaFarre: 'Visa färre',
-  flerVal: 'Fler val',
+  tillbehor: 'Sko och slask',
+  /** Det valda på raden. Samma namn sägs en gång. */
+  tillbehoren: (sko: string | undefined, slask: string | undefined): string => [...new Set([sko, slask])].filter(Boolean).join(', '),
   sko: 'Sko',
   valjSko: 'Skons utseende',
   slask: 'Slask',

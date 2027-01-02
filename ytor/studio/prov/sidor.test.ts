@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { scoutHarRatt, vyerFor } from '@scout/grund-konton/regler';
-import { SIDOR } from '../sidor.ts';
+import { arSida, hallet, mjukt, SIDOR } from '../sidor.ts';
 
 const APP = join(import.meta.dirname, '../app');
 
@@ -45,6 +45,19 @@ test('första sidan, Dina scener och Dina dealrar visar scenernas bilder, och in
   // Adressen till lagrets bilder kommer bara ur lasFiler. En ny sida som läser den utan fältet hade fått sina bilder stoppade.
   const laser = sidfiler.filter(({ kod }) => /\blasFiler\(/.test(kod)).map(({ vag }) => vag);
   assert.deepEqual(laser.sort(), SIDOR.filter(({ bilder, tredimension }) => bilder || tredimension).map(({ vag }) => vag).sort());
+});
+
+test('en länk laddar om när sidan har 3D, när regeln inte räcker och när man redan står där. Annars byts bara innehållet', () => {
+  for (const { vag: fran } of SIDOR) {
+    assert.equal(mjukt(fran, fran), false, fran);
+    for (const { vag: till, tredimension } of SIDOR) if (tredimension) assert.equal(mjukt(fran, till), false, `${fran} till ${till}`);
+  }
+  // Steg 1 får inte visa lagrets bilder, så sidorna som gör det behöver sin egen regel.
+  assert.deepEqual((['/', '/bibliotek/scener', '/bibliotek/dealrar'] as const).map((till) => mjukt('/1-input', till)), [false, false, false]);
+  assert.deepEqual((['/', '/bibliotek/scener', '/bibliotek/dealrar'] as const).map((till) => mjukt('/4-gra-studio', till)), [true, true, true]);
+  assert.ok(mjukt('/', '/bibliotek/scener') && mjukt('/bibliotek/scener', '/') && mjukt('/', '/1-input') && mjukt('/3-rorelser', '/3-rorelser/tagningsplan'));
+  assert.deepEqual([hallet('/', '/bibliotek/scener'), hallet('/bibliotek/scener', '/'), hallet('/2-docka', '/1-input')], ['framat', 'bakat', 'bakat']);
+  assert.deepEqual([arSida('/1-input'), arSida('/finns-inte'), arSida(null)], [true, false, false]);
 });
 
 test('bara en Scoutroll med vyn utvecklare når studion', () => {

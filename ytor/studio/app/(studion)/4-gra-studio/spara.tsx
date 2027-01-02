@@ -1,11 +1,10 @@
 'use client';
 
-import { Falt, Knapp, Lankknapp } from '@scout/visning-utseende';
+import { Knapp } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { useSearchParams } from 'next/navigation';
-import { type SyntheticEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type SyntheticEvent, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { lasPekaren } from '../../../scenadress.ts';
-import { studioadress } from '../../../steg.ts';
 import { spara as ord } from '../../../texter/spara.ts';
 import type { Utbud } from '../../../utbud.ts';
 import { harVal, lasValen, type Scenval, skrivValen } from '../../../valen.ts';
@@ -18,8 +17,17 @@ import { jamka, samma, urSparad, type Utkast, type Valda } from './utkast.ts';
 /** `senast` är det servern senast sade att scenen är. Dit går Ångra. Den skiljer sig från `grund` när en annan flik har sparat. */
 type Scen = { grund: Grund; senast: Grund & { bas: Utkast } };
 
-/** Raden överst: namnet, Spara, Ångra och vägen till Dina scener, och krocken under. `visa` byter valen på sidan och i adressen. */
-export function Spara({ val, utbud, visa }: { val: Scenval; utbud: Utbud; visa: (val: Scenval) => void }) {
+type Val = {
+  val: Scenval;
+  utbud: Utbud;
+  /** Byter valen på sidan och i adressen. */
+  visa: (val: Scenval) => void;
+  /** Sant när Spara är nästa steg: scenen är ny, eller ändrad sedan den sparades. */
+  onOsparat: (osparat: boolean) => void;
+};
+
+/** Raden överst: namnet i stor text, med Ångra och Spara, och krocken under. */
+export function Spara({ val, utbud, visa, onOsparat }: Val) {
   const fraga = useSearchParams();
   const [namn, setNamn] = useState('');
   /** Null är en ny scen. */
@@ -34,12 +42,15 @@ export function Spara({ val, utbud, visa }: { val: Scenval; utbud: Utbud; visa: 
   const [fel, setFel] = useState<Sparfel | null>(null);
   const [forsok] = useState(() => skapaSparforsok());
   const falt = useRef<HTMLInputElement>(null);
+  const id = useId();
 
   const mitt: Utkast = { namn, val };
   // Ändrar man något efter sitt val i krocken får man välja igen. Annars hade ändringen försvunnit utan ett ord.
   const valt: Valda = valda && samma(valda.mitt, mitt) ? valda.val : {};
   const krock = scen && valda ? jamka(scen.grund.bas, mitt, scen.senast.bas, valt) : null;
   const andrat = scen !== null && !samma(mitt, scen.senast.bas);
+  const osparat = hamtar === false && (scen === null || andrat);
+  useEffect(() => onOsparat(osparat), [onOsparat, osparat]);
   /** Ett val som inte finns i utbudet blir förvalet, som när sidan öppnas. */
   const visbart = (sparat: Scenval) => lasValen(new URLSearchParams(skrivValen(sparat)), utbud);
   // Man kan byta bord medan svaret väntas. Det som gäller när svaret kommer läses här.
@@ -143,40 +154,52 @@ export function Spara({ val, utbud, visa }: { val: Scenval; utbud: Utbud; visa: 
     return besked && ord.besked[besked];
   })();
   return (
-    <section aria-label={ord.omradet} className="flex min-w-0 flex-col gap-4">
-      {/* Fältet har inget name: då kan namnet aldrig hamna i sidans adress. */}
-      <form noValidate onSubmit={(handelse) => void spara(handelse)} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-4">
-        <Falt
-          ref={falt}
-          className="max-w-xl flex-1 basis-72 max-md:basis-full"
-          etikett={ord.namn}
-          hjalp={fel === 'personens_namn' ? undefined : ord.hjalp}
-          fel={vidFaltet ? ord.fel[fel] : undefined}
-          value={namn}
-          onChange={({ target }) => {
-            setNamn(target.value);
-            setFel(null);
-          }}
-          readOnly={hamtar !== false || sparar}
-          autoComplete="off"
-          spellCheck={false}
-          required
-        />
-        {/* Luften är etikettens höjd, så att knapparna står i höjd med fältet. */}
-        <div className="flex min-w-0 flex-wrap gap-3 md:pt-7">
-          <Knapp type="submit" slag="primar" laddar={sparar} disabled={hamtar !== false || (krock !== null && krock.kvar.length > 0)}>
+    <section aria-label={ord.omradet} className="flex min-w-0 flex-col gap-5">
+      <div className="min-w-0">
+        {/* Fältet har inget name: då kan namnet aldrig hamna i sidans adress. */}
+        <form
+          noValidate
+          onSubmit={(handelse) => void spara(handelse)}
+          className="flex min-w-0 items-center gap-x-4 border-b border-faltkant pb-1.5 transition-[border-color] duration-200 focus-within:border-skrift max-sm:flex-wrap max-sm:gap-y-3"
+        >
+          <label htmlFor={id} className="sr-only">
+            {ord.namn}
+          </label>
+          <input
+            ref={falt}
+            id={id}
+            aria-invalid={vidFaltet || undefined}
+            aria-describedby={`${id}-hjalp`}
+            placeholder={ord.namn}
+            value={namn}
+            onChange={({ target }) => {
+              setNamn(target.value);
+              setFel(null);
+            }}
+            readOnly={hamtar !== false || sparar}
+            autoComplete="off"
+            spellCheck={false}
+            required
+            className="min-h-13 min-w-0 flex-1 rounded-sm bg-transparent font-rubrik text-nyckeltal font-medium tracking-tight text-ellipsis text-skrift placeholder:text-svag/70 max-sm:basis-full"
+          />
+          {scen === null ? null : (
+            <Knapp slag="tyst" disabled={hamtar !== false || sparar} onClick={angra}>
+              {ord.angra}
+            </Knapp>
+          )}
+          <Knapp type="submit" slag={osparat ? 'primar' : 'sekundar'} laddar={sparar} disabled={hamtar !== false || (krock !== null && krock.kvar.length > 0)}>
             {ord.spara}
           </Knapp>
-          <Knapp disabled={hamtar !== false || sparar || scen === null} onClick={angra}>
-            {ord.angra}
-          </Knapp>
-          <Lankknapp href={studioadress('/bibliotek/scener')}>{ord.dinaScener}</Lankknapp>
+        </form>
+        <div className="mt-2 flex min-h-6 flex-wrap justify-between gap-x-8 gap-y-1 text-base">
+          <p id={`${id}-hjalp`} role={vidFaltet ? 'alert' : undefined} className={vidFaltet ? 'flex min-w-0 items-start gap-2 text-fel' : 'min-w-0 text-svag'}>
+            {vidFaltet ? <Varningsikon aria-hidden className="mt-0.5 size-4 shrink-0" /> : null}
+            <span className="min-w-0">{vidFaltet ? ord.fel[fel] : ord.hjalp}</span>
+          </p>
+          {/* Finns från början, så att skärmläsaren läser det som kommer. */}
+          <output className={`min-w-0 text-pretty ${besked && !andrat ? 'text-godkant' : 'text-svag'}`}>{rad}</output>
         </div>
-      </form>
-      {/* Finns från början, så att skärmläsaren läser det som kommer. Tom tar den ingen plats. */}
-      <output className={`block text-md text-pretty empty:absolute ${besked && !andrat ? 'text-godkant' : 'text-svag'}`}>
-        {rad}
-      </output>
+      </div>
       {felet === null ? null : (
         <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-3 text-md text-pretty text-fel">
           <p className="flex min-w-0 items-start gap-2">

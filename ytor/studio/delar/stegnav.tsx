@@ -1,24 +1,28 @@
-import { Lankknapp } from '@scout/visning-utseende';
+import { knappklass } from '@scout/visning-utseende';
 import { PilHoger } from '@scout/visning-utseende/ikoner';
-import { STEG, type Stegid, studioadress } from '../steg.ts';
+import { STEG, type Stegid } from '../steg.ts';
 import { studio } from '../texter/studio.ts';
+import { Studiolank } from './studiolank.tsx';
 
-/** Förra och nästa steg, nederst på varje steg. */
-export function Stegnav({ id }: { id: Stegid }) {
+/**
+ * Förra och nästa steg, nederst på varje steg. Nästa är i lime. Med `lugn` har sidan redan en limeknapp, och då är Nästa grå.
+ */
+export function Stegnav({ id, lugn = false, className = '' }: { id: Stegid; lugn?: boolean; className?: string }) {
   const plats = STEG.findIndex((ett) => ett.id === id);
   const forra = STEG[plats - 1];
   const nasta = STEG[plats + 1];
   return (
-    <nav aria-label={studio.bladdra} className="flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
-      {forra ? (
-        <Lankknapp href={studioadress(`/${forra.id}`)} storlek="stor">
-          {studio.forra(studio.steg[forra.id].namn)}
-        </Lankknapp>
-      ) : null}
+    <nav aria-label={studio.bladdra} className={`flex flex-wrap items-center gap-x-2 gap-y-3 ${className}`}>
       {nasta ? (
-        <Lankknapp href={studioadress(`/${nasta.id}`)} slag="primar" storlek="stor" ikonEfter={<PilHoger aria-hidden />}>
+        <Studiolank till={`/${nasta.id}`} className={knappklass({ slag: lugn ? 'sekundar' : 'primar', storlek: 'stor' })}>
           {studio.nasta(studio.steg[nasta.id].namn)}
-        </Lankknapp>
+          <PilHoger aria-hidden />
+        </Studiolank>
+      ) : null}
+      {forra ? (
+        <Studiolank till={`/${forra.id}`} className={knappklass({ slag: 'tyst', storlek: 'stor' })}>
+          {studio.forra(studio.steg[forra.id].namn)}
+        </Studiolank>
       ) : null}
     </nav>
   );
