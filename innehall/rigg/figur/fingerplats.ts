@@ -1,5 +1,4 @@
 // Vrider isär fingrar vars hud går ihop.
-// Speglad ur games (rorelser/rigg/fingerplats.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {Box3,MathUtils,Object3D,Quaternion,SkinnedMesh,Vector3} from "three";
 import {hudmatt} from './bordskontakt.ts';

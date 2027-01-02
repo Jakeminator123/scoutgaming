@@ -1,5 +1,4 @@
 // Armbågens hjälpleder och underarmens vridning.
-// Speglad ur games (rorelser/rigg/dockan/kropp/armbage.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import { MathUtils, Quaternion, Vector3 } from 'three';
 

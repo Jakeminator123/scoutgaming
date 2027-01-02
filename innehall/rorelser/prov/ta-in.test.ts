@@ -84,7 +84,7 @@ test('kvittot bär styrkodens avtryck när paketet har mappen, och inget fält n
   }
   const lf = (text: string) => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 
-  const SAKNAS = 'Paketet har ingen mapp styrkod. Kvittot får inget fält styrkod, och provet som binder riggen och listan blir rött.';
+  const SAKNAS = 'Paketet har ingen mapp styrkod. Kvittot får inget fält styrkod, och provet av kvittot blir rött.';
   const forst = await taIn(utan, skriv);
   assert.deepEqual([forst.kod, forst.rader.includes(SAKNAS)], [0, true], forst.rader.join('\n'));
   assert.ok(!Object.hasOwn(m.kvitto(), 'styrkod') && !m.text().includes('styrkod'), 'fältet skrivs inte när mappen saknas');

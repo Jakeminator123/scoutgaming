@@ -1,5 +1,4 @@
 // Prövar leder och hudvikter i en dockas 3D-fil, och gör en kopia för scenen.
-// Speglad ur games (rorelser/rigg/glb.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import standard from './leder.json' with { type: "json" };
 import games from './standard.json' with { type: "json" };

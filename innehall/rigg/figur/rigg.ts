@@ -1,5 +1,4 @@
 // Ledernas och ansiktsformernas namn, och hur en mimik sätts.
-// Speglad ur games (rorelser/rigg/standarden/rigg.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import standard from '../leder.json' with { type: "json" };
 import mimik from '../mimik.json' with { type: "json" };

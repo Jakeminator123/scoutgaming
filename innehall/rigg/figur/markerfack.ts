@@ -1,5 +1,4 @@
 // Hur djupt handen får nå i brickans två markerfack.
-// Speglad ur games (rorelser/rigg/markerfack.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MARKEN} from './bordet.ts';
 import {fackMitt, MARKERBRICKA} from './bordet.ts';

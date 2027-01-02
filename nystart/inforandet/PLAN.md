@@ -16,7 +16,7 @@ Avgjort 2 januari 2027 av en beslutande agent, på ägarens uppdrag. Ledaren utf
 | games | `scoutgaming` | `f36c21ae2fd7332102a4e2fe41bd583e150e8770` | Källa för rigg, rörelser och byggmetod |
 | casino | `scoutgaming` | `83a6bc85510c0849e14e64411629d078b2750e4d` | Förebild för utseende, scen och film |
 
-En tagg flyttas aldrig. Nästa leverans från games, `scoutgaming-2` (commit `7f2e8f0848d70aeeddc923fa20c32e3cff3d0a0c`), togs in den 2 januari 2027: riggen och rörelselistan är ur den. Byggkedjan i Python är kvar på `scoutgaming` tills den tas in för sig. En senare leverans får en ny tagg.
+En tagg flyttas aldrig. Nästa leverans från games, `scoutgaming-2` (commit `7f2e8f0848d70aeeddc923fa20c32e3cff3d0a0c`), togs in den 2 januari 2027: riggen, rörelselistan och byggkedjan i Python är ur den. Därefter tog scoutgaming över riggen och rörelserna, på ägarens beslut: de ändras här, och ingen fil i riggen är låst. Byggkedjan i Python är fortfarande speglad. En senare leverans får en ny tagg.
 
 ## 1. Fördelningen
 
@@ -24,11 +24,11 @@ Inget anrop och inget paket går mellan repona. Det som ska hit kopieras in ur e
 
 | Sak | Ägs av | Så finns den i scoutgaming |
 |---|---|---|
-| Dockans skelett, hud, mimik och handprofiler | games | Speglad i `innehall/rigg`. Ändras aldrig för hand |
-| Styrkoden som ställer dockan: grepp, vilohand, sarg och armbåge | games | Speglad i `innehall/rigg/figur` |
-| Rörelsebanken: spår, poser och Levels | games, som är enda källan till vad en Level är | Listan och kvittot i `innehall/rorelser/paket`. Spåren i det privata lagret |
+| Dockans skelett, hud, mimik och handprofiler | scoutgaming, sedan `scoutgaming-2` | `innehall/rigg`. Ändras där, efter mappens dokument |
+| Styrkoden som ställer dockan: grepp, vilohand, sarg och armbåge | scoutgaming, sedan `scoutgaming-2` | `innehall/rigg/figur`. Facit räknas ur vår egen kod |
+| Rörelserna: spår, poser och Levels | scoutgaming, sedan `scoutgaming-2` | Listan och kvittot i `innehall/rorelser/paket`. Spåren i det privata lagret. Ett nytt paket kan komma ur games, och listan skrivs bara av kommandot |
 | Personmodellernas anpassning, också höjden på scenen | games | Scoutgaming följer: alla står i 173 cm |
-| Metoden att bygga en persons docka (Python) | games | Speglad i `tjanster/dealerworker/python`, låst till taggen |
+| Metoden att bygga en persons docka (Python) | games | Speglad i `tjanster/dealerworker/python`, låst till taggen. Övertagandet gäller inte den |
 | Grunddockan, den neutrala | games bygger den | Filen tas emot. Den byggs aldrig här |
 | Bordet som rörelserna är gjorda mot | games mäter | `innehall/bord` jämförs med ett kommando vid varje intag |
 | Bakningen: rörelse och docka blir en fil för webbläsaren | scoutgaming | `innehall/rigg/baka.ts`. Games bakade modell är bara facit |
@@ -42,22 +42,23 @@ Inget anrop och inget paket går mellan repona. Det som ska hit kopieras in ur e
 
 När samma sak finns på två ställen gäller det här:
 
-- **Kropp, hand och rörelse:** games gäller. En ändring görs där och kommer hit i nästa tagg.
+- **Rigg, hand och rörelse:** scoutgaming gäller. En ändring görs här. Det som games ändrar efter `scoutgaming-2` kommer inte hit av sig självt.
+- **Metoden att bygga en persons docka (Python), och grunddockan:** games gäller. En ändring görs där och kommer hit i nästa tagg.
 - **Pengar, utfall, behörighet och drift:** scoutgaming gäller. Inget sådant hämtas utifrån.
-- **Casino är aldrig källa.** Det som är bra där och rör rörelser beställs in i games. Det som rör utseendet skrivs om här.
+- **Casino är aldrig källa.** Det som är bra där, i rörelser eller utseende, skrivs om här.
 
 ## 2. Intagets regel
 
 1. **Källan är en tagg.** Ett intag görs bara ur en namngiven tagg i games. Kvittot bär taggens hela commit.
-2. **Läskopian.** Taggen checkas ut i en mapp utanför projektmappen. Mappen ändras aldrig. Två av våra kommandon kör games kod i en tillfällig kopia, för bordets tal och för riggens facit. Inget annat ur games körs.
+2. **Läskopian.** Taggen checkas ut i en mapp utanför projektmappen. Mappen ändras aldrig. Ett av våra kommandon kör games kod i en tillfällig kopia, för bordets tal. Inget annat ur games körs.
 3. **Ordningen:**
    1. `node innehall/bord/ta-in.ts <mapp>` jämför bordets mått. Ett ändrat mått förs in för hand, med höjd version, före resten.
    2. Har taggen nya fält i ett format går de in i en egen PR först.
-   3. `node innehall/rigg/ta-in.ts <mapp> --fran <commit> --skriv` speglar riggen. `node innehall/rigg/prov/gor-facit.ts <mapp>` räknar om facit.
+   3. Riggen tas inte in. Ska något i den följa med skrivs det om här, efter [riggens dokument](../../innehall/rigg/LAS-MIG.md).
    4. `node innehall/rorelser/ta-in.ts <paket> --namnlista <fil utanför Git> --skriv` skriver listan och kvittot.
    5. Proven körs i `innehall/rigg`, `innehall/rorelser`, `innehall/dockor`, `innehall/rorelsescheman` och `spel/blackjack`.
-4. **En tagg, en PR.** Riggen, listan och båda kvittona går in i samma PR. Paketet bär en kopia av den styrkod det är gjort med, och listans kvitto bär avtrycken av den. Ett prov kräver att varje speglad fil har ett av de avtrycken. Då är rigg och rörelser av samma version i varje commit på `main`.
-5. **Ingen ändrar det intagna för hand.** De speglade filerna, listan och kvittona skrivs bara av kommandona, och ett prov fäller en ändring. Ska något bli annorlunda finns två vägar: en regel i `innehall/rigg/regler.ts`, som kommandot kör och granskaren ser, eller en beställning till games som kommer i nästa tagg.
+4. **Ett nytt paket bakas på vår docka före intaget.** Det är gjort med games rigg, och inget prov jämför den med vår. Listan och dess kvitto går in i samma PR. Till och med `scoutgaming-2` gick också riggen in där, och ett prov band dem till samma version.
+5. **Riggen ändras här, listan och Pythonkedjan aldrig för hand.** I riggen gäller: ändra, kör proven, gör om facit och höj kodversionen. Ett prov fäller ett ändrat facit under samma version. Listan och dess kvitto skrivs bara av kommandot. **Pythonkedjan i `tjanster/dealerworker/python` förblir speglad:** den skrivs bara av sitt kommando, och ska den bli annorlunda är det en regel i dess `regler.ts` eller en beställning till games.
 6. **Nästa tagg** tas in på samma sätt, i en ny PR. Listan byts i sin helhet. Det som är utlagt eller låst rörs inte: nya dockor, scheman och scener får nya versioner, och det gamla paketets spår ligger kvar i lagret.
 7. **Uppladdningen är ett eget steg.** Intaget i Git laddar inte upp något. Spår, docka och film går till produktionens lager först efter ägarens ja.
 
@@ -70,7 +71,7 @@ Det här följer aldrig med in i Git:
 - Något ur casino som fil: ingen kod, inga medier och ingen hämtning i kod eller CI.
 - Bygget av grunddockan, och games bakade modell som källa.
 
-De här stegen står också i [riggens](../../innehall/rigg/LAS-MIG.md) och [rörelsernas](../../innehall/rorelser/LAS-MIG.md) egna dokument. De rättas i steg 2 så att de säger samma sak som punkt 4.
+De här stegen står också i [riggens](../../innehall/rigg/LAS-MIG.md) och [rörelsernas](../../innehall/rorelser/LAS-MIG.md) egna dokument. De säger samma sak som punkt 4 och 5.
 
 ## 3. Avgörandena
 
@@ -82,9 +83,9 @@ De här stegen står också i [riggens](../../innehall/rigg/LAS-MIG.md) och [rö
 | 4 | Raden i `granser.json` | Samma PR som riggen | Kontrollen läser PR:ens egen fil, och ingen annan väntar på raden |
 | 5 | Kopplingen på rörelsens id | Efter listan, före första uppladdningen | Listan i Git stoppas inte av den. Men de flesta gamla rörelser har samma nyckel som en ny rad, och ingen av dem har samma film (räknat). Den ska därför in före uppladdningen, före 6.2-5 och före nästa tagg |
 | 6 | Den bakade filens form | Läsaren tar form 1 och 2. Bara filer med saker på bordet får form 2 | Då väntar uppladdningen inte på marker. En bakad kortrörelse blir samma fil som förut. En gammal klient nekar bara markerfiler, och då gäller reservtrappan |
-| 7 | Vem som äger personbygget | Games äger metoden. Scoutgaming speglar Pythonkedjan, låst till taggen, och kör den bara för personer i produktionen | Två kopior som ändras var för sig glider isär. Kö, köp, jobb och skärmar är redan egen kod här |
+| 7 | Vem som äger riggen, rörelserna och personbygget | Scoutgaming äger riggen och rörelserna sedan `scoutgaming-2` (ägarens beslut). Games äger metoden att bygga en person: Pythonkedjan förblir speglad här, låst till taggen, och körs bara för personer i produktionen | Det som ändras här ska också ägas här. Pythonkedjan har en enda ägare, för två kopior som ändras var för sig glider isär. Kö, köp, jobb och skärmar är redan egen kod här |
 | 8 | Standarddockans källfil | Sparas i det privata lagret från början, med version 1 | En låst dockversion kan inte få en källa i efterhand. Utan källa kan molnet aldrig baka om henne |
-| 9 | Riggen och listan | En PR, med ett prov som binder dem | Annars hänger samma ursprung på att två PR:er mergas i rätt ordning |
+| 9 | Riggen och listan | En PR, med ett prov som binder dem. Gällde till och med `scoutgaming-2` | Annars hänger samma ursprung på att två PR:er mergas i rätt ordning |
 | 10 | Kortvändningens variant | Väntar på `scoutgaming-2`. Fälten den behöver går in i formatet nu | Games har anmält ett fel i den levererade varianten och gör en ny. Originalet är standard |
 
 Det här följer av valen:

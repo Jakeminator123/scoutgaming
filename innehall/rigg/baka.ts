@@ -54,7 +54,7 @@ export type Bakare = {
   mat(fore: Rorelse, efter: Rorelse): Utfall[];
 };
 
-/** Höj siffran när samma rörelse och docka ger en annan fil. Första delen är den commit i games som figurmodellen kommer ur. */
+/** Höj siffran när samma rörelse och docka ger en annan fil, och lägg versionen sist i prov/kodversioner.ts. Första delen är riggens ursprung. */
 const KODVERSION = `${KVITTO.fran}-3`;
 const delat = (delar: number): readonly number[] => Array.from({ length: delar - 1 }, (_, i) => (i + 1) / delar);
 /**

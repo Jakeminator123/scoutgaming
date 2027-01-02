@@ -1,5 +1,4 @@
 // Hur mycket halsen rätar upp sig när bålen fälls framåt.
-// Speglad ur games (rorelser/rigg/nacke.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils} from "three";
 

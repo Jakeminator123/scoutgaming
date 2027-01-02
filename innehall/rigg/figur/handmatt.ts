@@ -1,5 +1,4 @@
 // Handens avstånd till kortet i skons mynning, och hur fingrarna styrs dit.
-// Speglad ur games (rorelser/rigg/handmatt.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils, Vector3, type SkinnedMesh} from "three";
 import {hand,handpunkter,fingertoppar,fingerkedjor} from './hand.ts';

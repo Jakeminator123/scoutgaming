@@ -1,5 +1,4 @@
 // Håller isär händerna när korten samlas in.
-// Speglad ur games (rorelser/rigg/insamling.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {Line3,MathUtils,Object3D,Quaternion,Vector3} from "three";
 import type {FigurePose} from './figure-model.ts';

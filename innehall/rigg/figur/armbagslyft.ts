@@ -1,5 +1,4 @@
 // Lyfter vänster armbåge vid skon, och räknar ut fotstödet.
-// Speglad ur games (rorelser/rigg/armbagslyft.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {BORDSKALIBRERING_CM, REFERENSHOJD_CM} from './hojd.ts';
 import {MathUtils,Vector3} from "three";

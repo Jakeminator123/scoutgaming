@@ -1,5 +1,4 @@
 // Fingertoppens mitt och radie, mätta på huden.
-// Speglad ur games (rorelser/rigg/dockan/kropp/fingertopp.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {add, dot, length, mul, sub, unit, type Vec3} from './bordet.ts';
 

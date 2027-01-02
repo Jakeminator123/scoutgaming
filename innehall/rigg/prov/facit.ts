@@ -1,4 +1,4 @@
-// Var provdockans leder hamnar med games egen kod, i meter. Skriven av gor-facit.ts. Ändra aldrig för hand.
+// Var provdockans leder hamnar, i meter. Skriven av gor-facit.ts. Ändra aldrig för hand.
 import type { Facit } from './gor-facit.ts';
 
 export const FACIT: Facit = {
