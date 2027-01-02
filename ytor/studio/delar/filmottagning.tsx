@@ -155,13 +155,15 @@ export function Filmottagning({ slag, rubrik, personer, person: fastPerson, sort
       />
       {/* inert medan filen skickas: då kan varken filen eller svaret bytas. */}
       <div inert={laddar} className={klassnamn('flex min-w-0 flex-col gap-5', laddar && 'opacity-60')}>
+        {/* En stor yta att släppa filen på. När filen är vald räcker en rad, så att frågan under syns. */}
         <div
           className={klassnamn(
-            'flex min-w-0 flex-col items-start gap-3 rounded-lg border border-dashed border-faltkant bg-dampad p-4 sm:p-5',
+            'flex min-w-0 border border-dashed border-faltkant transition-colors duration-200',
+            fil ? 'flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-lg p-4 sm:p-5' : 'min-h-60 flex-col items-center justify-center gap-5 rounded-xl px-5 py-9 text-center',
             over && 'border-accent bg-accent/10',
           )}
         >
-          <p className={klassnamn('max-w-full text-md text-pretty wrap-break-word', !fil && 'text-svag')}>{fil ? fil.name : ord.vad(slag, sort)}</p>
+          <p className={klassnamn('max-w-full min-w-0 text-md wrap-anywhere', fil ? 'text-pretty' : 'text-balance text-svag')}>{fil ? fil.name : ord.vad(slag, sort)}</p>
           <Knapp onClick={() => valjare.current?.click()}>{fil ? ord.valjAnnan : ord.valj}</Knapp>
         </div>
         {/* Finns från början, så att skärmläsaren läser svaret när det kommer. */}

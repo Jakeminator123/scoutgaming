@@ -8,7 +8,7 @@ import { skapaUtloggning, type Utloggningslage } from './utloggning.ts';
 const BESKED =
   'absolute top-full right-0 z-10 mt-3 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-fel/50 bg-upphojd p-4 text-base text-pretty text-fel';
 
-/** Knappen Logga ut. stor är för en sida med bara ett besked, där knappen står i innehållet och inte i sidhuvudet. */
+/** Logga ut, som ett ord i menyn. stor är för en sida med bara ett besked, där knappen står i innehållet och inte i sidhuvudet. */
 export function Utloggning({ stor = false }: { stor?: boolean }) {
   const [lage, setLage] = useState<Utloggningslage>('redo');
   // En hel sidladdning, så att inget av det inloggade ligger kvar i minnet.
@@ -25,7 +25,13 @@ export function Utloggning({ stor = false }: { stor?: boolean }) {
 
   return (
     <div className="relative">
-      <Knapp storlek={stor ? 'stor' : 'mellan'} rund={stor} laddar={lage === 'arbetar'} onClick={() => void loggaUt()}>
+      <Knapp
+        slag={stor ? 'sekundar' : 'tyst'}
+        storlek={stor ? 'stor' : 'mellan'}
+        laddar={lage === 'arbetar'}
+        onClick={() => void loggaUt()}
+        className={stor ? undefined : 'px-3.5 text-skrift/80 max-lg:w-full max-lg:justify-start'}
+      >
         {studio.loggaUt}
       </Knapp>
       {lage === 'fel' ? (

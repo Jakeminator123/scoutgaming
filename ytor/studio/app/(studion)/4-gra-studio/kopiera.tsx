@@ -14,8 +14,10 @@ export function Kopiera({ val }: { val: Scenval }) {
   const gallande = svar?.lank.endsWith(skrivValen(val)) ? svar : null;
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Knapp onClick={() => void kopiera()}>{ord.kopiera}</Knapp>
+      <div className="-ml-5 flex flex-wrap items-center gap-x-1 gap-y-2">
+        <Knapp slag="tyst" onClick={() => void kopiera()}>
+          {ord.kopiera}
+        </Knapp>
         <output className={gallande?.falt ? 'text-base text-fel' : 'text-base text-godkant'}>{gallande?.besked}</output>
       </div>
       {gallande?.falt ? <Falt etikett={ord.kopieraSjalv} readOnly value={gallande.falt} onFocus={(handelse) => handelse.target.select()} /> : null}

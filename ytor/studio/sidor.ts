@@ -42,5 +42,22 @@ export const SIDOR: readonly Sidrad[] = [
   rad('/bibliotek/dealrar', { bilder: true }),
 ];
 
+const raden = (vag: Studiovag): Sidrad => SIDOR.find((ett) => ett.vag === vag)!;
+
+/**
+ * Går det att byta sida utan att ladda om? Då är säkerhetsregeln kvar från sidan man kommer ifrån, så den måste räcka till den nya.
+ * Ett steg med 3D laddas alltid helt, så att det förra stegets 3D släpps. Det gör också sidan man redan står på: då börjar den om.
+ */
+export function mjukt(fran: Studiovag, till: Studiovag): boolean {
+  const [har, dit] = [raden(fran), raden(till)];
+  return fran !== till && !dit.tredimension && (!dit.bilder || har.bilder || har.tredimension);
+}
+
+/** Åt vilket håll sidan glider: framåt genom listan, och bakåt när man går tillbaka. */
+export const hallet = (fran: Studiovag, till: Studiovag): 'framat' | 'bakat' => (SIDOR.indexOf(raden(till)) < SIDOR.indexOf(raden(fran)) ? 'bakat' : 'framat');
+
+/** Är det en av studions sidor? Adressen kommer från webbläsaren. */
+export const arSida = (vag: string | null): vag is Studiovag => SIDOR.some((ett) => ett.vag === vag);
+
 /** Webbens sida för nytt lösenord. Studion har den inte och skickar inga mejl, men grund/konton kräver raden. */
 export const LANKRAD = { vag: '/logga-in/valj-losenord', sok: ['t'] } as const;

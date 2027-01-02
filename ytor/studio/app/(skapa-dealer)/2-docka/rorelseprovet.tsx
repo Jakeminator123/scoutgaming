@@ -18,7 +18,7 @@ type Val = {
 
 /**
  * Dockan vilar, ger ett kort och går hem, i tre närbilder. `under` ritas under varje närbild. `syns`: dockan har visats i provet.
- * Tre rutor i bredd kräver 62rem. Provet sparar inget och frågar aldrig servern om något annat än filerna.
+ * Ansiktet är stort, och de andra två ligger bredvid varandra under det när de ryms. Provet sparar inget och frågar aldrig servern om något annat än filerna.
  */
 export function Rorelseprovet(val: Val): ReactNode {
   // En annan docka eller andra rörelser är ett nytt prov. Samma igen, när sidan har lästs om, stör inte det som spelas.
@@ -71,11 +71,11 @@ function Provet({ docka, rorelser, bordet, under }: Val): ReactNode {
   return (
     <div className="@container min-w-0">
       {bordsfil === null ? (
-        <div className="rounded-xl border border-linje bg-yta">
+        <div className="rounded-lg bg-dampad">
           <Tomt rubrik={bordsord.ingetBord}>{bordsord.ingetBordRad}</Tomt>
         </div>
       ) : lage.slag === 'fel' ? (
-        <div className="rounded-xl border border-linje bg-yta">
+        <div className="rounded-lg bg-dampad">
           <Fel rubrik={lage.mening} atgard={<Knapp onClick={borjaOm}>{ord.igen}</Knapp>} />
         </div>
       ) : (
@@ -104,16 +104,16 @@ function Provet({ docka, rorelser, bordet, under }: Val): ReactNode {
         >
           {ord.bilden}
         </canvas>
-        <div className="grid gap-x-4 gap-y-8 @min-[62rem]:grid-cols-3">
+        <div className="grid gap-x-5 gap-y-9 @min-[36rem]:grid-cols-2">
           {DOCKDELAR.map((del) => (
-            <div key={del} className="min-w-0">
-              <h3 className="text-md font-medium">{ord.delar[del]}</h3>
+            <div key={del} className="min-w-0 @min-[36rem]:first:col-span-2">
+              <h3 className="text-xl">{ord.delar[del]}</h3>
               <div
                 ref={(ruta) => {
                   rutorna.current[del] = ruta;
                 }}
                 hidden={gickInte}
-                className={`mt-2 aspect-4/3 border border-linje ${framme ? '' : 'bg-yta'}`}
+                className={`mt-3 aspect-4/3 border border-linje ${framme ? '' : 'bg-yta'}`}
               />
               <div className="mt-3 min-w-0">{under(del, syns)}</div>
             </div>

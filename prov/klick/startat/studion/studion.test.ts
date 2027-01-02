@@ -4,6 +4,7 @@
 // prov/klick/LAS-MIG.md. Chefen och bolaget står i start.test.ts och spelaren i spelaren.test.ts, i ../sidan. Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Page } from 'playwright-core';
 import { oppnaWebben } from '../../start.ts';
 import { STUDION } from '../../startprogram/matris.ts';
 import { laggInProvklipp } from '../../startprogram/provklipp.ts';
@@ -34,6 +35,12 @@ test('studions svar har en enda säkerhetsregel, sparas aldrig, och en adress so
 });
 
 const STEGEN = ['1-input', '2-docka', '3-rorelser', '4-gra-studio', '5-lagg-ut'] as const;
+
+/** På en telefon ligger menyn, namnet och Logga ut bakom en knapp. */
+async function oppnaMenyn(sida: Page): Promise<void> {
+  if (await sida.getByRole('button', { name: 'Logga ut' }).isVisible()) return;
+  await sida.getByRole('banner').getByRole('button', { name: 'Meny' }).click();
+}
 
 test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, och ut, i dator- och telefonbredd', async () => {
   for (const [width, height] of [[1280, 800], [390, 844]] as const) {
@@ -80,6 +87,7 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     }
     assert.deepEqual(rubriker, ['Input', 'Docka', 'Rörelser', 'Grå studio', 'Lägg ut']);
 
+    await oppnaMenyn(sida);
     await sida.getByRole('link', { name: 'Till chefens sidor' }).filter({ visible: true }).click();
     await framme(sida, '/chef');
     assert.equal(await sidrubrik(sida), 'Översikt');
@@ -89,6 +97,7 @@ test('från rollvalet genom studions fem steg, till chefens sidor och tillbaka, 
     assert.ok(luft >= 24, `${luft} punkter mellan knappen och rubriken i bredden ${width}`);
     await tillStudion.click();
     await framme(sida, STUDION);
+    await oppnaMenyn(sida);
     await loggaUt(sida);
     assert.deepEqual(await kaknamn(sida), []);
     assert.deepEqual(riktiga(fel), []);
@@ -115,9 +124,10 @@ test('studion ryms med dubbel textstorlek på en telefon, och knapparna syns med
       await sida.setViewportSize({ width, height: 844 });
       const bredd = await sida.evaluate<number>('document.documentElement.scrollWidth');
       assert.ok(bredd <= width, `${vag} är ${bredd} bred på en skärm som är ${width}`);
-      // Namnet får inte klämmas bort av knappen bredvid.
+      // Namnet får inte klämmas bort av knappen bredvid, och menyn ryms på skärmen.
+      await oppnaMenyn(sida);
       const namnet = await sida.getByText('Scout prov', { exact: true }).filter({ visible: true }).boundingBox();
-      assert.ok(namnet && namnet.width > 100, `${vag}: namnet är ${namnet?.width ?? 0} brett`);
+      assert.ok(namnet && namnet.width > 100 && namnet.x >= 0, `${vag}: namnet är ${namnet?.width ?? 0} brett och börjar på ${namnet?.x}`);
     }
   }
   assert.deepEqual(riktiga(fel), []);

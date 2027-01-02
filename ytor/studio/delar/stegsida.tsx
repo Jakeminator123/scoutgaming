@@ -1,8 +1,9 @@
 import type { AktorFor } from '@scout/grund-konton';
-import { Kort, Lankknapp, Sida } from '@scout/visning-utseende';
+import { Kort, Lankknapp } from '@scout/visning-utseende';
 import type { ReactNode } from 'react';
 import { STEG, type Stegid } from '../steg.ts';
 import { studio } from '../texter/studio.ts';
+import { Arbetssida, Exempel, Storyta } from './arbetssida.tsx';
 import { Skal } from './skal.tsx';
 import { Stegnav } from './stegnav.tsx';
 
@@ -23,17 +24,14 @@ type Val = {
  */
 export function Stegsida({ id, aktor, bild, ikoner = [], children }: Val) {
   const text = studio.steg[id];
+  const nr = STEG.findIndex((ett) => ett.id === id) + 1;
   return (
-    <Skal aktor={aktor} aktuellt={STEG.findIndex((ett) => ett.id === id) + 1}>
-      <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
-          <div className="flex min-w-0 flex-col gap-6">
-            {bild ? (
-              <figure>
-                <div className="overflow-hidden rounded-xl border border-linje [&>svg]:block [&>svg]:h-auto [&>svg]:w-full">{bild}</div>
-                <figcaption className="mt-2 text-sm text-svag">{studio.bildtext}</figcaption>
-              </figure>
-            ) : null}
+    <Skal aktor={aktor} aktuellt={nr}>
+      <Arbetssida steg={nr} rubrik={text.namn} ingress={text.ingress}>
+        <Storyta
+          yta={
+            <div className="flex min-w-0 flex-col gap-8">
+              {bild ? <Exempel bildtext={studio.bildtext}>{bild}</Exempel> : null}
             {/* Utan ram och fyllning: Listrad ser ut som raderna på första sidan, som går att trycka på. */}
             <ul className="divide-y divide-linje">
               {text.delar.map(({ namn, rad, tips }, nr) => (
@@ -56,8 +54,10 @@ export function Stegsida({ id, aktor, bild, ikoner = [], children }: Val) {
                 </li>
               ))}
             </ul>
-          </div>
-          <Kort className="self-start">
+            </div>
+          }
+        >
+          <Kort>
             {(['gor', 'lamnar', 'ut'] as const).map((del) => (
               <section key={del} className="mb-5">
                 <h2 className="text-lg">{studio[del]}</h2>
@@ -72,10 +72,10 @@ export function Stegsida({ id, aktor, bild, ikoner = [], children }: Val) {
               </Lankknapp>
             </div>
           </Kort>
-        </div>
+        </Storyta>
         {children}
         <Stegnav id={id} />
-      </Sida>
+      </Arbetssida>
     </Skal>
   );
 }

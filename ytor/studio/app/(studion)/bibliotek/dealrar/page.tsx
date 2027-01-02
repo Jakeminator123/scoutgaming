@@ -1,7 +1,9 @@
 import type { Dealerslag } from '@scout/innehall-dockor/format';
-import { Bildkort, Listrad, Sektion, Sida, Tomt, type Ton } from '@scout/visning-utseende';
+import { Bildkort, Listrad, Sektion, Tomt, type Ton } from '@scout/visning-utseende';
 import { Skanna } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
+import { Arbetssida } from '../../../../delar/arbetssida.tsx';
+import { BILDNAT } from '../../../../delar/bildnat.ts';
 import { Dockbild } from '../../../../delar/dockbild.tsx';
 import { Scenbild } from '../../../../delar/scenbild.tsx';
 import { Skal } from '../../../../delar/skal.tsx';
@@ -21,7 +23,7 @@ export default skyddadSida<Dealerunderlag>('/bibliotek/dealrar', ({ aktor, data 
   const undan = korten.filter(({ lage }) => lage === 'ur-listan');
   return (
     <Skal aktor={aktor} aktuellt="dealrar">
-      <Sida rubrik={ord.rubrik} ingress={ord.ingress} className="gap-8 py-6 sm:py-10">
+      <Arbetssida rubrik={ord.rubrik} ingress={ord.ingress}>
         <Beskedet korten={`${framme.length} ${undan.length} ${raderas.length}`}>
           {korten.length === 0 ? <Tomt rubrik={ord.tomt} ikon={<Skanna aria-hidden />} /> : null}
           {framme.length === 0 ? null : (
@@ -45,7 +47,7 @@ export default skyddadSida<Dealerunderlag>('/bibliotek/dealrar', ({ aktor, data 
             </Sektion>
           )}
         </Beskedet>
-      </Sida>
+      </Arbetssida>
     </Skal>
   );
 }, lasDealrarna);
@@ -54,7 +56,7 @@ const TON: Readonly<Record<Dealerkort['lage'], Ton>> = { utkast: 'neutral', klar
 
 function Korten({ namn: listan, korten, farRadera }: { namn: string; korten: readonly Dealerkort[]; farRadera: boolean }) {
   return (
-    <ul aria-label={listan} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul aria-label={listan} className={BILDNAT}>
       {korten.map(({ id, namn, slag, lage, rad, bild, fragarForst, enda, hinder, utkast }) => (
         // Texten överst och knapparna nederst, så att korten i samma rad linjerar.
         <li key={id} className="min-w-0 [&>article>div]:content-between">

@@ -94,14 +94,15 @@ export function Kartan({ rutor, utanRuta, skrivna, spelas, medSpar, dealerId, fl
   const tomt = iStadiet.length > 0 ? ingetSaknas : urval.bara === 'kravs' ? ord.kravsInte : ord.tomt;
   return (
     <>
-      <Rundan rutor={rutor} urval={urval} valt={stadium} onByt={setStadium} />
-      <Filtren urval={urval} nivaer={nivaer(rutor)} baraSaknas={baraSaknas} onUrval={setUrval} onBaraSaknas={(bara) => {
-        setBaraSaknas(bara);
-        setRord(null);
-      }} />
+      <Rundan rutor={rutor} urval={urval} valt={stadium} onByt={setStadium}>
+        <Filtren urval={urval} nivaer={nivaer(rutor)} baraSaknas={baraSaknas} onUrval={setUrval} onBaraSaknas={(bara) => {
+          setBaraSaknas(bara);
+          setRord(null);
+        }} />
+      </Rundan>
       {/* Klippkortet blir bredare medan Justera är öppet, så att det går att sikta. */}
       <Flyttyta flyttar={flyttar} rutor={rutor} synliga={[...rutorna(nat), ...resten].map(({ id }) => id)} onFlyttat={(klipp) => setFoljer({ klipp, ruta: rutanMed(klipp)?.id ?? null })}>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10 lg:has-data-justera:grid-cols-[minmax(0,1fr)_34rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_23rem] xl:grid-cols-[minmax(0,1fr)_26rem] lg:has-data-justera:grid-cols-[minmax(0,1fr)_34rem]">
         <div ref={kartan} className="min-w-0">
           <Sektion rubrik={namn} atgarder={<Forklaring />}>
             <div className="flex flex-col gap-6">

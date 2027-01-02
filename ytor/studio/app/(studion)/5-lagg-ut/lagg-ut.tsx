@@ -5,6 +5,7 @@ import { Fel, Knapp, Lankknapp, Vantar } from '@scout/visning-utseende';
 import { Bock, Varningsikon } from '@scout/visning-utseende/ikoner';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { Storyta } from '../../../delar/arbetssida.tsx';
 import { Utkastbild } from '../../../delar/utkastbild.tsx';
 import { lasPekaren, scenlank, type Scenpekare } from '../../../scenadress.ts';
 import type { Bolagsrad, Forkontrollsvar, Kvittosvar } from '../../../scenrutter.ts';
@@ -30,7 +31,6 @@ type Vy =
   | { lage: 'klar'; scen: Sparadscen; kvitto: Kvittosvar; iLobbyn: boolean }
   | { lage: 'fel'; fel: Felet<Kollutfall> };
 
-const SPALTER = 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10';
 const STEG_4 = studioadress('/4-gra-studio');
 const DINA_SCENER = studioadress('/bibliotek/scener');
 
@@ -76,18 +76,19 @@ export function LaggUt({ utbud, filer, bildGarAttSpara, exempel }: { utbud: Utbu
   if (vy.lage === 'okand' || vy.lage === 'ingen') {
     return (
       // Bilden tar sin plats på en gång, men syns först när det är säkert att ingen scen är vald.
-      <div className={`${SPALTER} ${vy.lage === 'okand' ? 'opacity-0' : ''}`}>
-        {exempel}
-        <div className="flex min-w-0 flex-col items-start gap-4">
-          <h2 className="text-2xl">{ord.ingen.rubrik}</h2>
-          <p className="text-md text-pretty text-svag">{ord.ingen.rad}</p>
-          <div className="flex flex-wrap gap-3">
-            <Lankknapp href={STEG_4} slag="primar">
-              {ord.ingen.sattIhop}
-            </Lankknapp>
-            <Lankknapp href={DINA_SCENER}>{spara.dinaScener}</Lankknapp>
+      <div className={vy.lage === 'okand' ? 'opacity-0' : undefined}>
+        <Storyta yta={exempel}>
+          <div className="flex min-w-0 flex-col items-start gap-4">
+            <h2 className="text-2xl">{ord.ingen.rubrik}</h2>
+            <p className="text-md text-pretty text-svag">{ord.ingen.rad}</p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <Lankknapp href={STEG_4} slag="primar" storlek="stor">
+                {ord.ingen.sattIhop}
+              </Lankknapp>
+              <Lankknapp href={DINA_SCENER} storlek="stor">{spara.dinaScener}</Lankknapp>
+            </div>
           </div>
-        </div>
+        </Storyta>
       </div>
     );
   }
@@ -123,22 +124,25 @@ export function LaggUt({ utbud, filer, bildGarAttSpara, exempel }: { utbud: Utbu
   }
   const scen = vy.lage === 'val' ? vy.svar.scen : vy.scen;
   return (
-    <div className={SPALTER}>
-      <Scenkortet
-        scen={scen}
-        utbud={utbud}
-        filer={filer}
-        vidLage={setScenlage}
-        utlagd={vy.lage === 'klar'}
-        fokus={vy.lage === 'val' && omgang > 0}
-        tillSteg4={tillSteg4(scen)}
-      />
+    <Storyta
+      yta={
+        <Scenkortet
+          scen={scen}
+          utbud={utbud}
+          filer={filer}
+          vidLage={setScenlage}
+          utlagd={vy.lage === 'klar'}
+          fokus={vy.lage === 'val' && omgang > 0}
+          tillSteg4={tillSteg4(scen)}
+        />
+      }
+    >
       {vy.lage === 'klar' ? (
         <Kvitto kvitto={vy.kvitto} iLobbyn={vy.iLobbyn} onFler={igen} />
       ) : (
         <Valen svar={vy.svar} scenlage={scenlage} bildGarAttSpara={bildGarAttSpara} onVy={setVy} />
       )}
-    </div>
+    </Storyta>
   );
 }
 
@@ -153,17 +157,21 @@ function Scenkortet(
     if (fokus) rubrik.current?.focus();
   }, [fokus]);
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-linje bg-yta">
-      {utkast ? <Scenyta utkast={utkast} utbud={utbud} filer={filer} vidLage={vidLage} /> : null}
-      <div className="flex flex-col items-start p-4 sm:p-5">
-        <p className="text-sm text-svag">{ord.scen}</p>
-        <h2 ref={rubrik} tabIndex={-1} className="max-w-full text-2xl wrap-anywhere">
-          {namn}
-        </h2>
-        {utlagd ? null : <p className="mt-2 text-base text-pretty text-svag">{ord.sparat}</p>}
-        <Lankknapp href={tillSteg4} slag="tyst" className="mt-2 -ml-4">
-          {ord.andra}
-        </Lankknapp>
+    <div className="min-w-0">
+      {utkast ? (
+        <div className="overflow-hidden rounded-lg">
+          <Scenyta utkast={utkast} utbud={utbud} filer={filer} vidLage={vidLage} />
+        </div>
+      ) : null}
+      <div className={`flex flex-wrap items-start justify-between gap-x-8 gap-y-3 ${utkast ? 'mt-5' : ''}`}>
+        <div className="min-w-0">
+          <p className="sr-only">{ord.scen}</p>
+          <h2 ref={rubrik} tabIndex={-1} className="max-w-full text-2xl wrap-anywhere">
+            {namn}
+          </h2>
+          {utlagd ? null : <p className="mt-1.5 text-md text-pretty text-svag">{ord.sparat}</p>}
+        </div>
+        <Lankknapp href={tillSteg4}>{ord.andra}</Lankknapp>
       </div>
     </div>
   );
@@ -229,8 +237,8 @@ function Valen(
   return (
     <div className="flex min-w-0 flex-col gap-8">
       <fieldset disabled={skickar} className="min-w-0">
-        <legend className="mb-3 text-xl font-rubrik font-medium">{ord.bolag}</legend>
-        <div className="flex flex-col gap-2">
+        <legend className="mb-4 font-rubrik text-2xl leading-tight font-medium">{ord.bolag}</legend>
+        <div className="border-t border-linje">
           {svar.bolag.toSorted((a, b) => Number(b.scout) - Number(a.scout)).map((bolag) => (
             <Bolaget
               key={bolag.id}
@@ -249,8 +257,8 @@ function Valen(
       ) : (
         <Foljder svar={svar} valda={svar.bolag.filter((bolag) => valda.includes(bolag.id))} />
       )}
-      <div className="flex flex-col gap-3 sm:items-start">
-        <Knapp slag="primar" storlek="stor" className="max-sm:w-full" laddar={skickar} disabled={hinder !== null} aria-describedby={id} onClick={() => void laggUt()}>
+      <div className="flex flex-col gap-3">
+        <Knapp slag="primar" storlek="stor" className="w-full" laddar={skickar} disabled={hinder !== null} aria-describedby={id} onClick={() => void laggUt()}>
           {ord.knapp}
         </Knapp>
         {/* Finns från början, så att skärmläsaren läser det som kommer. */}
@@ -273,30 +281,27 @@ function Valen(
 function Bolaget({ bolag: { namn, scout, lage }, vald, onByt }: { bolag: Bolagsrad; vald: boolean; onByt: (vald: boolean) => void }) {
   if (lage !== 'valbart') {
     return (
-      <div className="px-4 py-2 wrap-anywhere">
-        <p className="text-md font-medium">{namn}</p>
-        <p className="text-sm text-svag">{lage === 'avstangt' ? ord.avstangt : scout ? ord.harScout : ord.har}</p>
+      <div className="flex min-h-16 flex-col justify-center border-b border-linje py-3 wrap-anywhere">
+        <p className="text-md font-medium text-svag">{namn}</p>
+        <p className="mt-0.5 text-base text-svag">{lage === 'avstangt' ? ord.avstangt : scout ? ord.harScout : ord.har}</p>
       </div>
     );
   }
   return (
-    <label className="relative flex min-h-14 cursor-pointer items-center gap-4 rounded-lg bg-dampad px-4 py-3">
+    <label className="group relative flex min-h-16 cursor-pointer items-center gap-4 border-b border-linje py-3">
       <span
         aria-hidden
-        className={`grid size-6 shrink-0 place-items-center rounded-sm border-2 [&_svg]:size-4 ${vald ? 'border-accent bg-accent text-pa-accent' : 'border-faltkant'}`}
+        className={`grid size-6 shrink-0 place-items-center rounded-sm border-2 transition-colors duration-200 [&_svg]:size-4 ${vald ? 'border-accent bg-accent text-pa-accent' : 'border-faltkant group-hover:border-skrift'}`}
       >
         {vald ? <Bock strokeWidth={3} /> : null}
       </span>
-      <span className="min-w-0 text-md font-medium wrap-anywhere">{namn}</span>
-      {/* Över hela raden, som i Bildval: bär ramen, fokus och tryckytan. */}
+      <span className="min-w-0 text-lg font-medium wrap-anywhere">{namn}</span>
+      {/* Ligger osynlig över hela raden, och bär fokus och tryckytan. */}
       <input
         type="checkbox"
         checked={vald}
         onChange={({ target }) => onByt(target.checked)}
-        className={
-          'absolute inset-0 size-full cursor-pointer appearance-none rounded-lg border border-faltkant transition-colors duration-150 ' +
-          'not-checked:hover:border-skrift checked:border-accent disabled:cursor-progress'
-        }
+        className="absolute inset-0 size-full cursor-pointer appearance-none rounded-sm disabled:cursor-progress"
       />
     </label>
   );

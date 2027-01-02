@@ -2,7 +2,7 @@
 
 import type { Personkort as Person } from '@scout/innehall-personer/format';
 import { SAMTYCKESTEXT } from '@scout/innehall-personer/samtyckestext';
-import { Dialog, Knapp, Kort, Marke } from '@scout/visning-utseende';
+import { Dialog, Knapp, Marke } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ import { arUtkast, beteckning, kortvisning } from './personlage.ts';
 import { Radering } from './radera.tsx';
 
 /**
- * Ett kort per person, i ett enda läge. jobb är det senaste försöket att radera personen, och dealrar de som går att knyta.
+ * En rad per person, i ett enda läge. jobb är det senaste försöket att radera personen, och dealrar de som går att knyta.
  * levande är falskt tills sidans kod är igång, och då är knapparna låsta. onAndrat läser om listan när något är sparat.
  */
 export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
@@ -53,10 +53,10 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
   const gemensamt = { person: person.id, beskrivs, levande, onOppna: () => setSparat(null) };
 
   return (
-    <Kort className="flex h-full flex-col gap-4">
+    <article className="flex min-w-0 flex-col gap-4 border-b border-linje py-6">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0">
-          <h3 id={`${id}-namn`} className="text-lg wrap-anywhere">
+          <h3 id={`${id}-namn`} className="text-2xl wrap-anywhere">
             {person.namn ?? ord.utanNamn}
           </h3>
           {lage === 'raderad' ? null : (
@@ -72,7 +72,7 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
         {nytt ?? rad}
       </output>
       {last === null && !knytDealer ? null : (
-        <div className="mt-auto flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
             {lasTexten ? <Lastext {...gemensamt} onLamnat={sparade(arUtkast ? ord.texten.sparatUtkast : ord.texten.sparat)} /> : null}
             {lamnaBevis ? <Bevis {...gemensamt} onLamnat={sparade(ord.bevis.sparat)} /> : null}
@@ -107,7 +107,7 @@ export function Personkort({ person, jobb, dealrar, levande, onAndrat }: {
           onAndrat={onAndrat}
         />
       )}
-    </Kort>
+    </article>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { Personkort } from '@scout/innehall-personer/format';
-import { Marke, Sektion } from '@scout/visning-utseende';
+import { Sektion } from '@scout/visning-utseende';
 import { Bilder, Film } from '@scout/visning-utseende/ikoner';
 import type { ComponentType, ReactNode } from 'react';
 import { nyDealer as ord } from '../../../texter/personer.ts';
@@ -40,26 +40,22 @@ const IKON: Readonly<Record<Satt['id'], ReactNode>> = {
   bilder: <Bilder aria-hidden />, 'fardig-figur': <Figur />, 'fardig-docka': <Figur leder />, filmdealer: <Film aria-hidden />,
 };
 
-/** Listan över sätten. Raderna har ingen ram, för en rad med ram ser ut att gå att trycka på. */
+/** Det som går att använda står först. Ordningen i `SATTEN` följer leveranserna. */
+const I_ORDNING = SATTEN.toSorted((ett, annat) => Number(ett.Ruta === null) - Number(annat.Ruta === null));
+
+/** Listan över sätten, med knappen i radens andra ände. Det som inte finns än är tystare. */
 export function NyDealer({ personer }: { personer: readonly Personkort[] }) {
   return (
     <Sektion rubrik={ord.rubrik} rad={ord.rad}>
-      <ul aria-label={ord.rubrik} className="divide-y divide-linje">
-        {SATTEN.map(({ id, Ruta }) => (
-          <li key={id} className="py-4 first:pt-0 last:pb-0">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="shrink-0 text-svag [&_svg]:size-5">{IKON[id]}</span>
-              <div className="min-w-0 flex-1 basis-40 wrap-break-word">
-                <h3 className="text-md font-medium">{ord.satt[id].namn}</h3>
-                <p className="mt-0.5 text-base text-svag">{ord.satt[id].rad}</p>
-              </div>
-              {Ruta ? null : <Marke>{ord.kommer}</Marke>}
+      <ul aria-label={ord.rubrik} className="border-t border-linje">
+        {I_ORDNING.map(({ id, Ruta }) => (
+          <li key={id} className="@container flex min-w-0 flex-wrap items-center gap-x-5 gap-y-4 border-b border-linje py-6">
+            <span className="shrink-0 self-start pt-1 text-svag [&_svg]:size-6">{IKON[id]}</span>
+            <div className="min-w-0 flex-1 basis-48 wrap-break-word">
+              <h3 className={`text-2xl ${Ruta ? '' : 'text-skrift/60'}`}>{ord.satt[id].namn}</h3>
+              <p className="mt-1.5 text-md text-pretty text-svag">{ord.satt[id].rad}</p>
             </div>
-            {Ruta ? (
-              <div className="mt-4">
-                <Ruta personer={personer} />
-              </div>
-            ) : null}
+            {Ruta ? <div className="max-sm:basis-full max-sm:@min-[16rem]:pl-11"><Ruta personer={personer} /></div> : <span className="text-md text-svag">{ord.kommer}</span>}
           </li>
         ))}
       </ul>

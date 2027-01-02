@@ -102,12 +102,13 @@ const dagnummer = (tid: Date): number => Date.parse(DAG.format(tid)) / 86_400_00
 export const studio = {
   titel: 'Studion',
   tillChefen: 'Till chefens sidor',
+  tillForsta: 'till studions första sida',
+  menyn: 'Meny',
   meny: 'Studions steg',
   rubrik: 'Från underlag till färdig scen',
   avdelningar,
-  /** Stegen i en avdelning: Steg 1 och 2: Input och Docka. */
-  stegen: (stegen: readonly { id: Stegid; nr: number }[]): string =>
-    `Steg ${stegen[0]!.nr} ${stegen.length > 2 ? 'till' : 'och'} ${stegen.at(-1)!.nr}: ${lista.format(stegen.map(({ id }) => steg[id].namn))}`,
+  /** Stegen i en avdelning: Input och Docka. */
+  stegen: (stegen: readonly { id: Stegid }[]): string => lista.format(stegen.map(({ id }) => steg[id].namn)),
   /** Scenerna står i dörrens ordning, den senast sparade först. Alla hos Scout delar dem, så orden säger inte vem som sparade. */
   senaste: {
     rubrik: 'Senaste arbetet',
@@ -141,7 +142,7 @@ export const studio = {
   // Svaret kan ha tappats på vägen efter att servern loggade ut. Därför påstår texten inget.
   gickInte: 'Vi vet inte om du är utloggad. Försök igen.',
 
-  // Besked. Den andra delen av rubriken står i lime.
+  // Besked. Den andra delen av rubriken står på en egen rad.
   tillStart: 'Till startsidan',
   fel: { rubrik: ['Något', 'gick fel'], ingress: 'Försök igen. Hjälper det inte, vänta en stund.', igen: 'Försök igen' },
   saknad: { rubrik: ['Sidan', 'finns inte'], ingress: 'Adressen kan vara fel, eller så är sidan borttagen.', tillStudion: 'Till studion' },

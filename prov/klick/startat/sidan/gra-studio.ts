@@ -78,6 +78,15 @@ export async function tabbaTill(sida: Page, mal: Locator, vad: string): Promise<
   assert.fail(`${vad} går inte att nå med Tab.`);
 }
 
+/** Öppnar en av raderna med val bredvid scenen: Dealer, Bakgrund, Bord eller Sko och slask. En är öppen i taget. */
+export async function oppnaRaden(sida: Page, namn: string): Promise<void> {
+  const raden = sida.getByRole('main').getByRole('button', { name: namn, exact: true });
+  if ((await raden.getAttribute('aria-expanded')) === 'true') return;
+  await tabbaTill(sida, raden, namn);
+  await sida.keyboard.press('Enter');
+  await raden.and(sida.locator('[aria-expanded="true"]')).waitFor();
+}
+
 /** Det valda i en grupp av radioknappar, efter gruppens namn. */
 export const valdI = (sida: Page, grupp: string): Locator => sida.getByRole('group', { name: grupp }).getByRole('radio', { checked: true });
 

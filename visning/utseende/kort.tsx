@@ -32,7 +32,7 @@ export function Sektion({
     <section className={klassnamn('min-w-0', className)}>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h2 className="text-2xl">{rubrik}</h2>
+          <h2 className="text-2xl wrap-break-word">{rubrik}</h2>
           {rad ? <p className="mt-2 text-md text-pretty text-svag">{rad}</p> : null}
         </div>
         {atgarder ? <div className="flex flex-wrap items-center gap-2">{atgarder}</div> : null}

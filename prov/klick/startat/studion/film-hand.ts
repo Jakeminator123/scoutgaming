@@ -14,6 +14,7 @@ import type { Page } from 'playwright-core';
 import { laggTillPublika, PUBLIKT } from '../../startprogram/filerna.ts';
 import { medPool } from '../../startprogram/konton.ts';
 import type { Startat } from '../../startprogram/typer.ts';
+import { oppnaRaden } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 import { HANDEN, valjHanden } from './hel-hand.ts';
 import { oppnaEnkel } from './klicka-kort.ts';
@@ -85,6 +86,7 @@ export async function provaFilmhanden(sida: Page, igang: Pick<Startat, 'adress' 
   sida.on('request', (fraga) => hamtade.push(new URL(fraga.url()).pathname));
   await oppnaEnkel(sida, igang.adress);
   await snabbaSteg(sida);
+  await oppnaRaden(sida, 'Dealer');
   await sida.getByRole('radio', { name: 'Film', exact: true }).check();
   const listan = sida.getByRole('combobox', { name: 'Filmdealer' });
   const valjDealern = async (namn: string): Promise<void> => {

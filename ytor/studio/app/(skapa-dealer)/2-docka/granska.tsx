@@ -4,7 +4,8 @@ import { DOCKDELAR, type Dockdel, type Granskning } from '@scout/innehall-dockor
 import { Bekrafta, Knapp, Lankknapp, Snurra } from '@scout/visning-utseende';
 import { Bock, Klarikon } from '@scout/visning-utseende/ikoner';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from 'react';
+import { Storyta } from '../../../delar/arbetssida.tsx';
 import { Felmening } from '../../../delar/felmening.tsx';
 import type { Granskafraga } from '../../../dockrutter.ts';
 import { studioadress } from '../../../steg.ts';
@@ -23,8 +24,18 @@ type Tryckt = Dockdel | 'godkann' | 'godkann-inte';
 /**
  * Den senaste versionen av dockan: rörelseprovet med sina bockar, Godkänn dealern och Godkänn inte. Allt som står här kommer ur
  * `granskning`, som servern läste. Inget visas som sparat för att någon tryckte. `utanProv` säger varför provet saknas, när det gör det.
+ * Provet står stort, och beslutet bredvid. `stilla` är dockan innan provet finns, `over` står över bilden och `under` under beslutet.
  */
-export function Granska({ id, docka, granskning, utanProv, bordet }: { id: string; docka: string; granskning: Granskad; utanProv: string; bordet: Bordet }) {
+export function Granska({ id, docka, granskning, utanProv, bordet, over, stilla, under }: {
+  id: string;
+  docka: string;
+  granskning: Granskad;
+  utanProv: string;
+  bordet: Bordet;
+  over: ReactNode;
+  stilla: ReactNode;
+  under: ReactNode;
+}) {
   const { version, lage, nar, rorelser, bockar } = granskning;
   const router = useRouter();
   const [laserOm, lasOm] = useTransition();
@@ -71,64 +82,68 @@ export function Granska({ id, docka, granskning, utanProv, bordet }: { id: strin
   const felet = fel === null ? null : <Felmening>{ord.fel[fel]}</Felmening>;
   const vidBocken = vantar && rorelser !== null && DOCKDELAR.some((del) => del === tryckt);
 
-  return (
-    <div data-granskning={lage} className="flex min-w-0 flex-col gap-5">
-      <div className="flex min-w-0 flex-col items-start gap-2">
-        <output ref={rad} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-md font-medium text-pretty">
-          <Lagesmarke lage={lage} />
-          <span className="min-w-0">{mening}</span>
-        </output>
-        {resten === null ? null : <p className="text-base text-pretty text-svag">{resten}</p>}
-        {vantar && rorelser !== null ? <p id={sparasDirekt} className="text-base text-svag">{ord.sparasDirekt}</p> : null}
-        {vantar || nar === null ? null : <p className="text-base text-svag">{ord.svarade(new Date(nar))}</p>}
-        {vantar ? null : (
-          <Lankknapp href={studioadress(lage === 'godkand' ? '/3-rorelser' : '/1-input')} className="mt-1">
-            {lage === 'godkand' ? ord.tillRorelser : ord.tillInput}
-          </Lankknapp>
-        )}
-      </div>
-
-      {rorelser === null ? null : (
-        <Rorelseprovet
-          key={version}
-          docka={docka}
-          rorelser={rorelser}
-          bordet={bordet}
-          under={(del, syns) => (
-            <>
-              <Bocken
-                del={del}
-                satt={bockar.includes(del)}
-                syns={syns}
-                lasning={!vantar}
-                upptagen={upptagen}
-                sparar={arbetarMed(del)}
-                beskrivs={sparasDirekt}
-                onBocka={() => void tryck(del, { version, gor: 'bocka', del, filer: rorelser.map(({ fil }) => fil) })}
-              />
-              {vidBocken && tryckt === del ? felet : null}
-            </>
-          )}
-        />
+  const provet = rorelser === null ? stilla : (
+    <Rorelseprovet
+      key={version}
+      docka={docka}
+      rorelser={rorelser}
+      bordet={bordet}
+      under={(del, syns) => (
+        <>
+          <Bocken
+            del={del}
+            satt={bockar.includes(del)}
+            syns={syns}
+            lasning={!vantar}
+            upptagen={upptagen}
+            sparar={arbetarMed(del)}
+            beskrivs={sparasDirekt}
+            onBocka={() => void tryck(del, { version, gor: 'bocka', del, filer: rorelser.map(({ fil }) => fil) })}
+          />
+          {vidBocken && tryckt === del ? felet : null}
+        </>
       )}
+    />
+  );
 
-      {vantar ? (
-        <div className="flex min-w-0 flex-col items-start gap-3 border-t border-linje pt-5">
-          {rorelser === null || alla ? null : <p className="text-base text-pretty text-svag">{ord.kraver}</p>}
-          <div className="flex flex-wrap gap-2">
-            {rorelser === null ? null : (
-              <Knapp slag="primar" disabled={!alla} laddar={arbetarMed('godkann')} onClick={() => void tryck('godkann', { version, gor: 'godkann' })}>
-                {ord.godkann}
-              </Knapp>
+  return (
+    <div data-granskning={lage} className="min-w-0">
+      <Storyta yta={<>{over}{provet}</>}>
+        <div className="flex min-w-0 flex-col gap-5">
+          <div className="flex min-w-0 flex-col items-start gap-3">
+            <output ref={rad} tabIndex={-1} className="flex min-w-0 flex-col items-start gap-3 font-rubrik text-2xl leading-tight font-medium text-pretty">
+              <Lagesmarke lage={lage} />
+              <span className="min-w-0">{mening}</span>
+            </output>
+            {resten === null ? null : <p className="text-md text-pretty text-svag">{resten}</p>}
+            {vantar && rorelser !== null ? <p id={sparasDirekt} className="text-base text-svag">{ord.sparasDirekt}</p> : null}
+            {vantar || nar === null ? null : <p className="text-base text-svag">{ord.svarade(new Date(nar))}</p>}
+            {vantar ? null : (
+              <Lankknapp href={studioadress(lage === 'godkand' ? '/3-rorelser' : '/1-input')} className="mt-1">
+                {lage === 'godkand' ? ord.tillRorelser : ord.tillInput}
+              </Lankknapp>
             )}
-            <Knapp laddar={arbetarMed('godkann-inte')} onClick={() => (upptagen ? undefined : setFragar(version))}>
-              {ord.inte}
-            </Knapp>
           </div>
-          <p className="text-sm text-pretty text-svag">{ord.inteRad}</p>
+          {vantar ? (
+            <div className="flex min-w-0 flex-col items-start gap-3">
+              {rorelser === null || alla ? null : <p className="text-base text-pretty text-svag">{ord.kraver}</p>}
+              <div className="flex flex-wrap gap-2">
+                {rorelser === null ? null : (
+                  <Knapp slag="primar" storlek="stor" disabled={!alla} laddar={arbetarMed('godkann')} onClick={() => void tryck('godkann', { version, gor: 'godkann' })}>
+                    {ord.godkann}
+                  </Knapp>
+                )}
+                <Knapp storlek="stor" laddar={arbetarMed('godkann-inte')} onClick={() => (upptagen ? undefined : setFragar(version))}>
+                  {ord.inte}
+                </Knapp>
+              </div>
+              <p className="text-sm text-pretty text-svag">{ord.inteRad}</p>
+            </div>
+          ) : null}
+          {vidBocken ? null : felet}
         </div>
-      ) : null}
-      {vidBocken ? null : felet}
+        {under}
+      </Storyta>
 
       <Bekrafta
         oppen={vantar && fragar === version}

@@ -1,8 +1,10 @@
 import type { Tx } from '@scout/grund-databas';
 import { lasDockor } from '@scout/innehall-dockor/lagring';
 import { lasDealernsKartfilmer, lasFilmdealrarnasKlipp } from '@scout/innehall-filmklipp/lagring';
-import { Lankknapp, Sida } from '@scout/visning-utseende';
+import { Lankknapp } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
+import { Arbetssida } from '../../../delar/arbetssida.tsx';
+import { type Dealerlank, Dealervalet } from '../../../delar/dealervalet.tsx';
 import { Skal } from '../../../delar/skal.tsx';
 import { Stegnav } from '../../../delar/stegnav.tsx';
 import { lasFiler, lasSparen } from '../../../filer.ts';
@@ -79,52 +81,43 @@ export default skyddadSida<Underlag>('/3-rorelser', ({ aktor, data: { dealrar, s
   const egen = karta?.egen;
   // Varför en egen docka inte går att spela än, med vägen dit det går att göra något åt.
   const saknar = egen && !egen.harDocka ? bestall.utanDocka : egen && egen.fardiga === 0 ? bestall.utanRorelser : null;
+  const lankar = dealerlankarna(dealrar, scouts);
   return (
     <Skal aktor={aktor} aktuellt={3}>
-      <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
-        <div className="flex min-w-0 flex-col items-start gap-6">
-          <Lankknapp href={studioadress('/3-rorelser/tagning')}>{tagning.rubrik}</Lankknapp>
-          <Dealrarna dealrar={dealrar} scouts={scouts} vald={karta?.dealer.id ?? null} />
-          {okand ? <p className="text-md text-pretty text-varning">{ord.okandDealer}</p> : null}
-          {saknar && karta ? (
-            <div data-docka-saknar className="flex min-w-0 flex-col items-start gap-2">
-              <p className="text-md text-pretty text-varning">{saknar}</p>
-              <Lankknapp href={studioadress(`/2-docka?${new URLSearchParams({ dealer: karta.dealer.id })}`)}>{bestall.tillSteg2}</Lankknapp>
-            </div>
-          ) : null}
-        </div>
+      <Arbetssida
+        steg={3} rubrik={text.namn} ingress={text.ingress}
+        atgarder={<Lankknapp href={studioadress('/3-rorelser/tagning')} storlek="stor">{tagning.rubrik}</Lankknapp>}
+      >
+        {lankar === null && !okand && !saknar ? null : (
+          <div className="flex min-w-0 flex-col items-start gap-5">
+            {lankar === null ? null : <Dealervalet namn={ord.valjDealer} dealrar={lankar} vald={karta?.dealer.id ?? null} />}
+            {okand ? <p className="text-md text-pretty text-varning">{ord.okandDealer}</p> : null}
+            {saknar && karta ? (
+              <div data-docka-saknar className="flex min-w-0 flex-col items-start gap-3">
+                <p className="text-md text-pretty text-varning">{saknar}</p>
+                <Lankknapp href={studioadress(`/2-docka?${new URLSearchParams({ dealer: karta.dealer.id })}`)}>{bestall.tillSteg2}</Lankknapp>
+              </div>
+            ) : null}
+          </div>
+        )}
         <Dealernskarta karta={karta} iGraStudio={iGraStudio} />
         <p className="text-base text-svag">{text.byggs}</p>
         <Stegnav id="3-rorelser" />
-      </Sida>
+      </Arbetssida>
     </Skal>
   );
 }, (tx, _aktor, sok) => lasUnderlaget(tx, sok));
 
-/** Dealern väljs med en länk, så att en skickad adress visar samma karta. Finns bara Scouts docka är det inget att välja. */
-function Dealrarna({ dealrar, scouts, vald }: { dealrar: readonly Kartdealer[]; scouts: string | null; vald: string | null }) {
-  if (dealrar.filter(({ id }) => id !== scouts).length === 0) return null;
-  // Scouts docka har ingen fråga i adressen: hon är förvald, också innan hon är inlagd.
-  const andra = dealrar.filter(({ id }) => id !== scouts).map(({ id, namn }) => ({ id: id as string | null, namn, fraga: `?${new URLSearchParams({ dealer: id })}` }));
-  // Bredvid en egen docka behöver Scouts ett namn som skiljer dem åt.
-  const forvald = { id: scouts, namn: dealrar.some(({ id, slag }) => slag === 'docka' && id !== scouts) ? bestall.scoutsDocka : graStudio.dealrar.docka, fraga: '' };
-  return (
-    <nav aria-label={ord.valjDealer}>
-      <ul className="flex flex-wrap gap-2">
-        {[forvald, ...andra].map(({ id, namn, fraga }) => (
-          <li key={id ?? ''} className="min-w-0 max-w-full">
-            <Lankknapp
-              href={`${studioadress('/3-rorelser')}${fraga}`}
-              aria-current={id === vald ? 'page' : undefined}
-              className="aria-[current=page]:border-accent aria-[current=page]:bg-accent/10 aria-[current=page]:text-accent"
-            >
-              <span className="min-w-0 wrap-break-word">{namn}</span>
-            </Lankknapp>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
+/** Dealrarna att välja bland. Null när bara Scouts docka finns: då är det inget att välja. */
+function dealerlankarna(dealrar: readonly Kartdealer[], scouts: string | null): readonly Dealerlank[] | null {
+  const andra = dealrar.filter(({ id }) => id !== scouts);
+  if (andra.length === 0) return null;
+  const har = studioadress('/3-rorelser');
+  return [
+    // Scouts docka har ingen fråga i adressen: hon är förvald, också innan hon är inlagd. Bredvid en egen docka behöver hon ett namn som skiljer dem åt.
+    { id: scouts, namn: andra.some(({ slag }) => slag === 'docka') ? bestall.scoutsDocka : graStudio.dealrar.docka, href: har },
+    ...andra.map(({ id, namn }) => ({ id, namn, href: `${har}?${new URLSearchParams({ dealer: id })}` })),
+  ];
 }
 
 /** Kartan, och runt den det som en filmdealers klipp spelas med. */

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
-import { GRA_STUDION, vantaPaScenen } from '../sidan/gra-studio.ts';
+import { GRA_STUDION, oppnaRaden, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 import { provaBestallPaKartan } from './bestall-pa-kartan.ts';
 import { provaEgenDocka } from './egen-docka.ts';
@@ -26,6 +26,7 @@ test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag 
   await sida.goto(`${adress}${GRA_STUDION}`);
   await vantaPaScenen(sida, FASTA[0].id);
   const rutan = sida.getByRole('heading', { name: 'Prova egna filmklipp' });
+  await oppnaRaden(sida, 'Dealer');
   assert.equal(await rutan.count(), 0);
   await sida.getByRole('radio', { name: 'Film', exact: true }).check();
   await rutan.waitFor();

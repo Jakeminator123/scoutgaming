@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from 'playwright-core';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { STUDION } from '../../startprogram/matris.ts';
-import { GRA_STUDION, tabbaTill, valdI, valen } from '../sidan/gra-studio.ts';
+import { GRA_STUDION, oppnaRaden, tabbaTill, valdI, valen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 
 const NAMN = 'Provscen A';
@@ -35,6 +35,7 @@ function steg4(sida: Page) {
     },
     /** Bordet intill i listan, med piltangenten. */
     bytBord: async (till: string, pil = 'ArrowDown'): Promise<void> => {
+      await oppnaRaden(sida, 'Bord');
       await tabbaTill(sida, valdI(sida, 'Välj bord'), 'Borden');
       await sida.keyboard.press(pil);
       await sida.waitForURL((nu) => nu.searchParams.get('bord') === till);
@@ -145,8 +146,11 @@ export async function provaScenerna(sida: Page, adress: string): Promise<void> {
   await tva.tryck('Spara');
   await tva.sparat();
 
-  // Listan har det som sparades sist. Namnet stod aldrig i en adress.
-  await tabbaTill(flik, tva.innehall.getByRole('link', { name: 'Dina scener' }), 'Dina scener');
+  // Listan har det som sparades sist. På en telefon ligger menyn bakom en knapp. Namnet stod aldrig i en adress.
+  const huvudet = flik.getByRole('banner');
+  await tabbaTill(flik, huvudet.getByRole('button', { name: 'Meny' }), 'Meny');
+  await flik.keyboard.press('Enter');
+  await tabbaTill(flik, huvudet.getByRole('link', { name: 'Dina scener' }), 'Dina scener');
   await flik.keyboard.press('Enter');
   await flik.waitForURL(`${adress}${SCENLISTAN}`);
   assert.match((await oppna.getAttribute('href'))!, new RegExp(`[?&]bord=${FORST}&.*[.]3$`));

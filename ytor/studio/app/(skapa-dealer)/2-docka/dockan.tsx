@@ -5,9 +5,10 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { HANDPROFILER, type Handprofil } from '@scout/innehall-dockor/format';
 import type { Uppspelare } from '@scout/visning-scen3d';
-import { Fel, Knapp, Segment, Sektion, Tomt, Vantar } from '@scout/visning-utseende';
+import { Fel, Knapp, Segment, Tomt, Vantar } from '@scout/visning-utseende';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Storyta } from '../../../delar/arbetssida.tsx';
 import { Dockbeskedet } from '../../../delar/dockbeskedet.tsx';
 import { Felmening } from '../../../delar/felmening.tsx';
 import { arSlut, type Jobbuppgift } from '../../../delar/jobblage.ts';
@@ -51,34 +52,41 @@ function utanProv({ stel, kontroll }: Dockval): string {
   return kontroll !== null && !arSlut(kontroll.lage) ? granska.provetSen : granska.provetSaknas;
 }
 
-/** Dockan som är vald: rörelseprovet, eller hon stilla bakom bordet innan det finns. Under står hur det gick med kontrollen. */
-export function Dockan({ docka, bordet }: { docka: Dockval; bordet: Bordet }) {
+/**
+ * Dockan som är vald, stor: rörelseprovet, eller hon stilla bakom bordet innan det finns. Bredvid står beslutet, hur det gick med
+ * kontrollen, och det som sidan lägger till: rörelserna och de andra dockorna.
+ */
+export function Dockan({ docka, bordet, children }: { docka: Dockval; bordet: Bordet; children: ReactNode }) {
   const { id, namn, telefon, granskning, stel, bilder, kontroll, fraga } = docka;
   const svar = kontroll?.lage === 'succeeded' ? docksvaret(kontroll.framsteg) : null;
   // Filen som laddades upp går att se direkt. En nekad visas inte.
   const fil = telefon ?? (kontroll === null || svar?.nekad ? null : (fraga?.fil ?? null));
   // Kontrollen av samma version har bara samma mening att säga. Den står då en gång, i granskningen.
   const sagt = stel && granskning?.lage === 'vantar' && kontroll?.framsteg?.tal.version === granskning.version;
+  const namnet = <h2 className="mb-5 text-2xl wrap-anywhere">{namn}</h2>;
+  // Provet ersätter den stilla bilden, så att sidan aldrig har två 3D-scener.
+  const stilla = fil === null ? (
+    <div className="grid min-h-80 place-items-center rounded-lg bg-dampad">
+      {svar?.nekad ? <Tomt rubrik={ord.nekadFil} /> : <Tomt rubrik={ord.ingenFil}>{ord.ingenFilRad}</Tomt>}
+    </div>
+  ) : (
+    <Stilla fil={fil} namn={namn} bordet={bordet} />
+  );
+  const under = (
+    <>
+      {kontroll === null && bilder.kvar === null ? null : <Jobben kontroll={kontroll} fraga={fraga} svar={svar} sagt={sagt} bild={bilder.kvar} />}
+      {bilder.olasliga === 0 ? null : <p className="text-base text-svag">{ord.olasligaBilder(bilder.olasliga)}</p>}
+      {children}
+    </>
+  );
+  if (telefon !== null && granskning !== null) {
+    return <Granska id={id} docka={telefon} granskning={granskning} utanProv={utanProv(docka)} bordet={bordet} over={namnet} stilla={stilla} under={under} />;
+  }
   return (
-    <Sektion rubrik={<span className="wrap-anywhere">{namn}</span>}>
-      <div className="flex min-w-0 flex-col gap-5">
-        {/* Provet ersätter den stilla bilden, så att sidan aldrig har två 3D-scener. */}
-        {granskning !== null && granskning.rorelser !== null ? null : fil === null ? (
-          <div className="rounded-xl border border-linje bg-yta">
-            {svar?.nekad ? <Tomt rubrik={ord.nekadFil} /> : <Tomt rubrik={ord.ingenFil}>{ord.ingenFilRad}</Tomt>}
-          </div>
-        ) : (
-          <Stilla fil={fil} namn={namn} bordet={bordet} />
-        )}
-        {telefon !== null && granskning !== null ? (
-          <Granska id={id} docka={telefon} granskning={granskning} utanProv={utanProv(docka)} bordet={bordet} />
-        ) : kontroll === null || svar?.nekad ? null : (
-          <p className="text-base text-pretty text-svag">{granska.provetSen}</p>
-        )}
-        {kontroll === null && bilder.kvar === null ? null : <Jobben kontroll={kontroll} fraga={fraga} svar={svar} sagt={sagt} bild={bilder.kvar} />}
-        {bilder.olasliga === 0 ? null : <p className="text-base text-svag">{ord.olasligaBilder(bilder.olasliga)}</p>}
-      </div>
-    </Sektion>
+    <Storyta yta={<>{namnet}{stilla}</>}>
+      {kontroll === null || svar?.nekad ? null : <p className="text-md text-pretty text-svag">{granska.provetSen}</p>}
+      {under}
+    </Storyta>
   );
 }
 
@@ -107,7 +115,7 @@ function Jobben({ kontroll, fraga, svar, sagt, bild }: Jobbval) {
   return (
     <div
       data-kontroll={kontroll === null ? undefined : arSlut(kontroll.lage) ? 'slut' : 'pagar'}
-      className="flex min-w-0 flex-col gap-4 rounded-lg border border-linje p-4 sm:p-5"
+      className="flex min-w-0 flex-col gap-4 border-t border-linje pt-6"
     >
       {kontroll === null ? null : (
         <Jobbrad jobb={kontroll} rubrik={ord.kontrollen} rader={() => [ord.kontrolleras]} igen={() => void fragaIgen(null)} onKlar={() => router.refresh()} />
@@ -211,7 +219,7 @@ function Ritad({ fil, namn, bordet, igen }: Scenens & { igen: () => void }) {
   }, [bordets, fil]);
 
   return (
-    <figure aria-label={ord.bilden(namn)} className="relative h-[45svh] w-full overflow-hidden rounded-xl border border-linje bg-yta lg:aspect-video lg:h-auto">
+    <figure aria-label={ord.bilden(namn)} className="relative h-[45svh] w-full overflow-hidden rounded-lg bg-yta lg:aspect-video lg:h-auto">
       <canvas ref={duk} data-docka={lage.slag} className="absolute inset-0 block size-full" />
       {lage.slag === 'klar' ? null : (
         <div className="absolute inset-0 grid place-items-center overflow-y-auto bg-yta">
@@ -226,7 +234,7 @@ function Stilla({ bordet: { bordsfil, ...resten }, ...val }: { fil: string; namn
   const [forsok, setForsok] = useState(0);
   if (bordsfil === null) {
     return (
-      <div className="rounded-xl border border-linje bg-yta">
+      <div className="grid min-h-80 place-items-center rounded-lg bg-dampad">
         <Tomt rubrik={ord.ingetBord}>{ord.ingetBordRad}</Tomt>
       </div>
     );

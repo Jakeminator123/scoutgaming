@@ -2,8 +2,11 @@
 
 import type { Dealerklipp } from '@scout/innehall-filmklipp/lagring';
 import type { Niva, Uppspelare } from '@scout/visning-scen3d';
+import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Stegen } from '../../../delar/stegen.tsx';
+import { Stegnav } from '../../../delar/stegnav.tsx';
 import type { Dealerkarta } from '../../../klippvalsrutter.ts';
 import { filmdealernDelar, graStudio as ord, saknadtext } from '../../../texter/gra-studio.ts';
 import type { Utbud } from '../../../utbud.ts';
@@ -32,6 +35,9 @@ import { Tackning } from './tackning.tsx';
 import { glesningen, matTakten } from './takt.ts';
 import { Utfallt } from './utfallt.tsx';
 import { Valj } from './valj.tsx';
+
+/** På en telefon som ligger ned står allt bredvid scenen, i den andra spalten. */
+const VID_SIDAN = 'liggande:max-lg:col-start-2';
 
 /** Så länge väntar adressen medan någon drar i färgen. Webbläsaren slutar svara på för många ändringar i följd. */
 const DRAR = 200;
@@ -86,7 +92,7 @@ function useTakten(svar: Egenlage['svar'], niva: Niva, ror: boolean): number | n
   return takt?.svar === svar && takt.niva === niva ? takt.bilder : null;
 }
 
-/** Steg 4: scenen och platserna runt den. Valen bor här och i adressen. Fliken minns dem bara till nästa besök. */
+/** Steg 4: scenen, och verktygen runt den. Valen bor här och i adressen. Fliken minns dem bara till nästa besök. */
 export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFilmer, rutor, saknas, rader: nyaRader, kartor, hander }: Sidans) {
   // Ett sparat val läser om sidan, och då är varje objekt ett nytt. Scenen och handen byggs om när deras byts, så de första gäller så
   // länge sidan är öppen. Bara valen i kartor följer med.
@@ -99,6 +105,8 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
   // Adressen läses en gång. Sedan är det valen här som skriver den.
   const [{ val, okant }, setLage] = useState(() => lasValen(fraga, utbud));
   const vantar = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Är scenen inte sparad är Spara det gröna nästa steget, annars Lägg ut. En länk med en sparad scen börjar med Lägg ut. */
+  const [osparat, setOsparat] = useState(() => !fraga.has('scen'));
   const [niva, setNiva] = useState<Niva>('dator');
   /** Scenen, från det att den är klar tills den stängs. En ny nivå är en ny scen. */
   const [uppspelare, setUppspelare] = useState<Uppspelare | null>(null);
@@ -178,85 +186,98 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
   }, []);
 
   const spela = <Spela {...handens} utanDealer={utanDealer} harBord={bordsfil !== null} />;
-  const omScenen = (
-    <div className="flex min-w-0 flex-col gap-6">
-      {bordsfil === null ? null : <VisaSom niva={niva} onByt={setNiva} />}
-      <Kopiera val={val} />
-    </div>
-  );
+  const visaSom = bordsfil === null ? null : <VisaSom niva={niva} onByt={setNiva} />;
+  const sist = <Stegnav id="4-gra-studio" lugn={osparat} className="max-lg:mt-4" />;
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <Spara val={val} utbud={utbud} visa={visa} />
-      {okant ? (
-        <output className="block rounded-lg border border-varning/40 bg-varning/10 px-4 py-3 text-md text-varning">{ord.okant}</output>
-      ) : null}
-      {/*
-        Scenen följer med medan man väljer. På en smal skärm ligger den överst, ensam, med Spela en hel hand direkt under, och det
-        andra i spalten står efter valen.
-        Den flyttas på riktigt, så att Tab går som man ser. Det som får fokus hamnar inte bakom scenen.
-      */}
-      <div className="flex min-w-0 flex-col gap-8 max-lg:**:scroll-mt-[calc(45svh+4rem)] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
-        <div className={`flex min-w-0 flex-col gap-6 lg:top-6 lg:self-start ${bordsfil === null ? '' : 'sticky max-lg:top-0 max-lg:z-10 max-lg:bg-bakgrund max-lg:py-2'}`}>
-          <Scen val={val} utbud={utbud} bordsfil={bordsfil} niva={niva} vidScen={setUppspelare} />
-          {bred ? spela : null}
-          {bred ? omScenen : null}
-        </div>
-        <div className="flex min-w-0 flex-col gap-8">
-          {bred ? null : spela}
-          <Valj
-            val={val}
-            utbud={utbud}
-            andra={andra}
-            omDockan={egen.framme ? ord.egenFramme : ord.underDealer(saknas.filter(({ kravs }) => kravs).map(saknadtext), harDockfiler)}
-            omFilmdealern={filmrad ? filmdealernDelar(filmrad, hander.find(({ id }) => id === FULLT_BORD)?.namn) : ord.filmdealernsKlipp}
-            provaDocka={
-              <ProvaDocka
-                lage={egen}
-                bilderPerSekund={takt}
-                harScen={uppspelare !== null}
-                onValj={(fil) => {
-                  nyFil.current = true;
-                  void egendocka.valj(fil);
-                }}
-                onAvbryt={() => {
-                  // Det förra svaret gäller igen, och är ingen ny docka.
-                  nyFil.current = false;
-                  egendocka.avbryt();
-                }}
-                onTaBort={egendocka.taBort}
-              />
-            }
-            provaBord={
-              <ProvaBord
-                lage={bordslaget}
-                harScen={uppspelare !== null}
-                onValj={(fil) => void egetbord.valj(fil)}
-                onAvbryt={() => egetbord.avbryt()}
-                onTaBort={egetbord.taBort}
-              />
-            }
-            // En film i taget på scenen: de egna klippen visas inte när dealern har sina.
-            provaFilm={film ? null : <ProvaFilm uppspelare={uppspelare} />}
-          />
-          <Utfallt namn={ord.visaMer}>
+    /*
+      Scenen följer med medan man väljer. På en smal skärm ligger den överst, och det andra under den. En telefon på sidan har den
+      bredvid. Den som går med Tab kommer till raderna i den ordning de syns, och det som får fokus hamnar inte bakom scenen.
+    */
+    <div
+      className={
+        'flex min-w-0 flex-1 flex-col gap-x-10 gap-y-6 max-lg:**:scroll-mt-[calc(max(38svh,16rem)+7rem)] liggande:max-lg:grid liggande:max-lg:grid-cols-2 ' +
+        'liggande:max-lg:content-start liggande:max-lg:**:scroll-mt-20 lg:grid lg:content-start lg:gap-y-4 lg:**:scroll-mt-24 xl:gap-x-14 ' +
+        'lg:grid-cols-[minmax(0,max(46rem,calc((100svh-26.5rem)*16/9)))_minmax(20rem,1fr)]'
+      }
+    >
+      <div className={`flex min-w-0 flex-col gap-6 ${VID_SIDAN} lg:col-span-2 lg:gap-2`}>
+        <Stegen nr={4} />
+        <Spara val={val} utbud={utbud} visa={visa} onOsparat={setOsparat} />
+        {okant ? (
+          <output className="flex items-start gap-2.5 text-md text-pretty">
+            <Varningsikon aria-hidden className="mt-0.5 size-5 shrink-0 text-varning" />
+            <span className="min-w-0">{ord.okant}</span>
+          </output>
+        ) : null}
+      </div>
+      <div
+        className={
+          'sticky top-19 z-10 flex min-w-0 flex-col gap-4 self-start bg-bakgrund max-lg:order-first max-lg:-mx-kant max-lg:w-[calc(100%+2*var(--spacing-kant))] ' +
+          'liggande:top-16 liggande:max-lg:col-start-1 liggande:max-lg:row-span-3 liggande:max-lg:row-start-1 liggande:max-lg:mr-0 liggande:max-lg:w-auto lg:top-24 lg:pt-3'
+        }
+      >
+        <Scen val={val} utbud={utbud} bordsfil={bordsfil} niva={niva} vidScen={setUppspelare} />
+        {bred ? (
+          <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-4">
+            {spela}
+            {visaSom}
+          </div>
+        ) : null}
+        {bred ? sist : null}
+      </div>
+      <div className={`flex min-w-0 flex-col gap-8 ${VID_SIDAN}`}>
+        {bred ? null : spela}
+        <Valj
+          val={val}
+          utbud={utbud}
+          andra={andra}
+          omDockan={egen.framme ? ord.egenFramme : ord.underDealer(saknas.filter(({ kravs }) => kravs).map(saknadtext), harDockfiler)}
+          omFilmdealern={filmrad ? filmdealernDelar(filmrad, hander.find(({ id }) => id === FULLT_BORD)?.namn) : ord.filmdealernsKlipp}
+          provaDocka={
+            <ProvaDocka
+              lage={egen}
+              bilderPerSekund={takt}
+              harScen={uppspelare !== null}
+              onValj={(fil) => {
+                nyFil.current = true;
+                void egendocka.valj(fil);
+              }}
+              onAvbryt={() => {
+                // Det förra svaret gäller igen, och är ingen ny docka.
+                nyFil.current = false;
+                egendocka.avbryt();
+              }}
+              onTaBort={egendocka.taBort}
+            />
+          }
+          provaBord={
+            <ProvaBord
+              lage={bordslaget}
+              harScen={uppspelare !== null}
+              onValj={(fil) => void egetbord.valj(fil)}
+              onAvbryt={() => egetbord.avbryt()}
+              onTaBort={egetbord.taBort}
+            />
+          }
+          // En film i taget på scenen: de egna klippen visas inte när dealern har sina.
+          provaFilm={film ? null : <ProvaFilm uppspelare={uppspelare} />}
+        />
+        <Utfallt namn={ord.visaMer} rubrik>
+          <div className="flex min-w-0 flex-col gap-10">
             {utanDealer === null ? (
               <>
                 <Handvalen {...handens} onHand={setHand} val={handval} onVal={bytHandval} />
                 {/* Samma hand har samma led igen, så den öppna raden gäller ännu. En annan hand börjar med alla stängda. */}
-                <Rundan
-                  key={dockan.hand.lage.hand}
-                  lage={dockan.hand.lage}
-                  medFilm={film !== null}
-                  rader={filmrad ?? rader}
-                  karta={karta}
-                />
+                <Rundan key={dockan.hand.lage.hand} lage={dockan.hand.lage} medFilm={film !== null} rader={filmrad ?? rader} karta={karta} />
               </>
             ) : null}
             <Korten rutor={rutor} dockan={dockan} dockaVald={dockaVald} harDockfiler={harDockfiler} hinder={egenStilla ? ord.handenEgenDocka : null} />
             <Tackning saknas={saknas} dockaVald={dockaVald} />
-          </Utfallt>
-          {bred ? null : omScenen}
-        </div>
+          </div>
+        </Utfallt>
+        {bred ? null : visaSom}
+        <Kopiera val={val} />
+        {bred ? null : sist}
       </div>
     </div>
   );

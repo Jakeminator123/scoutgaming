@@ -4,11 +4,11 @@ import { kartan as ord, rutnamn } from '../../../texter/kartan.ts';
 import { useRutljus } from './dra.tsx';
 import type { Lage, Ruta as Kartruta } from './karta.ts';
 
-/** Det som finns är fyllt med en bock. Ett hål är tomt med streckad kant, och ett bortvalt klipp har dessutom ett kryss. */
+/** Det som finns är lugnt fyllt med en bock. Ett hål är tomt med streckad kant, så att det är hålen som syns, och ett bortvalt klipp har dessutom ett kryss. */
 function utseende(lage: Lage, vald: boolean) {
   const fylld = lage === 'finns';
   if (vald) return klassnamn('border-accent ring-2 ring-accent ring-offset-2 ring-offset-bakgrund', fylld ? 'bg-accent text-pa-accent' : 'border-dashed bg-bakgrund text-accent');
-  return fylld ? 'border-skrift bg-skrift/75 text-bakgrund' : 'border-dashed border-faltkant text-svag';
+  return fylld ? 'border-transparent bg-skrift/14 text-skrift' : 'border-dashed border-skrift/55 text-svag';
 }
 
 function Lagesikon({ lage }: { lage: Lage }) {

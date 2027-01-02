@@ -35,6 +35,7 @@
     "@scout/innehall-rigg": "0.0.0",
     "@scout/spel-blackjack-klient": "0.0.0",
     "@scout/visning-klippvaljare": "0.0.0",
-    "@scout/grund-publicering": "0.0.0"
+    "@scout/grund-publicering": "0.0.0",
+    "@scout/visning-uppslag": "0.0.0"
   }
 }

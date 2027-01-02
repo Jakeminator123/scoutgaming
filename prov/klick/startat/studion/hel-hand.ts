@@ -10,8 +10,8 @@ import { brister } from '../sidan/lobbyn.ts';
 export const HANDEN = { namn: 'Dealern har blackjack', steg: 3, kort: 4, utfall: 'Plats 2: förlust', plats: 2 } as const;
 /** Så mycket ska någon ruta i bilden skilja när korten ligger på bordet. Samma gräns som i gra-studio.ts. */
 const ANNAN = 30;
-/** Rutan, av de 48 gånger 27, där bordet närmast spelarna börjar. Där syns korten på plats 2 men aldrig dockan. */
-const SPELARNAS = 17 * 48;
+/** Rutan, av de 48 gånger 27, där bordet närmast spelarna börjar i en telefons bredd. Där syns korten på plats 2 men aldrig dockan. */
+const SPELARNAS = 19 * 48;
 
 type Laget = { readonly hand: string; readonly steg: number; readonly kort: number };
 

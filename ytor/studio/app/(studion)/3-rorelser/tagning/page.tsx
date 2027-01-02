@@ -1,6 +1,8 @@
-import { Lankknapp, Listrad, Marke, Sektion, Sida, Tomt } from '@scout/visning-utseende';
+import { Lankknapp, Listrad, Marke, Sektion, Tomt } from '@scout/visning-utseende';
 import { Film } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
+import { Arbetssida } from '../../../../delar/arbetssida.tsx';
+import { Dealervalet } from '../../../../delar/dealervalet.tsx';
 import { arSlut } from '../../../../delar/jobblage.ts';
 import { Skal } from '../../../../delar/skal.tsx';
 import { skyddadSida } from '../../../../sida.ts';
@@ -18,35 +20,18 @@ export const metadata: Metadata = { title: ord.rubrik };
 /** Servern avgör vad som visas: dealern, filmen som läses, tagningen eller uppladdningen. */
 export default skyddadSida<Tagningssida>('/3-rorelser/tagning', ({ aktor, data }) => (
   <Skal aktor={aktor} aktuellt={3}>
-    <Sida rubrik={ord.rubrik} ingress={ord.ingress} className="gap-8 py-6 sm:py-10">
-      <Dealrarna {...data} />
+    <Arbetssida steg={3} rubrik={ord.rubrik} ingress={ord.ingress}>
+      {data.dealrar.length === 0 ? null : (
+        <Dealervalet
+          namn={ord.valj}
+          dealrar={data.dealrar.map(({ id, namn }) => ({ id, namn, href: tagningslank({ dealer: id }) }))}
+          vald={data.vald === 'saknas' ? undefined : data.vald?.id}
+        />
+      )}
       <Innehallet {...data} />
-    </Sida>
+    </Arbetssida>
   </Skal>
 ), (tx, _aktor, sok) => lasTagningssidan(tx, sok));
-
-/** Dealern väljs med en länk, så att en skickad adress visar samma sida. */
-function Dealrarna({ dealrar, vald }: Pick<Tagningssida, 'dealrar' | 'vald'>) {
-  if (dealrar.length === 0) return null;
-  const valdId = vald === 'saknas' ? null : vald?.id;
-  return (
-    <nav aria-label={ord.valj}>
-      <ul className="flex flex-wrap gap-2">
-        {dealrar.map(({ id, namn }) => (
-          <li key={id} className="min-w-0 max-w-full">
-            <Lankknapp
-              href={tagningslank({ dealer: id })}
-              aria-current={id === valdId ? 'page' : undefined}
-              className="aria-[current=page]:border-accent aria-[current=page]:bg-accent/10 aria-[current=page]:text-accent"
-            >
-              <span className="min-w-0 wrap-break-word">{namn}</span>
-            </Lankknapp>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
 
 const ikon = <Film aria-hidden />;
 
