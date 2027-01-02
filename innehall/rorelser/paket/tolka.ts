@@ -1,5 +1,5 @@
-// Tolkar paketets id:n till handling och mål. Det här är den enda filen som känner paketets namnskick, och den stryks den dag
-// paketet säger handling och mål i egna fält.
+// Tolkar paketets id:n till handling och mål. Det här är den enda filen som känner paketets namnskick. Säger manifestet samma
+// sak i egna fält är de två varandras kontroll: kontroll.ts nekar paketet när de skiljer, och listan skrivs härifrån.
 //
 // Ett okänt id ger inget. Handlingen gissas aldrig ur ställningarna filmen går mellan: många handlingar börjar och slutar i
 // vilan.

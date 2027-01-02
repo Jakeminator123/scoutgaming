@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
 import type { Ruta } from '../format.ts';
-import { foljerTeckenregeln, rutaUr, type Sedda, type Slag } from './format.ts';
+import { foljerTeckenregeln, rutaUr, type Kvitto, type Sedda, type Slag } from './format.ts';
 
 /** Det som behövs för att peka ut en film i ett fel. */
 export type Filmpekare = { readonly sha256: string; readonly kategori: string; readonly fran: string; readonly till: string };
@@ -30,6 +30,16 @@ export class Paketfel extends Error {
   }
 }
 
+/** Manifestets egna ord om en film. De är en kontroll av tolka.ts, aldrig en källa: listan skrivs ur det som id:t säger. */
+export type Filmuppgifter = {
+  readonly handling?: string;
+  readonly plats?: number;
+  readonly hand?: number;
+  readonly kort?: number;
+  readonly riktning?: string;
+  readonly variant?: string;
+};
+
 export type Paketfilm = Filmpekare & {
   /** Sökvägen i paketet, och hela sökvägen på datorn. Skrivs aldrig ut. */
   readonly fil: string;
@@ -43,6 +53,8 @@ export type Paketfilm = Filmpekare & {
   readonly tillId: number;
   /** Manifestets uppgift om vilken hand en delning tar kortet från, när den finns. Att id:t säger samma sak prövas i kontroll.ts. */
   readonly franHand?: number;
+  /** Bara de uppgifter som manifestet har. Att de säger samma sak som id:t prövas i kontroll.ts. */
+  readonly uppgifter: Filmuppgifter;
   /** Bildens nummer i spåret, ett per ruta. */
   readonly bilder: readonly number[];
   /** För en del: avtrycket av filmen den är kapad ur, och rutan där den börjar. */
@@ -54,6 +66,9 @@ export type Paketfilm = Filmpekare & {
 export type Paketpos = { readonly bild: number; readonly mal?: { readonly plats?: Plats; readonly hand?: HandNr; readonly kort: number } };
 
 export type Paketpost = { readonly ruta: Ruta; readonly synlig: boolean };
+
+/** Det som manifestet säger om hur paketet är gjort: commiten i games, dockans höjd i scenen och hållningens version. */
+export type Ursprung = Pick<Kvitto, 'gamesCommit' | 'scenCm' | 'hallningsversion'>;
 
 export type Paket = {
   /** SHA-256 av manifest.json. */
@@ -91,7 +106,7 @@ export type Paket = {
   readonly underlag: Readonly<Record<string, string>>;
   /** Avtrycken av filerna i mappen styrkod, se `lasStyrkod`. Saknas när paketet inte har mappen. */
   readonly styrkod?: readonly string[];
-};
+} & Ursprung;
 
 type Post = Readonly<Record<string, unknown>>;
 
@@ -309,9 +324,29 @@ function lasBilder(...listor: readonly unknown[]): ReadonlyMap<unknown, unknown>
   );
 }
 
+/** Uppgiften som den är, eller undefined när den saknas. Null är detsamma som ingen uppgift. */
+function frivillig<T>(v: unknown, prov: (v: unknown) => v is T, nej: () => never): T | undefined {
+  if (v === undefined || v === null) return undefined;
+  return prov(v) ? v : nej();
+}
+
+const arNummer = (v: unknown): v is number => arHeltal(v, 1);
+
+/** Manifestets sex egna uppgifter om en film. Här prövas bara formen: vad de får säga avgörs i kontroll.ts. */
+function lasUppgifter(v: Post, nej: (mening: string) => never): Filmuppgifter {
+  const las = <T>(namn: keyof Filmuppgifter, prov: (v: unknown) => v is T) => {
+    const varde = frivillig(v[namn], prov, () => nej(`fältet ${namn} i manifestet har fel form.`));
+    return varde === undefined ? {} : { [namn]: varde };
+  };
+  return {
+    ...las('handling', foljerTeckenregeln), ...las('plats', arNummer), ...las('hand', arNummer), ...las('kort', arNummer),
+    ...las('riktning', foljerTeckenregeln), ...las('variant', foljerTeckenregeln),
+  };
+}
+
 /** Manifestets rad för en film, prövad för sig. `kalla` är sökvägen till filmen en del är kapad ur. */
 async function lasFilm(v: unknown, vad: string, rot: string, bildnummer: ReadonlyMap<unknown, unknown>) {
-  const { fil, id, kategori, fran, till, rutor, franId, tillId, franHand, sha256, kalla, start } = post(v, vad);
+  const { fil, id, kategori, fran, till, rutor, franId, tillId, franHand, sha256, kalla, start, ...resten } = post(v, vad);
   const film: Filmpekare = {
     sha256: krav(sha256, arHash, `${vad}: avtrycket`),
     kategori: kod(kategori, `${vad}: kategorin`),
@@ -336,7 +371,7 @@ async function lasFilm(v: unknown, vad: string, rot: string, bildnummer: Readonl
   return {
     film: {
       ...film, fil, sokvag, ...(typeof id === 'string' ? { id } : {}), mapp, rutor, franId, tillId, bilder,
-      ...(arHeltal(franHand) ? { franHand } : {}),
+      ...(arHeltal(franHand) ? { franHand } : {}), uppgifter: lasUppgifter(resten, nej),
     } as Paketfilm,
     kalla: kalla as string | undefined,
     start: start as number,
@@ -397,6 +432,24 @@ function lasAntal(manifest: Post): Pick<Paket, 'antal' | 'antalOtolkat' | 'langd
   };
 }
 
+/** Gränserna i centimeter är bara ett skydd mot fel enhet och trasiga tal. */
+const arHojd = (v: unknown): v is number => arTal(v) && v >= 100 && v <= 250;
+const arCommit = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v);
+
+function lasUrsprung(manifest: Post): Ursprung {
+  const las = <T>(namn: keyof Ursprung, prov: (v: unknown) => v is T, vad: string) => {
+    const varde = frivillig(manifest[namn], prov, () => {
+      throw new Paketfel(`${vad} har fel form.`);
+    });
+    return varde === undefined ? {} : { [namn]: varde };
+  };
+  return {
+    ...las('gamesCommit', arCommit, 'Manifestets commit i games'),
+    ...las('scenCm', arHojd, 'Manifestets höjd i scenen'),
+    ...las('hallningsversion', arNummer, 'Manifestets hållningsversion'),
+  };
+}
+
 type Manifest = { readonly innehall: Post; readonly avtryck: string };
 
 async function lasSchema1(rot: string, { innehall: manifest, avtryck }: Manifest): Promise<Paket> {
@@ -427,6 +480,7 @@ async function lasSchema1(rot: string, { innehall: manifest, avtryck }: Manifest
       'rorelser.ndjson.gz': sparetsAvtryck,
     },
     ...(styrkod ? { styrkod } : {}),
+    ...lasUrsprung(manifest),
   };
 }
 
