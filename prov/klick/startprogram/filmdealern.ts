@@ -10,6 +10,7 @@ import { transaktion } from '@scout/grund-databas';
 import { type Fil, filsokvag, registreraFil } from '@scout/grund-filer';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { koa } from '@scout/grund-jobb';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { tillBild } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { idFor } from '@scout/innehall-filmklipp/foljdval';
@@ -116,7 +117,7 @@ async function ritaFilmen(rutor: number): Promise<Buffer> {
     const { kropp, huvud, hand } = FIGUREN;
     const vinkeln = `4*PI*n/${rutor}`;
     await promisify(execFile)('ffmpeg', [
-      '-v', 'error', '-nostdin', '-y', ...falt({ farg: '0x00B140', bredd: BREDD, hojd: HOJD }), ...[kropp, huvud, hand].flatMap(falt),
+      '-v', 'error', '-nostdin', '-y', ...falt({ farg: `0x${GRONT.slice(1)}`, bredd: BREDD, hojd: HOJD }), ...[kropp, huvud, hand].flatMap(falt),
       '-filter_complex',
       `[0][1]overlay=${kropp.x}:${kropp.y}[a];[a][2]overlay=${huvud.x}:${huvud.y}[b];`
         + `[b][3]overlay=x='${hand.x}+${SVANGEN.x}*sin(${vinkeln})':y='${hand.y}+${SVANGEN.y}*cos(${vinkeln})'`,

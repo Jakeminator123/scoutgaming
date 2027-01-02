@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { type Databaspool, SakertFel, transaktion } from '@scout/grund-databas';
 import { nyPglite } from '@scout/prov-databas';
-import { FASTA } from '../fasta.ts';
+import { FASTA, GRONT } from '../fasta.ts';
 import type { Bildljus } from '../format.ts';
 import { lasBakgrundsfiler, type NyBakgrund, sparaBakgrund } from '../lagring.ts';
 
@@ -21,7 +21,7 @@ const PLATT = {
   id: nyttId(3002), namn: 'Provbilden', ursprung: URSPRUNG, filer: { bild: FIL.bild, telefonbild: null },
   visning: { slag: 'platt', horisont: 2, oskarpa: 0, ljusstyrka: 1, ljus: null },
 } as const satisfies NyBakgrund;
-const FARG = { id: nyttId(3003), namn: 'Grön', visning: { slag: 'farg', farg: '#00b140' }, ursprung: null, filer: null } as const satisfies NyBakgrund;
+const FARG = { id: nyttId(3003), namn: 'Grön', visning: { slag: 'farg', farg: GRONT }, ursprung: null, filer: null } as const satisfies NyBakgrund;
 const STUDIO = { id: nyttId(3004), namn: 'Studio', visning: { slag: 'studio' }, ursprung: null, filer: null } as const satisfies NyBakgrund;
 
 async function medFiler(t: TestContext): Promise<{ pool: Databaspool; studio: Databaspool; spara: (en: NyBakgrund) => Promise<'ny' | 'fanns'> }> {
@@ -58,7 +58,7 @@ test('ett av varje slag sparas i rätt kolumner, och en gång till är ingen ny 
       light: LJUS, horizon: -5.5, rotation: -115, mirrored: true, blur: 6, brightness: 0.42,
     },
     { ...tom, ...ursprung, id: PLATT.id, kind: 'platt', label: 'Provbilden', asset_id: FIL.bild, horizon: 2, blur: 0, brightness: 1 },
-    { ...tom, id: FARG.id, kind: 'farg', label: 'Grön', colour: '#00b140' },
+    { ...tom, id: FARG.id, kind: 'farg', label: 'Grön', colour: GRONT },
     { ...tom, id: STUDIO.id, kind: 'studio', label: 'Studio' },
   ]);
 });
@@ -84,7 +84,7 @@ test('annat innehåll på samma id nekas, ett fält i taget', async (t) => {
   ];
   for (const [nr, en] of andrade.entries()) await assert.rejects(spara(en), medKod('inaktuell', 409), `ändring ${nr + 1}`);
   await spara(FARG);
-  await assert.rejects(spara({ ...FARG, visning: { slag: 'farg', farg: '#00b141' } }), medKod('inaktuell', 409), 'färgen');
+  await assert.rejects(spara({ ...FARG, visning: { slag: 'farg', farg: '#02a840' } }), medKod('inaktuell', 409), 'färgen');
   assert.equal(await antal(pool), 2);
 });
 

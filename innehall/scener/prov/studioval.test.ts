@@ -1,6 +1,7 @@
 // Det som studion bygger en scen av: lasStudioval, som rollen studio.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { MATT } from '@scout/innehall-bord/matt';
 import { lasStudioval } from '../lagring.ts';
 import { adress, BAKGRUND, baraPublikt, bordet, laggIn, medScener, nyFil, nyttBord, nyttId, nyttRum, nyttTillbehor, raden, taBortFil } from './hjalp.ts';
@@ -10,7 +11,7 @@ const namnen = (lista: readonly { readonly namn: string }[]): string[] => lista.
 test('alla rum, bord, skor och slaskar är med, i namnens ordning och sedan efter id', async (t) => {
   const { pool, studio } = await medScener(t);
   // Skrivs in i fel ordning. Rum 9 ska stå före Rum 10, och två med samma namn efter id.
-  for (const [nr, label, kind, colour] of [[1410, 'Rum 10', 'studio', null], [1403, 'Rum 9', 'farg', '#00b140'], [1402, 'Rum 9', 'studio', null]] as const) {
+  for (const [nr, label, kind, colour] of [[1410, 'Rum 10', 'studio', null], [1403, 'Rum 9', 'farg', GRONT], [1402, 'Rum 9', 'studio', null]] as const) {
     await laggIn(pool, 'studio.backgrounds', { id: nyttId(nr), label, kind, colour });
   }
   const bord2 = await nyttBord(pool, 1420, { label: 'Bord 2' });
@@ -29,7 +30,7 @@ test('alla rum, bord, skor och slaskar är med, i namnens ordning och sedan efte
   assert.deepEqual(bakgrunder, [
     await fixturens(1), await fixturens(2),
     { id: nyttId(1402), namn: 'Rum 9', bild: null, visning: { slag: 'studio' } },
-    { id: nyttId(1403), namn: 'Rum 9', bild: null, visning: { slag: 'farg', farg: '#00b140' } },
+    { id: nyttId(1403), namn: 'Rum 9', bild: null, visning: { slag: 'farg', farg: GRONT } },
     { id: nyttId(1410), namn: 'Rum 10', bild: null, visning: { slag: 'studio' } },
   ]);
   const { id: bord1 } = await raden(pool, 'studio.table_designs', "label = 'Bord 1'");

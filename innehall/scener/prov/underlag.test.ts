@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Databaspool, type Rad, SakertFel, transaktion } from '@scout/grund-databas';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { MATT } from '@scout/innehall-bord/matt';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
@@ -19,7 +20,7 @@ const FORM_2 = 'form-2';
 /** Fixturens schema har vila och ett enda kort, så täckningen av korten provas för sig. */
 const KRAV = { handlingar: ['vila'], tider: { insatsMs: 15_000, beslutMs: 15_000, ledMs: 0, kortMs: 500 } };
 const medKrav = (...handlingar: readonly string[]) => ({ ...KRAV, handlingar });
-const FARG = { slag: 'farg', farg: '#00b140' };
+const FARG = { slag: 'farg', farg: GRONT };
 
 const las = (pool: Databaspool, version: number, valtBord: string | null = null, sceneId = SCEN) =>
   transaktion(pool, (tx) => lasScenunderlag(tx, sceneId, version, valtBord), { lage: 'las' });

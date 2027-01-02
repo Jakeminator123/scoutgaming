@@ -26,7 +26,7 @@ import { SKO, SLASK } from './startinnehall/bord.ts';
 import { lasDockfiler } from './startinnehall/dockan.ts';
 import { SCHEMAT } from './startinnehall/dockscener.ts';
 import { FILMDEALERN, FILMSCENEN } from './startinnehall/filmdealern.ts';
-import { fastId } from './startinnehall/id.ts';
+import { bakgrundsId, fastId } from './startinnehall/id.ts';
 import { tillLagerfil } from './startinnehall/lagret.ts';
 import { laggInStartinnehall } from './startinnehall.ts';
 
@@ -343,7 +343,7 @@ test('en filmscen låses bara med en godkänd version vars alla filmer når spel
   });
   const [sceneId, skapadAv] = [fastId('scen', 'prov'), ID.konton.scout];
   const scen: Parameters<typeof frysFilm>[1] = {
-    sceneId, version: 1, bord: fastId('bord', 'casinogron'), bakgrund: fastId('bakgrund', 'studio'), sko: SKO.id, slask: SLASK.id,
+    sceneId, version: 1, bord: fastId('bord', 'casinogron'), bakgrund: bakgrundsId('studio'), sko: SKO.id, slask: SLASK.id,
     stol: null, stillbild: null, skapadAv, filmdealer: { id: ny.dealerId, version: 1 }, schema: SCHEMAT,
   };
   /** `forst` görs i samma transaktion, och rullas tillbaka när scenen nekas. */
