@@ -7,12 +7,13 @@ import { studioadress } from '../../../steg.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import { klippval } from '../../../texter/klippval.ts';
 import { Utfallt } from '../4-gra-studio/utfallt.tsx';
+import { Ogjort } from './bestall.tsx';
 import { KlippetsEfterat, Variantfalten } from './direktiv.tsx';
 import { Draghandtag } from './dra.tsx';
 import { Spelfilm, useFilmkartan } from './filmruta.tsx';
 import { GranskaKlipp } from './granska-klipp.tsx';
 import type { Knapp, Ordning } from './hogerruta.ts';
-import { harFil, type Klipp, raden, type Ruta, type Vag } from './karta.ts';
+import { arEgetOgjort, arOgjort, harFil, type Klipp, raden, type Ruta, type Vag } from './karta.ts';
 
 /** Nivån för klipp som är undanlagda. */
 const PARKERAD = 4;
@@ -39,10 +40,12 @@ type Val = {
   dealerId: string | null;
   /** Handtaget på ett klipp trycktes: öppna listan Flytta till … för klippet med den nyckeln. */
   onFlyttlista: (klipp: string) => void;
+  /** Öppnar rutan Beställ ett klipp för ett klipp som inte är färdigt. Utan den visas bara läget. */
+  onGorKlar?: (rad: Klipprad) => void;
 };
 
 /** Vägens klipp. Hos en dealer står det som gäller i ord, och under det valen eller Godkänn och Underkänn. Då ligger allt i Klippforsoket. */
-export function Klippen({ ruta, vag, ordning: { fylld, bredvid, mer }, dealerId, onFlyttlista }: Val) {
+export function Klippen({ ruta, vag, ordning: { fylld, bredvid, mer }, dealerId, onFlyttlista, onGorKlar }: Val) {
   const klippen = iOrdning(vag.klipp);
   const arFilm = dealerId !== null && klippen.some(({ metod }) => metod === 'film');
   const iGraStudio = useFilmkartan()?.iGraStudio ?? false;
@@ -51,7 +54,11 @@ export function Klippen({ ruta, vag, ordning: { fylld, bredvid, mer }, dealerId,
   const rader = klippen.flatMap(({ rad }) => rad ?? []);
   const forstaNya = rader.find(({ granskning }) => granskning === 'ny');
   const finns = (knapp: Knapp): boolean => fylld === knapp || bredvid.includes(knapp);
+  const forstaOgjorda = klippen.find(arOgjort);
+  const gorKlar = (rad: Klipprad): (() => void) | null => (finns('gor-klar') && onGorKlar ? () => onGorKlar(rad) : null);
   const knapparna = (rad: Klipprad): ReactNode => {
+    // Ett eget klipp som inte är färdigt finns inget att granska eller välja än.
+    if (rad.ofardig && rad.listans === null) return null;
     if (farValjas(rad)) return finns('valen') ? <Valknapparna rad={rad} pa={rader} /> : null;
     return finns('godkann') ? <GranskaKlipp rad={rad} pa={rader} fylld={fylld === 'godkann' && rad === forstaNya} dealerId={dealerId} /> : null;
   };
@@ -70,19 +77,20 @@ export function Klippen({ ruta, vag, ordning: { fylld, bredvid, mer }, dealerId,
                   <Marken klipp={klipp} />
                   {mer.includes('flytta') && farValjas(klipp.rad) ? <Draghandtag rad={klipp.rad} onOppna={() => onFlyttlista(klippnyckeln(klipp.rad!))} /> : null}
                 </div>
-                {arFilm && !iGraStudio ? <Filmlaget rad={klipp.rad} /> : <Klipplaget rad={klipp.rad} />}
+                {arEgetOgjort(klipp) ? null : arFilm && !iGraStudio ? <Filmlaget rad={klipp.rad} /> : <Klipplaget rad={klipp.rad} />}
                 <p className="text-base text-svag">{ord.sortOchLangd(klipp.metod, klipp.ms)}</p>
               </div>
               <Radtext ruta={ruta} vag={vag} klipp={klipp} />
               <Ofardigt rad={klipp.rad} />
-              {harFil(klipp) || arOfardigt(klipp.rad) ? null : (
+              {arOgjort(klipp) ? <Ogjort rad={klipp.rad} fylld={fylld === 'gor-klar' && klipp === forstaOgjorda} onGorKlar={gorKlar(klipp.rad)} /> : null}
+              {harFil(klipp) || arOfardigt(klipp.rad) || arOgjort(klipp) ? null : (
                 <p className="text-base text-pretty text-svag">{klipp.metod === 'film' ? ord.filmenSaknas : ord.spelasInteHar}</p>
               )}
               {klipp.rad.film && finns('spela-film') ? (
                 <Spelfilm vald={{ ruta, vag }} film={klipp.rad.film} namn={rader.length > 1 ? klipp.rad.namn : null} fylld={fylld === 'spela-film' && klipp === forstaFilmen} />
               ) : null}
               {knapparna(klipp.rad)}
-              {finns('valen') && farValjas(klipp.rad) ? <Variantfalten rad={klipp.rad} /> : null}
+              {finns('valen') && farValjas(klipp.rad) && !arEgetOgjort(klipp) ? <Variantfalten rad={klipp.rad} /> : null}
               <KlippetsEfterat rad={klipp.rad} />
             </Klippraden>
           ) : (

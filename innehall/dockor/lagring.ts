@@ -1080,3 +1080,17 @@ export async function underkannDockversion(tx: Tx, val: Granskat): Promise<'ny' 
   );
   return 'ny';
 }
+
+// Dockans person ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Personen bakom en docka, för den som ska märka en fil med henne innan filen sparas. `personId` är null för en docka utan person.
+ * Svaret är null när dealern inte är en docka i bruk. Personens ja prövar anroparen med `dealerbevis`, under låsen.
+ */
+export async function lasDockansPerson(db: Las, dealerId: string): Promise<{ personId: string | null } | null> {
+  krav(arId(dealerId));
+  const [rad] = await fraga<{ personId: string | null }>(
+    db, `SELECT person_id AS "personId" FROM studio.dealers WHERE id = $1 AND kind = 'docka' AND status <> 'retired'`, [dealerId],
+  );
+  return rad ?? null;
+}

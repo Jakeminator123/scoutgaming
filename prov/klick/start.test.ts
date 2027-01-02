@@ -63,6 +63,14 @@ test('--paket är en mapp, och en som inte finns stoppar starten före bygget me
   await assert.rejects(starta(paket), { name: 'AbortError' });
 });
 
+test('--egen-docka går bara ihop med --med-spel, och stoppar annars starten före bygget', async () => {
+  assert.deepEqual(lasFlaggor(['--med-spel', '--egen-docka']), { bygg: true, medSpel: true, egenDocka: true });
+  assert.deepEqual(lasFlaggor(['--egen-docka', '--utan-bygge', '--med-spel', '--port', '4720']), { bygg: false, medSpel: true, egenDocka: true, port: 4720 });
+  for (const fel of [['--egen-docka'], ['--egen-docka', '--utan-bygge']]) assert.throws(() => lasFlaggor(fel), { message: 'Flaggan --egen-docka går bara ihop med --med-spel.' });
+  assert.throws(() => lasFlaggor(['--med-spel', '--egen-dockan']), /--egen-dockan finns inte\. Välj bland .*--egen-docka,/);
+  await assert.rejects(startaAllt({ egenDocka: true, avbryt: AbortSignal.abort() }), { message: 'Flaggan --egen-docka går bara ihop med --med-spel.' });
+});
+
 test('utskriften säger var båda lobbyerna är, och hur de fylls när de är tomma', () => {
   const igang = { adress: 'http://localhost:4440', konton: [{ namn: 'prov', losenord: 'hittepå', vad: 'Scout' }], filer: { provbord: true, provrum: true, provdocka: true } };
   for (const medSpel of [false, true]) {

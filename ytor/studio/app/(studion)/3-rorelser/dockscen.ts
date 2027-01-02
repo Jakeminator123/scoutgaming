@@ -10,8 +10,14 @@ import { kartan as ord } from '../../../texter/kartan.ts';
 import type { Vald } from './grannar.ts';
 import { delaDarDeInteMots, planera, VILANS_FIL } from './leden.ts';
 
-/** `dockfiler` är början på adressen: där ligger docka.glb och en fil per väg, med namnet ur `filnamn`. */
-export type Spelunderlag = { readonly bordsfil: string; readonly dockfiler: string; readonly bord: Bord; readonly sko: Tillbehor; readonly slask: Tillbehor };
+/**
+ * `dockfiler` är början på adressen: där ligger docka.glb och en fil per väg, med namnet ur `filnamn`. En egen docka har sina filer
+ * under egna id:n: då är `docka` hela adressen till hennes fil och `vila` filen med hennes vila.
+ */
+export type Spelunderlag = {
+  readonly bordsfil: string; readonly dockfiler: string; readonly bord: Bord; readonly sko: Tillbehor; readonly slask: Tillbehor;
+  readonly docka?: string; readonly vila?: string;
+};
 
 /**
  * `spelade` är filnamnen i hela följden, i ordning. `namn` är rörelserna som dockan gör och `saknas` de som inte gick att spela, som
@@ -48,7 +54,7 @@ function inom<T>(ms: number, vad: Promise<T>): Promise<T> {
 /** `hamta` och `ladda` är till för provet: nätet och 3D-koden. */
 export function skapaDockscen(
   yta: HTMLCanvasElement,
-  { bordsfil, dockfiler, bord, sko, slask }: Spelunderlag,
+  { bordsfil, dockfiler, bord, sko, slask, docka: dockfil = `${dockfiler}docka.glb`, vila: vilfil = VILANS_FIL }: Spelunderlag,
   vidLage: (lage: Spellage) => void,
   { hamta = fetch, ladda = () => import('@scout/visning-scen3d') }: {
     hamta?: typeof fetch;
@@ -121,7 +127,7 @@ export function skapaDockscen(
 
   /** Null när dockan inte går att hämta. Nästa tryck försöker igen. */
   const stallFram = (uppspelare: Uppspelare): Promise<Docka | null> =>
-    (dockan ??= rorelsen(VILANS_FIL).then((vila) => uppspelare.docka({ fil: `${dockfiler}docka.glb`, vila })).catch(() => (dockan = null)));
+    (dockan ??= rorelsen(vilfil).then((vila) => uppspelare.docka({ fil: dockfil, vila })).catch(() => (dockan = null)));
 
   return {
     async spela(folj) {

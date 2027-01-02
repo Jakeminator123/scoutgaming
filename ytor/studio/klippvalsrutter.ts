@@ -3,6 +3,7 @@ import type { Dealerklipp } from '@scout/innehall-filmklipp/lagring';
 import type {
   Aterstalld, Besked, Direktivsvar, Granskning, Klippkort, Klippref, Klippval, Kortrad, Valfalt, Valsvar, Visatforval,
 } from '@scout/innehall-rorelsescheman/format';
+import type { Jobbsvar } from './jobbrutter.ts';
 
 /**
  * Förvalet som skärmen visade på kortet där klippet hamnar. Null är inget förval. Gäller ett annat nu sparas inget, och svaret är
@@ -72,7 +73,17 @@ export type Klipprad = {
   readonly variant?: Valfalt;
   /** Bara kartan i steg 3 får den, också för ett ogranskat klipp. Saknas eller är null för dockan, i steg 4 och när filmen inte får visas. */
   readonly film?: Klippfilm | null;
+  /**
+   * Bara hos en egen docka, när rörelsen inte är färdig för henne. Då går klippet inte att spela, och ett eget går inte att välja.
+   * `jobb` är det senaste som skulle göra den, och null när ingen har bett om den.
+   */
+  readonly ofardig?: { readonly jobb: Jobbsvar['jobb'] | null };
 };
+/**
+ * Vad dealern är för den som vill beställa ett klipp. Standarddockan får inga nya rörelser. `harDocka` är falskt innan en egen docka
+ * har lämnats in, och `fardiga` är hur många av hennes rörelser som är färdiga.
+ */
+export type Kartdocka = { readonly slag: 'standard' } | { readonly slag: 'egen'; readonly harDocka: boolean; readonly fardiga: number };
 export type Kartdealer = { readonly id: string; readonly namn: string; readonly slag: 'docka' | 'film' };
 /** Raderna går till webbläsaren, ett kort i taget. */
 export type Dealerkarta = { readonly dealer: Kartdealer; readonly rader: readonly Klipprad[] };

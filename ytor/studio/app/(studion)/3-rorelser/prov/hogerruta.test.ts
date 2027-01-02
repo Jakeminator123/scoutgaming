@@ -38,7 +38,11 @@ const medFilm = (tagning: string | null = 'tagning-1'): Klippfilm => ({
   film: `filmklipp/${++nr}/film.webm`, spar: `filmklipp/${nr}/spar.json`, tagning,
 });
 
-function ordningen(klippen: readonly Klipp[], lage: { justerar?: boolean; harSpar?: boolean; harDirektiv?: boolean } = {}): Ordning {
+/** Hos en egen docka: rörelsen är inte färdig för henne. Listans går att välja ändå, och ett eget gör det inte. */
+const ogjortListans = (val: Klippval = 'forval'): Klipp => inlagt(val, { fil: null, listans: 'forval', ofardig: { jobb: null } });
+const ogjortEget = (): Klipp => nytt({ ofardig: { jobb: null } });
+
+function ordningen(klippen: readonly Klipp[], lage: { justerar?: boolean; harSpar?: boolean; harDirektiv?: boolean; bestall?: boolean } = {}): Ordning {
   const vag = { id: 'vagen', fran: 'A2.3', till: 'A2.3', klipp: klippen };
   const ruta: Ruta = { id: 'ge-kort.p2.h1.k1', stadium: 'giv', handling: 'ge-kort', mal: KORTET.mal, kravs: true, vagar: klippen.length > 0 ? [vag] : [] };
   return hogerruta({ ruta, vag: klippen.length > 0 ? vag : null, justerar: false, harSpar: true, harDirektiv: false, ...lage });
@@ -56,6 +60,34 @@ test('ett hål har direktivet och ingen fylld knapp, också när Justera är beg
     assert.deepEqual(platserna(ordningen([], { justerar, harDirektiv: true })), { lage: 'hal', fylld: null, bredvid: ['direktiv'], mer: [] });
     assert.ok(!knapparna(ordningen([], { justerar, harDirektiv: false })).includes('direktiv'));
   }
+});
+
+test('på ett hål är Beställ den fyllda knappen när dealern är en docka, före direktivet, och aldrig på ett kort som har klipp', () => {
+  for (const justerar of [false, true]) {
+    assert.deepEqual(platserna(ordningen([], { justerar, bestall: true, harDirektiv: true })), { lage: 'hal', fylld: 'bestall', bredvid: ['direktiv'], mer: [] });
+  }
+  assert.deepEqual(platserna(ordningen([], { bestall: false, harDirektiv: true })), { lage: 'hal', fylld: null, bredvid: ['direktiv'], mer: [] });
+  for (const klippen of [[inlagt('forval')], [nytt()], [ogjortEget()], [inlagt('bortvald')]]) assert.ok(!knapparna(ordningen(klippen, { bestall: true })).includes('bestall'));
+});
+
+test('Gör klar finns för ett klipp som inte är färdigt: fylld när inget går att spela, annars bredvid, och aldrig före Godkänn', () => {
+  // Inget på kortet går att spela: Gör klar är det enda att göra.
+  assert.deepEqual(platserna(ordningen([ogjortListans()])), { lage: 'granskat', fylld: 'gor-klar', bredvid: ['valen'], mer: ['flytta'] });
+  assert.deepEqual(platserna(ordningen([ogjortEget()], { harDirektiv: true })), { lage: 'granskat', fylld: 'gor-klar', bredvid: ['direktiv'], mer: [] });
+  // Något går att spela: då är det Spela som är fylld.
+  assert.deepEqual(platserna(ordningen([inlagt('forval'), ogjortEget()])), { lage: 'granskat', fylld: 'spela', bredvid: ['valen', 'gor-klar'], mer: ['justera', 'tagningen', 'flytta'] });
+  // Ett nytt färdigt klipp ska granskas först.
+  assert.deepEqual(platserna(ordningen([nytt({ fil: 'eget' }), ogjortListans()])), { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen', 'spela', 'gor-klar'], mer: ['tagningen', 'flytta'] });
+  for (const klippen of [[inlagt('forval')], [nytt()], [inlagt('forval', { fil: null })]]) assert.ok(!knapparna(ordningen(klippen)).includes('gor-klar'));
+});
+
+test('ett eget klipp som inte är färdigt går varken att granska, välja eller spela, också när det står ensamt', () => {
+  const ensamt = ordningen([ogjortEget()]);
+  assert.deepEqual([ensamt.lage, ensamt.spelas, knapparna(ensamt)], ['granskat', null, ['gor-klar']]);
+  // Bredvid listans färdiga klipp: valen gäller det, och kortet är inte nytt.
+  const bredvid = ordningen([inlagt('forval'), ogjortEget()]);
+  assert.deepEqual([bredvid.lage, bredvid.fylld, bredvid.spelas?.rad?.ofardig], ['granskat', 'spela', undefined]);
+  assert.ok(!knapparna(bredvid).some((knapp) => knapp === 'godkann' || knapp === 'underkann'));
 });
 
 test('varje läge med alla delar på plats: direktivet står sist bredvid, och aldrig i Justera', () => {
@@ -256,24 +288,30 @@ test('varje knapp står på exakt en plats, och bara ett nytt klipp fyller Godk�
   const sorter = [
     klipp('forval'), klipp('bortvald'), inlagt('forval'), inlagt('forval', { fil: null }), inlagt('bortvald'), nytt(), film('forval', 'godkand'), film('bortvald', 'ny'),
     film('bortvald', 'underkand'), film('forval', 'godkand', medFilm()), film('bortvald', 'ny', medFilm()), film('bortvald', 'underkand', medFilm(null)),
+    ogjortListans(), ogjortListans('bortvald'), ogjortEget(),
   ];
+  const skaGranskas = ({ rad }: Klipp): boolean => rad?.granskning === 'ny' && !(rad.ofardig && rad.listans === null);
   const sedda = new Set<Knapp>();
   for (const a of sorter) {
     for (const b of [null, ...sorter]) {
       for (const [justerar, harSpar] of [[false, false], [false, true], [true, false], [true, true]] as const) {
         const klippen = b ? [a, b] : [a];
-        const svaret = ordningen(klippen, { justerar, harSpar });
+        const svaret = ordningen(klippen, { justerar, harSpar, bestall: true });
         const alla = knapparna(svaret);
         assert.equal(new Set(alla).size, alla.length, alla.join());
         assert.equal(svaret.fylld === 'godkann', svaret.lage === 'nytt');
-        assert.ok(svaret.lage === 'justera' || (svaret.lage === 'nytt') === klippen.some(({ rad }) => rad?.granskning === 'ny'));
+        assert.ok(svaret.lage === 'justera' || (svaret.lage === 'nytt') === klippen.some(skaGranskas));
+        // Gör klar finns precis när något på kortet inte är färdigt, och fyller aldrig knappen när något går att spela.
+        assert.ok(svaret.lage === 'justera' || alla.includes('gor-klar') === klippen.some(({ rad }) => rad?.ofardig));
+        assert.ok(svaret.fylld !== 'gor-klar' || svaret.spelas === null);
+        assert.ok(!alla.includes('bestall'));
         for (const knapp of alla) sedda.add(knapp);
       }
     }
   }
   // Andra vägar kräver en ruta med flera och har sitt eget prov ovan.
   assert.deepEqual([...sedda].sort(),
-    ['flytta', 'godkann', 'gor-om', 'gor-om-godkant', 'justera', 'om-filen', 'spela', 'spela-film', 'tagningen', 'underkann', 'underkann-igen', 'valen']);
+    ['flytta', 'godkann', 'gor-klar', 'gor-om', 'gor-om-godkant', 'justera', 'om-filen', 'spela', 'spela-film', 'tagningen', 'underkann', 'underkann-igen', 'valen']);
 });
 
 test('Flytta till … ligger sist under Mer när ett klipp går att välja, aldrig fylld, och aldrig för ett nytt, ett underkänt eller ett som inte är inlagt', () => {
