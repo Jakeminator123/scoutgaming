@@ -7,7 +7,7 @@
 // historik. Aldrig det dolda kortet, skon, ett kort som inte har visats, ett konto, en e-postadress, ett riktigt namn, en
 // adress eller något om en betalning. Ett fält som inte står här nekas, så ingenting sådant kan följa med av misstag.
 //
-// Överst står frågan och svaret på vägen /fraga, den enda som servern har än. Den frågan bär varken namn eller saldo:
+// Överst står frågan och svaret på vägen /fraga. Den frågan bär varken namn eller saldo:
 // spelaren är en plats. Bordsbilden, samtalet, tystnaden, avslaget och glömskan står nederst.
 
 /** Samma ord som i spel/blackjack/kontrakt/onskan.ts, som äger dem. Provet i prov/kontrakt.test.ts faller när de skiljer sig. */
@@ -119,8 +119,8 @@ export function provaSvar(varde: unknown): Provat<Svar> {
 
 // Bordsbilden ----------------------------------------------------------------------------------------------------
 //
-// Formerna härifrån och ned tar servern inte emot än. Varje id är ett uuid, så att varken ett namn eller en adress ryms i det.
-// Varje belopp är ett heltal i valutans minsta enhet.
+// Varje id härifrån och ned är ett uuid, så att varken ett namn eller en adress ryms i det. Varje belopp är ett heltal i
+// valutans minsta enhet.
 
 /** Samma språk som Sprak i spel/blackjack/kontrakt/granser.ts. Dealern svarar på bordets språk. */
 export const SPRAK = ['sv', 'en'] as const;

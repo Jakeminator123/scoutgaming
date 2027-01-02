@@ -8,8 +8,10 @@ import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { DISKVARIABEL, MAPPAR } from '../disk.ts';
 import { FASTA_SVAR } from '../chatt/chatt.ts';
+import { provaSamtalssvar } from '../kontrakt.ts';
 import { NYCKELVARIABEL } from '../server.ts';
-import { fraga, FRAGA, NYCKEL, tomMapp } from './hjalp.ts';
+import { BILD, SAMTAL } from './former.ts';
+import { fraga, FRAGA, NYCKEL, skicka, tomMapp } from './hjalp.ts';
 
 /** Ger processen SIGTERM när provet säger till. Windows har inga signaler utan bryter processen, så där får den händelsen i stället. */
 const SIGTERM = `data:text/javascript,process.once('message', () => {
@@ -18,7 +20,7 @@ const SIGTERM = `data:text/javascript,process.once('message', () => {
   else process.kill(process.pid, 'SIGTERM');
 });`;
 
-test('processen startar, skapar diskens mappar, svarar på frågan och stänger av sig själv vid SIGTERM', { timeout: 30_000 }, async (t) => {
+test('processen startar, skapar diskens mappar, svarar på frågorna och stänger av sig själv vid SIGTERM', { timeout: 30_000 }, async (t) => {
   const rot = tomMapp(t);
   const server = spawn(process.execPath, ['--import', SIGTERM, join(import.meta.dirname, '..', 'start.ts')], {
     env: { ...process.env, PORT: '0', [DISKVARIABEL]: rot, [NYCKELVARIABEL]: NYCKEL },
@@ -37,6 +39,11 @@ test('processen startar, skapar diskens mappar, svarar på frågan och stänger 
   assert.ok(port > 0, 'Servern slutade innan den lyssnade.');
   assert.deepEqual(readdirSync(rot).sort(), [...MAPPAR].sort());
   assert.deepEqual((await fraga(port, FRAGA)).json(), FASTA_SVAR.satt_sig);
+  // En bild och en fråga på den riktiga klockan, och med de lokala svaren.
+  const nu = Date.now();
+  assert.deepEqual((await skicka(port, '/bordsbild', { ...BILD, skickad: nu, synligFran: nu, slut: nu + 15_000 })).json(), { klart: true });
+  const svar = provaSamtalssvar((await skicka(port, '/samtal', SAMTAL)).json());
+  assert.ok(svar.ok && svar.varde.fraga === SAMTAL.id);
   const slut = once(server, 'exit');
   server.send('stopp');
   // Utan lyssnaren i start.ts bryts processen av signalen: koden är då null.
