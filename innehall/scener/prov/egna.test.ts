@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Databaspool, SakertFel, transaktion } from '@scout/grund-databas';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import { type EgenBakgrund, sattLicens, sparaEgenBakgrund } from '@scout/innehall-bakgrunder/lagring';
 import { BORDEN } from '@scout/innehall-bord/filtar';
@@ -12,7 +13,7 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { ID, NU } from '@scout/prov-fixtur';
 import { personhinder } from '../biblioteket.ts';
 import { frysStillbild, kravBiblioteksnamn, kravUtanPerson, lasBiblioteket, lasBolagsval, lasPublikScen, lasStudioval } from '../lagring.ts';
-import { bordMedFil, fastId, sparaVal, valbrister } from '../rader.ts';
+import { bakgrundsId, bordMedFil, sparaVal, valbrister } from '../rader.ts';
 import { allt, lagg, medUtkast, SCEN, sparaUtkastet as spara, utlagd, VALEN, versionerna } from './hjalp-utlagt.ts';
 import { baraPublikt, laggIn, laggInDelar, medScener, nyFil, nyttBord, nyttId, raden, taBortFil, tilldela } from './hjalp.ts';
 
@@ -146,7 +147,7 @@ test('det som hindrar en rad ur biblioteket sägs i ord, en sak i taget', async 
   for (const fil of ['2470-dator.webp', '2480-telefon.webp', '2500.glb']) await taBortFil(pool, `prov/${fil}`);
   const andraMatt = await nyttBord(pool, 2520, { measures: { ...MATT, version: 'bord-0' } });
   const farg = nyttId(2530);
-  await laggIn(pool, 'studio.backgrounds', { id: farg, label: 'En färg', kind: 'farg', colour: '#00b140' });
+  await laggIn(pool, 'studio.backgrounds', { id: farg, label: 'En färg', kind: 'farg', colour: GRONT });
 
   const brister = (andrat: object): Promise<string[]> => valbrister(studio, { ...VALEN, ...andrat });
   assert.deepEqual(await brister({ bakgrund: hel, bord: helt.id }), []);
@@ -328,6 +329,6 @@ test('Lägg ut, studions val och spelarens läsning går i en databas där creat
   await utlagd(studio, 3);
   const sedda = await Promise.all([1, 2, 3].map(async (version) => (await lasPublikScen(webb, SCEN, version, baraPublikt))?.bord.id));
   assert.deepEqual(sedda, [bordMedFil('grafit', fil), bordMedFil('vinrod', fil), bordMedFil(bord.id, fil)]);
-  assert.equal((await versionerna(pool))[1]?.background_id, fastId('bakgrund', 'farg-1a2b3c'));
+  assert.equal((await versionerna(pool))[1]?.background_id, bakgrundsId('farg-1a2b3c'));
   assert.ok((await lasStudioval(studio, baraPublikt)).bakgrunder.some(({ id }) => id === bakgrund));
 });

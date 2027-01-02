@@ -10,7 +10,7 @@ import { ID, NU } from '@scout/prov-fixtur';
 import type { Scenutkast } from '../format.ts';
 import { FILMBRIST } from '../kontroll.ts';
 import { lasBordsformer, lasPublikScen, lasScenunderlag, skapaUtkast, sparaScenversion } from '../lagring.ts';
-import { bordMedFil, fastId } from '../rader.ts';
+import { bakgrundsId, bordMedFil, fastId } from '../rader.ts';
 import { allt, DEALERN, lagg, LISTAN, medUtkast, nyDocka, SCEN, sparaUtkastet as spara, utlagd, VALEN, versionerna } from './hjalp-utlagt.ts';
 import {
   baraPublikt, FILMDEALER, fixturdocka, granska, kopiera, laggIn, laggInFilm, nyFil, nyScen, nyttBord, nyttId, nyttRum, raden,
@@ -35,7 +35,7 @@ test('utkastet låses med dockans senaste godkända version, och samma innehåll
   assert.deepEqual(resten, {
     scene_id: SCEN, version: 1, dealer_kind: 'docka', dealer_id: DEALERN, dealer_version: 2, bake_version: 2, film_dealer_id: null,
     film_dealer_version: null, schedule_id: LISTAN, schedule_version: 1, table_design_id: fastId('bord', 'grafit'),
-    background_id: fastId('bakgrund', 'gron'), shoe_id: fastId('tillbehor', 'sko'), shoe_kind: 'sko', discard_id: fastId('tillbehor', 'slask'),
+    background_id: bakgrundsId('gron'), shoe_id: fastId('tillbehor', 'sko'), shoe_kind: 'sko', discard_id: fastId('tillbehor', 'slask'),
     discard_kind: 'slask', chair_asset_id: null, still_asset_id: null, created_by: ID.konton.scout,
     placement: { mattversion: MATT.version, platsversion: PLATSVERSION, riggversion: 'rigg-1' },
   });
@@ -128,7 +128,7 @@ test('varje kod blir sin egen rad, och två scener med samma val delar den', asy
     ['sko', 'Rökig sko', ['kamera-1'], null], ['sko', 'Sko', ['kamera-1'], null],
     ['slask', 'Rökig slask', ['kamera-1'], null], ['slask', 'Slask', ['kamera-1'], null],
   ]);
-  const fargen = await raden(pool, 'studio.backgrounds', `id = '${fastId('bakgrund', 'farg-1a2b3c')}'`);
+  const fargen = await raden(pool, 'studio.backgrounds', `id = '${bakgrundsId('farg-1a2b3c')}'`);
   assert.deepEqual([fargen.kind, fargen.colour, fargen.label], ['farg', '#1a2b3c', 'Egen färg']);
 
   const antal = async (): Promise<number[]> => Promise.all(['table_designs', 'backgrounds', 'table_props'].map(
@@ -174,7 +174,7 @@ test('bordet får filen ur startinnehållets senast sparade bord med samma form,
 type Fall = { brist: string | RegExp; utkast?: Partial<Scenutkast>; handlingar?: readonly string[]; gor?: (pool: Databaspool) => Promise<unknown> };
 const rummet = (bild: string, telefon: string | null) => async (pool: Databaspool): Promise<void> => {
   const forlaga = await nyttRum(pool, 2160);
-  await kopiera(pool, 'studio.backgrounds', `r.id = '${forlaga}'`, { id: fastId('bakgrund', 'venedig'), label: 'Venedig', ...(telefon === null && { mobile_asset_id: null }) });
+  await kopiera(pool, 'studio.backgrounds', `r.id = '${forlaga}'`, { id: bakgrundsId('venedig'), label: 'Venedig', ...(telefon === null && { mobile_asset_id: null }) });
   await taBortFil(pool, bild);
 };
 const FALL: Readonly<Record<string, Fall>> = {

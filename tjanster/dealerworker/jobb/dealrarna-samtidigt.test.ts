@@ -6,6 +6,7 @@ import { type TestContext, test } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import { type Jobb, koa } from '@scout/grund-jobb';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { MATT } from '@scout/innehall-bord/matt';
 import { raderaDealer, sattDealerlage, skapaDealer } from '@scout/innehall-dockor/lagring';
 import { dealerbevis } from '@scout/innehall-personer/lagring';
@@ -87,7 +88,7 @@ async function start(t: TestContext) {
     dealer_id: filmdealer, version: 1, schedule_id: schema.id, schedule_version: schema.version, review: 'approved', reviewed_by: av, reviewed_at: NU, ...kamera,
   });
   await laggIn(admin, 'studio.film_dealer_clips', { dealer_id: filmdealer, dealer_version: 1, position: 0, clip_id: KLIPP });
-  await laggIn(admin, 'studio.backgrounds', { id: BAKGRUND, label: 'Provgrön', kind: 'farg', colour: '#00b140' });
+  await laggIn(admin, 'studio.backgrounds', { id: BAKGRUND, label: 'Provgrön', kind: 'farg', colour: GRONT });
 
   const scenen = (slag: Slag) => ({ sceneId: SCEN[slag].id, version: 1, ...delar, bakgrund: BAKGRUND, schema, stol: null, stillbild: null, skapadAv: av });
   const las: Readonly<Record<Slag, (tx: Tx) => Promise<'ny' | 'fanns'>>> = {

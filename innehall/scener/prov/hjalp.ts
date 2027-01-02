@@ -5,6 +5,7 @@ import type { TestContext } from 'node:test';
 import { type Aktor, lasBolagEnsam } from '@scout/grund-bolag';
 import type { Databaspool, Rad, Tx } from '@scout/grund-databas';
 import { publiceraVersion, type Regelprov, type Spel } from '@scout/grund-publicering';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import type { Bord } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
@@ -80,7 +81,7 @@ export type Delar = { readonly bord: string; readonly bakgrund: string; readonly
 export async function laggInDelar(pool: Databaspool): Promise<Delar> {
   const { table_design_id, shoe_id, discard_id } = await raden(pool, 'studio.scene_versions', `scene_id = '${ID.scener.scen1}' AND version = 1`);
   const bakgrund = nyttId(1201);
-  await laggIn(pool, 'studio.backgrounds', { id: bakgrund, label: 'Grön', kind: 'farg', colour: '#00b140' });
+  await laggIn(pool, 'studio.backgrounds', { id: bakgrund, label: 'Grön', kind: 'farg', colour: GRONT });
   return { bord: String(table_design_id), bakgrund, sko: String(shoe_id), slask: String(discard_id) };
 }
 

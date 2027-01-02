@@ -24,6 +24,11 @@ export function idUr(text: string): string {
 /** Byts texten får allt nya id:n och läggs in en gång till. */
 export const fastId = (slag: Startslag, namn: string): string => idUr(`scout/startinnehall/${slag}/${namn}`);
 
+/** En sparad rad ändras aldrig. Den fasta bakgrund som har fått ett nytt innehåll sparas därför under ett nytt namn, med samma kod. */
+const OMGJORDA: ReadonlyMap<string, string> = new Map([['gron', 'gron-2']]);
+/** Radens id för en bakgrund, räknat på koden för en av de fasta, ett rum eller en egen färg. Enda stället som räknar det. */
+export const bakgrundsId = (kod: string): string => fastId('bakgrund', OMGJORDA.get(kod) ?? kod);
+
 /** Id:t på bordet `kod` med den 3D-filen. En ny fil ger alltså en ny rad, och ett bord i en låst scen byter aldrig fil. */
 export const bordMedFil = (kod: string, fil: string): string => fastId('bord', `${kod}/${fil}`);
 
@@ -59,9 +64,9 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** En bakgrund utan bild: en av de fasta, eller en egen färg. */
 function utanBild(kod: string): NyBakgrund | undefined {
   const [fast, tecken] = [FASTA.find(({ id }) => id === kod), EGEN.exec(kod)?.[1]];
-  if (fast) return { ...fast, id: fastId('bakgrund', kod), filer: null };
+  if (fast) return { ...fast, id: bakgrundsId(kod), filer: null };
   return tecken === undefined ? undefined : {
-    id: fastId('bakgrund', kod), namn: EGEN_FARG, visning: { slag: 'farg', farg: `#${tecken}` }, ursprung: null, filer: null,
+    id: bakgrundsId(kod), namn: EGEN_FARG, visning: { slag: 'farg', farg: `#${tecken}` }, ursprung: null, filer: null,
   };
 }
 
@@ -70,7 +75,7 @@ const hittaBord = (kod: string): Bord | undefined => BORDEN.find(({ id }) => id 
 
 /** Ett rum läggs in med sin bild av startinnehållet, aldrig härifrån. */
 async function rumsbrister(db: Las, { id, namn }: Rum): Promise<string[]> {
-  const filer = await lasBakgrundsfiler(db, fastId('bakgrund', id));
+  const filer = await lasBakgrundsfiler(db, bakgrundsId(id));
   if (!filer) return [`Rummet ${namn} är inte inlagt än.`];
   const borta = filer.bild === null || filer.bild === 'borttagen' || filer.telefonbild === 'borttagen';
   return borta ? [`Bilden till rummet ${namn} är borta.`] : [];
@@ -109,7 +114,7 @@ export async function valbrister(db: Las, { bakgrund, bord, sko, slask }: Scenut
 /** Bakgrundens rad. De fasta och en egen färg skrivs här. Ett rum och en rad ur biblioteket finns redan. */
 async function taBakgrunden(tx: Tx, kod: string): Promise<string> {
   const rum = hittaRum(kod);
-  if (rum) return fastId('bakgrund', rum.id);
+  if (rum) return bakgrundsId(rum.id);
   const fast = utanBild(kod);
   if (fast) await sparaBakgrund(tx, fast);
   else if (!(await lasBakgrundsfiler(tx, kod))) throw new SakertFel('ogiltigt', 422);

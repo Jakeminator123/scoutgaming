@@ -9,7 +9,7 @@ import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { lasBakgrundsfiler, sparaBakgrund } from '@scout/innehall-bakgrunder/lagring';
 import { type Rum, UTAN_BILD } from '@scout/innehall-bakgrunder/rummen';
 import sharp from 'sharp';
-import { fastId } from './id.ts';
+import { bakgrundsId } from './id.ts';
 import { avtryck, finnsHel, InteILagret, type Lagerfil, skrivFil, tillLagerfil } from './lagret.ts';
 import { sparaMedRad } from './rad.ts';
 
@@ -19,7 +19,7 @@ const TELEFON = { bredd: 2048, hojd: 1024 } as const;
 export async function laggInFasta(tx: Tx): Promise<string[]> {
   const rader: string[] = [];
   for (const bakgrund of FASTA) {
-    const ny = { ...bakgrund, id: fastId('bakgrund', bakgrund.id), filer: null };
+    const ny = { ...bakgrund, id: bakgrundsId(bakgrund.id), filer: null };
     rader.push(await sparaMedRad(`Bakgrunden ${bakgrund.namn}`, () => sparaBakgrund(tx, ny)));
   }
   return rader;
@@ -53,7 +53,7 @@ async function provaMapp(bilder: string | null): Promise<string | null> {
 }
 
 async function laggInRum({ pool, klient, bilder }: Val, rum: Rum, utanMapp: string | null): Promise<string> {
-  const id = fastId('bakgrund', rum.id);
+  const id = bakgrundsId(rum.id);
   const spara = (tx: Tx, filer: { bild: string; telefonbild: string | null }) =>
     sparaBakgrund(tx, { id, namn: rum.namn, ursprung: rum.ursprung, visning: rum.visning, filer });
   const lasBilder = () => {

@@ -11,7 +11,7 @@ import type { Aktor } from '@scout/grund-bolag';
 import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
 import { filsokvag, registreraFil } from '@scout/grund-filer';
 import { lasSpelstart, sattLage, skapaSpel, tilldelaScen } from '@scout/grund-publicering';
-import { FASTA } from '@scout/innehall-bakgrunder/fasta';
+import { FASTA, GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { sparaBakgrund } from '@scout/innehall-bakgrunder/lagring';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { MATT } from '@scout/innehall-bord/matt';
@@ -74,7 +74,7 @@ async function varld(t: TestContext) {
       const aktor: Aktor = som === 'lasare' ? lasare : skapare;
       const { spel } = await skriv((tx) => skapaSpel(tx, skapare, { operatorId: bolag, spel: 'blackjack', namn, adress: null, requestId: randomUUID() }));
       await skriv(async (tx) => {
-        const utlagt = await publicera(tx, aktor, spel, { sceneId, version: 1, ...resten });
+        const utlagt = await publicera(tx, aktor, spel, { sceneId, version: sceneId === STARTSCEN.sceneId ? STARTSCEN.version : 1, ...resten });
         await sattLage(tx, aktor, { operatorId: bolag, gameId: spel.id, lage: 'live', expectedRevision: utlagt.revision, requestId: randomUUID() });
       });
       return spel.id;
@@ -190,7 +190,7 @@ test('två bolag med samma scen har var sitt val vid bordet, och en scen som int
   const andra = await spelarensScen(webb, await laggUt('Utan val', dockscen, { som: 'annat bolag' }));
   assert.ok(forsta && andra);
   assert.deepEqual([forsta.bord.id, forsta.filer.bord, 'bild' in forsta.bakgrund && forsta.bakgrund.bild], [bord, '/public/prov/bord-1800.glb', '/public/prov/1810-dator.webp']);
-  assert.deepEqual([andra.bord.id, andra.filer.bord, andra.bakgrund], [delar.bord, null, { slag: 'farg', farg: '#00b140' }]);
+  assert.deepEqual([andra.bord.id, andra.filer.bord, andra.bakgrund], [delar.bord, null, { slag: 'farg', farg: GRONT }]);
   assert.deepEqual([forsta.dealer, forsta.rorelser, forsta.rorelser.length], [andra.dealer, andra.rorelser, 2]);
 
   // Det andra bolaget når varken scenen eller det som bara finns i den. Spelet får ingen version, och därför ingen scen.
