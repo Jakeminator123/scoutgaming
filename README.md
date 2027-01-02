@@ -27,6 +27,10 @@ Den andra raden slår på den snabba kontrollen före varje commit och behövs e
 | `npm run kontroll` | De fem ovan i tur och ordning, stannar vid första fel |
 | `npm run bygg` | Bygger webben och buntar realtidskanalen, som CI gör |
 
+## Agentens koppling till Fly
+
+`.mcp.json` ger en agent i repot Flys MCP-server med bara läsrätt, för arbetet med `tjanster/sprites`. Filen bär ingen inloggning: var och en loggar in själv en gång, med `/mcp` i sin agent. Det servern visar, som maskiner, namn och id:n, skrivs aldrig i Git.
+
 ## Trädet nu
 
 ```text
