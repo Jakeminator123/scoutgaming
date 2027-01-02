@@ -6,7 +6,8 @@ import games from './standard.json' with { type: "json" };
 
 type Nod = { name?: string; mesh?: number; skin?: number; children?: number[] };
 type Dokument = {
-  asset?: {extras?: {gamesGrundperson?:unknown;gamesDocka?:number;gamesDockaHud?:number}};
+  asset?: {extras?: {gamesGrundperson?:unknown;gamesDocka?:number;gamesDockaHud?:number;
+    gamesRiggprov?:{typ?:string;grund?:string;givare?:string;axelProcent?:number}}};
   accessors?: {type:string;componentType:number;count:number;normalized?:boolean;
     bufferView:number;byteOffset?:number;sparse?:unknown}[];
   bufferViews?: {buffer:number;byteLength:number;byteStride?:number;byteOffset?:number}[];
@@ -83,13 +84,24 @@ export function kontrolleraHud(data:Uint8Array) {
       former=Math.max(former,p.targets?.length??0);
     }
   }
-  return {leder:antal,ytor,former,exporterbar:!!doc.asset?.extras?.gamesGrundperson};
+  const info=doc.asset?.extras, prov=info?.gamesRiggprov;
+  const exporterbar=!!info?.gamesGrundperson && prov===undefined;
+  if(prov!==undefined){
+    if(!info?.gamesGrundperson||prov?.typ!=="axel-nacke"||!prov.grund||!prov.givare||
+       ![prov.grund,prov.givare].every(h=>/^[a-f0-9]{64}$/.test(h))||prov.grund===prov.givare)
+      throw Error("Ogiltig källa för ledprovet.");
+    const procent=prov.axelProcent??100;
+    if(!Number.isInteger(procent)||procent<0||procent>100)throw Error("Ogiltig andel för axelprovet.");
+    return {leder:antal,ytor,former,exporterbar,ledprov:{grund:prov.grund,givare:prov.givare,procent}};
+  }
+  return {leder:antal,ytor,former,exporterbar};
 }
 
 export function kontrolleraStandard(data:Uint8Array, grunddocka=false) {
   const {doc}=kontrolleraLeder(data);
   const info=doc.asset?.extras;
   const ben=doc.skins?.[0]?.joints;
+  if(info?.gamesRiggprov!==undefined)throw Error("En provrigg är enbart till för jämförelse.");
   if(!info?.gamesGrundperson || doc.skins?.length!==1 || ben?.length!==games.leder.length)
     throw Error("Välj en grundperson med Games fullständiga rigg.");
   if(grunddocka && (info.gamesDocka!==games.version || !info.gamesDockaHud))

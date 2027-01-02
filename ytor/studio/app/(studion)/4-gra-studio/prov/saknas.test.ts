@@ -27,15 +27,14 @@ test('grupperna ger tillbaka precis de rutor som är hål', () => {
 
 test('en rörelse som krävs och saknas står först, med sitt namn', () => {
   assert.ok(detSomSaknas(rutor).every(({ kravs }) => !kravs), 'något som krävs saknas redan i listan');
-  const saknas = detSomSaknas(utanRorelse(['ge-kort.p2.h1.k5', 'samla-in.p3', 'samla-in.p4']));
+  const saknas = detSomSaknas(utanRorelse(['ge-kort.p2.h1.k5', 'samla-in.p3', 'samla-in.p4', 'ge-kort.p5.h3.k2', 'ge-kort.p6.h3.k2']));
   assert.deepEqual(saknas.filter(({ kravs }) => kravs).map(saknadtext), ['Kort 5 till plats 2', 'Samla in från plats 3–4']);
   assert.deepEqual(saknas.slice(0, 2).map(({ kravs }) => kravs), [true, true]);
   assert.ok(saknas.length > 2);
   assert.match(ord.underDealer(saknas.filter(({ kravs }) => kravs).map(saknadtext), true), /saknas: Kort 5 till plats 2 och Samla in från plats 3–4\.$/);
   // Hand 3 står med, fast den inte går att trycka på.
-  const tredje = saknas.find(({ handling, hand }) => handling === 'ge-kort' && hand === 3);
-  assert.ok(tredje);
-  assert.match(saknadtext(tredje), /^Kort \S+ till plats \S+, hand 3$/);
+  const tredje = saknas.filter(({ handling, hand }) => handling === 'ge-kort' && hand === 3);
+  assert.deepEqual(tredje.map(saknadtext), ['Kort 2 till plats 5–6, hand 3']);
 });
 
 test('saknas inget är listan tom, och meningen under Dealer säger det', () => {

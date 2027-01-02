@@ -1,9 +1,11 @@
-// Figurens mått på bordet ska vara bordets egna. Riggens två egna tal jämförs med games av gor-facit.ts.
+// Figurens mått på bordet ska vara bordets egna. Riggens egna tal jämförs med games av gor-facit.ts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { kortHorn, skomynning } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
-import { add, CARD, cross, dot, length, LIVE, LIVE_CAMERA, liveShoeCard, mul, sub, unit, type Vec3 } from '../figur/bordet.ts';
+import * as bordet from '../figur/bordet.ts';
+import { add, CARD, cross, dot, fackMitt, length, LIVE, LIVE_CAMERA, liveShoeCard, MARKEN, MARKERBRICKA, mul, sub, unit, type Vec3 } from '../figur/bordet.ts';
+import { bordetsTal } from './gor-facit.ts';
 
 const nara = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 1e-9);
 
@@ -37,6 +39,22 @@ test('kortet i skon står i skons mynning, med långsidan tvärs över den', () 
   const [motDealern, motSpelarna] = MATT.sko.framsida as unknown as [Vec3, Vec3];
   assert.ok(dot(unit(sub(motDealern, motSpelarna)), kort.long) > 0.999);
   assert.ok(Math.abs(dot(sub(kort.centre, motSpelarna), kort.out) + 0.001) < 1e-9);
+});
+
+test('markern är bordets, och brickans tolv fack ligger jämnt mellan kantväggarna', () => {
+  assert.deepEqual(MARKEN, { radie: MATT.marker.radie, hojd: MATT.marker.hojd });
+  assert.equal(MARKERBRICKA.z, MATT.filt.bakkant);
+  const facken = Array.from({ length: MARKERBRICKA.antal }, (_, i) => fackMitt(i + 1));
+  const steg = facken[1]! - facken[0]!;
+  // En marker på högkant ryms i facket, och det yttersta facket börjar vid kantväggen.
+  assert.ok(steg > 2 * MARKEN.radie);
+  assert.ok(nara(facken, facken.map((_, i) => MARKERBRICKA.x + MARKERBRICKA.vagg + steg * (i + 0.5))));
+  assert.ok(Math.abs(facken.at(-1)! + steg / 2 + MARKERBRICKA.vagg - (MARKERBRICKA.x + MARKERBRICKA.bredd)) < 1e-9);
+});
+
+test('varje tal i bordet.ts jämförs med games av gor-facit.ts', () => {
+  const raknar = new Set(['sub', 'add', 'mul', 'dot', 'cross', 'length', 'unit']);
+  assert.deepEqual(Object.keys(bordetsTal()).toSorted(), Object.keys(bordet).filter((namn) => !raknar.has(namn)).toSorted());
 });
 
 test('listorna är egna, så att ingen kan ändra bordets mått genom dem', () => {
