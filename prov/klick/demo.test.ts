@@ -287,11 +287,11 @@ test('nya tal och en ny scen ger samma spel och bord en ny version var, och paus
     bytNamn(tx, aktor, { operatorId, gameId: forsta.spel[0]!.gameId!, expectedRevision: revision, namn: 'Demobordet', requestId }));
 
   const samma = forsta.spel.map((ett) => ({ ...ett, lage: 'fanns' }));
-  const scen = { ...STARTSCEN, version: 2 };
+  const scen = { ...STARTSCEN, version: STARTSCEN.version + 1 };
   const [hog, nyScen, bada] = [{ scen: STARTSCEN, forval: 'high' }, { scen, forval: 'prive' }, { scen, forval: 'high' }];
   for (const [innehall, version] of [[hog, 2], [nyScen, 3], [bada, 4]] as const) {
     // När scenen har fått en nyare version går den gamla inte att lägga ut, så den låses först här.
-    if (innehall === nyScen) await frysNastaScen(2);
+    if (innehall === nyScen) await frysNastaScen(scen.version);
     const { demo, utskrift } = await klart({ innehall });
     assert.deepEqual(demo.spel, samma, 'Samma spel och samma bord.');
     for (const [nr, lage] of ['live', 'paused'].entries()) {

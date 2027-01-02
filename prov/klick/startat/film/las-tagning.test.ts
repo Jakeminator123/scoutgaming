@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { lasFilmfil } from '@scout/innehall-filmklipp/filmfil';
 import { valjStillbilder } from '@scout/innehall-filmklipp/stillbilder';
 import { provaTagningsfilm } from '@scout/innehall-filmklipp/tagningsjobb';
@@ -24,7 +25,7 @@ const vag = (namn: string): string => join(mapp, namn);
 const ffmpeg = (...argument: string[]): Buffer => execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...argument], { cwd: mapp, maxBuffer: 64 * 1024 * 1024 });
 
 const ANTAL = 30;
-const [GRON, GRA] = ['0x00B140', '0x808080'];
+const [GRON, GRA] = [`0x${GRONT.slice(1)}`, '0x808080'];
 /** Bild n har rutans ljus 8n. Ritas liten och förstoras, för uttrycket räknas en gång per punkt. */
 function rita(namn: string, { grund = GRON, matt = '1280:720', filter = '' }: { grund?: string; matt?: string; filter?: string } = {}): string {
   const mitten = (annars: string): string => `'if(between(X,60,99)*between(Y,30,59),8*N,${annars}(X,Y))'`;
@@ -50,7 +51,7 @@ test('filmen blir fakta, det gröna, ett snitt och rätt bild på rätt ruta', v
   assert.deepEqual(snitt?.led.map(({ forsta, sista, handling }) => [forsta, sista, handling]), [[0, ANTAL - 1, enFilm.handling]]);
 
   assert.deepEqual([gront?.kolumner, gront?.rader], [32, 18]);
-  for (const [i, tal] of [0, 177, 64].entries()) assert.ok(Math.abs(gront!.farger[i]! - tal) <= 8, `färg ${i}: ${gront!.farger[i]}`);
+  for (const [i, tal] of [...Buffer.from(GRONT.slice(1), 'hex')].entries()) assert.ok(Math.abs(gront!.farger[i]! - tal) <= 8, `färg ${i}: ${gront!.farger[i]}`);
 
   assert.deepEqual(bilder.map(({ ruta }) => ruta), valjStillbilder(ANTAL, snitt));
   assert.ok(bilder.some(({ ruta }) => ruta === 1) && bilder.some(({ ruta }) => ruta === ANTAL - 2), 'rutorna intill snitten');

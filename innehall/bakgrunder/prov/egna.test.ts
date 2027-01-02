@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
+import { GRONT } from '../fasta.ts';
 import type { Bildljus } from '../format.ts';
 import { type EgenBakgrund, harEgenBakgrund, lasBakgrundsfiler, sattLicens, sparaBakgrund, sparaEgenBakgrund } from '../lagring.ts';
 
@@ -138,7 +139,7 @@ test('en rad ur startinnehållet är ingens egen', async (t) => {
 test('en brist, ett uträknat id och en fil som inte duger nekas, och transaktionen går att använda efteråt', async (t) => {
   const { pool, gor } = await medFiler(t);
   const fall: readonly (readonly [string, (fel: unknown) => boolean, unknown])[] = [
-    ['en färg', OGILTIGT, { ...NY, visning: { slag: 'farg', farg: '#00b140' } }],
+    ['en färg', OGILTIGT, { ...NY, visning: { slag: 'farg', farg: GRONT } }],
     ['en tom licens', OGILTIGT, { ...NY, ursprung: { ...NY.ursprung, licens: ' ' } }],
     ['ingen källa', OGILTIGT, { ...NY, ursprung: { ...NY.ursprung, kalla: '' } }],
     ['ett uträknat id', OGILTIGT, { ...NY, id: '00000000-0000-8000-8000-000000005101' }],
@@ -164,7 +165,7 @@ test('licensen fylls i en gång, och bara på en bild som saknar den', async (t)
   const { studio, gor, spara, satt, rader } = await medFiler(t);
   await spara(NY);
   await spara({ ...PLATT, filer: { bild: FIL.annan, telefonbild: null }, skapadAv: ANNA });
-  await gor((tx) => sparaBakgrund(tx, { id: nyttId(5103), namn: 'Grön', visning: { slag: 'farg', farg: '#00b140' }, ursprung: null, filer: null }));
+  await gor((tx) => sparaBakgrund(tx, { id: nyttId(5103), namn: 'Grön', visning: { slag: 'farg', farg: GRONT }, ursprung: null, filer: null }));
   const [rummet, ...resten] = await rader();
 
   for (const licens of ['', ' ', 'l'.repeat(201)]) await assert.rejects(satt(NY.id, licens), OGILTIGT);

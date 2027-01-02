@@ -2,6 +2,7 @@
 // Riktningen prövas med strålar från kameran, så att proven ser samma sida av klotet som spelaren.
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import { kameraram } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
@@ -16,7 +17,7 @@ const RUM: Rumsvisning = {
   slag: 'rum', bild: 'fil-1', telefonbild: null, horisont: 0, ljusstyrka: 1, oskarpa: 0, ljus: null, vridning: 0, speglad: false,
 };
 const STUDIO: Bakgrundsvisning = { slag: 'studio' };
-const GRON: Bakgrundsvisning = { slag: 'farg', farg: '#00b140' };
+const GRON: Bakgrundsvisning = { slag: 'farg', farg: GRONT };
 const GRAD = Math.PI / 180;
 
 function rummetI(scen: Scene): Mesh<never, MeshBasicMaterial> {
@@ -211,10 +212,10 @@ test('en sen bild ersätter aldrig ett senare val', async () => {
 
   const tre = bakgrund.byt(RUM, '/tre');
   void bakgrund.byt(GRON);
-  assert.equal(syns(), '#00b140');
+  assert.equal(syns(), GRONT);
   vantar.get('/tre')!.kom();
   assert.equal(await tre, false);
-  assert.equal(syns(), '#00b140');
+  assert.equal(syns(), GRONT);
   assert.deepEqual([...kvar], []);
 });
 

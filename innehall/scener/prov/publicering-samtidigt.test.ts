@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { type TestContext, test } from 'node:test';
 import { transaktion, type Tx } from '@scout/grund-databas';
 import { skapaSpel, type Spel, tilldelaScen } from '@scout/grund-publicering';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { provaktor } from '@scout/prov-fixtur/aktor';
@@ -76,7 +77,7 @@ function sedd({ version, slag, scen, docka, raderade, privata, nyare }: Scenunde
     klara: docka?.rorelser.filter(({ lage }) => lage === 'klar').length ?? null, brister: [...raderade, ...privata], nyare,
   };
 }
-const GAMLA = { version: [1, 1], slag: 'docka', fil: '/prov/2000-dator.glb', farg: '#00b140', klara: 2, brister: [], nyare: null };
+const GAMLA = { version: [1, 1], slag: 'docka', fil: '/prov/2000-dator.glb', farg: GRONT, klara: 2, brister: [], nyare: null };
 const NYA = { ...GAMLA, version: [2, 2], fil: '/prov/2010-dator.glb', farg: '#0000ff' };
 const SOM_BILD = { slag: 'stillbild', fil: null, klara: null };
 

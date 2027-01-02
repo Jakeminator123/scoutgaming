@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import type { Bakgrundsvisning } from '@scout/innehall-bakgrunder/format';
 import { MATT } from '@scout/innehall-bord/matt';
-import { Color, Mesh, MeshStandardMaterial, Scene, SpotLight, Vector3, WebGLRenderTarget } from 'three';
+import { Color, Light, Mesh, MeshStandardMaterial, Scene, SpotLight, Vector3, WebGLRenderTarget } from 'three';
 import { skapaBakgrund } from '../bakgrund.ts';
 import { laggStudio } from '../studio.ts';
 
-const GRON: Bakgrundsvisning = { slag: 'farg', farg: '#00b140' };
+const GRON: Bakgrundsvisning = { slag: 'farg', farg: GRONT };
 const STUDIO: Bakgrundsvisning = { slag: 'studio' };
 const BILD = { bild: '/rum.jpg', telefonbild: null, horisont: 0, ljusstyrka: 1, oskarpa: 0, ljus: null };
 const PLATT: Bakgrundsvisning = { ...BILD, slag: 'platt' };
@@ -28,7 +29,7 @@ function uppstallning(skugga = 1024) {
 test('färg till studio och tillbaka: golvet syns bara i studion, och lamporna lyser alltid', () => {
   const { golv, fond, lampor, bakgrund } = uppstallning();
   const nu = () => ({ fond: fond(), golv: golv.visible, lampor: lampor() });
-  const gron = { fond: '#00b140', golv: false, lampor: 5 };
+  const gron = { fond: GRONT, golv: false, lampor: 5 };
   const studio = { fond: '#3f3f42', golv: true, lampor: 5 };
   void bakgrund.byt(GRON);
   assert.deepEqual(nu(), gron);
@@ -40,6 +41,29 @@ test('färg till studio och tillbaka: golvet syns bara i studion, och lamporna l
   assert.deepEqual(nu(), { ...gron, fond: '#1a7f4b' });
   void bakgrund.byt(STUDIO);
   assert.deepEqual(nu(), studio);
+});
+
+test('det gröna tar aldrig bort skuggan: bara fonden och golvet skiljer sig från den grå studion', () => {
+  for (const sida of [2048, 1024]) {
+    const { scen, golv, fond, bakgrund } = uppstallning(sida);
+    const ljuset = () => {
+      const lampor: unknown[] = [];
+      scen.traverseVisible((del) => {
+        if (!(del instanceof Light)) return;
+        const skugga = del instanceof SpotLight && del.castShadow ? del.shadow.mapSize.toArray() : null;
+        lampor.push({ slag: del.type, styrka: del.intensity, farg: del.color.getHexString(), skugga });
+      });
+      return lampor;
+    };
+    void bakgrund.byt(STUDIO);
+    const studions = ljuset();
+    void bakgrund.byt(GRON);
+    assert.deepEqual([fond(), golv.visible], [GRONT, false]);
+    assert.deepEqual(ljuset(), studions);
+    const taket = scen.getObjectByProperty('type', 'SpotLight');
+    assert.ok(taket instanceof SpotLight && taket.castShadow);
+    assert.deepEqual(taket.shadow.mapSize.toArray(), [sida, sida]);
+  }
 });
 
 test('en platt bild ger ett fel i klartext och ändrar inget', () => {

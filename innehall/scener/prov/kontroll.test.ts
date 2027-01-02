@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
@@ -16,7 +17,7 @@ const SCEN: Bordsscen = {
   bord: { id: 'bord-1', namn: 'Grönt bord', form: FORM, filt: '#1a7f4b', tryck: '#f0e6c8', tra: '#3b2417' },
   mattversion: 'matt-1',
   platsversion: 'platser-1',
-  bakgrund: { slag: 'farg', farg: '#00b140' },
+  bakgrund: { slag: 'farg', farg: GRONT },
   sko: { id: 'sko-1', namn: 'Svart sko', slag: 'sko', form: FORM },
   slask: { id: 'slask-1', namn: 'Svart slask', slag: 'slask', form: FORM },
   stol: { id: 'stol-1', namn: 'Stol', slag: 'stol', form: 'rund' },
