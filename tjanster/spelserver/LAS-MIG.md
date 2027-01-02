@@ -108,11 +108,12 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 
 ### Bokföringen
 
-Spelservern kör plånbokens `kontrolleraBocker` över alla spelare, och webben visar utfallet på chefens driftrad.
+Spelservern går genom alla spelare med plånbokens `kontrolleraNastaSpelare`, och webben visar utfallet på chefens driftrad.
 
-- **När:** en minut efter starten, sedan en timme efter varje kontroll som stämde. Efter en avvikelse eller ett fel går nästa efter tio minuter. Väntan börjar när kontrollen är klar, så en långsam kontroll får aldrig en till i kö.
-- **Kontrollen ändrar och stannar inget.** Den går i en läsande ögonblicksbild, där databasen nekar varje skrivning. Det enda låset är det som varje `SELECT` tar, och den använder en av poolens anslutningar.
-- **Ett fel är ett utfall.** `misslyckad` är då tiden för försöket, och `senast` är kvar från kontrollen före: en avvikelse försvinner inte för att databasen var borta. Tar kontrollen över 15 sekunder avbryter databasen den, och då är utfallet också ett fel.
+- **När:** en minut efter starten, sedan en timme efter varje kontroll som stämde. Efter en avvikelse går nästa efter tio minuter. Efter ett fel också, men varje fel till i rad dubblar väntan, högst till en timme. Väntan börjar när kontrollen är klar, så en långsam kontroll får aldrig en till i kö.
+- **Kontrollen ändrar och stannar inget.** Varje spelare prövas i en egen läsande ögonblicksbild, där databasen nekar varje skrivning. Det enda låset är det som varje `SELECT` tar, och den använder högst en av poolens anslutningar åt gången. Vid stopp slutar den efter spelaren som prövas.
+- **En spelare i taget,** för databasen avbryter en sats efter 15 sekunder. Gränsen gäller då en spelares rundor, inte hela bokföringen. Hela kontrollens tid växer ändå med antalet spelare och rundor: `tidMs` i loggraden `bokforing` säger hur lång den är.
+- **Ett fel är ett utfall.** `misslyckad` är då tiden för försöket, och `senast` är kvar från kontrollen före: en avvikelse försvinner inte för att databasen var borta. Hittade den avbrutna kontrollen fler avvikelser än den före är det de som står i `senast`. Spelarna efter den som inte gick att läsa är då inte prövade.
 - **Svaret och loggen har bara antalet.** Vilken spelare, runda och summa det gäller ger `kontrolleraBocker` för den som kör den mot databasen.
 - **Rutten läser bara minnet.** Att ladda om sidan startar ingen kontroll. Efter en omstart är `senast` `null` tills den första har gått, och två servrar under en utrullning har var sitt utfall.
 - En runda som pågår är ingen avvikelse. Har servern stått still mer än ett dygn mitt i en runda är den det tills rundan är avräknad, se [planboken](../../grund/planbok/LAS-MIG.md).

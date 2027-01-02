@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import type { Databaspool, Tx } from '@scout/grund-databas';
-import { type Bokforingsfel, kontrolleraBocker } from '@scout/grund-planbok/bocker';
+import { type Bokforingsfel, kontrolleraNastaSpelare } from '@scout/grund-planbok/bocker';
 import { ID } from '@scout/prov-fixtur';
 import { provaktor } from '@scout/prov-fixtur/aktor';
 import { deterministicRandom } from '@scout/prov-fixtur/slump';
@@ -24,14 +24,17 @@ const tomPool = (): Databaspool => {
   const klient = { query: async (sql: string) => ({ rows: [], rowCount: 0, command: sql }), release: () => {} };
   return { ...klient, connect: async () => klient, end: async () => {} } as unknown as Databaspool;
 };
-function rigg(t: TestContext, kontrollera: () => Promise<Bokforingsfel[]>) {
+/** kontrollera är den första spelarens kontroll, och fler är de som kommer efter. antal räknar gångerna den första prövas. */
+function rigg(t: TestContext, kontrollera: () => Promise<Bokforingsfel[]>, fler: readonly (() => Promise<Bokforingsfel[]>)[] = []) {
   const tid = latsadTid(t);
   const logg: Falt[] = [];
   let antal = 0;
   const kontroll = skapaBokforingskontroll({ pool: tomPool(), klocka: tid, logga: (rad) => void logg.push(rad) }, {
-    kontrollera: () => {
-      antal += 1;
-      return kontrollera();
+    async provaNasta(_las, efter) {
+      const plats = efter === null ? 0 : Number(efter) + 1;
+      if (plats === 0) antal += 1;
+      const prova = [kontrollera, ...fler][plats];
+      return prova ? { spelarId: String(plats), fel: await prova() } : null;
     },
   });
   return {
@@ -75,7 +78,7 @@ test('den första kontrollen väntar en minut, sedan går den varje timme, och t
 
   assert.deepEqual(h.logg.map(({ tidMs: _tidMs, ...rad }) => rad), [
     { slag: 'bokforing', utfall: 'stammer', avvikelser: 0 }, { slag: 'bokforing', utfall: 'avviker', avvikelser: 2 },
-    { slag: 'bokforing', utfall: 'gick_inte', kod: '57014' }, { slag: 'bokforing', utfall: 'stammer', avvikelser: 0 },
+    { slag: 'bokforing', utfall: 'gick_inte', avvikelser: 0, kod: '57014' }, { slag: 'bokforing', utfall: 'stammer', avvikelser: 0 },
   ]);
   assert.ok(!JSON.stringify(h.logg).includes(ID.spelare.a1));
 
@@ -84,7 +87,7 @@ test('den första kontrollen väntar en minut, sedan går den varje timme, och t
 });
 
 test('två som frågar samtidigt delar kontroll, en långsam får ingen kö, och stoppet väntar in den', async (t) => {
-  const svar = Promise.withResolvers<Bokforingsfel[]>();
+  let svar = Promise.withResolvers<Bokforingsfel[]>();
   const h = rigg(t, () => svar.promise);
   h.kontroll.starta();
   assert.deepEqual(await h.over(MINUT), [0, 1]);
@@ -92,17 +95,72 @@ test('två som frågar samtidigt delar kontroll, en långsam får ingen kö, och
   assert.equal(ena, andra);
   assert.deepEqual(await h.over(180 * MINUT), [1, 1], 'en kontroll till började medan den första pågick');
   assert.deepEqual(h.kontroll.utfall(), INGEN, 'ett halvt utfall syns aldrig');
+  svar.resolve([]);
+  await Promise.all([ena, andra]);
+  assert.deepEqual([h.antal(), h.logg.length], [1, 1], 'ett utfall, skrivet en gång');
+  // Tiden är när läsningen började: det är då bokföringen stämde.
+  assert.deepEqual(h.kontroll.utfall(), { senast: { vid: START + MINUT, avvikelser: 0 }, misslyckad: null });
 
+  svar = Promise.withResolvers<Bokforingsfel[]>();
+  const sista = h.kontroll.kontrollera();
   let stangd = false;
   const stoppet = h.kontroll.stang().then(() => void (stangd = true));
   await varv();
   assert.equal(stangd, false, 'poolen får inte stängas under kontrollen');
   svar.resolve([]);
-  await Promise.all([ena, andra, stoppet]);
-  assert.deepEqual([h.antal(), h.logg.length], [1, 1], 'ett utfall, skrivet en gång');
-  // Tiden är när läsningen började: det är då bokföringen stämde.
-  assert.deepEqual(h.kontroll.utfall(), { senast: { vid: START + MINUT, avvikelser: 0 }, misslyckad: null });
-  assert.deepEqual(await h.over(120 * MINUT), [1, 1]);
+  await Promise.all([sista, stoppet]);
+  assert.deepEqual(await h.over(120 * MINUT), [2, 2]);
+});
+
+test('fel på fel ger allt glesare försök, upp till en timme, och en kontroll som går börjar om', async (t) => {
+  // 57014: databasen avbröt kontrollen för att den tog för lång tid. Nästa försök blir inte kortare av att komma tätt.
+  const fel = () => Promise.reject(Object.assign(new Error('avbruten'), { code: '57014' }));
+  let svar: () => Promise<Bokforingsfel[]> = fel;
+  const h = rigg(t, () => svar());
+  h.kontroll.starta();
+  assert.deepEqual(await h.over(MINUT), [0, 1]);
+  for (const [nr, minuter] of [10, 20, 40, 60, 60].entries()) assert.deepEqual(await h.over(minuter * MINUT), [nr + 1, nr + 2], `${minuter} minuter`);
+
+  svar = async () => [avvikelsen()];
+  assert.deepEqual(await h.over(60 * MINUT), [6, 7]);
+  svar = fel;
+  assert.deepEqual(await h.over(10 * MINUT), [7, 8], 'en avvikelse är inget fel i kontrollen');
+  assert.deepEqual(await h.over(10 * MINUT), [8, 9], 'räkningen började om');
+  assert.deepEqual(await h.over(20 * MINUT), [9, 10]);
+  await h.kontroll.stang();
+});
+
+test('avvikelserna räknas över alla spelare, och ett fel hos en gömmer aldrig dem som hittades före den', async (t) => {
+  const faller = () => Promise.reject(Object.assign(new Error('avbruten'), { code: '57014' }));
+  let sist: () => Promise<Bokforingsfel[]> = faller;
+  const h = rigg(t, async () => [avvikelsen()], [async () => [], () => sist()]);
+  await h.kontroll.kontrollera();
+  assert.deepEqual(h.kontroll.utfall(), { senast: { vid: START, avvikelser: 1 }, misslyckad: START });
+  sist = async () => [avvikelsen(ID.spelare.b1)];
+  await h.kontroll.kontrollera();
+  assert.deepEqual(h.kontroll.utfall(), { senast: { vid: START, avvikelser: 2 }, misslyckad: null });
+  // Den avbrutna hann bara se en, så den förra säger mer.
+  sist = faller;
+  await h.kontroll.kontrollera();
+  assert.deepEqual(h.kontroll.utfall(), { senast: { vid: START, avvikelser: 2 }, misslyckad: START });
+  const avbruten = { slag: 'bokforing', utfall: 'gick_inte', avvikelser: 1, kod: '57014' };
+  assert.deepEqual(h.logg.map(({ tidMs: _tidMs, ...rad }) => rad), [avbruten, { slag: 'bokforing', utfall: 'avviker', avvikelser: 2 }, avbruten]);
+});
+
+test('stoppet väntar bara in spelaren som prövas, och en halv kontroll blir inget utfall', async (t) => {
+  const svar = Promise.withResolvers<Bokforingsfel[]>();
+  let andra = 0;
+  const h = rigg(t, () => svar.promise, [async () => {
+    andra += 1;
+    return [];
+  }]);
+  const kontrollen = h.kontroll.kontrollera();
+  await varv();
+  const stoppet = h.kontroll.stang();
+  svar.resolve([]);
+  await Promise.all([kontrollen, stoppet]);
+  assert.equal(andra, 0, 'nästa spelare prövades efter stoppet');
+  assert.deepEqual([h.kontroll.utfall(), h.logg], [INGEN, []]);
 });
 
 // Mot databasen ------------------------------------------------------------------------------------------------------
@@ -178,17 +236,19 @@ test('en runda som pågår är ingen avvikelse, och rundan väntar aldrig på en
   const last = Promise.withResolvers<number>();
   const hittade: Bokforingsfel[][] = [];
   const { bas, tjanst, nasta, tillRundan } = await tjansten(t, {
-    async kontrollera(las) {
-      const fel = await kontrolleraBocker(las);
-      hittade.push(fel);
+    async provaNasta(las, efter) {
+      const svar = await kontrolleraNastaSpelare(las, efter);
+      // Den som spelar hålls, med allt läst.
+      if (svar?.spelarId !== ID.spelare.a1) return svar;
+      hittade.push(svar.fel);
       last.resolve((await las.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid);
       await slapp.promise;
-      return fel;
+      return svar;
     },
   });
   t.after(() => slapp.resolve());
   await tjanst.starta();
-  // Kontrollen har läst allt och håller sin transaktion öppen. Rundan spelas under tiden.
+  // Kontrollen har läst allt om spelaren och håller sin transaktion öppen. Rundan spelas under tiden.
   const pid = await last.promise;
   const { rows: las } = await bas.admin.query<{ mode: string }>(
     "SELECT DISTINCT mode FROM pg_locks WHERE pid = $1 AND locktype <> 'virtualxid'", [pid],
@@ -222,9 +282,9 @@ test('ett läsfel är ett utfall: spelet går vidare, och nästa kontroll som ly
   // Databasen nekar själv en skrivning i kontrollen, fast rollen får skriva i tabellen.
   const fore = await saldot();
   const skrivande = skapaBokforingskontroll({ pool: bas.som('spelserver'), klocka: gaendeKlocka(), logga: (rad) => void logg.push(rad) }, {
-    async kontrollera(las) {
+    async provaNasta(las) {
       await (las as Tx).query('UPDATE play.players SET balance_minor = 0');
-      return [];
+      return null;
     },
   });
   await skrivande.kontrollera();
