@@ -7,9 +7,11 @@ import type { KortId, Punkt } from '@scout/innehall-bord/format';
 import { kortHorn, tillBild } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
 import { kortplats } from '@scout/innehall-bord/platser';
+import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Filmsida } from '../../kontrakt.ts';
 import { startaProvsida } from '../../provsida.ts';
 import { formen } from '../../sida/ritad-film.ts';
+import { planera } from '../../sida/rundan.ts';
 import { oppnaSida } from '../../webblasare.ts';
 
 type Sidan = { provsida: { klar: Promise<Filmsida> } };
@@ -103,28 +105,41 @@ test('bakgrunden syns där filmen är grön och formen täcker, i två filmer me
   const { bredd, hojd } = MATT.kamera.bild;
   const iBilden = (x: number, y: number) => ({ x: x * bredd, y: y * hojd });
   const gront = paYtan([iBilden(0.05, 0.1), iBilden(0.9, 0.1), iBilden(0.5, 0.75)]);
-  const filmer = plan.led.slice(0, 2).map(({ avtryck, forsta, start }) => {
-    const { x, y, bredd: b, hojd: h } = formen(forsta + 1);
-    return { tecken: avtryck.slice(0, 12), ruta: start + 1, mitt: paYtan([iBilden(x + b / 2, y + h / 2)])[0]! };
-  });
-  const nivaer = await sida.evaluate(async (alla) => {
+  // En ritad film får sitt gröna ur avtrycket, så listan avgör vilka filmer som skiljer sig. Därför mäts varje film i rundan, och
+  // den minst gröna jämförs med den mest gröna, var i rundan de än spelas.
+  const runda = planera(LISTA);
+  assert.deepEqual(plan, runda.plan, 'sidan och provet räknar samma runda');
+  const tecknen = [...new Set(plan.led.map(({ avtryck }) => avtryck.slice(0, 12)))];
+  const matta = await sida.evaluate(async (alla) => {
     const scen = await (globalThis as unknown as Sidan).provsida.klar;
     return Promise.all(alla.map((tecken) => scen.gront(tecken)));
-  }, filmer.map(({ tecken }) => tecken));
-  assert.ok(Math.abs(nivaer[0]!.niva - nivaer[1]!.niva) > 0.02, 'filmerna har olika grönt');
+  }, tecknen);
+  const efterGront = tecknen.map((tecken, nr) => ({ tecken, niva: matta[nr]?.niva })).toSorted((a, b) => (a.niva ?? 0) - (b.niva ?? 0));
+  assert.ok(efterGront.every(({ niva }) => niva !== undefined), 'varje film i rundan är grön');
+  const [minst, mest] = [efterGront[0]!, efterGront.at(-1)!];
+  assert.ok(mest.niva! - minst.niva! > 0.02, 'filmerna har olika grönt');
+  const filmer = [minst, mest].map(({ tecken }) => {
+    const nr = plan.led.findIndex(({ avtryck }) => avtryck.startsWith(tecken));
+    const { forsta, start } = plan.led[nr]!;
+    const { x, y, bredd: b, hojd: h } = formen(forsta + 1);
+    // Korten som ligger på bordet i den rutan. Utan film ska bordet se likadant ut.
+    return { ruta: start + 1, mitt: paYtan([iBilden(x + b / 2, y + h / 2)])[0]!, bord: runda.kort(nr, forsta + 1) };
+  });
 
   const med: Farg[][] = [];
   for (const { ruta, mitt } of filmer) med.push(await farger([...gront, mitt], ruta));
-  const punkter = [...gront, ...filmer.map(({ mitt }) => mitt)];
+  // lagg stänger filmen, så allt med film är mätt före.
   const utan = await sida.evaluate(async (alla) => {
     const scen = await (globalThis as unknown as Sidan).provsida.klar;
-    scen.lagg({ kort: [] });
-    return alla.map(([x, y]) => scen.farg(x, y));
-  }, punkter);
+    return alla.map(({ punkter, bord }) => {
+      scen.lagg(bord);
+      return punkter.map(([x, y]) => scen.farg(x, y));
+    });
+  }, filmer.map(({ mitt, bord }) => ({ punkter: [...gront, mitt], bord })));
   for (const [nr, sedda] of med.entries()) {
-    for (const i of gront.keys()) assert.ok(lika(sedda[i]!, utan[i]!, 2), `film ${nr}, punkt ${i}: ${sedda[i]} i stället för ${utan[i]}`);
+    for (const i of gront.keys()) assert.ok(lika(sedda[i]!, utan[nr]![i]!, 2), `film ${nr}, punkt ${i}: ${sedda[i]} i stället för ${utan[nr]![i]}`);
     assert.ok(lika(sedda.at(-1)!, [205, 190, 200], 12), `film ${nr}: formen är ${sedda.at(-1)}`);
-    assert.ok(!lika(utan[gront.length + nr]!, [205, 190, 200], 12), 'formen syns bara med film');
+    assert.ok(!lika(utan[nr]!.at(-1)!, [205, 190, 200], 12), 'formen syns bara med film');
   }
   assert.deepEqual(fel, []);
 });

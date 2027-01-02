@@ -101,3 +101,39 @@ test('två rader i samma tagning heter aldrig lika', () => {
     assert.equal(new Set(orden).size, orden.length, `tagning ${nr}: ${orden.join(' · ')}`);
   }
 });
+
+/** En påhittad rad, så att provet inte hänger på vilka vägar listan har. */
+function pahittad(handling: string, fran: string, till: string, mal: Schemarad['mal'] = {}): Schemarad {
+  const [borjan, slut] = [{ namn: fran, version: 'prov' }, { namn: till, version: 'prov' }];
+  return {
+    handling, mal, niva: 1, kravs: true, fran: borjan, till: slut, rutor: 60, val: 'forval', hurOfta: null, slutord: null, beskrivning: null,
+    stamning: null, styrs: false, kedja: [{ avtryck: vagen({ handling, mal, fran: borjan, till: slut }), start: 0, rutor: 60, fran: borjan, till: slut }],
+  };
+}
+
+test('gör två rader samma sak på var sin väg står vägen i namnet, i vilken tagning de än hamnar, och annars aldrig', () => {
+  const vilor = [pahittad('vila', 'A1', 'A1'), pahittad('vila', 'A1.2', 'A1.2'), pahittad('vila', 'A1', 'A1.2'), pahittad('vila', 'A1.2', 'A1')];
+  const insamling = [pahittad('samla-in', 'A1', 'S1'), pahittad('samla-in', 'S1', 'A1')];
+  const resten = [pahittad('vand-kort', 'A1', 'A1'), ...insamling, pahittad('samla-in', 'S1', 'S1', { plats: 1 })];
+  /** Varje rad i planen, var den än står, på sin väg. */
+  const raderna = (rader: readonly Schemarad[]) => {
+    const plan = planen(NY, FILMPRIS, rader);
+    const alla = new Map([...leden(plan), ...plan.ingar, ...plan.raknasFram, ...plan.onadda].map((rad) => [rad.id, rad]));
+    assert.deepEqual([...alla.keys()].toSorted(), rader.map(vagen).toSorted());
+    const medVag = [...alla.values()].filter(({ mellan }) => mellan !== null).map(({ id }) => id);
+    return { namnet: (rad: Schemarad): string => tagningsplan.vad(alla.get(vagen(rad))!), medVag };
+  };
+
+  const { namnet, medVag } = raderna([...vilor, ...resten]);
+  const namn = [...vilor, ...resten].map(namnet);
+  assert.equal(new Set(namn).size, namn.length, namn.join(' · '));
+  assert.deepEqual(medVag.toSorted(), vilor.map(vagen).toSorted());
+  assert.deepEqual(vilor.map(namnet), [
+    'Vilar (Från vilan och tillbaka)', 'Vilar (Från den avslappnade vilan och tillbaka)',
+    'Vilar och byter ställning (Från vilan till den avslappnade vilan)', 'Vilar och byter ställning (Från den avslappnade vilan till vilan)',
+  ]);
+  // Början och slutet av en rörelse skiljs av sin del, och en rad utan tvilling heter som förut.
+  assert.deepEqual(insamling.map(namnet), ['Samlar in korten, början', 'Samlar in korten, slutet']);
+  const ensam = raderna([vilor[0]!, ...resten]);
+  assert.deepEqual([ensam.medVag, ensam.namnet(vilor[0]!)], [[], 'Vilar']);
+});

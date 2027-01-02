@@ -1,8 +1,9 @@
-// De speglade filerna är precis som intaget skrev dem.
+// De speglade filerna är precis som intaget skrev dem, och ur samma version av games som rörelselistan.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { KVITTO as LISTANS_KVITTO } from '@scout/innehall-rorelser/paket/kvitto';
 import { KVITTO } from '../figur/kvitto.ts';
 import { INTAG } from '../regler.ts';
 import { avtryck } from '../ta-in.ts';
@@ -18,6 +19,14 @@ test('varje speglad fil har kvittots avtryck', () => {
 test('kvittot har samma filer som regler.ts', () => {
   assert.deepEqual(Object.entries(KVITTO.filer).map(([till, { ur }]) => ({ ur, till })), INTAG.filer.map(({ ur, till }) => ({ ur, till })));
   assert.match(KVITTO.fran, /^[0-9a-f]{7,40}$/);
+});
+
+test('riggen och rörelselistan är ur samma version av games: varje speglad fil finns i paketets styrkod', () => {
+  // Typen kräver fältet, men kvittot skrivs av ett kommando: ett paket utan sin styrkod ger ett kvitto utan det.
+  const styrkod: readonly string[] | undefined = LISTANS_KVITTO.styrkod;
+  assert.ok(styrkod?.length, 'Listans kvitto bär ingen styrkod. Ta in ett paket som har mappen styrkod, i samma PR som riggen.');
+  const andra = Object.entries(KVITTO.filer).filter(([, { fore }]) => !styrkod.includes(fore));
+  assert.deepEqual(andra.map(([fil]) => fil), [], 'Filerna är speglade ur en annan version av games än paketet är gjort med. Ta in riggen och listan ur samma tagg, i samma PR.');
 });
 
 test('figur/ har inga andra filer än de speglade, bordet.ts, index.ts och kvittot', () => {

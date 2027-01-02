@@ -22,7 +22,7 @@ Spärren för webben, bordets klient och uppspelaren står under `nar_aldrig` i 
 | Filer | Ändras |
 |---|---|
 | `format.ts`, `kontroll.ts`, `lagring.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `matjustering.ts`, `avlas.ts`, `handprov.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
-| `leder.json`, `mimik.json`, `handprofiler.json`, `glb.ts`, allt annat i `figur/` | Aldrig för hand. `ta-in.ts` skriver dem, och `figur/kvitto.ts` har avtryck av varje fil |
+| `leder.json`, `mimik.json`, `handprofiler.json`, `standard.json`, `glb.ts`, allt annat i `figur/` | Aldrig för hand. `ta-in.ts` skriver dem, och `figur/kvitto.ts` har avtryck av varje fil |
 | Facit i `prov/facit.ts` | Aldrig för hand. `prov/gor-facit.ts` skriver det |
 
 Behöver en speglad fil bli annorlunda: ändra i games och ta in på nytt. Går det inte skrivs en regel i `regler.ts`. Ett prov faller om en speglad fil har ändrats för hand.
@@ -103,10 +103,15 @@ Kör från repots rot, i den här ordningen:
 2. `node innehall/rigg/ta-in.ts <mapp med games> --fran <commit>` visar vad som skiljer. Läs de nya orden som kommandot visar: inget personnamn får följa med. Säger kommandot att en fil läser något som inte står i `regler.ts` har games fått en ny fil: lägg till den under `filer`, med en mening om vad den gör.
 3. Samma kommando med `--skriv` skriver de speglade filerna och kvittot. Stannar det på en regel har källan ändrats på det stället: rätta regeln i `regler.ts`.
 4. `node innehall/rigg/prov/gor-facit.ts <mapp med games>` räknar om facit med games egen kod, och jämför riggens två egna tal.
-5. `node verktyg/prov.ts innehall/rigg`
+5. Ta in rörelsepaketet ur samma version av games, efter *Så tas ett nytt paket in* i `innehall/rorelser/LAS-MIG.md`.
+6. `node verktyg/prov.ts innehall/rigg`
+
+Riggen och rörelselistan går in i samma PR. `prov/spegel.test.ts` binder dem: varje `fore` i `figur/kvitto.ts` ska finnas bland avtrycken i `styrkod` i listans kvitto. Provet är rött när riggen och paketet är ur olika versioner av games, och när paketet saknar mappen `styrkod`.
+
+Facit har tre lägen: dockan som den är, samma docka läst som en person, och en grundperson efter games standard. Den sista har ändmarkörer i fingrarna och den naturliga handprofilen, en pose med kantstöd och en med höger hand i stöd vid sargen. Läser games figurkod en ny uppgift ur dockans fil eller ur rutan får den en pose eller ett läge i `prov/gor-facit.ts`. Annars kan handkoden gå fel utan rött prov.
 
 Skiljer sig axlarnas mitt eller sitsens höjd ändras talet för hand i `figur/bordet.ts`.
 
-`fran` i `figur/kvitto.ts` säger vilken commit i games som ligger här. Den ska vara samma som rörelsepaketet kommer ur, annars går det inte att jämföra med paketets ankarbilder.
+`fran` i `figur/kvitto.ts` säger vilken commit i games som ligger här. Den ska vara samma som rörelsepaketet kommer ur, annars går det inte att jämföra med paketets ankarbilder. Provet ovan håller det.
 
 Mappen med games ändras aldrig. Dockor, spår och bilder tas inte in här och ligger aldrig i Git.

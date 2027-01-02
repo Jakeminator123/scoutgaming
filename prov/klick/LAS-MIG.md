@@ -728,7 +728,7 @@ De långa fallen hos spelaren:
 | `startat/sidan/utseendet.ts` | Stegen till provet av spelarens val av bakgrund och bord |
 | `startat/sidan/filmen.ts` | Filmen som Chrome gör, filmdealern med den, och stegen till provet av en hel hand vid *Filmbordet* |
 | `startat/film/` | Proven av `film/ffmpeg.ts`, `film/tagningen.ts` och `film/kapa.ts` i dealerworkern. FFmpeg ritar filmerna i en tillfällig mapp. Det av klippen tar omkring 6 sekunder ensamt, och 7 till 24 på en lastad dator. Och av kommandot som filmar dockan, med påhittade rutor och till sist provdockan i Chrome |
-| `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser |
+| `provdocka/` | Dörren `@scout/prov-klick/provdocka`: en docka av klossar, ett bord och tre rörelser. `provdocka({ andmarkorer: true })` ger varje finger en ändmarkör i toppen, som i games standard. Utan valet är filen densamma som förut |
 | `provpaket.ts` | Dörren `@scout/prov-klick/provpaket`: påhittade spår för rörelseprovets sex filmer, räknade ur provdockans, i samma form som i det privata lagret |
 
 **Ett nytt prov** som öppnar en sida eller startar allt läggs i `startat/bordet/`, `startat/studion/` eller `startat/sidan/`, och ett som behöver FFmpeg i `startat/film/`. Ligger det direkt i `startat/` faller `verktyg/ci.test.ts`, eftersom inget jobb kör det. Alla andra prov läggs bredvid koden de prövar.

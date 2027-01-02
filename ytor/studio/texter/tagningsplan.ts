@@ -3,13 +3,14 @@ import type { HandNr, Plats } from '@scout/innehall-bord/format';
 import type { Belopp } from '@scout/innehall-filmklipp/tagningspris';
 import type { Klippmal, Uppgift } from '@scout/innehall-rorelsescheman/format';
 import { antal, belopp, usd } from '@scout/visning-utseende/belopp';
-import type { Del, Planlage } from '../tagningsplanen.ts';
+import type { Planlage, Planrad } from '../tagningsplanen.ts';
 import { direktiv } from './direktiv.ts';
 import { film } from './film.ts';
+import { vagtext } from './gra-studio.ts';
 import { stamningsord } from './stamningar.ts';
 
 const OKANT = 'Okänt';
-const DELEN: Readonly<Record<Del, string>> = { borjan: ', början', slut: ', slutet', byte: ' och byter ställning' };
+const DELEN: Readonly<Record<NonNullable<Planrad['del']>, string>> = { borjan: ', början', slut: ', slutet', byte: ' och byter ställning' };
 /** Beskedet när inget är kvar att filma. Alla klipp finns först när också korten är framräknade. */
 const INGET_KVAR: Readonly<Record<Exclude<Planlage, 'filmas'>, { readonly rubrik: string; readonly rad: string }>> = {
   raknas: { rubrik: 'Alla tagningar är filmade', rad: 'Nu återstår korten som räknas fram.' },
@@ -40,8 +41,10 @@ export const tagningsplan = {
   planen: { rubrik: 'Tagningarna', rad: 'En tagning filmas i ett svep. Dealern gör allt i den här ordningen.' },
   tagning: (nr: number): string => `Tagning ${nr}`,
   langd: (tal: number): string => (tal === 1 ? '1 sekund' : `${antal(tal)} sekunder`),
-  vad: ({ handling, mal: { plats, hand, kort }, del }: Uppgift & { readonly del: Del | null }): string =>
-    film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null }) + (del === null ? '' : DELEN[del]),
+  /** Gör en annan rad i planen samma sak på en annan väg står vägen efter, med samma ord som där en tagning laddas upp. */
+  vad: ({ handling, mal: { plats, hand, kort, riktning }, del, mellan }: Uppgift & Pick<Planrad, 'del' | 'mellan'>): string =>
+    film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null, riktning: riktning ?? null }) +
+    (del === null ? '' : DELEN[del]) + (mellan === null ? '' : ` (${vagtext({ slag: 'mellan', ...mellan })})`),
   vagen: 'Bara för att komma vidare till nästa. Klippet används inte.',
   ingetDirektiv: 'Inget direktiv',
   stamning: (stamning: string): string => `Stämning: ${stamningsord(stamning)}`,

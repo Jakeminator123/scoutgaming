@@ -1,5 +1,6 @@
 {
   "version": 3,
+  "naturligVersion": 4,
   "referensMm": 1730,
   "profiler": {
     "man": { "langd": 162, "handrygg": 98, "bredd": 89, "tjocklek": 35, "fingerbredd": 18 },

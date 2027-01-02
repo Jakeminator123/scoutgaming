@@ -53,14 +53,23 @@ export function vriden(ruta: Ruta, grader: number): Ruta {
 /** Höger hand så högt att den aldrig kommer nära filten. */
 export const upp = (ruta: Ruta): Ruta => medHoger(ruta, ([x, y, z]) => [x!, y! + 0.15, z!]);
 
-/** Vänster hand går fort lågt över sargen till skon, nuddar den mitt i klippet och går samma väg tillbaka. */
+/**
+ * Vänster hand bär kortet lågt över sargen till skon, nuddar den mitt i klippet och går samma väg tillbaka. Kortet följer med
+ * handen: en hand utan kort lyfts över sargen, och då går armbågen aldrig i en båge. Spåret säger att kortet är i handen från
+ * första rutan, så att en justering får flytta handen och kortet tillsammans.
+ */
 export function overSargen(): Rorelse {
   const skon = pose('vid skon');
-  return rorelseUr(Array.from({ length: 21 }, (_, n): Ruta => {
+  const rorelse = rorelseUr(Array.from({ length: 21 }, (_, n): Ruta => {
     const del = Math.min(1, Math.max(0, Math.abs(n - 10) - 1) / 6);
-    const flytta = (p: number[]): number[] => [p[0]! - 0.2 * del, p[1]! - 0.02 * del, p[2]! + 0.06 * del];
-    return { ...skon, card: null, L: { ...skon.L, e: flytta(skon.L.e), w: flytta(skon.L.w), p: skon.L.p.map(flytta) } };
+    const flytta = (p: number[]): number[] => [p[0]! - 0.2 * del, p[1]! - 0.02 * del, p[2]! + 0.04 * del];
+    return {
+      ...skon,
+      card: { ...skon.card!, c: flytta(skon.card!.c) },
+      L: { ...skon.L, e: flytta(skon.L.e), w: flytta(skon.L.w), p: skon.L.p.map(flytta) },
+    };
   }));
+  return { ...rorelse, spar: { ...rorelse.spar, leavesShoe: 0 } };
 }
 
 /** Vänster hand lagd så lågt att handledens undersida hamnar under filten, fast fingrarna är över. */
