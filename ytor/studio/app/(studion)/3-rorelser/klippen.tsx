@@ -7,6 +7,7 @@ import { studioadress } from '../../../steg.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import { klippval } from '../../../texter/klippval.ts';
 import { KlippetsEfterat, Variantfalten } from './direktiv.tsx';
+import { Draghandtag } from './dra.tsx';
 import { GranskaKlipp } from './granska-klipp.tsx';
 import type { Knapp, Ordning } from './hogerruta.ts';
 import { harFil, type Klipp, raden, type Ruta, type Vag } from './karta.ts';
@@ -34,16 +35,18 @@ type Val = {
   ordning: Ordning;
   /** Null när ingen dealer är inlagd. Då visas klippen utan något att välja. */
   dealerId: string | null;
+  /** Handtaget på ett klipp trycktes: öppna listan Flytta till … för klippet med den nyckeln. */
+  onFlyttlista: (klipp: string) => void;
 };
 
 /** Vägens klipp. Hos en dealer står det som gäller i ord, och under det valen eller Godkänn och Underkänn. Då ligger allt i Klippforsoket. */
-export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId }: Val) {
+export function Klippen({ ruta, vag, ordning: { fylld, bredvid, mer }, dealerId, onFlyttlista }: Val) {
   const klippen = iOrdning(vag.klipp);
   const rader = klippen.flatMap(({ rad }) => rad ?? []);
   const forstaNya = rader.find(({ granskning }) => granskning === 'ny');
   const finns = (knapp: Knapp): boolean => fylld === knapp || bredvid.includes(knapp);
   const knapparna = (rad: Klipprad): ReactNode => {
-    if (farValjas(rad)) return finns('valen') ? <Valknapparna rad={rad} /> : null;
+    if (farValjas(rad)) return finns('valen') ? <Valknapparna rad={rad} pa={rader} /> : null;
     return finns('godkann') ? <GranskaKlipp rad={rad} pa={rader} fylld={fylld === 'godkann' && rad === forstaNya} /> : null;
   };
   return (
@@ -58,6 +61,7 @@ export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId }: Va
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-md font-medium">{klipp.rad.namn}</p>
                   <Marken klipp={klipp} />
+                  {mer.includes('flytta') && farValjas(klipp.rad) ? <Draghandtag rad={klipp.rad} onOppna={() => onFlyttlista(klippnyckeln(klipp.rad!))} /> : null}
                 </div>
                 <Klipplaget rad={klipp.rad} />
                 <p className="text-base text-svag">{ord.sortOchLangd(klipp.metod, klipp.ms)}</p>

@@ -403,25 +403,26 @@ test('två flikar: Ångra säger krock och skriver inget när ett annat klipp ha
   assert.deepEqual([flik1.lage().sist?.hande, await valen(listans, c)], [KROCK, ['bortvald', 'forval']]);
 });
 
-test('två flikar: blir ett annat klipp förval mitt i Ångra står det kvar, och Ångra säger att bara en del är gjord', async () => {
+test('två flikar: blir ett annat klipp förval mitt i Ångra står det kvar, och Ångra säger krock utan att ha skrivit något', async () => {
   const klippen = await kortet();
   let nr = 0;
-  // Den tredje begäran är den som ger A platsen tillbaka.
+  // Ångra är en enda begäran, den andra. Allt tas tillbaka eller inget.
   const flik1 = nyFlik(async (skicka) => {
-    if (++nr === 3) await nyFlik().valj(await visat(klippen[2]), 'forval');
+    if (++nr === 2) await nyFlik().valj(await visat(klippen[2]), 'forval');
     return skicka();
   });
   await flik1.valj(await visat(klippen[1]), 'forval');
+  const fore = await valen(...klippen);
   await flik1.angra();
-  assert.deepEqual([nr, flik1.lage().sist?.hande, await valen(...klippen)], [3, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']]);
+  assert.deepEqual([fore, nr, flik1.lage().sist?.hande, await valen(...klippen)], [['variant', 'forval', null], 2, KROCK, ['variant', 'variant', 'forval']]);
 });
 
 test('Ångra efter ett tappat svar: samma tryck igen blir klart, men ett nyare förval står kvar', async () => {
   for (const [vad, tappat, nyare, hande, blev] of [
     ['begäran kom aldrig fram', 'begaran', false, ANGRAT, ['forval', 'variant', null]],
     ['svaret kom aldrig fram', 'svaret', false, ANGRAT, ['forval', 'variant', null]],
-    ['begäran kom aldrig fram, och C blev förval', 'begaran', true, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']],
-    ['svaret kom aldrig fram, och C blev förval', 'svaret', true, { slag: 'halvvags', fel: 'krock' }, ['variant', 'variant', 'forval']],
+    ['begäran kom aldrig fram, och C blev förval', 'begaran', true, KROCK, ['variant', 'variant', 'forval']],
+    ['svaret kom aldrig fram, och C blev förval', 'svaret', true, KROCK, ['variant', 'variant', 'forval']],
   ] as const) {
     const klippen = await kortet();
     let nr = 0;

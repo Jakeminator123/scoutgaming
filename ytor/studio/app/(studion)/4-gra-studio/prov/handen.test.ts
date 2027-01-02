@@ -8,8 +8,10 @@ import type { Bordskort, Docka, Dockled } from '@scout/visning-scen3d';
 import type { Provrundssvar } from '../../../../provrundsrutter.ts';
 import { kartunderlag } from '../../3-rorelser/underlag.ts';
 import { iHalvFart, skapaHanden } from '../handen.ts';
-import { handrader } from '../handrader.ts';
-import type { Handlage, Handval } from '../handtyper.ts';
+import type { Klipprad } from '../../../../klippvalsrutter.ts';
+import { dealernsHandrader, handrader } from '../handrader.ts';
+import type { Handlage, Handrad, Handval } from '../handtyper.ts';
+import { bortvalda } from '../ledklipp.ts';
 
 const RADER = handrader(kartunderlag().rutor);
 const START = 1_000_000;
@@ -74,9 +76,11 @@ type Rigg = {
   /** Serverns svar, när det inte är provhandens. */
   steg?: (hand: string, steg: number) => Promise<Provrundssvar | null> | undefined;
   val?: Partial<Handval>;
+  /** Raderna som handen väljer ur, när de inte är listans. */
+  rader?: readonly Handrad[];
 };
 
-function rigga({ ror = () => 'finns', docka: dockans = 'finns', steg: svaret, val: valet }: Rigg = {}) {
+function rigga({ ror = () => 'finns', docka: dockans = 'finns', steg: svaret, val: valet, rader = RADER }: Rigg = {}) {
   const klocka = skapaKlocka();
   const val = { stega: false, halvFart: false, ljud: false, bort: new Set<string>(), ...valet };
   const lagen: Handlage[] = [];
@@ -152,7 +156,7 @@ function rigga({ ror = () => 'finns', docka: dockans = 'finns', steg: svaret, va
       const { fran, till, rutor } = RADER.find((rad) => rad.fil === fil)!;
       return { trasig: hur === 'trasig', huvud: { fran, till, tider: [0, rutor], bilderPerSekund: 30, landning: null } } as unknown as Bakning;
     },
-    rader: RADER,
+    rader,
     efter: klocka.efter,
     ljud: { kort: () => void laten.push('kort'), vand: () => void laten.push('vand'), stang() {} },
     vidLage(lage) {
@@ -374,4 +378,40 @@ test('ljudet kommer en gång per kort som läggs, och vändningen har sitt eget.
   forbi.scen.nasta();
   await forbi.till('vantar');
   assert.deepEqual([av.laten, forbi.laten], [[], []]);
+});
+
+test('handen följer ett flyttat klipp: det spelas på kortet där det ligger nu, och korten och utfallet är serverns, som förut', async () => {
+  const HAND = 'dealerns-blackjack';
+  /** Listan som den är inlagd hos dealern. */
+  const inlagda = RADER.map(({ handling, mal, fran, till, fil }, nr): Klipprad => ({
+    klipp: { slag: 'rorelse', id: `klipp-${nr}`, version: 1 }, kort: { handling, mal, fran: fran.namn, till: till.namn }, namn: 'Klipp 1', granskning: 'godkand',
+    val: 'forval', listans: 'forval', valt: true, revision: null, fil,
+  }));
+  const ledenI = (handen: Handlage) => handen.led.map(({ handling, fil }) => `${handling} ${fil}`);
+  const fore = await helHand(rigga(), HAND);
+  assert.ok(fore.led.some(({ handling, fil }) => handling === 'titta' && fil !== null), 'handen har ingen titt att byta rörelse i');
+
+  // Vägen från skon har inget mål, så regeln tar emot den på Titta på sitt kort, med sina egna ankare. Den som handen kan spela där
+  // söks bland listans egna rader, så att provet inte bär ett filnamn.
+  let foljde = 0;
+  for (const flyttad of inlagda.filter(({ kort }) => kort.handling === 'fran-skon')) {
+    const dealerns = inlagda.map((rad) => (rad === flyttad ? { ...rad, kort: { ...rad.kort, handling: 'titta' } } : rad));
+    const rader = dealernsHandrader(RADER, dealerns);
+    assert.equal(rader.find(({ fil }) => fil === flyttad.fil)!.handling, 'titta');
+    const efter = await helHand(rigga({ rader, val: { bort: bortvalda(dealerns, rader) } }), HAND);
+    // helHand har redan prövat korten efter varje steg och utfallet mot servern.
+    assert.equal(utfallen(efter), utfallen(fore));
+    assert.ok(!efter.led.some(({ handling, fil }) => handling === 'fran-skon' && fil === flyttad.fil), 'klippet spelades på kortet som det flyttades från');
+    if (!efter.led.some(({ handling, fil }) => handling === 'titta' && fil === flyttad.fil)) continue;
+    foljde++;
+    assert.ok(!fore.led.some(({ handling, fil }) => handling === 'titta' && fil === flyttad.fil));
+    assert.notDeepEqual(ledenI(efter), ledenI(fore));
+
+    // Bortvalt på sitt nya kort spelas det inte alls, och korten och utfallet är ändå desamma.
+    const bortvalt = dealerns.map((rad) => (rad.fil === flyttad.fil ? { ...rad, val: 'bortvald' as const } : rad));
+    const utan = await helHand(rigga({ rader, val: { bort: bortvalda(bortvalt, rader) } }), HAND);
+    assert.ok(!utan.led.some(({ fil }) => fil === flyttad.fil));
+    assert.equal(utfallen(utan), utfallen(fore));
+  }
+  assert.ok(foljde > 0, 'ingen flytt följdes av handen');
 });

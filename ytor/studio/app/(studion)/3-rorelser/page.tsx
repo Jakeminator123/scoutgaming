@@ -14,7 +14,7 @@ import { tagning } from '../../../texter/tagning.ts';
 import { byggUtbud } from '../../../utbud.ts';
 import type { Spelunderlag } from './dockscen.ts';
 import { Kartan } from './kartan.tsx';
-import { kartanFor, lasDealerkarta, lasKartdealrar, type Serverkarta } from './underlag.ts';
+import { flyttmal, kartanFor, lasDealerkarta, lasKartdealrar, type Serverkarta } from './underlag.ts';
 
 const text = studio.steg['3-rorelser'];
 
@@ -38,7 +38,9 @@ async function lasUnderlaget(tx: Tx, sok: URLSearchParams): Promise<Underlag> {
   return { dealrar, karta: vald && await lasDealerkarta(tx, vald), okand: onskad !== null && !hittad };
 }
 
-export default skyddadSida<Underlag>('/3-rorelser', ({ aktor, data: { dealrar, karta, okand } }) => (
+export default skyddadSida<Underlag>('/3-rorelser', ({ aktor, data: { dealrar, karta, okand } }) => {
+  const underlag = kartanFor(karta);
+  return (
   <Skal aktor={aktor} aktuellt={3}>
     <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
       <div className="flex min-w-0 flex-col items-start gap-6">
@@ -46,12 +48,13 @@ export default skyddadSida<Underlag>('/3-rorelser', ({ aktor, data: { dealrar, k
         <Dealrarna dealrar={dealrar} vald={karta?.dealer.id ?? null} />
         {okand ? <p className="text-md text-pretty text-varning">{ord.okandDealer}</p> : null}
       </div>
-      <Kartan {...kartanFor(karta)} spelas={spelunderlag()} medSpar={lasSparen()} dealerId={karta?.dealer.id ?? null} />
+      <Kartan {...underlag} spelas={spelunderlag()} medSpar={lasSparen()} dealerId={karta?.dealer.id ?? null} flyttar={flyttmal(karta, underlag.rutor)} />
       <p className="text-base text-svag">{text.byggs}</p>
       <Stegnav id="3-rorelser" />
     </Sida>
   </Skal>
-), (tx, _aktor, sok) => lasUnderlaget(tx, sok));
+  );
+}, (tx, _aktor, sok) => lasUnderlaget(tx, sok));
 
 /** Dealern väljs med en länk, så att en skickad adress visar samma karta. Finns bara dockan är det inget att välja. */
 function Dealrarna({ dealrar, vald }: { dealrar: readonly Kartdealer[]; vald: string | null }) {

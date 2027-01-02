@@ -6,7 +6,7 @@ import type { Klipprad } from '../../../../klippvalsrutter.ts';
 import { rorelseSaknas, spelasInte, vagtext } from '../../../../texter/gra-studio.ts';
 import { type Klipp, laget, type Ruta, type Vag } from '../../3-rorelser/karta.ts';
 import { kartunderlag } from '../../3-rorelser/underlag.ts';
-import { forvaldVag, kortrutor, trycket, URVALET, vagnamn } from '../kortval.ts';
+import { forvaldVag, kortrutor, trycket, URVALET, vagknappar, vagnamn } from '../kortval.ts';
 import { detSomSaknas } from '../saknas.ts';
 
 const { rutor } = kartunderlag();
@@ -95,6 +95,26 @@ test('ett tryck följer dealerns sparade val: samma läge som på kartan, inget 
   assert.equal(new Set([...meningar, spelasInte(utan, 'kravs')]).size, 4);
   assert.equal(spelasInte(utan, 'kravs'), spelasInte(utan, 'reserv'));
   assert.equal(meningar[0], 'Inget spelas, för alla klipp är bortvalda: Kort 1 till plats 4');
+});
+
+test('vägknapparna: listans vägar står i sin egen grupp, och en bortvald egen väg syns men spelas inte', () => {
+  const kortet = hitta('ge-kort.p4.h1.k1');
+  const [hel, hennes] = [kortet.vagar.find((vag) => vagnamn(kortet, vag).slag === 'hel-giv')!, kortet.vagar.find((vag) => vagnamn(kortet, vag).slag === 'overlapp')!];
+  const med = (...klippen: readonly Klipp[]): Ruta => ({ ...kortet, vagar: kortet.vagar.map((vag) => (vag === hennes ? { ...vag, klipp: klippen } : vag)) });
+  const svar = (ruta: Ruta) => vagknappar(ruta).map(({ vag, grupp, lage }) => [vag.id, grupp, lage]);
+  // Utan egna klipp är alla vägar hennes, i rutans ordning, och alla spelas.
+  assert.ok(kortet.vagar.length > 2);
+  assert.deepEqual(svar(kortet), kortet.vagar.map(({ id }) => [id, 'hennes', 'spelas']));
+  // Med ett eget klipp står hennes väg först och ensam, och listans andra i sin grupp. De spelas, för där gäller listans rörelse.
+  const listans = kortet.vagar.filter((vag) => vag !== hennes).map(({ id }) => [id, 'listans', 'spelas']);
+  assert.ok(listans.some(([id]) => id === hel.id));
+  assert.deepEqual(svar(med(klippet(hennes, 'forval', 'listans'))), [[hennes.id, 'hennes', 'spelas'], ...listans]);
+  // Är allt på hennes väg bortvalt syns den, men den går inte att spela. Listans vägar är som förut.
+  assert.deepEqual(svar(med(klippet(hennes, 'bortvald', 'listans'), klippet(hennes, 'bortvald', 'eget'))), [[hennes.id, 'hennes', 'bortvald'], ...listans]);
+  // Ett eget förval utan rörelse är inte bortvalt: det är inte färdigt än.
+  assert.deepEqual(svar(med(klippet(hennes, 'forval', 'eget')))[0], [hennes.id, 'hennes', 'ofardig']);
+  // En variant med rörelse går att spela, fast kortet saknar förval.
+  assert.deepEqual(svar(med(klippet(hennes, 'variant', 'listans')))[0], [hennes.id, 'hennes', 'spelas']);
 });
 
 test('hand 1 och 2 och dealerns kort är med, aldrig hand 3 eller 4, och ingen tagning skickas', () => {
