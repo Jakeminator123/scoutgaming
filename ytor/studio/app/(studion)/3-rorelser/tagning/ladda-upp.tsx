@@ -55,7 +55,10 @@ export function LaddaUpp({ dealer, person, filmer }: { dealer: string; person: s
           <h2 className="text-xl">{ord.omFilmen.rubrik}</h2>
           <p className="mt-1 text-base text-svag">{ord.omFilmen.rad}</p>
         </div>
-        <Segment etikett={ord.kort} val={JA_NEJ} valt={svar.kort ? 'ja' : 'nej'} onByt={(nytt) => setSvar({ ...svar, kort: nytt === 'ja' })} />
+        <div className="flex min-w-0 flex-col gap-2">
+          <Segment etikett={ord.kort} val={JA_NEJ} valt={svar.kort ? 'ja' : 'nej'} onByt={(nytt) => setSvar({ ...svar, kort: nytt === 'ja' })} />
+          <output className="block text-base text-pretty text-varning empty:hidden">{svar.kort ? ord.kortHindrar : null}</output>
+        </div>
         {person === null ? (
           <Segment
             etikett={ord.hur}
@@ -76,7 +79,10 @@ export function LaddaUpp({ dealer, person, filmer }: { dealer: string; person: s
           prova={provaFilmen}
           onKlar={({ id }) => void las(id)}
         />
-        <p className="text-base text-pretty text-svag">{ord.kraven}</p>
+        <div className="flex min-w-0 flex-col gap-2 text-base text-pretty text-svag">
+          <p>{ord.kraven}</p>
+          <p>{ord.kravenForKlipp}</p>
+        </div>
         {/* Finns från början, så att skärmläsaren läser det som kommer. */}
         <output className="block text-md text-pretty empty:hidden">{uppe && uppe.fel === null ? ord.startar : null}</output>
         {uppe?.fel ? (

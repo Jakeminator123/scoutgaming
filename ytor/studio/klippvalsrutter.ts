@@ -1,4 +1,5 @@
 // Kontraktet mellan webbläsaren och rutterna för klippval och granskning, och raden som går till webbläsaren. Bara typer.
+import type { Dealerklipp } from '@scout/innehall-filmklipp/lagring';
 import type {
   Besked, Direktivsvar, Granskning, Klippkort, Klippref, Klippval, Kortrad, Valfalt, Valsvar,
 } from '@scout/innehall-rorelsescheman/format';
@@ -28,7 +29,13 @@ export type Klippvalssvar = Exclude<Valsvar, { utfall: 'passar_inte' }> | Direkt
 /** 422 när klippet inte passar på kortet. Då är inget sparat. Varje annat nej bär bara `kod` och `begaran`, begärans id. */
 export type Passarinte = { readonly kod: 'passar_inte'; readonly besked: readonly Besked[]; readonly begaran: string };
 
-/** Ett klipp hos en dealer, så som servern har det. Aldrig avtryck, sökväg eller underlag. */
+/**
+ * Filmen till ett filmklipp: måtten, och `film` och `spar` som vägar i det publika lagret. `tagning` är tagningen som klippet är kapat
+ * ur, och null för ett klipp som har kommit på ett annat sätt.
+ */
+export type Klippfilm = Omit<Dealerklipp, 'dealer'> & { readonly tagning: string | null };
+
+/** Ett klipp hos en dealer, så som servern har det. Aldrig avtryck eller underlag. Bara `film` bär en väg, och bara i steg 3. */
 export type Klipprad = {
   readonly klipp: Klippref;
   /** Kortet som klippet ligger på nu, också när det är flyttat. */
@@ -47,6 +54,8 @@ export type Klipprad = {
   readonly revision: number | null;
   /** Namnet på dockans bakade fil. Null går inte att spela här än. */
   readonly fil: string | null;
+  /** Bara kartan i steg 3 får den, också för ett ogranskat klipp. Saknas eller är null för dockan, i steg 4 och när filmen inte får visas. */
+  readonly film?: Klippfilm | null;
 };
 export type Kartdealer = { readonly id: string; readonly namn: string; readonly slag: 'docka' | 'film' };
 /** Raderna går till webbläsaren, ett kort i taget. */

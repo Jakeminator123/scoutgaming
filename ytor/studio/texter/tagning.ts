@@ -2,11 +2,14 @@
 import type { Framsteg } from '@scout/grund-jobb/typer';
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
 import type { Filmval } from '@scout/innehall-filmklipp/foljdval';
+import type { Kaphinder, Kapskal } from '@scout/innehall-filmklipp/kapskal';
 import { HOPPGRANSER, type hoppfarg } from '@scout/innehall-filmklipp/strecken';
 import type { Tagningsuppgift } from '@scout/innehall-filmklipp/tagning';
 import { FLEST_SEKUNDER, LANGSTA_FOLJD, SNABBAST } from '@scout/innehall-filmklipp/tagningsjobb';
+import type { Granskning } from '@scout/innehall-rorelsescheman/format';
 import type { Del } from '../app/(studion)/3-rorelser/tagning/foljden.ts';
 import type { Inlasningsfel } from '../app/(studion)/3-rorelser/tagning/inlasning.ts';
+import type { Klippfel } from '../app/(studion)/3-rorelser/tagning/klippsvar.ts';
 import type { Streckfel } from '../app/(studion)/3-rorelser/tagning/strecksvar.ts';
 import { film } from './film.ts';
 import { vagtext } from './gra-studio.ts';
@@ -59,6 +62,35 @@ const streckfel: Readonly<Record<Streckfel, string>> = {
   oklart: 'Vi vet inte om det gick. Försök igen. Inget görs två gånger.',
   gick_inte: 'Det gick inte. Försök igen. Hjälper det inte, ladda om sidan.',
 };
+
+/** Varför tagningen inte går att göra klipp av. */
+const hinder: Readonly<Record<Kaphinder, string>> = {
+  'inte-gron': 'Filmen har ingen grön bakgrund, så dealern går inte att klippa ut. Ladda upp en film med grön bakgrund.',
+  'fel-form': 'Bilden har fel form. Filmen ska vara liggande, i 16:9. Ladda upp en sådan film.',
+  'kort-syns': 'Det syns kort i filmen. En sådan film går inte att göra klipp av än.',
+  'inget-snitt': 'Filmen är inte delad än. Lägg ut strecken först.',
+};
+/** Varför en del av filmen inte blev ett klipp. */
+const skal: Readonly<Record<Kapskal, string>> = {
+  'utan-handling': 'Vi vet inte vad dealern gör här.',
+  'utan-spar': 'Rörelsen till det här kortet är inte färdig, så klippet går inte att göra än.',
+  hal: 'Dealern gick inte att klippa ut. Något på henne eller honom är lika grönt som bakgrunden.',
+  nekat: 'Klippet gick inte att spara.',
+  'annan-fil': 'Klippet blev inte likadant som förra gången. Det gamla är kvar.',
+  'saknar-fil': 'Filmen till klippet saknas och gick inte att göra likadan igen. Flytta ett streck, spara och gör klippen igen.',
+};
+const granskad: Readonly<Record<Granskning, string>> = { ny: 'Nytt: inte granskat', godkand: 'Godkänt', underkand: 'Underkänt' };
+const klippfel: Readonly<Record<Exclude<Klippfel, 'inaktuell'>, string>> = {
+  borta: streckfel.borta,
+  hinder: 'Filmen går inte att göra klipp av just nu. Ladda om sidan.',
+  pagar: 'Klippen görs redan, efter strecken som de stod förut. Vänta tills det är klart och försök igen.',
+  utloggad: streckfel.utloggad,
+  nekad: 'Det gick inte. Filmer där en verklig person syns går inte att göra klipp av än. Annars saknar ditt konto rätten.',
+  samtycke: streckfel.samtycke,
+  oklart: streckfel.oklart,
+  gick_inte: streckfel.gick_inte,
+};
+
 const HOPPEN: Readonly<Record<ReturnType<typeof hoppfarg>, string>> = { gront: 'Litet hopp', gult: 'Märkbart hopp', rott: 'Stort hopp' };
 const ledet = (led: { readonly handling: string | null; readonly plats?: number | null; readonly hand?: number | null; readonly kort?: number | null }): string =>
   led.handling === null ? 'Okänd rörelse' : vad({
@@ -95,6 +127,9 @@ export const tagning = {
   filmen: 'Filmen',
   sort: 'en film i MP4 eller MOV',
   kraven: `Filmen ska vara en MP4 eller MOV, med lika lång tid mellan alla bilder. Den får ha högst ${SNABBAST} bilder i sekunden och vara högst ${FLEST_SEKUNDER / 60} minuter.`,
+  kravenForKlipp: 'För att kunna bli klipp ska filmen också ha grön bakgrund, vara liggande i 16:9 och inte visa några kort.',
+  /** Under frågan om korten, när svaret är Ja. */
+  kortHindrar: 'En film där kort syns går inte att göra klipp av än.',
   gickInteAttLasa: 'Filen gick inte att läsa. Välj den igen.',
 
   // Vad dealern gör, i ordning.
@@ -188,6 +223,32 @@ export const tagning = {
     sparat: 'Strecken är sparade.',
     lasOm: 'Läs om',
     fel: streckfel,
+  },
+
+  // Klippen som görs ur filmen, ett för varje del.
+  klippen: {
+    rubrik: 'Klippen',
+    rad: 'Varje del av filmen blir ett eget klipp, utan det gröna. Filmen ändras inte.',
+    knapp: 'Gör klippen',
+    igen: 'Försök igen',
+    osparat: 'Spara strecken först. Klippen delas där de sparade strecken står.',
+    hinder,
+    gors: 'Klippen görs',
+    gorsInte: 'Klippen blev inte klara',
+    antal: (klara: number, alla: number): string => `${hela.format(klara)} av ${hela.format(alla)}`,
+    /** Räkningen kommer glest, och en kort film är klar innan den första. */
+    vantar: 'Först läses hela filmen. Sedan räknas klippen här, några i taget. En kort film kan bli klar innan dess. Du kan stänga sidan och komma tillbaka.',
+    fel: { ...klippfel, inaktuell: streckfel.inaktuell },
+    /** Varför det inte gick, när orden för alla jobb inte räcker. */
+    orsaker: { underlag: 'Filmen gick inte att göra klipp av.' },
+    granskad,
+    skal,
+    utanSpar: 'Det är inget fel på filmen eller strecken. Försök igen när rörelsen till kortet är färdig.',
+    ingetNytt: 'Inget nytt blev gjort den här gången.',
+    allt: 'Allt som går att göra med de här strecken är gjort.',
+    nya: 'Flytta ett streck och spara, så går det att göra nya klipp.',
+    pakartan: 'Visa på kartan',
+    omKartan: 'Kartan öppnas på den här dealern. Välj kortet där för att se klippet och säga vad du tycker. Rutan ser tom ut tills ett klipp är godkänt och valt som förval.',
   },
 
   // En tagning utan streck.

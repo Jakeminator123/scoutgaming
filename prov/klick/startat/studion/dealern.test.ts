@@ -15,6 +15,7 @@ import { brister } from '../sidan/lobbyn.ts';
 import { FILMDEALERN, provaFilmhanden } from './film-hand.ts';
 import { provaJustera } from './justera.ts';
 import { provaKartan, provaKartansGrans } from './kartan.ts';
+import { provaKlippen } from './klippen-ur-tagningen.ts';
 import { INPUTSTEGET } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
 import { provaRorelserna } from './rorelserna.ts';
@@ -189,6 +190,16 @@ test('steg 3: ett streck flyttas, skarven spelas och flytten ligger kvar, och ta
   await framme(sida, '/logga-in/roll');
   await provaStrecken(sida, adress, pool, scout.namn, () => riktiga(fel));
   assert.deepEqual(utanNekadRadering(riktiga(fel)), []);
+});
+
+test('steg 3: Gör klippen med bara tangentbordet köar ett jobb, det nya klippet syns på kartan och säger om filmen inte går, och Gör om leder tillbaka', async (t) => {
+  await laggInFilmdealern(igang);
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaKlippen(sida, igang, pool, scout.namn);
+  assert.deepEqual(riktiga(fel), []);
 });
 
 test('steg 4: en hel hand med en filmdealer går klart fast filmen inte går att spela, och bordet blir tomt när man byter dealer mitt i den', async (t) => {

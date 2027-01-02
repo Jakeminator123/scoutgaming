@@ -27,7 +27,9 @@
     "./strecken": "./strecken.ts",
     "./kapjobb": "./kapjobb.ts",
     "./klippid": "./klippid.ts",
-    "./ledrorelse": "./ledrorelse.ts"
+    "./ledrorelse": "./ledrorelse.ts",
+    "./generation": "./generation.ts",
+    "./kapskal": "./kapskal.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0",

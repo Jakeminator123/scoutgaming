@@ -3,7 +3,7 @@ import { KontoFel } from '@scout/grund-konton';
 import { arPost } from '@scout/innehall-bord/kontroll';
 import { avtryckFor } from '@scout/innehall-filmklipp/foljdval';
 import { LANGSTA_FOLJD, lasTagningsjobb, type Tagningsjobb } from '@scout/innehall-filmklipp/tagningsjobb';
-import type { Raderingsfraga, Snittfraga } from '../../../tagningsrutter.ts';
+import type { Klippfraga, Raderingsfraga, Snittfraga } from '../../../tagningsrutter.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const arId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
@@ -32,6 +32,10 @@ export function lasSnittfraga(ra: unknown): Snittfraga | null {
   const avtryck = avtryckFor(foljd);
   return avtryck && { dealer, sedd, foljd: avtryck };
 }
+
+/** Bara dealern och versionen på skärmen. Vad klippen blir står i tagningen och snittet. */
+export const lasKlippfraga = (ra: unknown): Klippfraga | null =>
+  (harFalten(ra, 'dealer,sedd') && arId(ra.dealer) && arTal(ra.sedd, 1) ? { dealer: ra.dealer, sedd: ra.sedd } : null);
 
 export const lasRadering = (ra: unknown): Raderingsfraga | null => (harFalten(ra, 'dealer') && arId(ra.dealer) ? { dealer: ra.dealer } : null);
 
