@@ -33,7 +33,11 @@ test('ur varje kort i listan går resten av handen, och inget utanför platsen, 
     const handens = [...new Set(handen.map((en) => namnet(spelarkort(en)!)))].sort();
     const mojliga = med(svar, 'mojligt');
     assert.deepEqual(mojliga.filter((id) => id.startsWith(`P${klipp.plats}H${klipp.hand}`)), handens, vad);
-    if (klipp.kort === 1) assert.deepEqual(mojliga, handens, `${vad}: den andra handen är för långt bort`);
+    // Hand 1 och 2 ligger alltid för långt från varandra. Hand 3 och 4 ligger tätare intill, så dit avgör måtten.
+    if (klipp.kort === 1 && klipp.hand! <= 2) {
+      assert.deepEqual(mojliga.filter((id) => id.startsWith(`P${klipp.plats}H${3 - klipp.hand!}`)), [], `${vad}: den andra av de två första händerna är för långt bort`);
+    }
+    for (const { langst, utfall } of svar) assert.equal(utfall, langst <= LANGSTA_FLYTT ? 'mojligt' : 'for-langt', `${vad}: gränsen avgör`);
     for (const { mal } of svar) {
       assert.equal(mal.plats, klipp.plats, vad);
       assert.ok(kortrader.some((en) => sammaVag(en, rad) && sammaKort(spelarkort(en)!, mal)), `${vad}: målet står i listan`);

@@ -25,9 +25,10 @@ export type Framrakning = {
 };
 
 /**
- * Längsta flytten, i kamerans punkter. Från kort 1 är det högst 67 punkter till kort 2 till 7 i samma hand, och minst 78 till platsens
- * andra hand. Ur kort 1 går alltså hela handen att räkna fram, men inte den andra handen. En längre flytt är inte prövad på riktig
- * film. Samma tal ska till `kortUrFilm`, som mäter fingret och kan säga nej när vägen går runt en insats.
+ * Längsta flytten, i kamerans punkter. Från kort 1 är det högst 67 punkter till kort 2 till 7 i samma hand, och minst 78 till den
+ * andra av platsens två första händer. Ur kort 1 går alltså hela handen att räkna fram, men aldrig hand 2 ur hand 1 eller tvärtom.
+ * Hand 3 och 4 ligger tätare intill, så på några platser når ett kort också dit: där avgör måtten. En längre flytt är inte prövad på
+ * riktig film. Samma tal ska till `kortUrFilm`, som mäter fingret och kan säga nej när vägen går runt en insats.
  */
 export const LANGSTA_FLYTT = 70;
 /** Kortet följer källans vridning. Samma tal som i `flyttaKort` i innehall/rorelser, som annars säger nej. */
