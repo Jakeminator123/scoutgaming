@@ -78,6 +78,37 @@ test('studion börjar en radering men avslutar den aldrig, och ingen annan rör 
 
 // Vad rollerna når ------------------------------------------------------------------------------------------------
 
+test('studion kan inte låta en egen person raderas för att byta en licens som finns, och kör aldrig raderingens funktioner', async (t) => {
+  const db = await medPersoner(t);
+  const studio = db.som('studio');
+  const SLUTLIG = nekas('background_licence_is_final');
+  const [egen, start, utan, person] = [A.id(901), A.id(902), A.id(903), A.id(970)];
+  const bakgrund = (id: string, andrat: Rad): Promise<unknown> =>
+    kopiera(db.admin, 'studio.backgrounds', "r.label = 'Bakgrund 1'", { id, source: 'källa-1', licence: 'Får inte användas', created_by: av, ...andrat });
+  await bakgrund(egen!, { label: 'Salongen' });
+  // Startinnehållets rad har ingen created_by.
+  await bakgrund(start!, { label: 'Hallen', created_by: null });
+  await bakgrund(utan!, { label: 'Matsalen', licence: null });
+  // Ordet som ska bort ur licensen blir namnet på en person som raderas. Inget raderingsjobb finns.
+  await studio.query("INSERT INTO studio.persons (id, slug, label, status, created_by) VALUES ($1, 'q7-970', 'inte', 'erasing', $2)", [person, av]);
+  const fore = await bild(db.admin);
+  const byt = (id: string, licence: string): Promise<unknown> => studio.query('UPDATE studio.backgrounds SET licence = $2 WHERE id = $1', [id, licence]);
+  for (const id of [egen!, start!]) await assert.rejects(byt(id, 'Får användas'), SLUTLIG, id);
+  // Nästa ord på samma sätt: namnet går att byta så länge personen raderas.
+  await studio.query("UPDATE studio.persons SET label = 'Får' WHERE id = $1", [person]);
+  for (const id of [egen!, start!]) await assert.rejects(byt(id, 'inte användas'), SLUTLIG, id);
+  assert.deepEqual(skillnad(fore, await bild(db.admin)), { [`studio.persons ${person}`]: 'label' });
+  // En licens som saknas fyller studion i en gång, också medan en person raderas.
+  await byt(utan!, 'Egen provbild');
+  await assert.rejects(byt(utan!, 'Egen bild'), SLUTLIG);
+  // Ingen tjänst kör funktionerna som räknar tvätten. Raderingen gör det med ägarens rätt.
+  for (const roll of TJANSTER) {
+    for (const sql of ['SELECT studio.person_name_patterns($1)', "SELECT studio.library_row_without('{}', '{}', '{}', 'x') FROM (SELECT $1::uuid) AS p"]) {
+      await assert.rejects(db.som(roll).query(sql, [person]), NEKAD, `${roll}: ${sql}`);
+    }
+  }
+});
+
 test('dealerworkern lägger till personens underlag men väljer det aldrig', async (t) => {
   const db = await medPersoner(t);
   const arbetare = db.som('dealerworker');

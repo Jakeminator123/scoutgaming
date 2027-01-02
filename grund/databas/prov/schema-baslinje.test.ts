@@ -42,7 +42,7 @@ const FASTA: Readonly<Record<string, readonly string[]>> = {
   'play.table_receipts': [],
   'play.table_ticks': [],
   'publish.game_versions': [],
-  'studio.backgrounds': [],
+  'studio.backgrounds': ['licence'],
   'studio.dealer_version_checks': [],
   'studio.dealer_versions': ['review', 'reviewed_by', 'reviewed_at'],
   'studio.doll_build_files': ['chosen_at', 'chosen_by'],
@@ -197,8 +197,9 @@ test('fasta tabeller nekar ändring, radering och tömning', async (t) => {
   const egna = await namn(pool, `SELECT tgrelid::regclass || ' ' || tgfoid::regproc AS namn FROM pg_trigger
     WHERE tgname = 'append_only' AND tgfoid <> 'ops.append_only'::regproc`);
   assert.deepEqual(egna.sort(), [
-    'identity.journal identity.journal_is_fixed', 'studio.film_dealer_clips studio.frozen_texts_are_fixed',
-    'studio.motion_schedule_items studio.frozen_texts_are_fixed',
+    'identity.journal identity.journal_is_fixed', 'studio.backgrounds studio.library_row_is_fixed',
+    'studio.film_dealer_clips studio.frozen_texts_are_fixed', 'studio.motion_schedule_items studio.frozen_texts_are_fixed',
+    'studio.table_designs studio.library_row_is_fixed',
   ]);
 
   for (const [tabell, undantag] of Object.entries(FASTA)) {
@@ -231,6 +232,8 @@ test('där en kolumn får ändras är alla andra kolumner fasta', async (t) => {
   await pool.query("UPDATE studio.dealer_versions SET review = 'pending', reviewed_by = NULL, reviewed_at = NULL");
   await pool.query("UPDATE studio.motion_versions SET rights = 'blocked', remarks = 'ingen källa'");
   const andra = [
+    ['studio.backgrounds', "label = 'Nytt namn'"],
+    ['studio.backgrounds', 'asset_id = NULL, licence = NULL'],
     ['studio.dealer_versions', "scene_height_mm = 1600, review = 'rejected'"],
     ['studio.dealer_versions', 'play_mobile_asset_id = NULL'],
     ['studio.dealer_versions', "code_version = 'kod-2'"],
@@ -254,6 +257,7 @@ const FILRAD = 'filens rad märks som raderad men ligger kvar';
 const UTAN_INDEX: Readonly<Record<string, string>> = {
   account_tokens_created_by_fkey: ALDRIG_RADERAD,
   backgrounds_asset_id_fkey: FILRAD,
+  backgrounds_created_by_fkey: ALDRIG_RADERAD,
   backgrounds_mobile_asset_id_fkey: FILRAD,
   backgrounds_replaces_id_fkey: ALDRIG_RADERAD,
   clip_choices_removed_by_fkey: ALDRIG_RADERAD,
@@ -344,6 +348,7 @@ const UTAN_INDEX: Readonly<Record<string, string>> = {
   table_audit_round: 'rundor raderas aldrig',
   table_audit_shoe: 'skor raderas aldrig, och skons rader läses per bord',
   table_designs_asset_id_fkey: FILRAD,
+  table_designs_created_by_fkey: ALDRIG_RADERAD,
   table_designs_replaces_id_fkey: ALDRIG_RADERAD,
   table_members_player_operator: 'spelare raderas aldrig, och aktiva platser läses ur table_members_active_player',
   table_members_table_operator: 'primärnyckeln börjar med table_id',

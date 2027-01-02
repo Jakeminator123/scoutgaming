@@ -64,10 +64,10 @@ export async function geRumsscener({ databas, filer }: Pick<Startat, 'databas' |
   });
 }
 
-/** Låser scenen med startscenens sko och slask. */
+/** Låser scenen med startscenens sko och slask. Bordet är det utan 3D-fil: dealerbordet.ts lägger in Grafit en gång till, med fil. */
 async function lasScenen(tx: Tx, { sceneId, namn, bakgrund, bord }: Scen): Promise<void> {
   const { rows: [delar] } = await tx.query<{ bord: string; sko: string; slask: string }>(
-    `SELECT t.id AS bord, s.shoe_id AS sko, s.discard_id AS slask FROM studio.scene_versions s JOIN studio.table_designs t ON t.label = $3
+    `SELECT t.id AS bord, s.shoe_id AS sko, s.discard_id AS slask FROM studio.scene_versions s JOIN studio.table_designs t ON t.label = $3 AND t.asset_id IS NULL
      WHERE s.scene_id = $1 AND s.version = $2`, [STARTSCEN.sceneId, STARTSCEN.version, bord],
   );
   if (!delar) throw new Error('Startinnehållet måste ligga i databasen före rummen.');

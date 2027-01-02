@@ -172,7 +172,8 @@ export const MATRIS: Matris = {
   },
   'studio.backgrounds': {
     webb: { SELECT: true },
-    studio: { SELECT: true, INSERT: true },
+    // licence från 073: en licens som saknas fylls i en gång.
+    studio: { SELECT: true, INSERT: true, UPDATE: ['licence'] },
     dealerworker: { SELECT: true },
   },
   'studio.scenes': {
@@ -500,6 +501,13 @@ export const FUNKTIONER: Funktionsratter = {
   // ==== Etapp 6: klippval (064) ====
 
   'publish.older_versions_in_use': ['studio'],
+
+  // ==== Etapp 6: bibliotekets namn (074) ====
+
+  // Raderingen och spärrarna räknar tvätten med dem, med ägarens rätt. Spärrarna prövar dem aldrig för en roll.
+  'studio.person_name_patterns': [],
+  'studio.other_name_patterns': [],
+  'studio.library_row_without': [],
 };
 
 /**
