@@ -25,8 +25,8 @@ export type Plats = {
   readonly holo?: number | undefined;
   /** Vilka slöjor som ligger mellan rummet och texten, se rummet.css. */
   readonly sloja?: string | undefined;
-  /** Rummet är bara prydnad här. En dator som räknar grafiken på processorn slipper då bygga det: bygget låser sidan i flera sekunder. */
-  readonly prydnad?: boolean | undefined;
+  /** Sidan handlar om rummet: man spelar i det, eller ser filmen. Annars slipper en dator som räknar grafiken på processorn bygga det, för bygget låser sidan i flera sekunder. Den visar ett ritat bord. */
+  readonly spelas?: boolean | undefined;
   /** Kameran står helt stilla här: den andas inte och följer inte pekaren. För ett bord som man spelar vid. */
   readonly still?: boolean | undefined;
   /** Körs när kameran kommer hit, och svaret körs när den lämnar platsen. */
@@ -262,14 +262,15 @@ function skapaVard(): Vard {
 
   async function hamta(): Promise<void> {
     if (!ruta || (lage !== 'av' && !avstatt)) return;
-    avstatt = platser.every(({ prydnad }) => prydnad) && (processorn ??= provaGrafiken());
+    avstatt = !platser.some(({ spelas }) => spelas) && (processorn ??= provaGrafiken());
     if (avstatt) return sag('saknas');
     sag('hamtar');
     hamtning = new AbortController();
     const { signal } = hamtning;
     try {
       // Bygget låser sidan en stund. Mitt i ett sidbyte hade det hackat, eller på en svag dator avbrutits av webbläsaren.
-      [modul] = await Promise.all([import('@scout/visning-salong'), sidbytetKlart()]);
+      modul = await import('@scout/visning-salong');
+      await sidbytetKlart();
       signal.throwIfAborted();
       duk = document.createElement('canvas');
       ruta.prepend(duk);

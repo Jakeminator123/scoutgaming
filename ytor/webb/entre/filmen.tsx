@@ -77,6 +77,7 @@ export function Filmen({ sprak }: { sprak: Sprak }) {
   return (
     <Uppslag
       id="start"
+      spelas
       className="pb-36 liggande:pb-6"
       rubrik={ord.rubrik}
       ingress={ord.ingress}

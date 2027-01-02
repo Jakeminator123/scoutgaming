@@ -1,4 +1,5 @@
 // Tungt arbete i små skivor. Den som arbetar skriver `yield` där det går att pausa, och sidan får andas mellan skivorna.
+import { sidbytetSlut } from '../../rum/andrum.ts';
 
 /** Så länge får en skiva hålla sidan, i millisekunder. */
 const SKIVA = 8;
@@ -25,5 +26,6 @@ export async function iSkivor<T>(arbete: Generator<void, T>, signal?: AbortSigna
       if (steg.done) return steg.value;
     } while (performance.now() - start < SKIVA);
     await nastaVarv();
+    await sidbytetSlut();
   }
 }

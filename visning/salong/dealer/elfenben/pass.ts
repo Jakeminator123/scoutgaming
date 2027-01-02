@@ -1,4 +1,5 @@
 // Delar upp bygget i korta pass, så att sidan hinner rita och svara mellan dem.
+import { sidbytetSlut } from '../../rum/andrum.ts';
 
 /** Så länge räknar ett pass innan sidan får ta vid, i millisekunder. */
 const LANGD = 7;
@@ -28,6 +29,7 @@ export function skapaPass(signal?: AbortSignal): Pass {
     async vila() {
       signal?.throwIfAborted();
       await nasta();
+      await sidbytetSlut();
       signal?.throwIfAborted();
       start = performance.now();
     },

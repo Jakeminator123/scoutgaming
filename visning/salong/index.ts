@@ -9,6 +9,7 @@ import { type Film, skapaFilm } from './film/film.ts';
 import { type Giv, skapaGiv } from './giv/giv.ts';
 import { skapaHjul } from './hjul/index.ts';
 import { type Rigg, skapaRigg } from './kamera/rigg.ts';
+import { andas } from './rum/andrum.ts';
 import { type Ljus, skapaGrund } from './rum/grund.ts';
 import { folj } from './rum/tal.ts';
 import type { Bordsdel, Dealer, Dealerstil, Hjuldel, Kortdel, Markdel, Niva, Trycksort } from './typer.ts';
@@ -59,9 +60,6 @@ export type Salong = {
 const typsnittet = (): Promise<unknown> =>
   Promise.race([document.fonts.load('700 40px "Space Grotesk Variable"').catch(() => null), new Promise((klar) => void setTimeout(klar, 1500))]);
 
-/** Låter sidan hinna med annat mellan två tunga delar. */
-const andas = (): Promise<void> => new Promise((klar) => void setTimeout(klar));
-
 /** Bygger rummet. Kastar om webbläsaren saknar 3D, och avbryts med `signal`. */
 export async function skapaSalong(duk: HTMLCanvasElement, val: { niva: Niva; dukning?: Partial<Dukning>; signal?: AbortSignal }): Promise<Salong> {
   const { niva, signal } = val;
@@ -76,6 +74,7 @@ export async function skapaSalong(duk: HTMLCanvasElement, val: { niva: Niva; duk
   try {
     let dukat: Dukning = { tryck: 'blackjack', bord: BORDEN[0], dealer: STILAR[0], ...val.dukning };
     await typsnittet();
+    await andas();
     signal?.throwIfAborted();
     const bord = skapaBord({ niva });
     void bord.farga(dukat.bord);

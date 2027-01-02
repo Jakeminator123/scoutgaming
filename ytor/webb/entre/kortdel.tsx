@@ -51,6 +51,7 @@ export function Kortdel({ spel, sprak }: { spel: Kortspelet; sprak: Sprak }) {
 
   return (
     <Uppslag
+      spelas
       niva={2}
       id={spel}
       kort

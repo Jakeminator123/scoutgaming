@@ -8,7 +8,7 @@ Rummet vet inga spelregler, inga saldon och ingen React. Den som spelar säger v
 |---|---|
 | `typer.ts` | Kontraktet: vad varje del kan göra. Ändra det först, delarna sedan |
 | `index.ts` | `skapaSalong`, som sätter ihop delarna |
-| `rum/` | Ritaren, ljuset, ridån, golvet, rörelserna och takten |
+| `rum/` | Ritaren, ljuset, ridån, golvet, rörelserna, takten och pauserna i bygget |
 | `kamera/` | `vyer.ts` är platserna som kameran kan stå på. `rigg.ts` passar in motivet i sidans ruta och flyger mellan två platser |
 | `bord/` | Bordet, filten och trycket, korten, markerna, skon och slasken |
 | `hjul/` | Roulettehjulet, kulan och duken |

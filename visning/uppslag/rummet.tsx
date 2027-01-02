@@ -45,7 +45,7 @@ export function Vy({
   holo,
   sloja = 'topp vanster',
   still,
-  prydnad,
+  spelas,
   framme,
   som: Del = 'section',
   children,
@@ -67,10 +67,10 @@ export function Vy({
         holo,
         sloja,
         still,
-        prydnad,
+        spelas,
         framme: (salong) => nar(salong),
       }),
-    [fast, tryck, bord, dealer, snart, holo, sloja, still, prydnad],
+    [fast, tryck, bord, dealer, snart, holo, sloja, still, spelas],
   );
   return (
     <Del {...resten} ref={del as never}>

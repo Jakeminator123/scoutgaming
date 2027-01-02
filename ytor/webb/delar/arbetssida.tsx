@@ -36,9 +36,9 @@ type Val = Omit<Uppslagsval, 'bred' | 'tryck' | 'bord' | 'dealer' | 'motiv'> & {
   valt?: string;
 };
 
-/** Ett uppslag på en arbetssida. Flera under varandra är en skärm var, och kameran flyger mellan dem när man rullar. En svag dator får sidan utan rum. */
+/** Ett uppslag på en arbetssida. Flera under varandra är en skärm var, och kameran flyger mellan dem när man rullar. En dator utan grafikkort får ett ritat bord. */
 export const Arbetsuppslag = ({ bredd = 'smal', className, ...uppslag }: Val) => (
-  <Lobbyrum lag prydnad {...uppslag} className={klassnamn(BREDD[bredd], className)} />
+  <Lobbyrum lag {...uppslag} className={klassnamn(BREDD[bredd], className)} />
 );
 
 /**

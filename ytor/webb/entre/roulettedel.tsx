@@ -63,6 +63,7 @@ export function Roulettedel({ sprak }: { sprak: Sprak }) {
     <Uppslag
       niva={2}
       id="roulette"
+      spelas
       kort
       rubrik={entre[sprak].roulette.rubrik}
       ingress={entre[sprak].roulette.ingress}
