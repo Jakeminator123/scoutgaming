@@ -6,8 +6,8 @@ type Faltord = { etikett: string; hjalp?: ReactNode; fel?: ReactNode };
 
 /** Rutan man skriver eller väljer i. Texten är 17 px på telefon: under 16 px zoomar iPhone in när man trycker i fältet. */
 export const FALTKLASS =
-  'min-h-11 w-full min-w-0 rounded-md border border-faltkant bg-dampad px-3 text-lg text-skrift sm:text-md ' +
-  'transition-[border-color] duration-150 hover:border-svag focus:border-accent ' +
+  'min-h-12.5 w-full min-w-0 rounded-sm border border-faltkant bg-upphojd/90 px-3.5 text-lg text-skrift sm:text-md ' +
+  'transition-[border-color,box-shadow] duration-200 hover:border-svag focus:border-accent focus:shadow-skriver ' +
   'disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-fel';
 
 /** Det skärmläsaren läser efter etiketten: hjälpen och felet, när de finns. */
