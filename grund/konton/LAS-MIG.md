@@ -10,6 +10,10 @@ Inloggning, sessioner, länkar, försökstak och Scouts egna konton. Skyddet som
 
 Namnen i dörrarna låses av `prov/dorr.test.ts`. Fyra funktioner är bara till för `grund/bolag`: `hittaKonto`, `skapaInbjudet`, `fornyaInbjudan` och `valjMedLank`. En yta som låter någon välja lösenord anropar `valjLosenord` i `@scout/grund-bolag`.
 
+Två dörrar ger namn på en lista med id:n. `kontonamn` är chefens: den kräver ett läsbevis och läser också inloggningsnamnen. `lasScoutnamn` är studions: den kräver `innehall.lasa` och en omläst aktör, och ger bara visningsnamnen på Scouts egna konton, också de stängda. En spelares eller ett bolags id saknas i svaret, precis som ett okänt.
+
+**`lasScoutnamn` svarar `null` för ett Scoutkonto utan eget namn.** Det gäller varje inbjudet konto, också sedan lösenordet är valt, för inget konto hos Scout kan byta namn i dag. Skärmen behöver ett ord för det och slutet av id:t, annars går två kolleger inte att skilja åt. Platshållaren är `NAMNLOS` i `konto.ts`. Ett visningsnamn som är en e-postadress kommer maskerat. `kontonamn`, `hittaKonto` och `lasScoutkonton` ger visningsnamnet som det står, och den som visar det byter ut platshållaren själv.
+
 ## Regler
 
 - **Varje rutt, och varje sida som går genom `provaSida`, svarar bara på appens egen adress,** med två undantag. Det ena är en öppen läsande rutt med valet `varjeVard`, som svarar på varje värd. Det är till för hälsan: rutten läser ingen kaka och svarar aldrig med något hemligt. `skyddad()` och skrivande rutter tar aldrig valet.

@@ -148,9 +148,9 @@ test('ett klipp utan rad får den i samma ändring, på kortet och med valet som
   assert.deepEqual((({ kort, val }) => [kort, val])(await nya(ensam, { slag: 'hal' })), [kortet(HEL_FILM), 'variant']);
   assert.deepEqual((({ kort, val }) => [kort, val])(await nya(ny, { slag: 'inget' })), [KORTET, 'bortvald']);
 
-  // Listans egen variant utan rad kan också ta över, och då får den sin rad.
-  const [eget, annan] = [await egen(v, 203, HEL_FILM), await paketets(v, 303, HEL_FILM)];
-  await v.admin.query("INSERT INTO studio.motion_schedule_items SELECT (jsonb_populate_record(i, jsonb_build_object('position', 9, 'motion_id', $1::text, 'choice', 'variant'))).* FROM studio.motion_schedule_items i WHERE motion_id = $2", [annan.id, ensam.id]);
+  // En variant utan rad i en filmdealers låsta version kan också ta över, och då får den sin rad. Paketets lista har varje väg en gång.
+  const [eget, annan] = [await film(v, 203, HEL_FILM), await film(v, 204, HEL_FILM)];
+  v.filmer.set(annan.id, { ...v.filmer.get(annan.id)!, iVersionen: 'variant' });
   await valj(v, { klipp: eget, revision: null, val: 'forval' });
   const { foljd, andrade } = await bort(v, eget, 'tillbakadragen');
   assert.deepEqual([foljd, andrade[1]!.fore, andrade[1]!.efter.val], [tarOver(annan), null, 'forval']);

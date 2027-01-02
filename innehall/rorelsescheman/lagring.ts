@@ -224,19 +224,19 @@ async function taKlippvalslas(tx: Tx, dealerId: string): Promise<Dealern> {
  */
 export type LasFilm = (db: Las, val: { id: string; dealerId: string }) =>
   Promise<{ uppgift: Klippuppgift; avtryck: string; underkant: boolean; kanSpelas: boolean } | null>;
-type Klippet = { readonly uppgift: Klippuppgift; readonly avtryck: string; readonly paketets: boolean; readonly underkant: boolean; readonly kanSpelas: boolean };
+type Klippet = { readonly id: string; readonly uppgift: Klippuppgift; readonly avtryck: string; readonly paketets: boolean; readonly underkant: boolean; readonly kanSpelas: boolean };
 
 /** En rörelse med sin källa. Uppgiften är rörelsens egen, och `paketets` säger att ingen dealer äger den. */
-const KLIPPRADEN = `m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames AS rutor,
+const KLIPPRADEN = `v.motion_id AS id, m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames AS rutor,
       v.fps AS "bilderPerSekund", v.table_shape AS bordsform, v.rights AS rattighet, f.sha256 AS avtryck, m.dealer_id IS NULL AS paketets
     FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id JOIN studio.assets f ON f.id = v.asset_id`;
 type Klippraden = Kortfalt & Pick<Klippuppgift, 'rutor' | 'bilderPerSekund' | 'bordsform' | 'rattighet'> & Pick<Klippet, 'avtryck' | 'paketets'> & {
-  start_anchor_version: string; end_anchor_version: string;
+  id: string; start_anchor_version: string; end_anchor_version: string;
 };
 const klippetUr = (rad: Klippraden): Klippet => {
-  const { rutor, bilderPerSekund, bordsform, rattighet, avtryck, paketets } = rad;
+  const { id, rutor, bilderPerSekund, bordsform, rattighet, avtryck, paketets } = rad;
   return {
-    avtryck, paketets, underkant: false, kanSpelas: true,
+    id, avtryck, paketets, underkant: false, kanSpelas: true,
     uppgift: {
       slag: 'rorelse', handling: rad.action, mal: malet(rad), fran: { namn: rad.start_anchor, version: rad.start_anchor_version },
       till: { namn: rad.end_anchor, version: rad.end_anchor_version }, rutor, bilderPerSekund, bordsform, kamera: null, rattighet,
@@ -252,7 +252,7 @@ async function lasKlippet(tx: Tx, dealer: Dealern, klipp: Klippref, lasFilm: Las
   if ((dealer.slag === 'film') !== (klipp.slag === 'film')) return null;
   if (klipp.slag === 'film') {
     const film = await utanVarden(lasFilm(tx, { id: klipp.id, dealerId: dealer.id }));
-    return film && { ...film, paketets: false };
+    return film && { ...film, id: klipp.id, paketets: false };
   }
   const [rad] = await fraga<Klippraden>(
     tx,
@@ -266,8 +266,8 @@ async function lasKlippet(tx: Tx, dealer: Dealern, klipp: Klippref, lasFilm: Las
 const listansAvtryck = ({ kedja }: Schemarad): string =>
   kedja.length === 1 ? kedja[0]!.avtryck : innehallshash(kedja.map(({ avtryck, start, rutor }) => ({ avtryck, start, rutor })));
 /** Raden i dagens lista för en av paketets rörelser, och källans avtryck i dag. Avtrycket är null när listan inte har rörelsen. */
-const dagens = ({ uppgift, avtryck, paketets }: Klippet): { readonly lista: Schemarad | null; readonly avtryck: string | null } => {
-  const lista = paketets ? listansRad(uppgift) : null;
+const dagens = ({ id, avtryck, paketets }: Klippet): { readonly lista: Schemarad | null; readonly avtryck: string | null } => {
+  const lista = paketets ? listansRad(id) : null;
   return { lista, avtryck: paketets ? lista && listansAvtryck(lista) : avtryck };
 };
 
@@ -605,10 +605,10 @@ type Dealerlista = { readonly dealerId: string; readonly lista: { readonly id: s
 async function lasUnderlaget(db: Las, { dealerId, lista }: Dealerlista, { val }: Dealernsval): Promise<readonly Urvalsklipp[]> {
   type Listraden = { niva: number } & Listval;
   type Utanfor = { [falt in keyof Listraden]: null };
-  const rader = await fraga<Klippraden & { id: string; version: number } & (Listraden | Utanfor)>(
+  const rader = await fraga<Klippraden & { version: number } & (Listraden | Utanfor)>(
     db,
     `SELECT l.level AS niva, l.choice AS val, l.frequency AS "hurOfta", l.suffix AS slutord, l.description AS beskrivning, l.mood AS stamning,
-      l.steerable AS styrs, l.calm AS lugn, v.motion_id AS id, v.version, ${KLIPPRADEN}
+      l.steerable AS styrs, l.calm AS lugn, v.version, ${KLIPPRADEN}
     LEFT JOIN studio.motion_schedule_items l ON l.schedule_id = $2 AND l.schedule_version = $3 AND l.motion_id = v.motion_id AND l.motion_version = v.version
     WHERE (m.dealer_id IS NULL OR m.dealer_id = $1) AND (
       l.position IS NOT NULL
@@ -706,16 +706,14 @@ export async function frysDealernsSchema(tx: Tx, val: Dealerlista): Promise<Sche
 
 /**
  * Rörelserna i den senaste låsta versionen av schemat, i listans ordning och var och en en gång. `rad` är dagens rad i paketet,
- * och null när paketet inte har rörelsen: då har ankarna eller filmen bytts, eller så är rörelsen en dealers egen. Tom lista när
- * schemat inte finns.
+ * och null när paketet inte har rörelsen: då är en av filmerna utbytt, eller så är rörelsen en dealers egen. Raden hittas på
+ * rörelsens id, så den nya filmen på samma väg är aldrig svaret. Tom lista när schemat inte finns.
  */
 export async function lasListansRorelser(db: Las, schemaId: string): Promise<readonly { id: string; version: number; rad: Schemarad | null }[]> {
   if (!UUID.test(schemaId)) throw new SakertFel('ogiltigt', 422);
-  type Listans = Kortfalt & { id: string; version: number; start_anchor_version: string; end_anchor_version: string; frames: number; paketets: boolean };
-  const rader = await fraga<Listans>(
+  const rader = await fraga<{ id: string; version: number; paketets: boolean }>(
     db,
-    `SELECT v.motion_id AS id, v.version, m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor,
-      v.end_anchor_version, v.frames, m.dealer_id IS NULL AS paketets
+    `SELECT v.motion_id AS id, v.version, m.dealer_id IS NULL AS paketets
     FROM (
       SELECT motion_id, motion_version, min(position) AS plats FROM studio.motion_schedule_items
       WHERE schedule_id = $1 AND schedule_version = (SELECT max(version) FROM studio.motion_schedules WHERE id = $1)
@@ -724,11 +722,5 @@ export async function lasListansRorelser(db: Las, schemaId: string): Promise<rea
     ORDER BY i.plats`,
     [schemaId],
   );
-  return rader.map(({ id, version, paketets, ...rad }) => ({
-    id, version,
-    rad: paketets ? listansRad({
-      handling: rad.action, mal: malet(rad), fran: { namn: rad.start_anchor, version: rad.start_anchor_version },
-      till: { namn: rad.end_anchor, version: rad.end_anchor_version }, rutor: rad.frames,
-    }) : null,
-  }));
+  return rader.map(({ id, version, paketets }) => ({ id, version, rad: paketets ? listansRad(id) : null }));
 }

@@ -10,10 +10,10 @@
 import { innehallshash, Lagringsfel, type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { begarPersonensRadering, markeraDealerfiler } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
-import { begarAvbrott, type Jobb, koa, lasJobb } from '@scout/grund-jobb';
+import { begarAvbrott, type Jobb, koa, lasJobb, raknaKvarHosLeverantor } from '@scout/grund-jobb';
 import { type Personbevis, utfardaPersonbevis } from '@scout/grund-jobb/utfarda';
 import { PersonFel } from './fel.ts';
-import type { Kortlage, Personkort, Personlage, Raderingsfoljd, Raderingslage, Raderingsspel, Samtycke } from './format.ts';
+import type { Kortlage, Leverantorslage, Personkort, Personlage, Raderingsfoljd, Raderingslage, Raderingsspel, Samtycke } from './format.ts';
 import { arSamtycke, arSatt, arTextversion, RADERAD_DEALER, renatNamn } from './kontroll.ts';
 import { UTKAST } from './samtyckestext.ts';
 
@@ -89,17 +89,18 @@ async function kravAktiv(tx: Tx, personId: string): Promise<{ label: string }> {
 }
 
 /**
- * Varje ja som är lämnat före $1, inte är återkallat och inte är till ett utkast av texten ($2). Det gäller bara när bevis är
- * sant: då finns bevisfilen och är inte på väg bort. Både kravPerson och listan läser härifrån, så att de aldrig säger olika.
+ * Varje ja som är lämnat före $1 och inte är återkallat. Det räknas bara när galler är sant: då är det inte till ett utkast av
+ * texten ($2), och bevisfilen finns och är inte på väg bort. Både kravPerson och listan läser härifrån, så att de aldrig säger olika.
  */
-const LAMNADE = `SELECT c.person_id, c.scope, a.id IS NOT NULL AS bevis
+const LAMNADE = `SELECT c.person_id, c.scope, starts_with(c.text_version, $2) AS utkast,
+    a.id IS NOT NULL AND NOT starts_with(c.text_version, $2) AS galler
   FROM studio.person_consents c LEFT JOIN studio.assets a ON a.id = c.document_asset_id AND a.delete_requested_at IS NULL
-  WHERE c.withdrawn_at IS NULL AND c.given_at <= $1 AND NOT starts_with(c.text_version, $2)`;
+  WHERE c.withdrawn_at IS NULL AND c.given_at <= $1`;
 
 async function kravSamtycke(tx: Tx, personId: string, kravs: readonly Samtycke[], nu: Date): Promise<void> {
   const galler = await fraga<{ scope: string }>(
     tx,
-    `SELECT ja.scope FROM (${LAMNADE}) ja WHERE ja.person_id = $3 AND ja.bevis`,
+    `SELECT ja.scope FROM (${LAMNADE}) ja WHERE ja.person_id = $3 AND ja.galler`,
     [nu, UTKAST, personId],
   );
   if (!kravs.every((samtycke) => galler.some(({ scope }) => scope === samtycke))) throw new PersonFel('samtycke_saknas');
@@ -113,17 +114,26 @@ function kortlage(status: Personlage, bevis: boolean | null): Kortlage {
   if (bevis === null) return 'samtycke-saknas';
   return bevis ? 'klar' : 'bevis-saknas';
 }
+/** leverantor är null när inget ja till leverantören är lämnat. Ensamt räcker det aldrig: kravPerson kräver båda. */
+function leverantorslage(lage: Kortlage, leverantor: boolean | null): Leverantorslage {
+  if (lage === 'raderas' || lage === 'raderad' || leverantor === null) return 'inte-lamnat';
+  return lage === 'klar' && leverantor ? 'galler' : 'raknas-inte';
+}
 
 /** Alla personer, den nyaste först, också de raderade. Namnen är bara för Scouts egen sida: skriv dem aldrig i en logg. */
 export async function lasPersoner(db: Las, nu: Date): Promise<Personkort[]> {
-  const rader = await fraga<{ id: string; label: string; status: Personlage; bevis: boolean | null }>(
+  const rader = await fraga<{ id: string; label: string; status: Personlage; bevis: boolean | null; leverantor: boolean | null }>(
     db,
     `SELECT p.id, p.label, p.status,
-       (SELECT bool_or(ja.bevis) FROM (${LAMNADE}) ja WHERE ja.person_id = p.id AND ja.scope = 'bygga-och-visa') AS bevis
+       (SELECT bool_or(ja.galler) FROM (${LAMNADE}) ja WHERE ja.person_id = p.id AND ja.scope = 'bygga-och-visa' AND NOT ja.utkast) AS bevis,
+       (SELECT bool_or(ja.galler) FROM (${LAMNADE}) ja WHERE ja.person_id = p.id AND ja.scope = 'leverantor') AS leverantor
      FROM studio.persons p ORDER BY p.created_at DESC, p.id`,
     [nu, UTKAST],
   );
-  return rader.map(({ id, label, status, bevis }) => ({ id, namn: status === 'erased' ? null : label, lage: kortlage(status, bevis) }));
+  return rader.map(({ id, label, status, bevis, leverantor }) => {
+    const lage = kortlage(status, bevis);
+    return { id, namn: status === 'erased' ? null : label, lage, leverantor: leverantorslage(lage, leverantor) };
+  });
 }
 
 /**
@@ -228,16 +238,24 @@ export async function lamnaSamtycke(
   return { samtyckeId: nytt!.id, ny: true };
 }
 
-/** Bara leverantor går att dra tillbaka för sig. Att ta tillbaka det första är en radering. Saknas det händer inget. */
-export async function draTillbaka(tx: Tx, val: { personId: string; nu: Date }): Promise<void> {
+/**
+ * Bara leverantor går att dra tillbaka för sig. Att ta tillbaka det första är en radering. Svaret är id:t på det ja som drogs
+ * tillbaka, och null när det inte fanns något: bara ett id får en rad i journalen. Är flera lämnade, till exempel ett utan bevis
+ * och sedan ett med, dras alla tillbaka och svaret är det senaste.
+ */
+export async function draTillbaka(tx: Tx, val: { personId: string; nu: Date }): Promise<string | null> {
   const personId = kravId(val.personId, 'personId');
   await taPersonlas(tx, personId, 'ensamt');
   await kravAktiv(tx, personId);
-  await fraga(
+  const [senast] = await fraga<{ id: string }>(
     tx,
-    "UPDATE studio.person_consents SET withdrawn_at = $2 WHERE person_id = $1 AND scope = 'leverantor' AND withdrawn_at IS NULL",
+    `WITH dragna AS (
+       UPDATE studio.person_consents SET withdrawn_at = $2 WHERE person_id = $1 AND scope = 'leverantor' AND withdrawn_at IS NULL
+       RETURNING id, given_at
+     ) SELECT id FROM dragna ORDER BY given_at DESC, id DESC LIMIT 1`,
     [personId, val.nu],
   );
+  return senast?.id ?? null;
 }
 
 const KRAVS: Readonly<Record<'bygga' | 'leverantor', readonly Samtycke[]>> = {
@@ -322,6 +340,16 @@ export async function sparaUnderlag(tx: Tx, val: { personId: string; filId: stri
 
 const lasDealrar = async (db: Las, personId: string): Promise<string[]> =>
   (await fraga<{ id: string }>(db, 'SELECT id FROM studio.dealers WHERE person_id = $1 ORDER BY id', [personId])).map(({ id }) => id);
+
+/**
+ * Hur många av personens köp som leverantören kan ha kvar något ur, också de som står på en av personens dealrar utan hennes id.
+ * Samma räkning som kop i korRadering. Bara ett antal: inget om köpen, och inget lås.
+ */
+export async function lasKvarHosLeverantor(db: Las, personId: string): Promise<number> {
+  const id = kravId(personId, 'personId');
+  await lasPerson(db, id);
+  return utanVarden(raknaKvarHosLeverantor(db, { personId: id, dealerIds: await lasDealrar(db, id) }));
+}
 
 /** Det som försvinner eller avbryts om personen raderas nu. */
 async function lasFoljd(db: Las, personId: string, dealrar: readonly string[]): Promise<Omit<Raderingsfoljd, 'lage'>> {
