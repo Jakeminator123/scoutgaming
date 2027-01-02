@@ -11,11 +11,16 @@ type Dit = { ursprung: string; lankvag: string };
 
 const EGEN_DATOR = /^http:\/\/localhost(?::\d+)?$/;
 
-/** null när nyckeln eller avsändaren saknas eller är trasig. Kastar aldrig: app() byggs vid import, och ett fel här stoppar bygget. */
-export function lasMejl({ MEJL_NYCKEL, MEJL_AVSANDARE }: Miljo, val: Dit & { hamta?: typeof fetch }): Mejl | null {
-  if (!MEJL_NYCKEL || !MEJL_AVSANDARE) return null;
+/**
+ * null när nyckeln eller avsändaren saknas eller är trasig. Kastar aldrig: app() byggs vid import, och ett fel här stoppar bygget.
+ * MEJL_NYCKEL går alltid före nyckelns gamla namn. Avsändaren har bara ett namn: utan den skickas inget, var nyckeln än står.
+ */
+export function lasMejl({ MEJL_NYCKEL, RESEND_API_KEY, MEJL_AVSANDARE }: Miljo, val: Dit & { hamta?: typeof fetch }): Mejl | null {
+  // RESEND_API_KEY är nyckelns gamla namn: i produktionen står den kvar där, för värdet går varken att läsa ut eller döpa om.
+  const nyckel = MEJL_NYCKEL || RESEND_API_KEY;
+  if (!nyckel || !MEJL_AVSANDARE) return null;
   try {
-    const mejl = skapaMejl({ nyckel: MEJL_NYCKEL, avsandare: MEJL_AVSANDARE, ...val });
+    const mejl = skapaMejl({ nyckel, avsandare: MEJL_AVSANDARE, ...val });
     return Object.freeze({ skicka: (brev: Brev) => mejl.skicka(medRollord(brev)) });
   } catch {
     return null;
