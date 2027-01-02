@@ -189,7 +189,7 @@ Det som inte finns än:
 
 ## 3. Sprites 2: dealerns personlighet
 
-**Nästan allt i det här avsnittet är planerat och inte byggt.** Det som finns är grundstrukturen i mappen `tjanster/sprites`: formen på frågan och svaret, en liten server som svarar med fasta svar, och tomma platser för chatt, tal, mun, klipp och minne. Inget annat använder den än. I dag finns ingen chatt vid bordet och inget tal.
+**Det mesta i det här avsnittet är planerat och inte byggt.** Det som finns i mappen `tjanster/sprites` är kontraktet (bordsbilden, samtalet och glömskan) och en tjänst som svarar själv med lokala repliker på svenska och engelska, utan AI-modell, och som minns en spelare i 30 dagar på sin disk. Platserna för tal, mun och klipp är tomma. Inget annat använder tjänsten än: spelservern skickar ingen bordsbild, och i dag finns ingen chatt vid bordet och inget tal.
 
 Sprites 2 är en maskin hos Fly.io med egen disk. Den ska bli dealerns personlighet. Den ersätter tjänsten OpenClaw från det gamla repot, som var ett lager ovanpå automatiken: den skrev chattsvar och önskade tysta vilo- och reaktionsklipp, men valde aldrig givklipp och rörde aldrig utfall eller saldo.
 

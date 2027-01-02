@@ -1,9 +1,10 @@
-// Tolkar paketets id:n till handling och mål. Det här är den enda filen som känner paketets namnskick, och den stryks den dag
-// paketet säger handling och mål i egna fält.
+// Tolkar paketets id:n till handling och mål. Det här är den enda filen som känner paketets namnskick. Säger manifestet samma
+// sak i egna fält är de två varandras kontroll: kontroll.ts nekar paketet när de skiljer, och listan skrivs härifrån.
 //
 // Ett okänt id ger inget. Handlingen gissas aldrig ur ställningarna filmen går mellan: många handlingar börjar och slutar i
 // vilan.
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
+import type { Kallhand } from '../format.ts';
 import type { Mal } from './format.ts';
 import type { Paketfilm, Paketpos } from './las.ts';
 
@@ -26,11 +27,14 @@ const FASTA: ReadonlyMap<string, string> = new Map([
   ['avslappnad-sjunker-ner', 'vila'],
 ]);
 
-/** Grupperna är målets fält. Plats 1–7 och hand 1–4 är formatets gränser: ett annat tal gör id:t okänt. */
+/**
+ * Grupperna är målets fält. Plats 1–7 och hand 1–4 är formatets gränser: ett annat tal gör id:t okänt. Källhanden är vilken
+ * siffra som helst, så att delning.ts nekar en som inte duger i stället för att filmen tyst blir otolkad.
+ */
 const MONSTER: readonly (readonly [RegExp, string])[] = [
   [/^P(?<plats>[1-7])H(?<hand>[1-4])C(?<kort>[1-9]\d?)$/, 'ge-kort'],
   [/^DC(?<kort>[1-9]\d?)$/, 'ge-kort'],
-  [/^split-P(?<plats>[1-7])H(?<hand>[1-4])$/, 'dela'],
+  [/^split-P(?<plats>[1-7])H(?<hand>[1-4])(?:-fran-H(?<franHand>\d))?$/, 'dela'],
   [/^samla-P(?<plats>[1-7])$/, 'samla-in'],
   [/^peka-[a-z]+-p(?<plats>[1-7])$/, 'peka'],
   [/^ratta-p(?<plats>[1-7])c(?<kort>[1-9]\d?)$/, 'ratta-kort'],
@@ -38,11 +42,15 @@ const MONSTER: readonly (readonly [RegExp, string])[] = [
   [/^forsakring-(?<riktning>ut|in)-p(?<plats>[1-7])$/, 'forsakring'],
 ];
 
+/**
+ * En delning utan källhand tar kortet från handen närmast före. Säger id:t just den handen lämnas fältet tomt: samma väg ska
+ * alltid se likadan ut.
+ */
 export function tolka(id: string): Tolkning | null {
   const fast = FASTA.get(id);
   if (fast) return { handling: fast };
   for (const [monster, handling] of MONSTER) {
-    const { plats, hand, kort, riktning } = monster.exec(id)?.groups ?? {};
+    const { plats, hand, kort, riktning, franHand } = monster.exec(id)?.groups ?? {};
     if (!plats && !kort) continue;
     return {
       handling,
@@ -51,6 +59,7 @@ export function tolka(id: string): Tolkning | null {
         ...(hand && { hand: Number(hand) as HandNr }),
         ...(kort && { kort: Number(kort) }),
         ...(riktning && { riktning: riktning as 'ut' | 'in' }),
+        ...(franHand && Number(franHand) !== Number(hand) - 1 && { franHand: Number(franHand) as Kallhand }),
       },
     };
   }

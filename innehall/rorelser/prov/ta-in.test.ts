@@ -102,6 +102,39 @@ test('kvittot bär styrkodens avtryck när paketet har mappen, och inget fält n
   assert.deepEqual((await taIn(utan, m.filer)).rader.slice(0, 2), ['Kvittot skiljer i: styrkod.', SAKNAS]);
 });
 
+test('kvittot får games-commit, scenhöjd och hållningsversion bara när manifestet säger dem, och listan är densamma', async (t) => {
+  const m = mal(t);
+  const skriv = { ...m.filer, namnlista: m.namnlista, skriv: true };
+  const med = (falt: Record<string, unknown>) => minipaket(t, { filer: ({ manifest }) => Object.assign(manifest, falt) });
+  const FALT = ['gamesCommit', 'scenCm', 'hallningsversion'] as const;
+  for (const falt of [{}, { gamesCommit: null, scenCm: null, hallningsversion: null }]) {
+    assert.equal((await taIn(med(falt), skriv)).kod, 0);
+    assert.ok(FALT.every((namn) => !Object.hasOwn(m.kvitto(), namn)), 'inget fält skrivs');
+  }
+  const lista = m.lista();
+
+  const sagt = { gamesCommit: '0123456789abcdef'.repeat(3).slice(0, 40), scenCm: 181.5, hallningsversion: 3 };
+  const paket = med(sagt);
+  const { rader, kod } = await taIn(paket, skriv);
+  assert.deepEqual([kod, rader[0]], [0, `Kvittot skiljer i: paket, ${FALT.join(', ')}.`]);
+  const { gamesCommit, scenCm, hallningsversion } = m.kvitto();
+  assert.deepEqual({ gamesCommit, scenCm, hallningsversion }, sagt);
+  assert.deepEqual(m.lista(), lista);
+  assert.deepEqual(await taIn(paket, m.filer), { rader: ['Inget skiljer.'], kod: 0 });
+  assert.equal((await taIn(med({ scenCm: 181.5 }), skriv)).kod, 0);
+  assert.deepEqual(FALT.filter((namn) => Object.hasOwn(m.kvitto(), namn)), ['scenCm'], 'vart och ett för sig');
+
+  const fore = m.text();
+  for (const [falt, varden, mening] of [
+    ['gamesCommit', ['abc', 'A'.repeat(40), 'g'.repeat(40), 7], 'Manifestets commit i games har fel form.'],
+    ['scenCm', ['181.5', 1.815, 99, 251, 1815], 'Manifestets höjd i scenen har fel form.'],
+    ['hallningsversion', ['3', 0, 1.5], 'Manifestets hållningsversion har fel form.'],
+  ] as const) {
+    for (const varde of varden) assert.deepEqual(await taIn(med({ [falt]: varde }), skriv), { rader: [mening], kod: 2 }, String(varde));
+  }
+  assert.equal(m.text(), fore, 'ett nekat paket skriver inget');
+});
+
 test('--skriv utan namnlista nekar före allt annat, och inget skrivs', async (t) => {
   const m = mal(t);
   assert.deepEqual(await taIn(minipaket(t), { ...m.filer, skriv: true }), UTAN_LISTA);
@@ -143,6 +176,29 @@ test('ett paket med annan form går igenom utan ändrad kod, och skillnaden räk
   assert.deepEqual([ny.mapp, ny.niva, ny.handling, ny.till], ['Extra', undefined, undefined, 'B7']);
   assert.equal(m.kvitto().uppgivet['nytt-antal'], 5);
   assert.deepEqual(m.kvitto().uppgivetOtolkat, { antal: 0, slag: {} });
+});
+
+test('en delning från en annan hand är en egen väg i utskriften och står sist i listan, och ett brutet paket skriver inget', async (t) => {
+  const m = mal(t);
+  const med = (id: string) => minipaket(t, {
+    kalla: (kalla) => {
+      const dela = filmen(kalla, FILMER.dela);
+      dela.id = 'split-P2H3';
+      // Kategorin kommer först i ordningen, så utan regeln hade den här filmen stått före den vanliga.
+      kalla.filmer.unshift({ ...dela, fil: 'L1/prov/film-0.mp4', kategori: 'a-forst', id });
+    },
+  });
+  const val = { ...m.filer, namnlista: m.namnlista, skriv: true };
+  const nekat = await taIn(med('split-P2H3-fran-H3'), val);
+  assert.deepEqual([nekat.kod, nekat.rader.length, m.skrivna()], [2, 1, []]);
+  assert.match(nekat.rader[0]!, /^Filmen [0-9a-f]{12}: handen som kortet tas från ska vara lägre än handen som får det\./);
+
+  const { rader, kod } = await taIn(med('split-P2H3-fran-H1'), val);
+  assert.equal(kod, 0, rader.join('\n'));
+  assert.deepEqual(rader.filter((rad) => rad.includes('dela ')), ['  Tillkommen: dela P2H3, från A1 till A2.3', '  Tillkommen: dela P2H3 ur hand 1, från A1 till A2.3']);
+  const lista = m.lista();
+  assert.deepEqual(lista.rader.flatMap(({ handling, mal: ett }) => (handling === 'dela' ? [ett] : [])), [{ plats: 2, hand: 3 }, { plats: 2, hand: 3, franHand: 1 }]);
+  assert.equal(lista.rader.at(-1)!.kategori, 'a-forst');
 });
 
 /** Ett namn i id och filnamn, som i paketets parkerade filmer. */

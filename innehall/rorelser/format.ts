@@ -6,6 +6,9 @@
 // readonly: då går ett spår att lämna till figurmodellen som det är. Ändra ändå aldrig ett spår, gör ett nytt.
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
 
+/** Handen som en delning tar kortet från. Den är alltid lägre än handen som får kortet. */
+export type Kallhand = 1 | 2 | 3;
+
 /**
  * En arm: axel, armbåge, handled och handens 21 punkter. Punkt 0 är handleden, 4 tummens topp och 8, 12, 16 och 20 fingrarnas.
  * `kantstod` är pekfingrets stöd mot kortets kant. Finns det i rutan är stoppet förberett, också när talet är 0.
@@ -32,7 +35,10 @@ export type Spelkort = {
 /** En sak på bordet eller i handen, till exempel en marker. `c` är mitten av undersidan. */
 export type Sak = { slag: string; plats?: string; yaw?: number; antal: number; c: number[]; tumgrepp?: number };
 
-/** En ruta: höger och vänster arm, huvudet (`h`), punkten blicken går mot (`g`), ansiktet (`a`), kortet och sakerna på bordet. */
+/**
+ * En ruta: höger och vänster arm, huvudet (`h`), punkten blicken går mot (`g`), ansiktet (`a`), kortet och sakerna på bordet.
+ * `mjukOppning` är paketets uppgift om hur handen öppnas. Den följer med, men ingen kod använder den än.
+ */
 export type Ruta = {
   R: Arm;
   L: Arm;
@@ -44,6 +50,7 @@ export type Ruta = {
   a?: Record<string, number> | null;
   card?: Spelkort | null;
   bord?: Sak[];
+  mjukOppning?: boolean;
 };
 
 /** `rests` är samma ruta som rörelsens `landning`, eller saknas. */
@@ -82,6 +89,8 @@ export type Rorelse = {
   /** Null när rörelsen inte hör till någon plats. Dealerns kort har varken plats eller hand. */
   readonly plats: Plats | null;
   readonly hand: HandNr | null;
+  /** Bara på en delning som tar kortet från en annan hand än den närmast före `hand`. Saknas fältet är det den närmaste. */
+  readonly franHand?: Kallhand;
   readonly kort: number | null;
   readonly riktning: 'ut' | 'in' | null;
   /** Samma form som `Bordsmatt.form`. */

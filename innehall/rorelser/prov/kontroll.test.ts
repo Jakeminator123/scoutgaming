@@ -217,6 +217,29 @@ test('armens stöd mot kanten och kortets tre grepp är valfria tal', () => {
   }
 });
 
+test('den mjuka öppningen är ett valfritt ja eller nej, och provfack nekas som alla andra fält', () => {
+  for (const varde of [true, false]) {
+    const med = structuredClone(giv());
+    med.spar.frames[5]!.mjukOppning = varde;
+    assert.deepEqual([provaRorelse(med), provaRorelse(JSON.parse(JSON.stringify(med)))], [[], []]);
+  }
+  for (const fel of ['ja', 1, null]) {
+    assert.deepEqual(efter(giv(), (r) => { r.spar.frames[5].mjukOppning = fel; }), ['Ruta 5: rutan: den mjuka öppningen ska vara ja eller nej.']);
+  }
+  assert.deepEqual(efter(giv(), (r) => { r.spar.frames[5].provfack = true; }), ['Ruta 5: rutan: "provfack" får inte finnas här.']);
+});
+
+test('en delning får säga vilken hand kortet tas från, och ingen annan rörelse', () => {
+  const delad = (hand: unknown, franHand?: unknown) => (r: Fri): void => { Object.assign(r, { handling: 'dela', hand, ...(franHand === undefined ? {} : { franHand }) }); };
+  for (const [hand, franHand] of [[2], [3], [2, 1], [3, 1], [3, 2], [4, 1], [4, 2], [4, 3]]) assert.deepEqual(efter(giv(), delad(hand, franHand)), [], `${hand} ${franHand}`);
+  const LAGRE = ['Rörelsen: handen som kortet tas från ska vara lägre än handen som får det.'];
+  for (const [hand, franHand] of [[2, 2], [2, 3], [3, 3], [1, 1], [null, 1]]) assert.deepEqual(efter(giv(), delad(hand, franHand)), LAGRE, `${hand} ${franHand}`);
+  for (const franHand of [0, 4, 1.5, '1', null]) {
+    assert.deepEqual(efter(giv(), delad(4, franHand)), ['Rörelsen: handen som kortet tas från ska vara ett heltal från 1 till 3.'], String(franHand));
+  }
+  assert.deepEqual(efter(giv(), (r) => { Object.assign(r, { hand: 3, franHand: 1 }); }), ['Rörelsen: bara en delning tar kortet från en annan hand.']);
+});
+
 test('samma fel i alla rutor blir en enda brist', () => {
   const antal = giv().spar.frames.length;
   assert.deepEqual(efter(giv(), (r) => { for (const f of r.spar.frames) f.L.p.pop(); }), [

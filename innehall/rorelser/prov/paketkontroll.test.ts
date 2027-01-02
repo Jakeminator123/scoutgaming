@@ -138,6 +138,91 @@ test('en film som inte börjar eller slutar i sin ställning nekas', async (t) =
   await nekas(minipaket(t, { filer: ({ manifest }) => (film(manifest.filmer).tillId += 1) }), /slutar inte/, FILMER.vantan);
 });
 
+/** Minipaketets delning med ett annat id, och en till när `fler` finns. */
+const delning = (id: string, fler?: string): Andring => ({
+  kalla: ({ filmer }) => {
+    const film = filmer.find(({ fil }) => fil === FILMER.dela)!;
+    film.id = id;
+    if (fler) filmer.push({ ...film, fil: TILL, id: fler });
+  },
+});
+const TILL = 'L2/prov/film-13.mp4';
+/** Manifestets uppgift om källhanden på en av filmerna. */
+const sager = (fil: string, franHand: unknown, andring: Andring = {}): Andring => ({
+  ...andring, filer: ({ manifest }) => { manifest.filmer.find((film: { fil: string }) => film.fil === fil).franHand = franHand; },
+});
+
+test('delningar från olika händer går igenom, också när manifestet säger källhanden', async (t) => {
+  for (const andring of [
+    delning('split-P2H2-fran-H1'), delning('split-P2H3', 'split-P2H3-fran-H1'), delning('split-P2H4-fran-H2', 'split-P2H4-fran-H1'),
+    sager(FILMER.dela, 1), sager(FILMER.dela, null), sager(FILMER.drag, null), sager(FILMER.dela, 1, delning('split-P2H3-fran-H1')),
+  ]) assert.equal((await prova(minipaket(t, andring))).kodning.profil, 100);
+});
+
+test('en delning vars källhand inte duger, och två med samma väg, nekas', async (t) => {
+  for (const id of ['split-P2H2-fran-H2', 'split-P2H3-fran-H4', 'split-P2H3-fran-H0', 'split-P2H1']) await nekas(minipaket(t, delning(id)), /ska vara lägre än handen som får det/, FILMER.dela);
+  for (const [id, fler] of [['split-P2H2', 'split-P2H2'], ['split-P2H3', 'split-P2H3-fran-H2'], ['split-P2H3-fran-H1', 'split-P2H3-fran-H1']] as const) {
+    await nekas(minipaket(t, delning(id, fler)), /en annan delning har samma plats/, TILL);
+  }
+});
+
+test('säger manifestet en annan källhand än id:t, eller en på något annat än en delning, nekas paketet', async (t) => {
+  await nekas(minipaket(t, sager(FILMER.dela, 2)), /inte samma hand/, FILMER.dela);
+  await nekas(minipaket(t, sager(FILMER.dela, 2, delning('split-P2H3-fran-H1'))), /inte samma hand/, FILMER.dela);
+  for (const fil of [FILMER.drag, FILMER.giv, FILMER.okand, FILMER.serie]) await nekas(minipaket(t, sager(fil, 1)), /ingen delning/, fil);
+  for (const fel of ['1', 0, 1.5, [1]]) await nekas(minipaket(t, sager(FILMER.dela, fel)), /handen som kortet tas från har fel form/, FILMER.dela);
+});
+
+/** Lägger uppgifter till manifestets rad för en film. `id` byter filmens id först, också i underlaget. */
+const medUppgifter = (fil: string, uppgifter: Record<string, unknown>, id?: string): Andring => ({
+  kalla: ({ filmer }) => { if (id) filmer.find((film) => film.fil === fil)!.id = id; },
+  filer: ({ manifest }) => { Object.assign(manifest.filmer.find((film: { fil: string }) => film.fil === fil), uppgifter); },
+});
+const MARKER = 'marker-prov-ut-p2';
+/** Hela raden av uppgifter, som ett paket med egna fält skriver dem: tomma fält är null. */
+const TOMMA = { handling: null, plats: null, hand: null, kort: null, riktning: null, variant: null };
+
+test('uppgifter som säger samma sak som id:t går igenom, och null är detsamma som ingen uppgift', async (t) => {
+  for (const [fil, uppgifter, id] of [
+    [FILMER.giv, { handling: 'ge-kort', plats: 2, hand: 1, kort: 1, variant: 'original' }],
+    [FILMER.hem, { handling: 'hand-hem', plats: 2, hand: 1, kort: 1 }],
+    [FILMER.dela, { handling: 'dela', plats: 2, hand: 2, franHand: 1 }],
+    [FILMER.drag, { handling: 'dra-kort' }],
+    [FILMER.parkerad, { handling: 'marker', plats: 2, riktning: 'ut' }, MARKER],
+    [FILMER.giv, {}],
+    [FILMER.okand, {}],
+  ] as const) assert.equal((await prova(minipaket(t, medUppgifter(fil, { ...TOMMA, ...uppgifter }, id)))).kodning.profil, 100, fil);
+});
+
+test('varje uppgift som skiljer från id:t nekar paketet, och felet säger fältet men inte värdet', async (t) => {
+  for (const [falt, varde, fil, id] of [
+    ['handling', 'provord', FILMER.giv], ['plats', 7, FILMER.giv], ['hand', 4, FILMER.giv], ['kort', 97, FILMER.giv], ['riktning', 'in', FILMER.parkerad, MARKER],
+    // Handen på väg hem är ingen giv, fast id:t är kortets.
+    ['handling', 'ge-kort', FILMER.hem],
+    // Id:t säger inget mål alls, så varje uppgift om ett mål skiljer.
+    ['plats', 7, FILMER.drag], ['riktning', 'ut', FILMER.drag],
+  ] as const) {
+    const mapp = minipaket(t, medUppgifter(fil, { [falt]: varde }, id));
+    await nekas(mapp, new RegExp(`: fältet ${falt} i manifestet säger inte samma sak som filmens id och ställningar\\.$`), fil);
+    await assert.rejects(prova(mapp), (fel: Error) => !fel.message.split(/[\s:.]+/).includes(String(varde)));
+  }
+});
+
+test('en otolkad film nekas inte av sina uppgifter', async (t) => {
+  const uppgifter = { handling: 'provord', plats: 7, hand: 4, kort: 97, riktning: 'ut', variant: 'original' };
+  for (const fil of [FILMER.okand, FILMER.serie]) assert.equal((await prova(minipaket(t, medUppgifter(fil, uppgifter)))).kodning.profil, 100);
+});
+
+test('en annan variant än originalet nekas, också på en otolkad film', async (t) => {
+  for (const fil of [FILMER.giv, FILMER.okand]) await nekas(minipaket(t, medUppgifter(fil, { variant: 'provord' })), /: den är en variant, och listan tar inte emot varianter ännu\.$/, fil);
+});
+
+test('en uppgift med fel form nekas, också på en otolkad film', async (t) => {
+  for (const [falt, varden] of Object.entries({
+    handling: ['fri text', 7, ''], plats: ['2', 0, 1.5, [2]], hand: ['1', 0, true], kort: ['1', 0, -1], riktning: [1, 'fri text'], variant: [false, 'fri text'],
+  })) for (const varde of varden) await nekas(minipaket(t, medUppgifter(FILMER.okand, { [falt]: varde })), new RegExp(`: fältet ${falt} i manifestet har fel form\\.$`), FILMER.okand);
+});
+
 test('en del med andra bilder än källans utsnitt nekas', async (t) => {
   const mapp = minipaket(t, { filer: ({ manifest }) => (manifest.filmer.find((f: any) => f.fil === FILMER.byte).start -= 1) });
   await nekas(mapp, /andra bilder/, FILMER.byte);
