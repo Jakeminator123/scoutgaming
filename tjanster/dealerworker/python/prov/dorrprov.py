@@ -1,4 +1,4 @@
-# Ett steg som bara försöker skapa en socket, i byggets och i mätningens Python. dorrprov.ts startar det.
+# Ett steg som bara försöker skapa en socket, i den Python som kör det och i mätningens, som ett eget program. dorrprov.ts startar det.
 #
 # En socket går att skapa också i en container utan nät, så svaret skiljer spärren från containern. Det är en rad JSON.
 import json
@@ -20,4 +20,4 @@ def forsok(program):
     return subprocess.run([program, "-I", "-c", FORSOKET], stdout=subprocess.PIPE, text=True, check=True, timeout=60).stdout.strip()
 
 
-print(json.dumps({"rigg": forsok(sys.executable), "matning": forsok(os.environ["MATNINGENS_PYTHON"])}))
+print(json.dumps({"egen": forsok(sys.executable), "matning": forsok(os.environ["MATNINGENS_PYTHON"])}))

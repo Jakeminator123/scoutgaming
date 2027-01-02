@@ -208,6 +208,91 @@ export const KVITTO: {
       fore: 'b6d7059e5b308ff1808c8da94a132f27139930a9b12410bcb489322b14f03bca',
       efter: 'b6d7059e5b308ff1808c8da94a132f27139930a9b12410bcb489322b14f03bca',
     },
+    'matning/personunderlag.json': {
+      ur: 'gemensamt/personunderlag.json',
+      fore: 'cee3c5d43e27c0a6102cfb4fe9ea14fd96f4531ae41e7152c739ebaa6b6ff423',
+      efter: 'cee3c5d43e27c0a6102cfb4fe9ea14fd96f4531ae41e7152c739ebaa6b6ff423',
+    },
+    'matning/filer.py': {
+      ur: 'motor/filer.py',
+      fore: '9541bd893e6bcac1645b62ad10781899d2a9baeb5f07056a3dd167506a090d9d',
+      efter: '67eab7225320d2525f72847e9f5264ee787a686bc8f487785185e7572e246c77',
+    },
+    'matning/kvalitet.py': {
+      ur: 'motor/kvalitet.py',
+      fore: 'e4892fb0df567a8f1b0dd8037145397e5afd4c13e5542b6fe2497e6175cb7918',
+      efter: '14ffe6dde180c5d7c80516c483c33486bfb3f02429f8556276d4feaf2df80b3b',
+    },
+    'matning/omtag.py': {
+      ur: 'motor/omtag.py',
+      fore: 'ce465ed4c7c0bf2cbcee255f522ce0808a2fd0f271877193f08a8fd71a93116c',
+      efter: 'd864b77c3336fda0526cfa914479f226f34586f8ee33e0afcb8f514407151850',
+    },
+    'matning/paket.py': {
+      ur: 'motor/paket.py',
+      fore: 'c428d9c457fc53cdaed8f0be2307639470c715a6b2008b9f976220d19cf0a503',
+      efter: '5d8ed075fbc41df01ea5eeb3b8b6abc3047310009ee8142f9df50c4f9c4d7f2e',
+    },
+    'matning/kallor.py': {
+      ur: 'motor/kallor.py',
+      fore: '1e0be8432a5b26d5e70d9c12c6acc47a00d12433b4d1ab2f808703c0562f4b59',
+      efter: '1344160a93bcf2cfd889c562d8ae5f7a3dde110aa5db6e6643a084ec10b3a1e0',
+    },
+    'matning/video.py': {
+      ur: 'motor/video.py',
+      fore: 'be58ab613d422f3160574753b3a61c99db51a8500d8112c69dcab1640a40e6ea',
+      efter: '243703d37b14172980e2b5f7f4ad20794a90a4c42d97b212c8f7dfe576284fd6',
+    },
+    'matning/mediapipe_matt.py': {
+      ur: 'motor/mediapipe_matt.py',
+      fore: '085a4449f9ec401ffcfe21f6ed5c6e1fe7b874b8e99d4a7dd3b8c51f60a2f607',
+      efter: 'cf2175c2ff8d8210d94b6227089fb5d96eb3065fe8addc5725db01897507e8f4',
+    },
+    'matning/matning.py': {
+      ur: 'motor/matning.py',
+      fore: 'c0036f8e586bc7b40d0934812221036b7c8fac7b9d3d17c77176880a8737931e',
+      efter: 'afb8dfcf6de4ea4cbe3798350a79bbe50d3b38ee65d7bfc9b9531dca47dbfbc2',
+    },
+    'matning/person.py': {
+      ur: 'motor/person.py',
+      fore: 'cdb0e04e21d414896ec29746e181d0eaa6f07761bdcbe1cd27d935e346f398c8',
+      efter: 'c4dd49b7b01b1eee07cf380d9eb2f229bef04beb1dfae68ed10edee85fde2c2b',
+    },
+    'matning/serie.py': {
+      ur: 'motor/serie.py',
+      fore: 'f1a121f6dd45d0df9d32f3ed65de5709ea7ac10427f2b2cafeb5a45d9aca3bf8',
+      efter: '6d1030fa98946f0f010cdb01260d723b1badd97f1e9d0c2992565350a8423bc8',
+    },
+    'matning/studio.py': {
+      ur: 'motor/studio.py',
+      fore: '5c67df39e5a3e97cfe72813aa642f892c6c1ab3b6868e6bfc5ffbff449ff4f91',
+      efter: '8fc83d4c8bb2f8873705710b18cf81bdb36ae52d6d02568041ed4b8517df47a4',
+    },
+    'matning/urval.py': {
+      ur: 'motor/urval.py',
+      fore: 'c40f89092ac87aeb4ac85b4245c583b5ff619c35d49df4314f06849c27fa36ba',
+      efter: 'cce6c4f7b09db7b50590105833d4d902cfd96fc6fdc0f9d7e4a3173fcf91f8cf',
+    },
+    'prov/matning/provkallor.py': {
+      ur: 'tester/kallor.py',
+      fore: 'c89a9e1f3a87818463ab3768b97e5792bc94033a2c845c9e65e57d8ca370a028',
+      efter: 'dadd3d098549c079f315c2c29c672274a025dd498f6edc6e301e759140016bd9',
+    },
+    'prov/matning/test_matning.py': {
+      ur: 'tester/test_matning.py',
+      fore: '4a4a7121a31af1f2dc7719e3da907613cbd2d7d99cc1985bfd79644a82c99861',
+      efter: '1f1e7471a37e423167a945feae73e78aeb7027f661d1fe1f7b4d68622352137f',
+    },
+    'prov/matning/test_serie.py': {
+      ur: 'tester/test_serie.py',
+      fore: 'bc8ef802a7542f5f83639503e985ac109d94ec0631c2ac48fb90bf22eb03f7f1',
+      efter: 'dff5470ca5c614ae383848d0bcda5d9864c6d7940157f13e37dea3599b073bf0',
+    },
+    'prov/matning/test_urval.py': {
+      ur: 'tester/test_personbygge.py',
+      fore: '4055412cf29369aa7324a5959151b525548be0a4b00be0658b331c849291e703',
+      efter: '7c9bbd1a838d412113b7206620af20834bc49a4e6c118587124812c8b4e71b31',
+    },
     'prov/bygge/test_tumvikt.py': {
       ur: 'tester/test_tumvikt.py',
       fore: 'e1be72334e0d7fef233d16f029d7ebdac058f8af5efff1e099da2cd41d3b8ed5',
