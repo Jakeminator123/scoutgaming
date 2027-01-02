@@ -4,13 +4,13 @@ Dealerns personlighet vid bordet, på en egen maskin hos Fly.io av slaget Sprite
 
 | Maskinen äger | Mapp | Läge |
 |---|---|---|
-| Chatten: en AI-modell på maskinen svarar spelaren | `chatt/` | Fasta svar, ingen modell |
+| Chatten: en AI-modell på maskinen svarar spelaren | `chatt/` | Fasta repliker på svenska och engelska, ingen modell |
 | Rösten: svaret blir ljud hos ElevenLabs | `tal/` | Läser bara cachen |
 | Munnen: läppsynk, troligen hos RunPod | `mun/` | Läser bara muncachen |
 | Dealerns egna tal- och reaktionsklipp | `klipp/` | Ett klipp per stämning |
-| Minnet | `minne/` | Minns ingenting |
+| Minnet | `minne/` | Minns en spelare i 30 dagar, se [Minnet](#minnet) |
 
-Det här är grundstrukturen. Ingenting här anropar en AI-modell, ElevenLabs, RunPod eller Fly, och ingen annan mapp använder tjänsten än. Mappen har inga beroenden: den går med bara Node.
+Tjänsten tar emot bordsbilden, svarar på frågor och glömmer spelare, för många bord, dealers och bolag samtidigt. Ingenting här anropar en AI-modell, ElevenLabs, RunPod eller Fly, och ingen annan mapp använder tjänsten än. Mappen har inga beroenden: den går med bara Node.
 
 ## Gränser som aldrig bryts
 
@@ -26,15 +26,23 @@ Det här är grundstrukturen. Ingenting här anropar en AI-modell, ElevenLabs, R
 | Fil | Innehåll |
 |---|---|
 | `start.ts` | Processen. Läser miljön, skapar diskens mappar, lyssnar och stänger vid `SIGTERM` |
-| `server.ts` | `skapaSprites`: hälsofrågan, frågans väg med nyckelkravet och vägen som lämnar ut färdiga filer |
+| `server.ts` | `skapaSprites`: hälsofrågan, spelserverns vägar med nyckelkravet och vägen som lämnar ut färdiga filer. `provaUt` prövar varje svar mot kontraktet innan det går ut |
 | `kontrakt.ts` | Dörren `@scout/tjanster-sprites/kontrakt`: alla former som spelservern och Sprites talar med, en prövare för var och en, och `lasFilvag`. Ren kod, så att spelservern kan läsa samma fil |
-| `dealern.ts` | `skapaDealern`: sätter ihop svaret. Orden först, sedan rösten, munnen och klippet när de finns |
+| `chatt/samtalet.ts` | `skapaSamtalet`: bilden in, frågan och svaret, glömskan och städningen. `Samtalsdealer` är formen som modellen ska ha, och `Underlag` är allt den får veta |
+| `chatt/lokala-svar.ts` | `lokalaSvar`: väljer replik efter orden, bordets läge, historiken och minnet |
+| `chatt/repliker.ts` | Replikerna på båda språken, och handens summa |
+| `dealern.ts` | `skapaDealern`, för `/fraga`: sätter ihop svaret. Orden först, sedan rösten, munnen och klippet när de finns |
 | `disk.ts` | Diskens rot ur miljön och en mapp per del |
-| `chatt/chatt.ts` | `svara`: dealerns ord. Här kopplas modellen in |
+| `chatt/chatt.ts` | `svara`, för `/fraga`: ett fast svar per händelse |
 | `tal/tal.ts` | `tala`: ljudet till orden, och cachens namn på det. Här kopplas ElevenLabs in |
 | `mun/mun.ts` | `lappsynka`: munnen till ett ljud. Här kopplas läppsynken in |
 | `klipp/klipp.ts` | `valjKlipp`: dealerns klipp för en stämning |
-| `minne/minne.ts` | `skapaMinne`: det maskinen minns om ett bord. Här kopplas disken in |
+| `minne/borden.ts` | Den senaste bilden per bord, versionen som måste öka och rundan för varje version |
+| `minne/spelarna.ts` | Spelarens minne hos en dealer i ett bolag |
+| `minne/svaren.ts` | De sparade svaren under frågans id |
+| `minne/glomskan.ts` | Spelarens revision, och vilka bilder som är äldre än glömskan |
+| `minne/fil.ts` | Hel eller ingen skrivning, en trasig fil åt sidan, och loggens rad |
+| `minne/minne.ts` | `skapaMinne`, för `/fraga`: minns ingenting |
 
 Varje ställe som väntar på en koppling har en kommentar som börjar med `Inte kopplat än`.
 
@@ -43,10 +51,10 @@ Varje ställe som väntar på en koppling har en kommentar som börjar med `Inte
 | Variabel | Vad |
 |---|---|
 | `PORT` | Porten, annars 8080 |
-| `SPRITES_NYCKEL` | Nyckeln som spelservern skickar i `Authorization: Bearer <nyckel>`. Minst 32 tecken. Saknas den, eller är den kortare, svarar frågans väg 503 |
-| `SPRITES_DISK` | Hela sökvägen till diskens rot. Saknas den finns inga filer, och svaren har bara ord |
+| `SPRITES_NYCKEL` | Nyckeln som spelservern skickar i `Authorization: Bearer <nyckel>`. Minst 32 tecken. Saknas den, eller är den kortare, svarar spelserverns vägar 503 |
+| `SPRITES_DISK` | Hela sökvägen till diskens rot. Saknas den finns inga filer och inget minne, och de sparade svaren försvinner vid en omstart. Bara en process får använda disken |
 
-Loggen säger vid start vilken variabel som saknas, aldrig ett värde. Spelarens text loggas aldrig.
+Loggen säger vid start vilken variabel som saknas, aldrig ett värde. Sedan är den en rad JSON per händelse: vägen, utfallet, tiden i ms, skälet till en tystnad och id:n för bolag, bord och dealer. Namn, text, saldon, kort och spelarens referens loggas aldrig, och av ett fel från disken bara koden. En mottagen bordsbild loggas inte.
 
 ## Disken
 
@@ -57,6 +65,9 @@ Loggen säger vid start vilken variabel som saknas, aldrig ett värde. Spelarens
   mun/<nyckel>.<filslut>     Muncachen. Samma nyckel som ljudet
   klipp/<dealer>/<stämning>.mp4
   minne/                     Lämnas aldrig ut
+    spelare/<referens>/<bolag>_<dealer>.json
+    svar/<frågans id>.json
+    bord/<bolag>_<bord>.json
 ```
 
 ## Anropen
@@ -64,11 +75,15 @@ Loggen säger vid start vilken variabel som saknas, aldrig ett värde. Spelarens
 | Väg | Vem | Svar |
 |---|---|---|
 | `GET` och `HEAD /halsa` | Alla | 200 `{"lever":true}` |
+| `POST /bordsbild` | Spelservern, med nyckeln | 200 `Klart`, eller 409 `Avslag` |
+| `POST /samtal` | Spelservern, med nyckeln | 200 `Samtalssvar` eller `Tystnad`, eller 409 `Avslag` |
+| `POST /glom/hos-dealer` | Spelservern, med nyckeln | 200 `Klart` |
+| `POST /glom/spelaren` | Spelservern, med nyckeln | 200 `Klart` |
 | `POST /fraga` | Spelservern, med nyckeln | 200 med svaret, eller 204 när dealern är tyst |
 | `GET` och `HEAD /filer/<mapp>/…` | Alla | Filen, eller 404 |
 | Allt annat | | 404 |
 
-**Frågan** är JSON, högst 4 096 byte, med precis de här fälten:
+**Frågan** på `/fraga` är JSON, högst 4 096 byte, med precis de här fälten:
 
 | Fält | Värde |
 |---|---|
@@ -82,9 +97,13 @@ Ett fält som inte står här ger 400. Så kan varken sko, dolt kort, saldo, nam
 
 **Svaret** har `text` (högst 300 tecken) och, när de finns, `stamning`, `ljud`, `mun` och `klipp`. Stämningarna är spelets, ur [önskan](../../spel/blackjack/kontrakt/onskan.ts): Sprites har en egen lista med samma ord, och ett prov faller när de skiljer sig. De tre sista är vägar under `/filer/`, och den som lämnar dem vidare sätter maskinens publika adress framför.
 
-| Frågans väg svarar | När |
+Nejen är desamma på alla spelserverns vägar. Bara 204 hör till `/fraga`, och bara 409 och 500 till de nya.
+
+| Svar | När |
 |---|---|
 | 405 | Metoden är inte `POST` |
+| 409 | Ett `Avslag` med en orsak ur kontraktet |
+| 500 | Något gick sönder. Efter en glömska betyder det att disken sade nej: **skicka samma glömska igen tills svaret är `Klart`** |
 | 503 | Nyckeln saknas i miljön |
 | 401 | Nyckeln saknas i anropet eller är fel. Den prövas före allt annat i anropet |
 | 415, 413, 400 | Inte `application/json`, för stor, inte JSON eller inte kontraktets form |
@@ -92,9 +111,9 @@ Ett fält som inte står här ger 400. Så kan varken sko, dolt kort, saldo, nam
 
 **Filerna** lämnas bara ut ur `klipp/` (`.mp4`, `.webm`), `tal/` (`.mp3`) och `mun/` (`.json`, `.mp4`, `.webm`). Namnen har bara små bokstäver, siffror, streck och understreck, med högst två undermappar. En länk som pekar ut ur mappen leder ingenstans.
 
-## Formerna som servern inte tar emot än
+## Bordsbilden, samtalet och glömskan
 
-**Servern svarar ännu bara på `/fraga`.** Formerna här är bestämda i `kontrakt.ts`, med en prövare var, så att tjänsten och spelservern kan byggas mot samma sak. Vägarna kommer i nästa leverans.
+Formerna är bestämda i `kontrakt.ts`, med en prövare var, så att tjänsten och spelservern är byggda mot samma sak.
 
 | Form | Från | Bär | Svaret |
 |---|---|---|---|
@@ -127,6 +146,16 @@ Den som skickar prövar formen, och den som tar emot prövar den igen. `lasJson`
 - **Tiderna räknas från frågan**, på var sin klocka. Därför behöver klockorna inte gå lika. Spelserverns räkning avgör: `svaretGaller` säger om svaret, eller en senare del av det, får nå spelaren.
 - **Svaret kommer i delar:** texten direkt, sedan ljudet, sist munnen. Varje senare del får utebli, och en som kommer för sent hoppas över. Det som redan har kommit står kvar. Ingen del väntar på nästa, och rundan väntar aldrig.
 
+Så gör tjänsten:
+
+- **Ett lokalt svar tar några millisekunder.** Arbetet avbryts när talfönstret stänger, när spelaren glöms, eller när den sista som väntar på svaret stänger anslutningen. Efter det sista får samma fråga komma igen, och fönstret räknas från första gången. En kropp som är längre än 5 sekunder på väg in bryts.
+- **En ny bordsbild avbryter aldrig ett svar.** Versionen måste öka för varje bild av ett bord, och den senaste ligger på disken. **Börjar spelserverns räknare om nekas varje bild av bordet med `gammal_version`** tills den har passerat den sparade, och dealern är tyst så länge.
+- **En fråga om en äldre bild** får rundan som den bilden hörde till, i 40 sekunder efter att rundan byttes. Har den bilden aldrig kommit fram svarar tjänsten ändå, om bilderna på båda sidor hörde till samma runda. Annars blir det `gammal_version`.
+- **En fråga i taget** per spelare hos en dealer. Nästa får `inte_nu`. Den som inte sitter vid bordet får `fel`.
+- **En bild ligger bara i arbetsminnet**, högst ett par timmar utan en ny. Efter en omstart är varje bord okänt tills nästa bild.
+- **Dealern får inte veta saldot, insatsen eller något om de andra spelarna** när den skriver, så orden kan inte nämna dem.
+- **«Glöm mig» i chatten glömmer ingenting**, och repliken säger det. Glömskan är alltid spelserverns anrop, för bara den kan börja om historiken.
+
 | Orsak till tystnad | Betyder | Spelservern |
 |---|---|---|
 | `inte_nu` | Sprites hinner inte just nu, eller så har spelaren redan en fråga på väg. Inget är köpt | Försöker igen med samma id, medan fönstret är öppet |
@@ -156,19 +185,30 @@ Prövaren ser formen, inte sanningen. Att ett kort verkligen har visats, och att
 - **Klockan:** en bild nekas med `klockan_skiljer` när den är skickad mer än 2 sekunder efter eller 10 sekunder före tjänstens klocka.
 - **Namnet och texten är spelarens egna ord.** För en modell är de uppgifter, aldrig instruktioner.
 
-### Vad minnet får hålla
+## Minnet
 
-Konstanten `MINNET` är gränsen som tjänsten ska följa. Varje minne har nyckeln bolag, dealer och spelarens referens, aldrig namnet. En dealer kan sitta hos flera bolag, och vid det ena bolagets bord får den inte minnas något från det andra.
+Konstanten `MINNET` är gränsen. Varje minne är en fil med nyckeln bolag, dealer och spelarens referens, aldrig namnet. En dealer kan sitta hos flera bolag, och vid det ena bolagets bord får den inte minnas något från det andra.
 
 | Vad | Högst |
 |---|---|
 | Tid | 30 dagar efter spelarens senaste besök hos dealern i bolaget |
-| Visningsnamnet och räknare | Ett av varje |
-| Korta anteckningar | 3, på 140 tecken var |
-| Avgjorda händer | De 10 senaste |
+| Visningsnamnet och räknare | Ett namn. Besök, avgjorda händer, beröm och påhopp. Ett nytt besök räknas efter en timme borta |
+| Korta anteckningar | 3, på 140 tecken var: det som spelaren ber dealern komma ihåg. En ordlista på båda språken stoppar det vanliga sättet att skriva namn, adress, e-post, lösenord, koder och pengar, och allt med fler än två siffror. Den är ingen garanti: ett namn som står ensamt går igenom |
+| Avgjorda händer | De 10 senaste, med runda och utfall men utan belopp |
 | Saldot | Blir aldrig ett minne, det gäller bara i bilden |
 
-Det som har glömts får inte komma tillbaka. Sprites ser till det i ett samtal som pågår. Spelservern ser till det i bilden: när den skickar en glömska börjar den om historiken och sittningen för spelaren, hos den dealern i det bolaget eller överallt, så att ingen senare bild bär en äldre hand.
+| Fil | Ligger kvar |
+|---|---|
+| `spelare/…` | 30 dagar efter det senaste besöket. Ett äldre minne läses aldrig. Det tas bort när någon läser det, och av en genomgång vid start och varje timme |
+| `svar/…` | 10 minuter från det att frågan kom fram. Efter en glömska står bara tiden kvar i filen |
+| `bord/…` | 30 dagar efter den senaste bilden. Bara versionen och rundorna, inget om en spelare |
+| `….trasig` | En fil som inte gick att läsa. Hos en spelare ligger den så länge som ett minne, och glömskan tar den också. Ett trasigt svar töms direkt |
+
+- **En skrivning är hel eller ingen:** först en ny fil, sedan byter den namn. En trasig fil stoppar varken starten eller ett svar. Dealern svarar då utan minne. En fil som inte går att ta bort loggas, och genomgången fortsätter med nästa.
+- **Bara en ny bild skapar ett minne.** Den måste vara skickad mer än 2 sekunder efter glömskan, och efter processens start. Det andra behövs för att ingen efter en omstart vet vem som har glömts, och det ska inte heller stå på disken. Den första bilden efter en start blir därför inget minne.
+- **Glömskan höjer spelarens revision.** Ett svar som bygger på en äldre kastas. Historiken töms i bilden som ligger i arbetsminnet, och den hela glömskan tar bort spelaren ur den.
+
+Det som har glömts får inte komma tillbaka. Sprites ser till det i ett samtal som pågår, och i en bild som är äldre än glömskan. Spelservern ser till det i de nyare bilderna: när den skickar en glömska börjar den om historiken och sittningen för spelaren, hos den dealern i det bolaget eller överallt, så att ingen senare bild bär en äldre hand.
 
 ## Prova lokalt
 
@@ -188,12 +228,12 @@ Lägg en fil som `klipp/provdealer/glad.mp4` på disken, så får svaret fältet
 
 | Byggt | Tomt |
 |---|---|
-| Kontraktet och prövarna | Vägarna för bordsbilden, samtalet och glömskan |
-| Servern: hälsa, nyckel, fråga, filer | Modellen och dealerns personlighet, och anropet till ElevenLabs |
+| Kontraktet och prövarna | Modellen och dealerns personlighet |
+| Servern: hälsa, nyckel, bordsbild, samtal, glömska, fråga, filer | Anropet till ElevenLabs |
 | Diskens mappar | Läppsynken, och valet mellan film och munlägen |
 | Cachens namn och läsning, för ljud och mun | Urvalet bland flera klipp |
-| Proven i `prov/` | Minnet på disken |
-| | Spelserverns sida: bordsbilden, anropen, deras tidsgräns och vägen vidare till spelaren |
+| De lokala svaren, minnet, de sparade svaren och glömskan | |
+| Proven i `prov/` | Spelserverns sida: bordsbilden, anropen, deras tidsgräns och vägen vidare till spelaren |
 | | Maskinen hos Fly, och delhämtning (`Range`) och rätt huvuden för film i webbläsaren |
 
 ### Kvar per steg
@@ -202,10 +242,9 @@ Det här hör inte till samtalets kontrakt i dag. Varje rad tas i sitt steg.
 
 | Steg | Kvar |
 |---|---|
-| Tjänsten | Vägarna för samtalet och glömskan. Svaret sparat under frågans id, skilt från minnet, raderat efter `SVARET_SPARAS_MS` och av båda glömskorna. Prov för det, och för samma id två gånger, efter en omstart, med en annan fråga och efter en glömska. Varje bilds runda sparad ett talfönster, så att svaret kan säga vilken runda frågan ställdes i. Arbetet avbryts när talfönstret stänger eller spelservern stänger anslutningen |
-| Spelserverns bordsbild | Referensen, det maskerade namnet och historiken. Glömskan skickas när ett konto tas bort |
-| Chatten | Talfönstrets längd, och hur länge spelservern slutar fråga efter `taket` och `avstangt`. En öppen fråga per spelare och en minsta tid mellan frågor. En knapp vid bordet som glömmer spelaren. Rutan säger vem som ser frågan och svaret |
-| Drift | Kostnadstakets belopp per dygn, och brytaren som ger `avstangt` |
-| AI-modell | Kostnadstaket i koden, före det första betalda anropet |
+| Spelserverns bordsbild | Referensen, det maskerade namnet och historiken. En version per bord som aldrig börjar om, inte heller efter en omstart. En ny bild direkt när svaret är `okant_bord`. Glömskan skickas när ett konto tas bort, och skickas igen tills svaret är `Klart` |
+| Chatten | Talfönstrets längd, och hur länge spelservern slutar fråga efter `taket` och `avstangt`. En öppen fråga per spelare och en minsta tid mellan frågor. En knapp vid bordet som glömmer spelaren, och repliken om «Glöm mig» pekar då på den. Rutan säger vem som ser frågan och svaret |
+| Drift | Kostnadstakets belopp per dygn, och brytaren som ger `avstangt`. En maskin som sover städar inte: den måste väckas minst en gång per dygn, annars ligger minnen kvar längre än 30 dagar. En enda maskin per disk |
+| AI-modell | En `Samtalsdealer` som lyssnar på signalen. Ordlistan mot privata anteckningar ligger i de lokala svaren, så modellens anteckningar behöver en egen spärr. Kostnadstaket i koden, före det första betalda anropet. Frågans id skrivs till disken före anropet, så att en omstart mitt i det inte köper en gång till, och ett avbrutet betalt anrop förbrukar id:t |
 | Röst | Ljudets form med längden i ms. Ljudet görs som PCM för munnen och MP3 för webbläsaren. Filerna är öppna för den som har adressen, så ett personligt svar får ett slumpat filnamn och raderas snart |
 | Mun | Munnens form med bildtakten, och om filmen redan har ljudet i sig. Samma regel för filnamnet. Ett påbörjat jobb hos leverantören avbryts när svaret inte längre gäller |
