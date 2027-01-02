@@ -1,3 +1,4 @@
+import { Rummet } from '@scout/visning-uppslag';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
@@ -16,8 +17,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Layout({ children }: { children: ReactNode }) {
   const huvuden = await headers();
   return (
-    <html lang={valjSprak(huvuden)}>
+    // Startsidan rullar mjukt mellan sina delar. data-scroll-behavior säger till Next att ett sidbyte ändå hoppar direkt till toppen.
+    <html lang={valjSprak(huvuden)} data-scroll-behavior="smooth">
       <body className="flex flex-col">
+        <Rummet />
         <Sidsprak onskat={webbsprak(huvuden)} />
         {children}
       </body>

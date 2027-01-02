@@ -31,6 +31,7 @@ Här ligger bara det som CI, hooken, en leverans eller en utrullning startar. Ve
 | `klick-film` | Filmproven. Installerar först FFmpeg i låst version | Nej, det kräver FFmpeg på datorn |
 | `spelserver` | `node verktyg/avbild.ts`: bygger spelserverns avbild och startar den, i maskinens egen docker | Nej, det kräver docker på datorn |
 | `dealerworker` | `node tjanster/dealerworker/prov/avbild.ts`: bygger [dealerworkerns](../tjanster/dealerworker/LAS-MIG.md) avbild, provar FFmpeg i den, startar den och mäter minnet för en tung docka | Nej, det kräver docker på datorn |
+| `pythonkedjan` | `node tjanster/dealerworker/python/prov/kedjan.ts`: bygger samma avbild och kör [byggkedjan i Python](../tjanster/dealerworker/LAS-MIG.md#byggkedjan-i-python) i den, utan nät, på en påhittad docka. Körs bara när kedjan, containern eller det som kedjan läser ändras: listan är `PYTHONKEDJAN` i `ciplan.ts` | Nej, det kräver docker på datorn |
 
 Checken `CI` är grön när `plan`, `kod` och alla jobb som planen har med lyckas. Ett överhoppat jobb godkänns bara om planen inte har med det. Jobben går samtidigt, så en körning tar så lång tid som planen och det långsammaste av dem.
 

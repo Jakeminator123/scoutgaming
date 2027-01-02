@@ -68,9 +68,9 @@ export async function provaAndraSpelet(sida: Page, adress: string, oppna: (vag: 
   await spara.click();
   await sida.waitForURL(`${eraSpel}?sparat=${SPELET}`);
   await innehall.getByRole('status').getByText(start.sparat.oppet(EFTER)).waitFor();
-  const tillLobbyn = kortet.getByRole('link', { name: EFTER });
+  const tillLobbyn = kortet.getByRole('link', { name: EFTER, exact: true });
   assert.equal(await tillLobbyn.getAttribute('href'), `${LOBBYN}?bord=${SPELET}`);
-  assert.match(await enRad(tillLobbyn), /^Lördagsspelet Öppet Gräns 5,00 kr till 2 000,00 kr Språk Svenska /);
+  assert.match(await enRad(kortet), /^Lördagsspelet 5,00 kr till 2 000,00 kr · Svenska · .+ Öppet Ändra Pausa /);
   assert.deepEqual(await utifran(), OPPET);
   await rymsIBada('kortet när spelet är öppet');
 

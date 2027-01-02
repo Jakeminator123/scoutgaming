@@ -1,7 +1,9 @@
 import { minaBolag } from '@scout/grund-bolag';
-import { Sida, Valkort } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { forbidden, redirect } from 'next/navigation';
+import { Arbetsrad, Radlista } from '../../delar/arbetsrad.tsx';
+import { Arbetssida } from '../../delar/arbetssida.tsx';
+import { dukningen } from '../../delar/dukning.ts';
 import { Skal } from '../../delar/skal.tsx';
 import { skyddadSida } from '../../sida.ts';
 import { valj } from '../../texter/spelbolag/start.ts';
@@ -19,26 +21,18 @@ export default skyddadSida<'/spelbolag', Mina>(
     if (val.slag === 'vidare') redirect(val.till);
     return (
       <Skal hem="/spelbolag" yta="operator">
-        <Sida className="relative isolate justify-center">
-          <div aria-hidden className="prickar absolute inset-0 -z-10" />
-          <div className="mx-auto w-full max-w-4xl text-center">
-            <h1 className="text-sidrubrik">{valj.rubrik}</h1>
-            <p className="mt-4 text-lg text-svag">{valj.ingress}</p>
-            <ul className="mt-8 grid gap-4 sm:mt-12 md:grid-cols-2">
-              {val.bolagen.map(({ id, slug, namn, roll }) => (
-                <li key={id}>
-                  <Valkort
-                    className="h-full min-h-36"
-                    href={bolagetsAdress(slug)}
-                    rubrik={namn}
-                    rad={valj.roll[roll]}
-                    ikon={<span aria-hidden className="font-rubrik text-xl font-medium uppercase">{[...namn][0]}</span>}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Sida>
+        <Arbetssida
+          vy="sida"
+          rader={Object.fromEntries(val.bolagen.map(({ slug }) => [slug, { ...dukningen(slug), bild: null }]))}
+          rubrik={valj.rubrik}
+          ingress={valj.ingress}
+        >
+          <Radlista namn={valj.titel}>
+            {val.bolagen.map(({ id, slug, namn, roll }) => (
+              <Arbetsrad key={id} rum={slug} href={bolagetsAdress(slug)} namn={namn} fakta={valj.roll[roll]} />
+            ))}
+          </Radlista>
+        </Arbetssida>
       </Skal>
     );
   },

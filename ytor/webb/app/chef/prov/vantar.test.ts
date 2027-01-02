@@ -59,5 +59,6 @@ test('ett tal som inte gick att läsa blir aldrig en nolla: det stoppar översik
     for (const varde of [null, undefined, '', '100', Number.NaN, 0.5, true]) assert.throws(() => med({ [falt]: varde }), RangeError, `${falt} ${String(varde)}`);
   }
   // Inga rundor före är inte 0 före.
-  assert.deepEqual(talen(med({})).map(({ nu, fore }) => [nu, fore]), [[100, null], [0, null], [100, null], [1, null]]);
+  const { stort, resten } = talen(med({}));
+  assert.deepEqual([stort, ...resten].map(({ nu, fore }) => [nu, fore]), [[100, null], [100, null], [0, null], [1, null]]);
 });

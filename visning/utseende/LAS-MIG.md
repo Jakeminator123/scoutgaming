@@ -2,6 +2,17 @@
 
 Det gemensamma utseendet för webben, studion och spelbordets klient: färger, typsnitt, knappar och kort. Bara mörkt läge.
 
+## Så ska det kännas
+
+Som film, inte som ett formulär. Det gäller varje sida, också de tråkiga.
+
+- **En stor sak per skärm.** Bilden är huvudsaken, och texten står till vänster om den i luften, utan ruta. En sida med många val visar ett steg i taget.
+- **Nästan svart och elfenbensvitt.** Lime betyder en sak: nästa steg, eller det som är valt. Är två saker lime på samma skärm är en av dem fel.
+- **Rader, inte rutor.** En lista är `Listrad` med en hårfin linje emellan. En ram ritas bara runt det som man spelar eller ändrar i, och då med `glas`. Aldrig ramar i ramar, aldrig en tabell där en rad text räcker.
+- **Knappar är piller och menyn är ord.** Ingen text i versaler.
+- **Rörelsen har en riktning och är lugn.** Det som kommer glider upp en bit och tonar in, det som väljs lyfter två punkter. Inget blinkar. Ett belopp räknas aldrig upp, det byts.
+- **Mindre rörelse** betyder att samma sak visas direkt, på sin plats. Det sköts av `stil.css`, så länge en rörelse är CSS.
+
 ## Så använder en sida det
 
 1. Appen har `@scout/visning-utseende` som beroende och slår på Tailwind med `{ "plugins": { "@tailwindcss/postcss": {} } }` i `postcss.config.json`.
@@ -25,7 +36,7 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 
 | Komponent | Till |
 |---|---|
-| `Knapp`, `Lankknapp`, `Ikonknapp` | Det man trycker på. `slag`: `primar`, `sekundar`, `tyst`, `fara`. `rund` på entré, lobby och rollval. `kommer` på en länk vars sida inte finns än. `laddar` stoppar ett andra tryck men behåller fokus |
+| `Knapp`, `Lankknapp`, `Ikonknapp` | Det man trycker på, som ett piller. `slag`: `primar`, `sekundar`, `tyst`, `fara`. `storlek="stor"` för sidans nästa steg. `rund={false}` ger hörn på 14 px, för knappar som ligger tätt i en konsol. `kommer` på en länk vars sida inte finns än. `laddar` stoppar ett andra tryck men behåller fokus |
 | `knappklass()` | Knappens klasser, till en egen länk, till exempel Nexts |
 | `Falt` | Fält med etikett, hjälp och fel |
 | `Rullista` | Ett val av fem eller fler, eller ett filter. Samma etikett, hjälp och fel som `Falt` |
@@ -33,16 +44,16 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | `Dialog` | En ruta över sidan med eget innehåll. Nederst på telefon, mitt på sidan på dator |
 | `Kvittoplats`, `useKvitto` | Ett kort besked nederst när något har hänt. Platsen ligger en gång i appens layout, runt sidorna. Ett godkänt kvitto går efter 5 sekunder, ett fel ligger kvar. Kan två besked säga emot varandra, som *pausat* och *öppet*: ge dem samma `sak`, så ersätter det nya det förra |
 | `Tipstext` | En kort text vid pekare och fokus. Syns inte vid tryck på telefon, så inget viktigt får stå bara där |
-| `Kort`, `Sektion` | En yta med ram, och en del av sidan med rubrik |
+| `Kort`, `Sektion` | En glasskiva, och en del av sidan med rubrik. Det mesta klarar sig utan skiva |
 | `Valkort` | Ett stort kort att välja, som länk eller knapp |
 | `Bildkort` | En sak med bild: läget i hörnet, namnet och högst en knapp |
 | `Bildval` | Samma kort att välja. Korten med samma `grupp` hör ihop och ligger i ett `<fieldset>` med `<legend>` |
-| `Segment` | Ett val av två till fyra |
+| `Segment` | Ett val av två till fyra. Det valda är elfenbensvitt, så att lime är kvar åt nästa steg |
 | `Nyckeltal` | Ett stort tal med ett ord under. Talet kommer färdigt, till exempel ur `antal()` |
 | `Stegrad` | Numrerade steg i namngivna avdelningar, som en meny. Ryms i 320 px |
-| `Marke`, `Snurra`, `Listrad` | Litet märke, väntan, en rad i en lista |
+| `Marke`, `Snurra`, `Listrad` | Litet märke, väntan, en rad i en lista med en linje under |
 | `Tomt`, `Fel`, `Vantar` | Sidans lägen när det inte finns något att visa |
-| `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px. Ett menyval med `kommer` är ingen länk, utan namnet och ordet *Kommer* |
+| `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px. Huvudet har ingen ram och står kvar när man rullar. Ett menyval med `kommer` är ingen länk, utan namnet och ordet *Kommer*. `MENYORD` är klassen för ett ord i en egen meny |
 | `Reglage` | Ett tal som man drar i, med etikett och värdet i ord (`text`). Steg och gränser är webbläsarens, och `onPointerUp` och `onKeyUp` går vidare till fältet |
 | `Prisruta` | Vad ett köp kostar, ett ja och en knapp, lika för alla köp. Utan `kop` bara priset. Priserna är hela cent. Rutan håller själv krysset: det faller när `plan` eller något i rutan ändras, och varje köp kräver ett nytt. `plan` är planens avtryck, samma som köpet skickar, och syns inte: utan det gäller ett ja också en annan dealer med samma ord och pris. Räcker inte dagens tak säger sidan det med `last` |
 | `Jamfor` | Två bilder eller ytor bredvid varandra, 4:3, med namnet under. Staplas när den egna bredden inte räcker |
@@ -61,13 +72,35 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | Kanter | `linje` är prydnad. Ett fält har `faltkant`, som syns nog för den som ser dåligt |
 | Mening | `accent` (lime: valt, eller nästa steg), `godkant`, `varning`, `fel` |
 | Bild | `bordsgron`, bara i bord och bilder |
-| Textstorlek | `2xs` 11, `xs` 12, `sm` 13, `base` 14, `md` 15, `lg` 17, `xl` 20, `2xl` 26 px, `nyckeltal` 36 till 48, `sidrubrik` 40 till 56 och `storrubrik` 50 till 148 |
+| Textstorlek | `2xs` 11, `xs` 12, `sm` 13, `base` 14, `md` 16, `lg` 18, `xl` 21, `2xl` 28 px, `nyckeltal` 36 till 48, `sidrubrik` 34 till 58 och `storrubrik` 40 till 76 |
 | Typsnitt | `font-rubrik`, `font-text`, `font-tal`, och `font-tryck` för det som ska se tryckt ut |
-| Hörn | `rounded-sm` 6, `md` 8, `lg` 12, `xl` 16 px, och `full` |
+| Hörn | `rounded-sm` 10, `md` 14, `lg` 18, `xl` 22 px, och `full` |
+| Skugga | `shadow-djup` under det som ligger ovanpå sidan |
+| Rörelse | `ease-mjuk` för det som kommer in, `ease-studs` för ett kort som landar. `animate-tona-in`, `animate-upp-in` och `animate-landa` |
+| Lufter | `px-kant`, luften vid sidan av en bred sida |
+| Villkor | `liggande:` är en telefon på sidan, och `staende:` en skärm som är högre än bred |
+
+| Egen klass | Gör |
+|---|---|
+| `glas` | En mörk skiva med suddig bakgrund, för rutan man spelar eller ändrar i. Lägg inget `fixed` inuti: det räknas då från rutan och inte från skärmen. `Kort` har samma yta utan suddet |
+| `sokarhorn` | Sökarens fyra hörn runt en bild, samma som i märket. `--horn` är deras längd |
+| `streck` | Ett tunt streck överst i ett steg, som i filmens tidslinje. `--andel` är hur långt det har kommit, 0 till 1 |
+| `ljuskagla` | Ett svagt ljus bakom en sida som inte har någon bild |
+| `glid-in` | Glider upp när man rullar fram till den. Ren CSS, och syns direkt i en webbläsare som inte kan |
+| `reglage` | Draget i `Reglage` |
+| `sidhuvud` | Huvudet, som står kvar när sidan byts |
+
+### När en sida byts
+
+Länken säger åt vilket håll: `<Link href="/lobby" transitionTypes={['framat']}>`, eller `bakat` för vägen tillbaka. Sidan ligger i en `<ViewTransition>` ur React, med samma två ord:
+
+```tsx
+<ViewTransition enter={{ framat: 'framat', bakat: 'bakat', default: 'none' }} exit={{ framat: 'framat', bakat: 'bakat', default: 'none' }} default="none">
+```
+
+Texten glider då ut 56 punkter på 160 ms och in på 420 ms. Huvudet står still.
 
 Tailwinds egna färger och storlekar är avstängda, så `text-white` och `text-3xl` gör ingenting.
-
-En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan av en bred sida, och `prickar` är mönstret bakom entréns text.
 
 ## Regler
 

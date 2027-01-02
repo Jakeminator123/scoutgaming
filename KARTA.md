@@ -358,12 +358,28 @@ Ett repo är en samling kod med sin historia. Det här repot har en mapp för va
 | `spel/blackjack` | Reglerna, orden som server och klient delar, bordet på servern och bordets klient | I spelservern och i webbläsaren |
 | `innehall/` | Personer, dockor, rigg, rörelser, rörelsescheman, filmklipp, bord, bakgrunder och scener | I studion och i dealerworkern |
 | `visning/` | Klippväljaren, 3D-bilden och utseendet | I webbläsaren |
+| `visning/salong`, `visning/uppslag` | 3D-rummet bakom sidorna: bordet, en platshållare till dealer, korten och roulettehjulet. Och ramen som en sida ställer sin text i | I webbläsaren |
+| `visning/ovningsspel` | Övningsspelen på startsidan, se nedan. **Inte** den riktiga motorn | I webbläsaren |
 | `grund/` | Konton, bolag, plånbok, spelbord, publicering, slump, filer, jobb, signaturen (`ingress`) och databasen | Där de behövs |
 | `prov/` | Prov som rör flera mappar | I CI, den automatiska kontrollen av varje ändring |
 | `verktyg/` | Kontrollerna, och det som en utrullning startar | I CI och för hand |
 | `nystart/` | Planerna och kvittona för ombygget | Körs inte. Raderas när ombygget är klart |
 
 En merge är när en ändring går in i huvudgrenen `main`.
+
+### Övningsspelen och det riktiga spelet
+
+På startsidan går det att prova fyra spel utan konto. De är en liten egen motor som aldrig blandas med den riktiga:
+
+| | Övningsspelen | Det utlagda spelet |
+|---|---|---|
+| Koden | `visning/ovningsspel` | `spel/blackjack` |
+| Spel | Blackjack, roulette, baccarat och trekortspoker | Blackjack |
+| Vem avgör | Webbläsaren | Spelservern |
+| Pengar | Låtsasmarker som försvinner när sidan laddas om | Saldot i plånboken |
+| Vem får läsa koden | Bara `ytor/webb` | Spelservern, och klienten det som är tänkt för den |
+
+`granser.json` fäller den som försöker läsa den ena från den andra. Båda kan ritas av samma 3D-rum, för rummet vet inga regler: den som spelar säger vilket kort som ska ligga var.
 
 ### Tre repon
 

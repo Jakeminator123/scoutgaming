@@ -1,0 +1,179 @@
+/* Rummet bakom sidorna: duken, slöjorna som gör text läsbar ovanpå det, och sökarens hörn innan det har hämtats. */
+
+:root {
+  /* På en stående skärm syns rummet högst upp, hit ned. Under den linjen börjar texten. */
+  --scenslut: max(300px, 54svh);
+}
+
+:root:has(.uppslag[data-lag]) {
+  --scenslut: max(220px, 34svh);
+}
+
+.rummet {
+  position: fixed;
+  inset: 0;
+  height: 100lvh;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--color-bakgrund);
+  /* Ett eget namn: när sidan byts står rummet kvar och fortsätter röra sig, medan texten glider. */
+  view-transition-name: rummet;
+}
+
+.rummet canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+}
+
+.rummet[data-rum='redo'][data-syns] canvas {
+  opacity: 1;
+}
+
+.rummet i {
+  --n: var(--color-bakgrund);
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 600ms ease-out;
+}
+
+.sloja-topp {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--n) 85%, transparent) 0, transparent 110px);
+}
+
+/* Mörkast under texten, och borta strax efter den. `--textslut` är samma mått som i uppslag.tsx. */
+.sloja-vanster {
+  --textslut: calc(max(5vw, 20px) + min(42vw, max(32.5rem, 31vw)));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--n) 94%, transparent) 0,
+    color-mix(in srgb, var(--n) 82%, transparent) calc(var(--textslut) * 0.66),
+    color-mix(in srgb, var(--n) 56%, transparent) var(--textslut),
+    transparent calc(var(--textslut) + 13rem)
+  );
+}
+
+.sloja-botten {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--n) 95%, transparent) 0, color-mix(in srgb, var(--n) 76%, transparent) 14%, transparent 34%);
+}
+
+.sloja-mitt {
+  background: radial-gradient(60% 70% at 50% 50%, color-mix(in srgb, var(--n) 78%, transparent), transparent);
+}
+
+.sloja-hel {
+  background: color-mix(in srgb, var(--n) 72%, transparent);
+}
+
+.rummet[data-syns][data-sloja~='topp'] .sloja-topp,
+.rummet[data-syns][data-sloja~='vanster'] .sloja-vanster,
+.rummet[data-syns][data-sloja~='botten'] .sloja-botten,
+.rummet[data-syns][data-sloja~='mitt'] .sloja-mitt,
+.rummet[data-syns][data-sloja~='hel'] .sloja-hel {
+  opacity: 1;
+}
+
+/* På en smal skärm syns rummet högst upp, och texten ligger under det. Texten har sin egen mörka botten. */
+@media (max-aspect-ratio: 1/1) {
+  .sloja-vanster {
+    background: linear-gradient(
+      180deg,
+      transparent calc(var(--scenslut) - 84px),
+      color-mix(in srgb, var(--n) 88%, transparent) calc(var(--scenslut) + 6px),
+      var(--n) calc(var(--scenslut) + 60px)
+    );
+  }
+}
+
+/* Sökarens hörn, samma som i märket. De visar var bilden kommer. */
+.sokare {
+  --h: linear-gradient(var(--color-accent), var(--color-accent)) no-repeat;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  aspect-ratio: 1;
+  max-width: 96%;
+  height: 92%;
+  background:
+    var(--h) 0 0 / 30px 2px, var(--h) 0 0 / 2px 30px, var(--h) 100% 0 / 30px 2px, var(--h) 100% 0 / 2px 30px,
+    var(--h) 0 100% / 30px 2px, var(--h) 0 100% / 2px 30px, var(--h) 100% 100% / 30px 2px, var(--h) 100% 100% / 2px 30px;
+  transition: opacity 400ms ease-out;
+}
+
+/* Skannerns linje går upp och ned så länge rummet hämtas. */
+.sokare::after {
+  content: '';
+  position: absolute;
+  inset: 8% 6%;
+  border-top: 2px solid var(--color-accent);
+  background: linear-gradient(color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 22%);
+  opacity: 0;
+}
+
+.rummet[data-rum='hamtar'] ~ * .sokare::after {
+  animation: soker 2.6s ease-in-out infinite;
+}
+
+@keyframes soker {
+  0% {
+    clip-path: inset(0 0 78% 0);
+    translate: 0 0;
+    opacity: 0;
+  }
+
+  18%,
+  82% {
+    opacity: 1;
+  }
+
+  100% {
+    clip-path: inset(0 0 78% 0);
+    translate: 0 96%;
+    opacity: 0;
+  }
+}
+
+body:has(.rummet[data-rum='redo']) .sokare,
+body:has(.rummet[data-rum='saknas']) .sokare {
+  opacity: 0;
+}
+
+/* Sökaren har hittat det den letade efter. Hörnen står kvar, men låter motivet ta plats. */
+body:has(.rummet[data-rum='redo']) .sokare[data-kvar] {
+  opacity: 0.6;
+}
+
+/* Det som bara ska synas när det inte finns något rum att titta på. */
+body:not(:has(.rummet[data-rum='saknas'])) .utan-rum {
+  display: none;
+}
+
+/* Det som sitter vid en punkt i rummet. Värden skriver translate för varje bild. */
+.vidpunkt {
+  position: fixed;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.vidpunkt > * {
+  translate: -50% -50%;
+}
+
+::view-transition-group(rummet) {
+  animation: none;
+  z-index: -1;
+}
+
+::view-transition-old(rummet) {
+  display: none;
+}
+
+::view-transition-new(rummet) {
+  animation: none;
+}

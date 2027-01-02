@@ -7,10 +7,10 @@ export type Spelord = Lagesord | 'avstangt';
 
 export const lista = {
   rubrik: 'Bolag',
-  ingress: 'Allt spel är med demokrediter. Resultatet gäller de senaste 7 dagarna.',
-  lage: { namn: 'Läge', aktivt: 'Aktivt', avstangt: 'Avstängt' },
-  oppna: 'Öppna spel',
-  resultat: 'Resultat 7 dagar',
+  ingress: 'Resultatet gäller de senaste 7 dagarna.',
+  lage: { aktivt: 'Aktivt', avstangt: 'Avstängt' },
+  oppna: (antal: number) => (antal === 1 ? '1 öppet spel' : `${antal} öppna spel`),
+  resultat: (belopp: string) => `Resultat ${belopp}`,
   nytt: 'Nytt bolag',
 } as const;
 
@@ -67,22 +67,20 @@ export const spelord: Readonly<Record<Spelord, string>> = {
 export const olast = 'Kunde inte läsas';
 
 export const saknas = {
-  titel: 'Bolaget finns inte',
-  rubrik: ['Bolaget', 'finns inte'],
+  rubrik: 'Bolaget finns inte',
   ingress: 'Det kan vara borttaget, eller så är adressen fel.',
   tillbaka: 'Till Bolag',
 } as const;
 
 /** Kontrollera kortleken, när bolaget, spelet eller kortleken inte finns. */
 export const kortlekenSaknas = {
-  titel: 'Kortleken finns inte',
-  rubrik: ['Kortleken', 'finns inte'],
+  rubrik: 'Kortleken finns inte',
   ingress: 'Spelet kan vara borttaget, eller så är adressen fel.',
   tillbaka: 'Till Bolag',
 } as const;
 
 export const fel = {
-  rubrik: ['Sidan kunde', 'inte läsas'],
+  rubrik: 'Sidan kunde inte läsas',
   ingress: 'Inget har ändrats. Vänta en stund och försök igen.',
   igen: 'Försök igen',
   hem: 'Till startsidan',

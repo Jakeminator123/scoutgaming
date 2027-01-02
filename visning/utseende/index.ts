@@ -11,7 +11,7 @@ export { Nyckeltal } from './nyckeltal.tsx';
 export { Listrad, Marke, Snurra, type Ton } from './rad.tsx';
 export { Rullista, type Rullval } from './rullista.tsx';
 export { Segment, type Segmentval } from './segment.tsx';
-export { type Menyval, Sida, Sidfot, Sidhuvud, Varumarke } from './skal.tsx';
+export { MENYORD, type Menyval, Sida, Sidfot, Sidhuvud, Varumarke } from './skal.tsx';
 export { type Avdelning, Stegrad } from './stegrad.tsx';
 export { Tipstext } from './tipstext.tsx';
 export { Valkort } from './valkort.tsx';

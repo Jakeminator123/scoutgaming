@@ -53,9 +53,8 @@ test('efter Logga ut är man kvar i bolagets egen lobby, och från Scouts lobby 
   assert.equal(efterUtloggning(), '/');
   for (const slug of ['chef', '/ond.exempel.invalid', 'alpha?till=x', '']) assert.throws(() => efterUtloggning({ slug }), RangeError, slug);
   // Ramen är densamma i båda lobbyerna. Den räknar hemmet en gång, och märket i huvudet och Logga ut leder dit.
-  const ramen = kod('lobby/lobbyskal.tsx');
-  assert.match(ramen, /const \{ sprak, bolag \} = huvud;\s+const hem = efterUtloggning\(bolag, egen\);/);
-  assert.match(ramen, /<Spelarhuvud \{\.\.\.huvud\} hem=\{hem\} loggaUt=\{<Utloggning yta="player" till=\{hem\} /);
+  assert.match(kod('lobby/lobbyskal.tsx'), /const hem = efterUtloggning\(ram\.bolag, egen\);\s+return <Spelarram \{\.\.\.ram\} hem=\{hem\} efter=\{hem\} \/>;/);
+  assert.match(kod('../delar/spelarram.tsx'), /<Spelarhuvud \{\.\.\.huvud\} loggaUt=\{<Utloggning yta="player" till=\{efter\} /);
 });
 
 test('går bolagets lobby inte att läsa är hemmet ändå bolagets adress, och ett led som inte går att pröva ger startsidan', async (t) => {
@@ -78,7 +77,7 @@ test('går bolagets lobby inte att läsa är hemmet ändå bolagets adress, och 
   assert.match(sidan, /if \(svar\.lage === 'saknas'\) notFound\(\);\s+if \(svar\.lage !== 'klar'\) \{[^}]*<Lobbybesked [^>]*tillbaka=\{egenvag\(slug, bord \?\? undefined\)\} egen=\{slug\} \/>;/);
   assert.match(kod('not-found.tsx'), /href="\/"/);
   // Knappen till Scouts startsida visas bara där hemmet är startsidan.
-  assert.match(kod('lobby/lobbyskal.tsx'), /\{efterUtloggning\(ram\.bolag, ram\.egen\) === '\/' \? \(\s*<Lankknapp href="\/"/);
+  assert.match(kod('lobby/lobbyskal.tsx'), /\{efterUtloggning\(ram\.bolag, ram\.egen\) === '\/' \? \(\s*<Link href="\/"/);
   assert.match(kod('../delar/spelarhuvud.tsx'), /<Link href=\{hem\} /);
 });
 

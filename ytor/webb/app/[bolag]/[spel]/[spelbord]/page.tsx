@@ -34,8 +34,8 @@ export default skyddadSida<'/[bolag]/[spel]/[spelbord]', Bordsstart>(
     if (data.lage === 'nekad') {
       const ord = bordet[sprak];
       return (
-        <Beskedsida sprak={sprak} rubrik={ord[data.skal].rubrik} ingress={ord[data.skal].ingress} langtOrd>
-          <Lankknapp href={lobby} slag="primar" storlek="stor" rund>
+        <Beskedsida sprak={sprak} rubrik={ord[data.skal].rubrik} ingress={ord[data.skal].ingress}>
+          <Lankknapp href={lobby} slag="primar" storlek="stor">
             {ord.lobby}
           </Lankknapp>
         </Beskedsida>

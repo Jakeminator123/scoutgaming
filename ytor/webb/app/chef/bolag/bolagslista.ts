@@ -3,12 +3,12 @@ import { type Bolag, kravBehorighet, lasBolagen, type ScoutAktor } from '@scout/
 import type { Tx } from '@scout/grund-databas';
 import { chefsrapport, type Ekonomirad } from '@scout/grund-planbok/rapport';
 import { lasChefensSpel } from '@scout/grund-publicering';
-import { antal, belopp } from '@scout/visning-utseende/belopp';
+import { belopp } from '@scout/visning-utseende/belopp';
 import { perValuta, veckan } from '../../../delar/veckan.ts';
 
 export type Listat = { bolag: Bolag; oppna: number };
 /** resultat är en text per valuta. null: det gick inte att läsa. */
-export type Bolagsrad = { id: string; namn: string; href: string; avstangt: boolean; oppna: string; resultat: readonly string[] | null };
+export type Bolagsrad = { id: string; slug: string; namn: string; href: string; avstangt: boolean; oppna: number; resultat: readonly string[] | null };
 
 /** Alla bolag utom de borttagna. */
 export async function lasBolagslistan(tx: Tx, aktor: ScoutAktor): Promise<readonly Listat[]> {
@@ -33,10 +33,11 @@ export async function lasResultaten(tx: Tx, aktor: ScoutAktor, nu: Date): Promis
 export function bolagsrader(listan: readonly Listat[], resultaten: ReadonlyMap<string, readonly Ekonomirad[]> | null): readonly Bolagsrad[] {
   return listan.map(({ bolag, oppna }) => ({
     id: bolag.id,
+    slug: bolag.slug,
     namn: bolag.namn,
     href: `/chef/bolag/${bolag.slug}`,
     avstangt: bolag.lage !== 'active',
-    oppna: antal(oppna),
+    oppna,
     resultat: resultaten && medNoll(resultaten.get(bolag.id) ?? [], bolag.valuta).map(({ netto, valuta }) => belopp(netto, valuta)),
   }));
 }

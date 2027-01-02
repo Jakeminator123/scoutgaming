@@ -1,0 +1,18 @@
+{
+  "name": "@scout/visning-uppslag",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "typer": "tsc"
+  },
+  "dependencies": {
+    "@scout/visning-salong": "0.0.0",
+    "@scout/visning-utseende": "0.0.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

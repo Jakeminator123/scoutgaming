@@ -1,8 +1,7 @@
 import type { Tvasprakig } from '../sprak.ts';
 
 const sv = {
-  // Den andra delen står i lime.
-  rubrik: ['Något', 'gick fel'] as readonly [string, string],
+  rubrik: 'Något gick fel',
   ingress: 'Försök igen. Hjälper det inte, vänta en stund.',
   igen: 'Försök igen',
   hem: 'Till startsidan',
@@ -12,7 +11,7 @@ const sv = {
 export const fel: Tvasprakig<typeof sv> = {
   sv,
   en: {
-    rubrik: ['Something', 'went wrong'],
+    rubrik: 'Something went wrong',
     ingress: 'Try again. If that does not help, wait a bit.',
     igen: 'Try again',
     hem: 'To the start page',
@@ -21,7 +20,7 @@ export const fel: Tvasprakig<typeof sv> = {
 
 // En sida som kontot inte får se.
 const nekadSv = {
-  rubrik: ['Du har inte', 'tillgång'] as readonly [string, string],
+  rubrik: 'Du har inte tillgång',
   ingress: 'Ditt konto får inte se den här sidan.',
   hem: 'Till startsidan',
 };
@@ -29,7 +28,7 @@ const nekadSv = {
 export const nekad: Tvasprakig<typeof nekadSv> = {
   sv: nekadSv,
   en: {
-    rubrik: ['You have', 'no access'],
+    rubrik: 'You have no access',
     ingress: 'Your account cannot open this page.',
     hem: 'To the start page',
   },

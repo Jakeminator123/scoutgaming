@@ -1,36 +1,33 @@
-import { Fel, Lankknapp, Listrad, Tomt } from '@scout/visning-utseende';
+import { knappklass } from '@scout/visning-utseende';
+import Link from 'next/link';
 import type { ReactElement } from 'react';
+import { Arbetsrad, Listbesked, Radlista } from '../../../delar/arbetsrad.tsx';
 import { journal as ord } from '../../../texter/chef/journal.ts';
 import { tidpunkt } from '../konton/handelser.ts';
-import { aldrelank, journalbesked, JOURNALENS_PLATS, type Journalsida } from './journalen.ts';
+import { aldrelank, journalbesked, type Journalsida } from './journalen.ts';
 
 /** Listan utan rubrik: den står på sidan. las är null när den inte gick att läsa. vag är sidans egen adress. */
 export function Journal({ las, vag }: { las: Journalsida | null; vag: string }): ReactElement {
   const besked = journalbesked(las);
   const nasta = las?.nasta ?? null;
+  if (besked !== null) return <Listbesked rubrik={besked.rubrik}>{besked.rad}</Listbesked>;
   return (
-    <div id={JOURNALENS_PLATS} className="grid scroll-mt-6 justify-items-start gap-6">
-      {besked === null ? (
-        <ul aria-label={ord.rubrik} className="grid w-full gap-2">
-          {las?.rader.map(({ nr, vid, vem, vad, om, bolag }) => (
-            <Listrad
-              key={nr}
-              rubrik={vad}
-              rad={
-                <>
-                  <p className="empty:hidden">{[...new Set([om, bolag])].filter((namn) => namn !== null).join(' · ')}</p>
-                  <p className="mt-1 tabular-nums">
-                    {tidpunkt(vid)} · {vem ?? ord.olast.rubrik}
-                  </p>
-                </>
-              }
-            />
-          ))}
-        </ul>
-      ) : (
-        <div className="w-full">{besked.fel ? <Fel rubrik={besked.rubrik}>{besked.rad}</Fel> : <Tomt rubrik={besked.rubrik} />}</div>
+    <>
+      <Radlista namn={ord.rubrik}>
+        {las?.rader.map(({ nr, vid, vem, vad, om, bolag }) => (
+          <Arbetsrad
+            key={nr}
+            liten
+            namn={vad}
+            fakta={[...new Set([om, bolag]), tidpunkt(vid), vem ?? ord.olast.rubrik]}
+          />
+        ))}
+      </Radlista>
+      {nasta === null ? null : (
+        <Link href={aldrelank(vag, nasta)} prefetch={false} transitionTypes={['framat']} className={knappklass({ storlek: 'stor', className: 'self-start' })}>
+          {ord.aldre}
+        </Link>
       )}
-      {nasta === null ? null : <Lankknapp href={aldrelank(vag, nasta)}>{ord.aldre}</Lankknapp>}
-    </div>
+    </>
   );
 }

@@ -8,6 +8,7 @@ Beställningarna och jobben: studion beställer och köar, dealerworkern hämtar
 |---|---|---|
 | `@scout/grund-jobb` | `bestall`, `koa`, `begarAvbrott`, `lasJobb`, `lasPayload`, `lasBestallningar` | Studion |
 | samma | `planera`, `godkannKop`, `kopLage`, `lasKop`, `redUt` | Studion, för köpen |
+| samma | `raknaKvarHosLeverantor` | `innehall/personer`, som ger den personens dealrar. En yta frågar där |
 | samma | `hamta`, `livstecken`, `vanta`, `klart`, `farRullasUt` | Dealerworkern och utrullningen |
 | samma | `skickaKop`, `lasLetuppgift`, `sparaHittad`, `avslutaKop` | Dealerworkern, för köpen |
 | samma | `oppnaMapp`, `svaraTom`, `lasOppnaMappar` | Dealerworkern, för mapparna på dess disk |
@@ -68,6 +69,7 @@ Ett köp kostar riktiga pengar, så reglerna är till för att det aldrig görs 
 - **Ett misslyckat köp får ha ett okänt belopp.** Säger leverantören att köpet misslyckades, utan ett belopp som går att läsa, avslutas det med `krediter: null`. Det kräver leverantörens nummer. Ett lyckat köp kräver alltid ett helt tal, och ett belopp som saknas (`undefined`) nekas.
 - **Okänt är inte gratis.** Beloppet kan vara draget. Köpet räknas därför med högsta priset i 24 timmar från slutet och sedan inte alls. Med 0 hade flera misslyckade köp i rad kunnat gå över taket. Ägaren ser det genom `lasKop`: läget `failed`, ett nummer i `uppgift` och `debiterat` null. Målet är fritt direkt, men raderingen av personen väntar ändå på leverantörens bevis, som för varje köp med nummer.
 - **Samma misslyckade avslut igen ger samma svar** och skriver inget, också från ett annat av köpets jobb. Den första sluttiden står kvar, så dygnet börjar inte om. Ett annat belopp eller utfall på ett avslutat köp ger `saknas`, och det gör också ett lyckat en gång till: filernas rader sparas ihop med det.
+- **`raknaKvarHosLeverantor` räknar som raderingen av en person,** `purchases_left` i `studio.erase_person`: varje köp som inte är raderat där, utom ett misslyckat utan nummer. Ändras villkoret i databasen ändras det här också. Den läser bara. Namnet har inget led om köp, så *andra låset* i `prov/kop-avstangd.test.ts` räknar inte upp den.
 - **Städningen stänger köpet när jobbet är slut.** Ett godkänt skickades aldrig. Ett skickat utan nummer blir oklart. Ett skickat med nummer står kvar tills resultatet är hämtat.
 
 ## Öppna spärren

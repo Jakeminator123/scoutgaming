@@ -1,0 +1,237 @@
+// Speglar byggkedjans Pythonfiler ur en kopia av games.
+//
+//   node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <commit>                                   visar bara
+//   node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <commit> --namnlista <fil> --skriv         skriver
+//
+// Slutkod: 0 lika eller skrivet, 1 skiljer, 2 nekat. Utan namnlista skrivs inget.
+//
+// Koden i games läses men körs aldrig. Kommentarer och dokumenttexter tas bort, och reglerna i regler.ts körs. Allt räknas ut
+// i minnet, så ett fel lämnar inget halvt efter sig. Repot är publikt: ett personnamn visas aldrig, bara var det står.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { INTAG, type Intag, type Kallfil } from './regler.ts';
+import { baraKod, Lasfel, rensa, texterna } from './rensa.ts';
+
+export type Svar = { rader: string[]; skiljer: boolean };
+type Texter = Map<string, string>;
+
+/** Något är fel med källan, och felet är en mening som går att visa som den är. */
+export class Kallfel extends Error {}
+
+const HAR = import.meta.dirname;
+export const KVITTOFIL = 'kvitto.ts';
+
+const lf = (text: string): string => text.replaceAll('\r\n', '\n');
+export const avtryck = (text: string): string => createHash('sha256').update(lf(text)).digest('hex');
+const huvud = ({ ur, gor }: Kallfil): string => `# ${gor}\n# Speglad ur games (${ur}) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.\n\n`;
+
+// ---- Namnlistan ----
+
+/**
+ * Ett reguljärt uttryck per rad, utan skillnad på stora och små bokstäver, och ett till när raden ser annorlunda ut utan
+ * prickar och accenter. Tomma rader och rader som börjar med # hoppas över.
+ */
+export function lasNamnlista(text: string): RegExp[] {
+  const uttryck = text.replace(/^\uFEFF/, '').split(/\r?\n/).flatMap((hel, i) => {
+    const rad = hel.trim();
+    if (!rad || rad.startsWith('#')) return [];
+    try {
+      const former = [...new Set([rad, rad.normalize('NFD').replace(/\p{M}/gu, '')])].map((form) => new RegExp(form, 'i'));
+      if (!former.some((ett) => ett.test(''))) return former;
+    } catch {
+      // Felet bär uttrycket, så det visas inte.
+    }
+    throw new Kallfel(`Rad ${i + 1} i namnlistan är inget uttryck som går att använda.`);
+  });
+  if (!uttryck.length) throw new Kallfel('Namnlistan är tom.');
+  return uttryck;
+}
+
+/** Ställena där ett namn står, utan namnet. \b ser inte gränsen mellan ett ord och _ eller en siffra, så raden prövas också utan dem. */
+function namnen(texter: Texter, uttryck: readonly RegExp[]): string[] {
+  const traffar = (text: string): boolean => uttryck.some((ett) => ett.test(text) || ett.test(text.replace(/[\d_]+/g, ' ')));
+  return [...texter].flatMap(([fil, text], nr) => [
+    ...(traffar(fil) ? [`Namnlistan träffar namnet på fil ${nr + 1} i regler.ts.`] : []),
+    ...text.split('\n').flatMap((rad, i) => (traffar(rad) ? [`Namnlistan träffar ${traffar(fil) ? `fil ${nr + 1}` : fil} rad ${i + 1}.`] : [])),
+  ]);
+}
+
+// ---- Speglingen ----
+
+/** Alla Pythonfiler i games som kan vara ett syskon, på modulens namn. */
+function gamesModuler(mapp: string): Set<string> {
+  const filer = ['motor', 'tester'].flatMap((del) => (existsSync(join(mapp, del)) ? readdirSync(join(mapp, del), { recursive: true, encoding: 'utf8' }) : []));
+  return new Set(filer.filter((fil) => fil.endsWith('.py')).map((fil) => posix.basename(fil.replaceAll('\\', '/'), '.py')));
+}
+
+/** Det filen läser som varken speglas eller är tillåtet, och hänvisningar till filer i games som inte följer med. */
+function okandaLasningar(kod: string, intag: Intag, egna: ReadonlySet<string>): string[] {
+  const speglade = new Set(intag.filer.map(({ till }) => posix.basename(till, '.py')));
+  const far = (modul: string): boolean => {
+    const [forst = '', ...fler] = modul.split('.');
+    // bygge.grundperson.glb är en speglad fil. Annars räknas paketet: scipy.sparse hör till scipy.
+    return forst === 'bygge' ? speglade.has(fler.at(-1) ?? '') : speglade.has(forst) || intag.moduler.includes(forst);
+  };
+  const ren = baraKod(kod);
+  const importer = [
+    ...[...ren.matchAll(/^[ \t]*from[ \t]+([\w.]+)[ \t]+import\b/gm)].map((traff) => traff[1]!),
+    ...[...ren.matchAll(/^[ \t]*import[ \t]+([\w., \t]+)$/gm)].flatMap((traff) => traff[1]!.split(',').map((del) => del.trim().split(/\s+/)[0]!)),
+  ];
+  const satser = [...ren.matchAll(/(?:^|[;:])[ \t]*(?:from|import)\b/gm)].length;
+  const okanda = importer.filter((modul) => !far(modul)).map((modul) => `läser ${modul}`);
+  // En import som inte gick att läsa ovan får inte slinka förbi, och inte heller en som räknas fram när koden körs.
+  const lasta = [...ren.matchAll(/^[ \t]*(?:from[ \t]+[\w.]+[ \t]+import\b|import[ \t]+[\w., \t]+$)/gm)].length;
+  if (satser !== lasta) okanda.push('har en import som inte går att läsa');
+  if (/\b(?:__import__|importlib|runpy)\b/.test(ren)) okanda.push('läser in en modul med ett namn som räknas fram');
+  for (const text of texterna(kod)) {
+    for (const [, modul] of text.matchAll(/(\w+)\.py\b/g)) if (egna.has(modul!) && !speglade.has(modul!)) okanda.push(`namnger ${modul}.py`);
+  }
+  return [...new Set(okanda)];
+}
+
+/** De speglade filerna, färdiga att skriva. Kastar ett fel om något inte går ihop. */
+export function spegla(kalla: Texter, intag: Intag, egna: ReadonlySet<string> = new Set()): Texter {
+  for (const { namn, fil } of intag.regler) if (!kalla.has(fil)) throw new Kallfel(`Regeln "${namn}" gäller ${fil}, som inte speglas.`);
+  return new Map(intag.filer.map((fil) => {
+    const { ur, till } = fil;
+    try {
+      let kod = rensa(kalla.get(till)!);
+      for (const { namn, traffar, sok, mot } of intag.regler.filter((regel) => regel.fil === till)) {
+        const fick = [...kod.matchAll(sok)].length;
+        if (fick !== traffar) throw new Kallfel(`Regeln "${namn}" ska träffa ${traffar} gånger i ${till} men träffar ${fick}. Rätta den i regler.ts.`);
+        kod = kod.replace(sok, mot);
+      }
+      if (rensa(kod) !== kod) throw new Kallfel(`En regel lämnade en kommentar eller tomma rader i ${till}.`);
+      const okanda = okandaLasningar(kod, intag, egna);
+      if (okanda.length) throw new Kallfel(`${ur} ${okanda.join(', ')}, som inte står i regler.ts.`);
+      return [till, huvud(fil) + kod] as const;
+    } catch (fel) {
+      if (fel instanceof Lasfel) throw new Kallfel(`${ur} går inte att läsa. ${fel.message}`);
+      throw fel;
+    }
+  }));
+}
+
+// ---- Kvittot ----
+
+type Rad = { ur: string; fore: string; efter: string };
+type Kvitto = { fran: string; filer: Map<string, Rad> };
+
+const kvittotext = ({ fran, filer }: Kvitto): string =>
+  [
+    '// Kvittot för speglingen ur games. ta-in.ts skriver det. Ändra det aldrig för hand.',
+    '// `fore` är avtrycket (sha256) av filen i games och `efter` av vår. Båda räknas med radslutet LF.',
+    'export const KVITTO: {',
+    '  readonly fran: string;',
+    '  readonly filer: Readonly<Record<string, { readonly ur: string; readonly fore: string; readonly efter: string }>>;',
+    '} = {',
+    `  fran: '${fran}',`,
+    '  filer: {',
+    ...[...filer].flatMap(([till, { ur, fore, efter }]) => [`    '${till}': {`, `      ur: '${ur}',`, `      fore: '${fore}',`, `      efter: '${efter}',`, '    },']),
+    '  },',
+    '};',
+    '',
+  ].join('\n');
+
+function lasKvitto(text: string): Kvitto {
+  const rader = text.matchAll(/^ {4}'(.+)': \{\n {6}ur: '(.+)',\n {6}fore: '(.+)',\n {6}efter: '(.+)',$/gm);
+  return {
+    fran: /^ {2}fran: '(.+)',$/m.exec(text)?.[1] ?? '',
+    filer: new Map([...rader].map(([, till, ur, fore, efter]) => [till!, { ur: ur!, fore: fore!, efter: efter! }])),
+  };
+}
+
+// ---- Kommandot ----
+
+/** Är mappen en egen git-kopia ska den stå på den commit som sägs, utan egna ändringar. Annars ljuger kvittot. */
+function provaCommit(mapp: string, fran: string): void {
+  if (!/^[0-9a-f]{40}$/.test(fran)) throw new Kallfel('Efter --fran ska det stå vilken commit i games mappen är: hela avtrycket, 40 tecken.');
+  if (!existsSync(join(mapp, '.git'))) return;
+  const git = (...argument: string[]): string => {
+    const { status, stdout } = spawnSync('git', ['-C', mapp, '-c', 'core.fsmonitor=false', ...argument], { encoding: 'utf8', windowsHide: true });
+    if (status !== 0) throw new Kallfel('Git svarar inte i mappen med games.');
+    return stdout.trim();
+  };
+  if (git('rev-parse', 'HEAD') !== fran) throw new Kallfel('Mappen med games står på en annan commit än den som står efter --fran.');
+  if (git('status', '--porcelain', '--', 'motor', 'tester')) throw new Kallfel('Mappen med games har egna ändringar. Läs en ren kopia.');
+}
+
+/** Alla ord i namn och texter. Huvudet räknas inte. */
+const orden = (texter: Iterable<string>): Set<string> =>
+  new Set([...texter].flatMap((text) => text.replace(/^(?:#.*\n){2}/, '').match(/[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []));
+
+type Val = { readonly skriv?: boolean; readonly mal?: string; readonly intag?: Intag; /** Listans text, inte dess sökväg. */ readonly namnlista?: string };
+
+/** Jämför med det som finns i `mal`, och skriver filerna och kvittot när `skriv` är satt. Svaret är raderna som visas. */
+export function taIn(mapp: string, fran: string, { skriv = false, mal = HAR, intag = INTAG, namnlista }: Val = {}): Svar {
+  if (skriv && namnlista === undefined) throw new Kallfel('Ange --namnlista <fil utanför Git>. Utan den skrivs inget.');
+  const uttryck = namnlista === undefined ? [] : lasNamnlista(namnlista);
+  provaCommit(mapp, fran);
+  const kalla: Texter = new Map(intag.filer.map(({ ur, till }) => {
+    const fil = join(mapp, ur);
+    if (!existsSync(fil)) throw new Kallfel(`Mappen är inte games: ${ur} saknas i den.`);
+    return [till, lf(readFileSync(fil, 'utf8'))];
+  }));
+  const las = (fil: string): string => (existsSync(join(mal, fil)) ? lf(readFileSync(join(mal, fil), 'utf8')) : '');
+  const gammalt = lasKvitto(las(KVITTOFIL));
+  const nya = spegla(kalla, intag, gamesModuler(mapp));
+  const kvitto = kvittotext({ fran, filer: new Map(intag.filer.map(({ ur, till }) => [till, { ur, fore: avtryck(kalla.get(till)!), efter: avtryck(nya.get(till)!) }])) });
+  const traffar = namnen(new Map([...nya, [KVITTOFIL, kvitto]]), uttryck);
+  if (traffar.length) throw new Kallfel([...traffar, 'Inget är skrivet.'].join('\n'));
+
+  const har = new Map([...nya.keys()].map((fil) => [fil, las(fil)]));
+  const rader = [...nya].flatMap(([fil, text]) => {
+    const forr = har.get(fil)!;
+    if (forr === text) return [];
+    if (!forr) return [`${fil} är ny.`];
+    const [a, b] = [forr.split('\n'), text.split('\n')];
+    return [`${fil}: ${b.filter((rad) => !a.includes(rad)).length} rader är nya och ${a.filter((rad) => !b.includes(rad)).length} är borta.`];
+  });
+  for (const fil of gammalt.filer.keys()) if (!nya.has(fil)) rader.push(`${fil} speglas inte längre. Ta bort filen.`);
+  const kanda = orden(har.values());
+  const okanda = [...orden(nya.values())].filter((ord) => !kanda.has(ord)).toSorted();
+  if (okanda.length) rader.push('', 'Nya ord i namn och texter. Läs dem: inget personnamn får följa med.', okanda.join(' '), '');
+  if (kvitto !== las(KVITTOFIL)) rader.push(gammalt.fran === fran ? 'Kvittot skiljer.' : `Kvittot säger ${gammalt.fran || 'ingenting'}. Mappen är ${fran}.`);
+
+  if (!rader.length) return { rader: ['Inget skiljer.'], skiljer: false };
+  if (!skriv) return { rader: [...rader, 'Kör igen med --namnlista <fil> --skriv för att skriva filerna.'], skiljer: true };
+  for (const [fil, text] of [...nya, [KVITTOFIL, kvitto] as const]) {
+    mkdirSync(join(mal, posix.dirname(fil)), { recursive: true });
+    writeFileSync(join(mal, fil), text);
+  }
+  return { rader: [...rader, `${nya.size} filer och kvittot är skrivna.`], skiljer: false };
+}
+
+/** Listans text. Felet bär varken sökvägen eller innehållet. */
+function lasLista(fil: string): string {
+  try {
+    return readFileSync(fil, 'utf8');
+  } catch {
+    throw new Kallfel('Namnlistan gick inte att läsa.');
+  }
+}
+
+if (import.meta.main) {
+  const ord = process.argv.slice(2);
+  const varde = (flagga: string): string | undefined => {
+    const plats = ord.indexOf(flagga);
+    return plats < 0 ? undefined : ord.splice(plats, 2)[1];
+  };
+  const [fran, lista] = [varde('--fran'), varde('--namnlista')];
+  const skriv = ord.includes('--skriv');
+  const [mapp, ...fler] = ord.filter((o) => o !== '--skriv');
+  try {
+    if (!mapp || !fran || fler.length || mapp.startsWith('-')) {
+      throw new Kallfel('Skriv vilken mapp games ligger i och vilken commit den är: node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <commit> [--namnlista <fil> --skriv]');
+    }
+    const { rader, skiljer } = taIn(mapp, fran, { skriv, namnlista: lista === undefined ? undefined : lasLista(lista) });
+    console.log(rader.join('\n'));
+    if (skiljer) process.exitCode = 1;
+  } catch (fel) {
+    if (!(fel instanceof Kallfel)) throw fel;
+    console.error(fel.message);
+    process.exitCode = 2;
+  }
+}

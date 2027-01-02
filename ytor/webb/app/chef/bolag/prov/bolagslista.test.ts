@@ -24,8 +24,8 @@ const spel = (id: string, val: Partial<Bolagetsspel> = {}): Bolagetsspel => ({
 test('läget kommer ur bolaget, och raden leder till bolagets sida med namnet i adressen', () => {
   const rader = bolagsrader([{ bolag: bolag('a'), oppna: 2 }, { bolag: bolag('c', { lage: 'suspended' }), oppna: 0 }], new Map());
   assert.deepEqual(rader.map(({ namn, href, avstangt, oppna }) => [namn, href, avstangt, oppna]), [
-    ['Bolag a', '/chef/bolag/a', false, '2'],
-    ['Bolag c', '/chef/bolag/c', true, '0'],
+    ['Bolag a', '/chef/bolag/a', false, 2],
+    ['Bolag c', '/chef/bolag/c', true, 0],
   ]);
 });
 

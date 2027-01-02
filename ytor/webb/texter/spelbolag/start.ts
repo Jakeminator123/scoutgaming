@@ -48,7 +48,7 @@ export const lagesbyte = {
   /** Svaret kom inte fram. Spelet kan vara pausat eller öppnat, så här står aldrig att det misslyckades. */
   oklart: { besked: 'Kunde inte bekräftas. Läs in sidan igen och se om det blev gjort.', knapp: 'Läs in igen' },
   /** Går före meningarna i texter/fel/publicering.ts. Kortet läses om av sig självt. */
-  fel: { inaktuell: 'Någon annan hann ändra spelet. Titta på kortet och försök igen.' },
+  fel: { inaktuell: 'Någon annan hann ändra spelet. Titta på raden och försök igen.' },
 } as const;
 
 /** Lobbyadressen med Kopiera, lika hos bolaget och hos chefen. Rubriken är sidans egen. */

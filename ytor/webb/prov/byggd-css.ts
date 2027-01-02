@@ -10,7 +10,7 @@ const byggt = join(webben, '.next/static');
 // Bara klasser med ett villkor, som hover:bg-upphojd. De går inte att blanda ihop med annan text i koden. Ett eget värde, som i
 // top-[11%], hoppas över: det skrivs om i stilfilen.
 const KLASS =
-  /(?<![\w:-])(?:(?:not-|group-)?(?:hover|active|focus|focus-visible|disabled|aria-[a-z]+|motion-[a-z]+|after|(?:max-|min-)?(?:sm|md|lg|\[\d+px\])):)+[a-z][\w./-]*(?![\w./[(-])/g;
+  /(?<![\w:-])(?:(?:not-|group-)?(?:hover|active|focus|focus-visible|disabled|aria-[a-z]+|motion-[a-z]+|before|after|(?:max-|min-)?(?:sm|md|lg|\[\d+px\])):)+-?[a-z][\w./-]*(?![\w./[(:-])/g;
 
 function lasAlla(mapp: string, slut: RegExp): string {
   return readdirSync(mapp, { recursive: true, encoding: 'utf8' })

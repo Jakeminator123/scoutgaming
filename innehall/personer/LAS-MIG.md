@@ -12,12 +12,13 @@ Personen bakom en dealer: en verklig människa som har sagt ja. Här sparas ja:e
 
 | Funktion i `./lagring` | Gör | Roll |
 |---|---|---|
-| `lasPersoner(db, nu)` | Ett kort per person: `id`, `namn` och `lage`. Den nyaste först, också de raderade | `studio` |
+| `lasPersoner(db, nu)` | Ett kort per person: `id`, `namn`, `lage` och `leverantor`, läget för det andra ja:et. Den nyaste först, också de raderade | `studio` |
 | `lasFilensPersonlage(db, filId)` | Läget för den person som filen hör till, också när filen saknar eget märke. `null` när den inte är någons eller inte finns | `studio` |
 | `arSamtyckesbevis(tx, filId)` | Sant när filen är beviset för någons ja, annars falskt, se *Samtycket*. Ger aldrig mer än det svaret, och kastar när det inte går att svara | `studio`, `dealerworker` |
 | `skapaPerson` | Ny person. Slug görs av id:t, aldrig av namnet | `studio` |
 | `lamnaSamtycke` | Sparar ett ja. `ny` är sant bara när raden skrevs nu, och bara då skriver rutten i journalen | `studio` |
-| `draTillbaka` | Tar tillbaka `leverantor` | `studio` |
+| `draTillbaka` | Tar tillbaka `leverantor`. Svaret är id:t på det som togs tillbaka, annars `null`, och bara ett id får en rad i journalen | `studio` |
+| `lasKvarHosLeverantor(db, personId)` | Hur många av personens köp som leverantören kan ha kvar något ur, för rutan före *Dra tillbaka*. Bara ett antal | `studio`, `dealerworker` |
 | `kravPerson` | Prövar ja:et och ger beviset till `koa` | `studio`, `dealerworker` |
 | `dealerbevis` | Samma sak när bara dealern är känd. `null` när dealern saknar person, och `saknas` när den dealern är raderad | `studio`, `dealerworker` |
 | `raderingsfoljd` | Läser vad en radering tar, i antal, med kvittot | `studio` |
@@ -41,7 +42,13 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 | `klar` | `kravPerson` ger ett bevis för `bygga` |
 | `raderas`, `raderad` | Personens status. En raderad har `namn: null` |
 
-- Läget räknas bara i `lasPersoner`, ur samma fråga som `kravPerson` (`LAMNADE`). Räkna det aldrig om på skärmen. Ändras vad som krävs för ett ja: ändra där.
+| `leverantor` | Betyder |
+|---|---|
+| `inte-lamnat` | Inget ja till `leverantor` är lämnat, eller så är det återkallat. Också den som raderas eller är raderad |
+| `raknas-inte` | Ja:et är lämnat men ger inget bevis: det gäller ett utkast, saknar sin bevisfil eller saknar ett `bygga-och-visa` som gäller |
+| `galler` | `kravPerson` ger ett bevis för `leverantor` |
+
+- Båda lägena räknas bara i `lasPersoner`, ur samma fråga som `kravPerson` (`LAMNADE`). Räkna det aldrig om på skärmen. Ändras vad som krävs för ett ja: ändra där.
 - Kortet är en ögonblicksbild utan lås. Den som sparar något om personen ber ändå om beviset.
 - Namnen är bara för Scouts sidor i vyn Utvecklare. Skriv dem aldrig i en logg, en adress eller ett svar till ett bolag.
 
@@ -55,7 +62,7 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 - **Falskt betyder aldrig att filen får skickas**, bara att den inte är ett bevis. Resten prövar den som frågar. Den håller också personens lås först, för dörren tar inget, och annars kan ett ja sparas efter svaret.
 - **En kopia av beviset känns inte igen.** Samma papper en gång till har ett eget id och är en vanlig bild för dörren. Då skyddar bara att en människa väljer vyerna.
 - **Ingen kod använder dörren än.** Den som ger den till köpen öppnar det fjärde låset, se *Öppna spärren* i [kön](../../grund/jobb/LAS-MIG.md).
-- **Ett ja till ett utkast räknas aldrig.** Börjar `textversion` med `utkast-` sparas raden, men den ger inget bevis och kortet säger `samtycke-saknas`. Regeln står i `LAMNADE` i `lagring.ts`.
+- **Ett ja till ett utkast räknas aldrig.** Börjar `textversion` med `utkast-` sparas raden, men den ger inget bevis. Kortet säger `samtycke-saknas` för det första ja:et och `raknas-inte` för det andra. Regeln står i `LAMNADE` i `lagring.ts`.
 - **Texten är ett utkast tills ägaren har godkänt den.** Vid godkännandet får `SAMTYCKESTEXT` en version utan `utkast-`. Efter det ändras texten aldrig under samma version, för raden i databasen bär bara versionen. En ny text får en ny version, och den gamla texten ligger kvar i filen så länge någon har sagt ja till den.
 - **Texten lovar aldrig mer än raderingen gör.** Den lovar att varje spel där personen syns eller har synts får ett nytt namn och en ny adress, också hos andra bolag. `prov/spel.test.ts` prövar löftet mot en riktig radering. Ändras raderingen: ändra texten också, med en ny version.
 - **Adressen i texten ska finnas som brevlåda innan texten godkänns**, och någon ska läsa den. Den är en roll hos Scout, aldrig någons egen adress. `KONTAKTADRESS` är nu en platshållare på en reserverad domän, och `prov/listan.test.ts` fäller en godkänd text som har den kvar.
@@ -63,6 +70,8 @@ Ingen av dem prövar kontot. Det gör rutten, som också skriver journalen. De l
 - **Upp till en timme på nätet** är livslängden på de publika filerna i `grund/filer/publikt.ts`. Blir den längre: ändra texten först.
 - `textversion` och `satt` är koder som koden själv har. Skicka aldrig något som någon har skrivit: bara formen prövas.
 - Bara `leverantor` går att ta tillbaka för sig. Att ta tillbaka det första är en radering.
+- **`draTillbaka` tar tillbaka alla lämnade ja till `leverantor`,** också ett utan bevis och ett till ett utkast, och svarar med det senast lämnade. Trycker två samtidigt får den ena id:t och den andra `null`. Skriv `person.withdrawn` bara för ett id.
+- **Ett tillbakadraget ja raderar inget hos leverantören.** `lasKvarHosLeverantor` säger hur många köp som är kvar där. Den räknar som raderingen gör (`kop` i `korRadering`), och `prov/andra-jaet.test.ts` håller ihop dem.
 - **Beviset gäller en person, ett ändamål och en transaktion.** Be om det i samma transaktion som `koa`, och igen i den som sparar resultatet. `kravPerson` ger aldrig ett bevis för att radera.
 - **Ett köp hos en leverantör kräver två bevis i samma transaktion:** `bygga` till `bestall` och `leverantor` till `godkannKop`. Dealerworkern tar `leverantor` igen precis före anropet, så ett ja som återkallas medan jobbet står i kön stoppar köpet.
 - `dealerbevis` håller dealern till transaktionens slut, också när svaret är `null`. Får dealern sin person medan låset väntar blir det `annan_person` med fältet `dealerId`. Gör då om hela transaktionen.

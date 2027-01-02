@@ -17,8 +17,7 @@ const ram = readdirSync(join(WEBBEN, 'app'))
 const egna = ['app/visning', 'texter/visning']
   .flatMap((mapp) => readdirSync(join(WEBBEN, mapp), { recursive: true, encoding: 'utf8' }).map((fil) => `${mapp}/${fil.replaceAll('\\', '/')}`))
   .filter((fil) => /\.tsx?$/.test(fil) && !fil.includes('/prov/'))
-  // Bordsbilden är en öppen del som entrén delar.
-  .concat(ram, 'delar/bordsbild.tsx');
+  .concat(ram);
 
 const IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.[^'"]+)['"]/g;
 /** Sidans skydd läser kärnan åt alla sidor. Därför följs det inte, men visningen får bara oppenSida därifrån. */
@@ -48,7 +47,10 @@ const filer = medImporter(egna);
 
 // Visningen är öppen för alla: den får varken läsa kärnan, anropa nätet eller spara något.
 const FORBJUDET =
-  /@scout\/(?!visning-utseende\b)[\w-]+|\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|cookies?|caches)\b|\bnode:|\bprocess\.env\b|<form[^>]*\baction=/g;
+  /@scout\/(?!visning-(?:utseende|uppslag|salong)\b)[\w-]+|\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|cookies?|caches)\b|\bnode:|\bprocess\.env\b|<form[^>]*\baction=/g;
+/** Rummet bakom sidorna ligger i två paket. De följs inte som webbens filer, så allt i dem prövas. Därifrån når man bara bordens mått. */
+const RUMMET = ['visning/uppslag', 'visning/salong'];
+const BORDEN = /@scout\/innehall-bord\b/g;
 // Vägar till en annan fil som medImporter inte ser. De får inte finnas, för då följs filen inte.
 const OSEDD = /\bimport\s*\((?!\s*['"])|\brequire\s*\(|\bnew\s+URL\s*\([^)]*import\.meta/g;
 
@@ -88,6 +90,15 @@ test('visningen läser inte kärnan, anropar inte nätet och sparar inget', () =
     "/*\nimport type { gammal\n*/\nimport { b } from '@scout/grund-konton';",
   ]) {
     assert.notEqual(utanTyper(rad).match(FORBJUDET), null, rad);
+  }
+});
+
+test('rummet bakom sidorna läser inte heller kärnan, anropar inte nätet och sparar inget', () => {
+  for (const mapp of RUMMET) {
+    const filerna = readdirSync(join(WEBBEN, '../..', mapp), { recursive: true, encoding: 'utf8' })
+      .filter((fil) => /\.tsx?$/.test(fil) && !/(?:^|[/\\])(?:prov|node_modules)[/\\]/.test(fil));
+    assert.ok(filerna.includes('index.ts') && filerna.length > 5, `hittar inte filerna i ${mapp}`);
+    for (const fil of filerna) assert.deepEqual(las(`../../${mapp}/${fil}`).replaceAll(BORDEN, '').match(FORBJUDET) ?? [], [], `${mapp}/${fil}`);
   }
 });
 
