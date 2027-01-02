@@ -8,7 +8,7 @@
 // adress eller något om en betalning. Ett fält som inte står här nekas, så ingenting sådant kan följa med av misstag.
 //
 // Överst står frågan och svaret på vägen /fraga, den enda som servern har än. Den frågan bär varken namn eller saldo:
-// spelaren är en plats. Bordsbilden, samtalet, avslaget och glömskan står nederst.
+// spelaren är en plats. Bordsbilden, samtalet, tystnaden, avslaget och glömskan står nederst.
 
 /** Samma ord som i spel/blackjack/kontrakt/onskan.ts, som äger dem. Provet i prov/kontrakt.test.ts faller när de skiljer sig. */
 export const STAMNINGAR = ['lugn', 'glad', 'lekfull', 'allvarlig'] as const;
@@ -389,27 +389,62 @@ export const provaBordsbild = provare((varde): Bordsbild => {
 
 // Samtalet -------------------------------------------------------------------------------------------------------
 
+/** Längsta talfönster, i ms. Ett senare svar handlar om något som bordet redan har lämnat. */
+export const LANGSTA_TALFONSTER_MS = 30_000;
+/**
+ * Så länge sparar Sprites svaret under frågans id, i ms från det att frågan kom fram, också över en omstart. Det är långt över
+ * fönstret och resan, så att en fråga som har fastnat på vägen inte köps en gång till. Sedan raderas svaret. En glömska raderar
+ * det genast. Bara id:t står då kvar, för det säger inget om spelaren, och frågan får tystnaden fel.
+ */
+export const SVARET_SPARAS_MS = 600_000;
+
 /** Det en spelare skriver till dealern. En spelare som inte sitter vid bordet i bilden får inget svar. */
 export type Samtalsfraga = Bordet & {
+  /**
+   * Frågans id: ett nytt uuid för varje fråga, gjort av spelservern och aldrig av webbläsaren. Bryts anropet får spelservern
+   * skicka precis samma fråga igen med samma id, så länge talfönstret är öppet. Sprites ger då samma svar, också när det första
+   * svaret fortfarande skrivs, och köper eller antecknar ingenting en gång till. Kommer id:t med en annan fråga blir det
+   * tystnaden fel, aldrig det första svaret: det kan vara en annan spelares.
+   */
+  readonly id: string;
   /** Referensen i bordsbilden. */
   readonly spelare: string;
-  /** Versionen av bilden som var på skärmen när spelaren skrev. */
+  /** Versionen av bilden som var på skärmen när spelaren skrev. Språket står i den bilden, i sprak, och inte här. */
   readonly version: number;
+  /** Den utlagda versionen av spelet som bordet körde då, samma tal som spelversion i grund/spelbord. */
+  readonly spelversion: number;
+  /**
+   * Talfönstret: så många ms efter frågan får svaret senast börja sägas. Det är en tid från frågan och inte ett klockslag, för
+   * då behöver de två klockorna inte gå lika. Spelservern räknar från det att den ställde frågan första gången, och Sprites från
+   * det att den kom fram. Sprites ser därför fönstret stänga lite senare, och spelserverns räkning avgör, se svaretGaller. När
+   * fönstret har stängt slutar Sprites arbeta med frågan.
+   */
+  readonly talaInomMs: number;
   /** Spelarens egna ord. De kan vara personliga, så de loggas aldrig. */
   readonly text: string;
 };
 
 /**
  * Dealerns svar. Det går bara till den som frågade, och säger aldrig något om en annan spelares saldo eller historik. Är
- * dealern tyst kommer i stället 204 utan kropp, som på /fraga. Modellens namn, tider och förbrukning hör till tjänstens logg
- * och nekas här.
+ * dealern tyst kommer i stället Tystnad. Modellens namn, tider och förbrukning hör till tjänstens logg och nekas här.
+ *
+ * Svaret levereras i delar. Texten är den första och skickas så fort den finns, utan att vänta på resten. Sedan kommer ljudet och
+ * sist munnen, och de hör till texten genom svarets id. Varje senare del får utebli. Kommer den när svaret inte längre gäller
+ * hoppas den över, och det som redan har kommit står kvar. Ljudets och munnens former finns inte än: de hör till stegen röst och mun.
  */
 export type Samtalssvar = {
-  /** Svarets eget id, ett nytt uuid för varje svar. Det säger inget om spelaren. */
+  /** Svarets eget id: ett nytt uuid som Sprites gör för varje fråga den svarar på. Samma fråga igen ger samma id. Det säger inget om spelaren. */
   readonly id: string;
+  /** Id:t på frågan som svaret hör till. Spelservern kastar ett svar på en annan fråga, så att ingen får en annan spelares svar. */
+  readonly fraga: string;
   readonly text: string;
   /** En önskan, aldrig ett krav. */
   readonly stamning: Stamning;
+  /**
+   * Så många ms efter frågan gäller svaret, räknat som talaInomMs. Sprites sätter det kortare än fönstret när orden handlar om
+   * något som snart är över. Det gäller varje del av svaret, och det kan aldrig göra fönstret längre.
+   */
+  readonly gallerMs: number;
   /**
    * Bilden och rundan som svaret bygger på. Spelservern visar inte svaret om rundan är en annan eller om spelaren har gått.
    * En nyare bild i samma runda gör det inte ogiltigt, för då hann inget svar fram vid ett livligt bord.
@@ -419,20 +454,59 @@ export type Samtalssvar = {
 };
 
 export const provaSamtalsfraga = provare((varde): Samtalsfraga => {
-  const fraga = falten(varde, ['bolag', 'bord', 'dealer', 'spelare', 'version', 'text']);
+  const fraga = falten(varde, ['id', 'bolag', 'bord', 'dealer', 'spelare', 'version', 'spelversion', 'talaInomMs', 'text']);
   return {
-    ...bordet(fraga), spelare: referens(fraga.spelare, 'spelare'), version: heltal(fraga.version, 'version'),
+    id: ettId(fraga.id, 'id'), ...bordet(fraga), spelare: referens(fraga.spelare, 'spelare'), version: heltal(fraga.version, 'version'),
+    spelversion: heltal(fraga.spelversion, 'spelversion', 1), talaInomMs: heltal(fraga.talaInomMs, 'talaInomMs', 1, LANGSTA_TALFONSTER_MS),
     text: rad(fraga.text, 'text', LANGSTA_FRAGA),
   };
 });
 
 export const provaSamtalssvar = provare((varde): Samtalssvar => {
-  const { id, text, stamning, version, runda } = falten(varde, ['id', 'text', 'stamning', 'version', 'runda']);
+  const { id, fraga, text, stamning, gallerMs, version, runda } = falten(varde, ['id', 'fraga', 'text', 'stamning', 'gallerMs', 'version', 'runda']);
   return {
-    id: ettId(id, 'id'), text: rad(text, 'text', LANGSTA_SVAR), stamning: ettAv(stamning, STAMNINGAR, 'stamning'),
-    version: heltal(version, 'version'), runda: runda === null ? null : ettId(runda, 'runda'),
+    id: ettId(id, 'id'), fraga: ettId(fraga, 'fraga'), text: rad(text, 'text', LANGSTA_SVAR), stamning: ettAv(stamning, STAMNINGAR, 'stamning'),
+    gallerMs: heltal(gallerMs, 'gallerMs', 1, LANGSTA_TALFONSTER_MS), version: heltal(version, 'version'), runda: runda === null ? null : ettId(runda, 'runda'),
   };
 });
+
+/**
+ * Sant när svaret får nå spelaren. Spelservern prövar det för texten och igen för varje senare del, och kastar det som inte gäller:
+ * svaret hör till en annan fråga, bordet kör en annan utlagd version, eller tiden är ute. msSedanFragan är tiden sedan frågan
+ * ställdes första gången, på en klocka hos spelservern som aldrig ställs om. Rundan och platsen prövar spelservern därtill.
+ */
+export const svaretGaller = (fraga: Samtalsfraga, svar: Samtalssvar, nu: { readonly spelversion: number; readonly msSedanFragan: number }): boolean =>
+  svar.fraga === fraga.id && nu.spelversion === fraga.spelversion && nu.msSedanFragan <= Math.min(fraga.talaInomMs, svar.gallerMs);
+
+// Tystnaden ------------------------------------------------------------------------------------------------------
+
+/**
+ * Varför dealern inte svarar på en fråga som Sprites har tagit emot, och vad spelservern gör då:
+ * samma_fraga: försök igen med samma id medan fönstret är öppet. Inget är köpt eller antecknat, och Sprites sparar inte tystnaden.
+ * nasta_fraga: ställ aldrig den frågan igen, för den kan vara betald. Samma id ger samma tystnad. Nästa fråga ställs som vanligt.
+ * ingen_fraga: fråga inte mer. Hur länge avgör spelservern.
+ *
+ * Orsaken säger aldrig vem eller vad som låg bakom: inte en annan spelare, vilket tak, vilken leverantör eller vilken regel. Det
+ * står i tjänstens logg. Den stannar hos spelservern, och för spelaren är dealern bara tyst.
+ */
+export const TYSTNAD = {
+  /** Sprites hinner inte just nu, eller så har spelaren redan en fråga på väg. */
+  inte_nu: 'samma_fraga',
+  /** Svaret blev inte klart i talfönstret. */
+  for_sent: 'nasta_fraga',
+  /** Frågan eller svaret har ett innehåll som dealern inte tar upp. */
+  sparrat: 'nasta_fraga',
+  /** Något gick sönder, eller så är id:t redan använt: av en annan fråga, eller före en glömska. */
+  fel: 'nasta_fraga',
+  /** Ett tak är nått. */
+  taket: 'ingen_fraga',
+  /** Dealerns svar är avstängda. */
+  avstangt: 'ingen_fraga',
+} as const satisfies Readonly<Record<string, 'samma_fraga' | 'nasta_fraga' | 'ingen_fraga'>>;
+export type Tystnadsorsak = keyof typeof TYSTNAD;
+export type Tystnad = { readonly tyst: Tystnadsorsak };
+
+export const provaTystnad = provare((varde): Tystnad => ({ tyst: ettAv(falten(varde, ['tyst']).tyst, Object.keys(TYSTNAD) as Tystnadsorsak[], 'tyst') }));
 
 // Avslaget och klockan -------------------------------------------------------------------------------------------
 
@@ -442,6 +516,7 @@ export const provaSamtalssvar = provare((varde): Samtalssvar => {
  * Sprites inte har fått.
  * okant_bord: Sprites har ingen bild av bordet hos det bolaget och med den dealern.
  * klockan_skiljer: se klockanSkiljer.
+ * Inget är köpt. Samma fråga får komma igen med samma id när rätt bild är framme, så länge talfönstret är öppet.
  */
 export const AVSLAGSORSAKER = ['gammal_version', 'okant_bord', 'klockan_skiljer'] as const;
 export type Avslagsorsak = (typeof AVSLAGSORSAKER)[number];
@@ -462,7 +537,8 @@ export const klockanSkiljer = (skickad: number, nu: number): boolean => skickad 
 /**
  * Det mesta som Sprites får minnas om en spelare hos en dealer i ett bolag. Varje minne har nyckeln bolag, dealer och spelarens
  * referens, aldrig namnet, så att ett bolags bord aldrig får veta något från ett annats. Det raderas hogstDagar efter spelarens
- * senaste besök hos dealern i bolaget. Saldot är inte med: det gäller bara i bilden och sparas aldrig.
+ * senaste besök hos dealern i bolaget. Saldot är inte med: det gäller bara i bilden och sparas aldrig. Utanför minnet ligger bara
+ * svaret under frågans id, se SVARET_SPARAS_MS.
  */
 export const MINNET = {
   nyckel: ['bolag', 'dealer', 'spelare'],

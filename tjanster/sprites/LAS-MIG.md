@@ -99,14 +99,41 @@ Ett fält som inte står här ger 400. Så kan varken sko, dolt kort, saldo, nam
 | Form | Från | Bär | Svaret |
 |---|---|---|---|
 | `Bordsbild` | Spelservern | Bordet så som det syns, se nedan. Högst 32 768 byte | `Klart` eller `Avslag` |
-| `Samtalsfraga` | Spelservern | Bolag, bord, dealer, spelarens referens, bildens version och en rad text med högst 500 tecken. Högst 4 096 byte | `Samtalssvar`, `Avslag`, eller 204 när dealern är tyst |
-| `Samtalssvar` | Sprites | Svarets id, en rad text med högst 300 tecken, en stämning, och versionen och rundan som svaret bygger på | |
+| `Samtalsfraga` | Spelservern | Frågans id, bolag, bord, dealer, spelarens referens, bildens version, den utlagda versionen, talfönstret och en rad text med högst 500 tecken. Högst 4 096 byte | `Samtalssvar`, `Tystnad` eller `Avslag` |
+| `Samtalssvar` | Sprites | Svarets id, frågans id, en rad text med högst 300 tecken, en stämning, giltigheten, och versionen och rundan som svaret bygger på | |
+| `Tystnad` | Sprites | En orsak till att dealern inte svarar, se nedan | |
 | `GlomHosDealer` | Spelservern | Bolag, dealer och spelarens referens: raderar allt om spelaren hos den dealern i det bolaget | `Klart` |
 | `GlomSpelaren` | Spelservern | Spelarens referens: raderar spelaren helt, när ett konto tas bort | `Klart` |
 | `Avslag` | Sprites | En orsak: `gammal_version`, `okant_bord` eller `klockan_skiljer` | |
 | `Klart` | Sprites | Bara att det är gjort | |
 
 Den som skickar prövar formen, och den som tar emot prövar den igen. `lasJson` mäter storleken före formen. Ett okänt fält nekas på varje nivå, med en mening som säger var: `Okänt fält: platser[0].doltKort.` Meningen bär aldrig ett värde.
+
+### Frågan, svaret och tystnaden
+
+| Fält | Vem gör det | Regel |
+|---|---|---|
+| `id` på frågan | Spelservern, aldrig webbläsaren | Ett nytt uuid per fråga. Bryts anropet skickas precis samma fråga igen med samma id, medan talfönstret är öppet |
+| `fraga` på svaret | Sprites | Frågans id. Spelservern kastar ett svar på en annan fråga |
+| `id` på svaret | Sprites | Ett nytt uuid per besvarad fråga. Ljudet och munnen hör till texten genom det |
+| `spelversion` | Spelservern | Den utlagda versionen som bordet kör. Har den bytts kastas svaret. Språket står i bordsbilden |
+| `talaInomMs` | Spelservern | Talfönstret: så många ms efter frågan får svaret senast börja sägas, högst 30 000 |
+| `gallerMs` | Sprites | Så många ms efter frågan gäller svaret. Den kortaste av de två tiderna gäller |
+
+- **Samma fråga köps en gång.** Samma id ger samma svar, också medan det första skrivs och efter en omstart, och aldrig ett nytt köp eller en ny anteckning. Sprites sparar svaret i 10 minuter under frågans id. En glömska raderar det genast.
+- **Tiderna räknas från frågan**, på var sin klocka. Därför behöver klockorna inte gå lika. Spelserverns räkning avgör: `svaretGaller` säger om svaret, eller en senare del av det, får nå spelaren.
+- **Svaret kommer i delar:** texten direkt, sedan ljudet, sist munnen. Varje senare del får utebli, och en som kommer för sent hoppas över. Det som redan har kommit står kvar. Ingen del väntar på nästa, och rundan väntar aldrig.
+
+| Orsak till tystnad | Betyder | Spelservern |
+|---|---|---|
+| `inte_nu` | Sprites hinner inte just nu, eller så har spelaren redan en fråga på väg. Inget är köpt | Försöker igen med samma id, medan fönstret är öppet |
+| `for_sent` | Svaret blev inte klart i fönstret | Ställer aldrig den frågan igen |
+| `sparrat` | Frågan eller svaret har ett innehåll som dealern inte tar upp | Ställer aldrig den frågan igen |
+| `fel` | Något gick sönder, eller så är id:t redan använt | Ställer aldrig den frågan igen |
+| `taket` | Ett tak är nått | Frågar inte mer på en stund |
+| `avstangt` | Dealerns svar är avstängda | Frågar inte mer på en stund |
+
+Vad spelservern gör står i konstanten `TYSTNAD`. Orsaken säger aldrig vem eller vad som låg bakom. Den stannar hos spelservern, och för spelaren är dealern bara tyst.
 
 ### Vad dörren visar
 
@@ -165,3 +192,17 @@ Lägg en fil som `klipp/provdealer/glad.mp4` på disken, så får svaret fältet
 | Proven i `prov/` | Minnet på disken |
 | | Spelserverns sida: bordsbilden, anropen, deras tidsgräns och vägen vidare till spelaren |
 | | Maskinen hos Fly, och delhämtning (`Range`) och rätt huvuden för film i webbläsaren |
+
+### Kvar per steg
+
+Det här hör inte till samtalets kontrakt i dag. Varje rad tas i sitt steg.
+
+| Steg | Kvar |
+|---|---|
+| Tjänsten | Vägarna för samtalet och glömskan. Svaret sparat under frågans id, med prov för samma id två gånger, efter en omstart, med en annan fråga och efter en glömska. Arbetet avbryts när talfönstret stänger eller spelservern stänger anslutningen |
+| Spelserverns bordsbild | Referensen, det maskerade namnet och historiken. Glömskan skickas när ett konto tas bort |
+| Chatten | Talfönstrets längd, och hur länge spelservern slutar fråga efter `taket` och `avstangt`. En öppen fråga per spelare och en minsta tid mellan frågor. En knapp vid bordet som glömmer spelaren. Rutan säger vem som ser frågan och svaret |
+| Drift | Kostnadstakets belopp per dygn, och brytaren som ger `avstangt` |
+| AI-modell | Kostnadstaket i koden, före det första betalda anropet |
+| Röst | Ljudets form med längden i ms. Ljudet görs som PCM för munnen och MP3 för webbläsaren. Filerna är öppna för den som har adressen, så ett personligt svar får ett slumpat filnamn och raderas snart |
+| Mun | Munnens form med bildtakten, och om filmen redan har ljudet i sig. Samma regel för filnamnet. Ett påbörjat jobb hos leverantören avbryts när svaret inte längre gäller |

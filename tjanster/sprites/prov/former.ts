@@ -45,8 +45,9 @@ export const BILDER: Readonly<Record<Fas, Bordsbild>> = {
   avgjord: { ...BILD, ...ingenTur, fas: 'avgjord', dealerkort: ['A♣', '8♠'], platser: [DELAD] },
 };
 
-export const SAMTAL: Samtalsfraga = { ...BORDET, spelare: SPELARE, version: 7, text: 'Hur går det för dig?' };
-export const SVARET: Samtalssvar = { id: uuid('6'), text: 'Jag visar ett ess.', stamning: 'lekfull', version: 7, runda: RUNDA };
+export const SAMTAL: Samtalsfraga = { id: uuid('8'), ...BORDET, spelare: SPELARE, version: 7, spelversion: 3, talaInomMs: 12_000, text: 'Hur går det för dig?' };
+/** Svaret på SAMTAL. Det gäller kortare än talfönstret. */
+export const SVARET: Samtalssvar = { id: uuid('6'), fraga: SAMTAL.id, text: 'Jag visar ett ess.', stamning: 'lekfull', gallerMs: 9000, version: 7, runda: RUNDA };
 
 /**
  * Fält som aldrig får följa med, på någon nivå i någon form: det dolda, vem kontot är, betalningar, mätdata och sådant som
