@@ -4,7 +4,6 @@ import { test, type TestContext } from 'node:test';
 import { PubliceringsFel } from '@scout/grund-publicering';
 import { lasEgenlobby, lasLobbylage, lasScoutlobby, type Lobbykalla, spellank } from '../app/lobby/katalog.ts';
 import { egenvag, lobbyvag } from '../app/lobby/lobbyval.ts';
-import { LAGRINGSTID_MS } from '../bolagslager.ts';
 import { pool } from '../miljo.ts';
 import { SIDOR } from '../sidor.ts';
 import { entre } from '../texter/spelare/entre.ts';
@@ -147,20 +146,25 @@ async function egenDatabas(t: TestContext) {
   return { fragor, lage };
 }
 
-test('ett öppet bolags lobby är en fråga varje gång, och en okänd adress frågar inte igen förrän tiden har gått', async (t) => {
+test('bolagets lobby frågar databasen en gång per besök, och ett bolag som skapas efter ett besök eller stängs och öppnas syns vid nästa', async (t) => {
+  // Klockan står still: inget svar får minnas, hur kort tid det än gäller. Webbens processer delar inget minne.
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const { fragor, lage } = await egenDatabas(t);
   const egen = async (slug: string) => (await lasEgenlobby(slug, sokI(`/${slug}`))).lage;
-  for (let nr = 0; nr < 2; nr++) assert.deepEqual([await egen('alpha'), await egen('okand')], ['klar', 'saknas']);
-  assert.deepEqual(fragor, ['alpha', 'okand', 'alpha']);
+  for (let nr = 0; nr < 2; nr++) assert.deepEqual([await egen('alpha'), await egen('ny')], ['klar', 'saknas']);
+  // En fråga per besök, med eller utan ett öppet bolag. Fel form frågar aldrig.
+  assert.equal(await egen('Alpha'), 'saknas');
+  assert.deepEqual(fragor, ['alpha', 'ny', 'alpha', 'ny']);
 
-  // Öppnas bolaget syns det i Scouts lobby och i hälsan direkt, och på den egna adressen när tiden har gått.
-  lage.oppna = new Set(['okand']);
-  const scout = await lasScoutlobby(sokI('/lobby?bolag=okand'));
-  assert.ok(scout.lage === 'klar' && scout.val?.bolag.slug === 'okand');
-  assert.deepEqual([await egen('okand'), await egen('alpha')], ['saknas', 'saknas']);
-  t.mock.timers.tick(LAGRINGSTID_MS);
-  assert.equal(await egen('okand'), 'klar');
+  // Chefen skapar bolaget efter besöken, och stänger det andra.
+  lage.oppna = new Set(['ny']);
+  assert.deepEqual([await egen('ny'), await egen('alpha')], ['klar', 'saknas']);
+  // Och öppnar det igen, strax efter ett besök som fick nej.
+  lage.oppna.add('alpha');
+  assert.deepEqual([await egen('alpha'), await egen('ny')], ['klar', 'klar']);
+  const scout = await lasScoutlobby(sokI('/lobby?bolag=alpha'));
+  assert.ok(scout.lage === 'klar' && scout.val?.bolag.slug === 'alpha');
+  assert.deepEqual(fragor.slice(4), ['ny', 'alpha', 'alpha', 'ny', 'listan', 'alpha']);
 });
 
 test('svarar inte databasen är bolagets lobby fel, aldrig saknas, och loggen säger lagring som för Scouts lobby', async (t) => {

@@ -11,7 +11,6 @@ import {
   PubliceringsFel,
 } from '@scout/grund-publicering';
 import { speladress } from '@scout/grund-publicering/adress';
-import { bolagslagret } from '../../bolagslager.ts';
 import { pool, saknadeMedLogg } from '../../miljo.ts';
 import { valj } from './lobbyval.ts';
 
@@ -53,8 +52,10 @@ export async function lasScoutlobby(sok: URLSearchParams, kalla: Lobbykalla | nu
 /**
  * Ett enda bolags lobby. Bolaget tas ur adressen, och fel form frågar aldrig databasen. Kastar aldrig.
  * Utan inställningen kan inget bolag ha en lobby. Då finns sidan inte, så att en felskriven adress inte ser riktig ut.
+ * En adress i rätt form är en fråga varje gång, med eller utan ett öppet bolag. Inget minns svaret: webben går i flera processer,
+ * och ett bolag som skapas, öppnas eller stängs ska synas vid nästa besök i var och en.
  */
-export async function lasEgenlobby(slug: string, sok: URLSearchParams, kalla: Lobbykalla | null = utanOmlasning(webbens())): Promise<Egenlobby> {
+export async function lasEgenlobby(slug: string, sok: URLSearchParams, kalla: Lobbykalla | null = webbens()): Promise<Egenlobby> {
   if (kalla === null || !arBolagsslug(slug)) return { lage: 'saknas' };
   try {
     const lobby = await lasBolaget(kalla, slug);
@@ -92,14 +93,6 @@ function webbens(): Lobbykalla | null {
     bolagslista: async () => lasBolagslista(await pool()),
     bolagslobby: async (slug) => lasBolagslobby(await pool(), slug),
   };
-}
-
-/**
- * En adress som nyss saknade ett öppet bolag läses inte igen, se bolagslager.ts. Ett öppet bolag läses varje gång, i en enda fråga.
- * Bara på bolagets egen adress: i Scouts lobby och i hälsan kommer bolaget ur listan, som är läst i samma förfrågan.
- */
-function utanOmlasning(kalla: Lobbykalla | null): Lobbykalla | null {
-  return kalla && { ...kalla, bolagslobby: (slug) => bolagslagret.las(slug, () => saknasSomNull(kalla.bolagslobby(slug))) };
 }
 
 async function saknasSomNull(lasning: Promise<unknown>): Promise<unknown> {

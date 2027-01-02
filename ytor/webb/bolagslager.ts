@@ -1,13 +1,15 @@
-// Mellanlagringen av bolagens adresser: vilket öppet bolag som finns på en adress, eller att inget gör det. Bara den översättningen.
-// Spelen, kontot och rätten läses ur databasen vid varje förfrågan. Nexts egen räcker inte: unstable_cache lämnar ut en för gammal
-// uppgift en gång till medan den hämtar en ny, och 'use cache' kräver ett läge där varje sida börjar med 200, också en som inte finns.
+// Mellanlagringen av bolagens adresser, till Skapa konto: vilket öppet bolag som finns på en adress. Bara den översättningen, och
+// aldrig ett nej. Webben går i flera processer som inte delar minne, och ingen av dem får veta när ett bolag skapas eller öppnas. Ett
+// sparat nej hade gömt bolaget tills tiden gått, i en process och inte i nästa. Bolagets lobby läser därför alltid databasen, och
+// rutten som skapar kontot likaså. Nexts egen räcker inte: unstable_cache lämnar ut en för gammal uppgift en gång till medan den
+// hämtar en ny, och 'use cache' kräver ett läge där varje sida börjar med 200, också en som inte finns.
 import { type Bolag, hittaBolag } from '@scout/grund-bolag';
 import { arBolagsslug } from '@scout/grund-bolag/slug';
 import { pool } from './miljo.ts';
 
 /** Så länge kan ett bolag som har stängts, bytt namn eller tagits bort ligga kvar, räknat från att frågan ställdes. */
 export const LAGRINGSTID_MS = 10_000;
-/** Vem som helst kan hitta på adresser. Är lagret fullt går den äldsta. */
+/** Är lagret fullt går den äldsta adressen. */
 export const MAX_ADRESSER = 1_000;
 
 export type Oppetbolag = Pick<Bolag, 'id' | 'slug' | 'namn' | 'hus'>;
@@ -20,13 +22,11 @@ export function oppet(bolag: Bolag | null): Oppetbolag | null {
 }
 
 export type Bolagslager = {
-  /** Det öppna bolaget på adressen. Ett bolag som finns men inte är öppet sparas inte: då syns det direkt när det öppnas. */
-  hitta(slug: string): Promise<Oppetbolag | null>;
   /**
-   * Till den som läser mer än bolaget, som lobbyn. fraga svarar null när inget öppet bolag har adressen, och bara det sparas. Så
-   * länge ställs frågan inte igen. Den skiljer inte ett stängt bolag från ett som saknas.
+   * Det öppna bolaget på adressen. Bara ett öppet bolag sparas. En adress utan öppet bolag frågar databasen varje gång, så ett
+   * bolag som skapas eller öppnas syns vid nästa fråga, i varje process.
    */
-  las<T>(slug: string, fraga: () => Promise<T | null>): Promise<T | null>;
+  hitta(slug: string): Promise<Oppetbolag | null>;
 };
 
 /**
@@ -37,15 +37,15 @@ export function skapaBolagslager(
   hitta: (slug: string) => Promise<Bolag | null>,
   klocka: () => number = () => Date.now(),
 ): Bolagslager {
-  const sparade = new Map<string, { bolag: Oppetbolag | null; fran: number }>();
-  /** Det sparade svaret, om det gäller än. En klocka som har ställts tillbaka får inte förlänga tiden. */
-  const sparat = (slug: string, nu: number): { bolag: Oppetbolag | null } | undefined => {
+  const sparade = new Map<string, { bolag: Oppetbolag; fran: number }>();
+  /** Det sparade bolaget, om det gäller än. En klocka som har ställts tillbaka får inte förlänga tiden. */
+  const sparat = (slug: string, nu: number): Oppetbolag | undefined => {
     const ett = sparade.get(slug);
-    if (ett && nu >= ett.fran && nu - ett.fran < LAGRINGSTID_MS) return ett;
+    if (ett && nu >= ett.fran && nu - ett.fran < LAGRINGSTID_MS) return ett.bolag;
     sparade.delete(slug);
     return undefined;
   };
-  const spara = (slug: string, bolag: Oppetbolag | null, fran: number): void => {
+  const spara = (slug: string, bolag: Oppetbolag, fran: number): void => {
     // Bort först, så att adressen hamnar sist i ordningen.
     sparade.delete(slug);
     const [aldst] = sparade.keys();
@@ -57,23 +57,15 @@ export function skapaBolagslager(
       if (!arBolagsslug(slug)) return null;
       const fran = klocka();
       const redan = sparat(slug, fran);
-      if (redan) return redan.bolag;
+      if (redan) return redan;
       const hittat = await hitta(slug);
       if (hittat && hittat.slug !== slug) throw new Error('Svaret gäller ett annat bolag');
       const bolag = oppet(hittat);
-      if (bolag || !hittat) spara(slug, bolag, fran);
+      if (bolag) spara(slug, bolag, fran);
       return bolag;
-    },
-    async las(slug, fraga) {
-      if (!arBolagsslug(slug)) return null;
-      const fran = klocka();
-      if (sparat(slug, fran)?.bolag === null) return null;
-      const svar = await fraga();
-      if (svar === null) spara(slug, null, fran);
-      return svar;
     },
   };
 }
 
-/** Webbens eget lager, ett per process. En ändring i en annan process syns när tiden har gått. */
+/** Webbens eget lager, ett per process. Att ett bolag har stängts eller bytt namn syns där när tiden har gått. */
 export const bolagslagret = skapaBolagslager(async (slug) => hittaBolag(await pool(), { slug }));
