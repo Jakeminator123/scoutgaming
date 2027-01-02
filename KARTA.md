@@ -189,7 +189,7 @@ Det som inte finns än:
 
 ## 3. Sprites 2: dealerns personlighet
 
-**Allt i det här avsnittet är planerat och inte byggt.** Mappen `tjanster/sprites` byggs i en egen gren och finns inte på `main`. I dag finns ingen chatt vid bordet och inget tal.
+**Nästan allt i det här avsnittet är planerat och inte byggt.** Det som finns är grundstrukturen i mappen `tjanster/sprites`: formen på frågan och svaret, en liten server som svarar med fasta svar, och tomma platser för chatt, tal, mun, klipp och minne. Inget annat använder den än. I dag finns ingen chatt vid bordet och inget tal.
 
 Sprites 2 är en maskin hos Fly.io med egen disk. Den ska bli dealerns personlighet. Den ersätter tjänsten OpenClaw från det gamla repot, som var ett lager ovanpå automatiken: den skrev chattsvar och önskade tysta vilo- och reaktionsklipp, men valde aldrig givklipp och rörde aldrig utfall eller saldo.
 
@@ -354,7 +354,7 @@ Ett repo är en samling kod med sin historia. Det här repot har en mapp för va
 | `tjanster/spelserver` | Tar emot tryck, kör bordens klocka och är den enda som ändrar ett saldo | Hos Render, rullas ut för hand |
 | `tjanster/realtidskanal` | Bordets öppna lina mellan webbläsaren och spelservern | Hos Vercel, tillsammans med webben |
 | `tjanster/dealerworker` | Studions tunga jobb, och raderingen av en persons filer | Hos Render, rullas ut för hand |
-| `tjanster/sprites` | *Planerat:* allt på Sprites 2, se avsnitt 3 | *Planerat:* hos Fly.io |
+| `tjanster/sprites` | Grundstrukturen för Sprites 2. Resten är planerat, se avsnitt 3 | *Planerat:* hos Fly.io |
 | `spel/blackjack` | Reglerna, orden som server och klient delar, bordet på servern och bordets klient | I spelservern och i webbläsaren |
 | `innehall/` | Personer, dockor, rigg, rörelser, rörelsescheman, filmklipp, bord, bakgrunder och scener | I studion och i dealerworkern |
 | `visning/` | Klippväljaren, 3D-bilden och utseendet | I webbläsaren |
