@@ -25,13 +25,16 @@ detectors = {"mediapipeVersion": mp.__version__, "poseSHA256": sha256(models/"po
              "handSHA256": sha256(models/"hand_landmarker.task")}
 
 
-def rotated_hand(detector, image, wrist, direction):
+def rotated_hand(detector, image, wrist, direction, *, wide=False):
     h,w=image.shape[:2]
-    center=wrist+direction*29.
+    center=wrist+direction*(39. if wide else 29.)
     theta=np.rad2deg(np.arctan2(direction[1],direction[0]))+90.
-    for angle,span,flip in [(theta,156,False),(theta,210,False),(theta,156,True),
-                            (theta-26,176,False),(theta+26,176,False),(theta+90,156,True)]:
-        size=340
+    crops = ([(theta,225,False),(0,215,False),(180,196,False),(theta,165,False),
+              (0,270,False),(theta,280,False)] if wide else
+             [(theta,156,False),(theta,210,False),(theta,156,True),
+              (theta-26,176,False),(theta+26,176,False),(theta+90,156,True)])
+    for angle,span,flip in crops:
+        size=448 if wide else 340
         scale=size/span
         matrix=cv2.getRotationMatrix2D(tuple(center),angle,scale)
         matrix[:,2]+=size/2-center
@@ -51,6 +54,7 @@ def rotated_hand(detector, image, wrist, direction):
 
 
 with vision.PoseLandmarker.create_from_options(pose_opt) as pose, vision.HandLandmarker.create_from_options(hand_opt) as hand:
+    rendered = {}
     for v in data:
         path = out / v["name"]
         encoded = path.read_bytes()
@@ -65,6 +69,7 @@ with vision.PoseLandmarker.create_from_options(pose_opt) as pose, vision.HandLan
         if not result.pose_landmarks:
             continue
         v["pose"] = p = [[lm.x*w, lm.y*h, lm.visibility] for lm in result.pose_landmarks[0]]
+        rendered[v["name"]] = image
         v["hands"] = {}
         for side, i, mid, el in (("Left",15,19,13),("Right",16,20,14)):
             wrist = np.array(p[i][:2])
@@ -85,4 +90,22 @@ with vision.PoseLandmarker.create_from_options(pose_opt) as pose, vision.HandLan
                 extra=rotated_hand(hand,image,wrist,ray)
                 if extra is not None:v["hands"][side]=extra
         print(v["angle"], list(v["hands"]), flush=True)
+    for side, i, el in (("Left",15,13),("Right",16,14)):
+        if sum(side in v.get("hands",{}) for v in data) >= 2:
+            continue
+        for v in data:
+            if "pose" not in v or side in v["hands"] or abs(v["angle"]) > 60:
+                continue
+            p = v["pose"]
+            if min(p[i][2],p[el][2]) < .5:
+                continue
+            wrist = np.array(p[i][:2])
+            ray = wrist - p[el][:2]
+            ray /= max(1,np.linalg.norm(ray))
+            samples = cv2.GaussianBlur(rendered[v["name"]],(0,0),.95)
+            extra = rotated_hand(hand,samples,wrist,ray,wide=True)
+            if extra is not None:
+                v["hands"][side] = extra
+                v.setdefault("extraHandvyer",[]).append(side)
+                print("Bredare handvy",v["angle"],side,flush=True)
 (out/"tracked.json").write_text(json.dumps(data), "utf-8")
