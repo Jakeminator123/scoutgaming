@@ -270,7 +270,7 @@ Bilden tas i studion när scenen läggs ut, hör till den versionen och ligger i
 - **Ritningen ligger alltid under bilden,** i `Overbild` i `delar/overbild.tsx`. Saknas bilden, eller laddar den inte, syns ritningen som förut. En bild stoppar aldrig en sida, ett val eller ett spel.
 - **Dealern får bilden av just den scen och version som raden har** (`scenbilden` i `nytt.ts`). En annan scen med samma dealer har ett annat rum.
 - **Bakgrunderna** har sin egen bild ur lagret. **Borden är alltid ritade:** deras bild är en hel scen, och filten säger bättre vilket bord det är.
-- En ny sida med bilder är en rad i `MED_BILDER` i `proxy.ts`, annars stoppar webbläsaren dem.
+- Alla sidor får hämta lagrets bilder, se *Säkerhetsregler för skript*.
 
 ## Ändra ett spel
 
@@ -460,7 +460,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 - `proxy.ts` sätter `Content-Security-Policy` på varje svar utom studions, med en ny nonce varje gång. Reglerna räknas ut i `visning/utseende/csp.ts`. Lägg aldrig en till i `next.config.ts`: där står bara de fyra andra säkerhetsrubrikerna.
 - Bara ett spelbords adress får kanalens värd i regeln, `wss:` till värden i `PUBLIK_ADRESS`: äldre Safari räknar inte in den i `'self'`. Regeln hör till sidan som laddades, så gå till ett bord med en vanlig länk, aldrig med Nexts `Link`.
 - Bara ett spelbords adress får det som 3D behöver (`blob:` och `'wasm-unsafe-eval'`) och får hämta filmer och 3D-filer ur lagret, och bara när `lasLager` ger ett lager.
-- Lobbyerna, *Nytt spel* och *Ändra spel* (`MED_BILDER`) får hämta bilder från lagrets värd, och inget annat. Regeln hör till sidan som laddades, så gå också dit med en vanlig länk. Alla andra sidor har den vanliga regeln.
+- Alla andra sidor får hämta bilder från lagrets värd, och inget annat. Regeln hör till sidan som laddades och följer med genom `Link`: fick bara sidorna med bilder göra det stoppades bilderna för den som kom dit från en annan sida. Undantaget är `/logga-in/valj-losenord`, som har en hemlig kod i adressen. Därifrån går bara vanliga länkar.
 - Next sätter noncen på sina egna skript, och det går bara när sidan ritas per anrop. Därför läser layouten, `oppenSida` och `skyddadSida` huvudena. Bygget ska inte märka någon sida som statisk.
 - Ett eget `<script>` utan nonce stoppas. Stilar får skrivas direkt, för dialogen och rullistan gör det.
 - `frame-ancestors 'self'` hindrar en annan sajt från att visa våra sidor i en ram och lura någon att trycka på knapparna.
