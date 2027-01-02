@@ -4,7 +4,7 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 
 **Så läses registret**
 
-- Registret är skrivet ur filer. Ingen tjänst lästes när det skrevs, utom raderna med G i källan: de är lästa mot GitHub 29 december, efter granskningen. Raderna med Y och Z har ledaren läst mot tjänsten 31 december och 1 januari. Kolumnen Källa har filens beteckning (tabellen näst sist) och den dag uppgiften gäller.
+- Registret är skrivet ur filer. Ingen tjänst lästes när det skrevs, utom raderna med G i källan: de är lästa mot GitHub 29 december, efter granskningen. Raderna med Y och Z har ledaren läst mot tjänsten 31 december, 1 januari och 2 januari. Kolumnen Källa har filens beteckning (tabellen näst sist) och den dag uppgiften gäller.
 - **Läst** betyder att filen säger att tjänsten lästes den dagen. **Inte läst mot tjänsten** betyder att uppgiften bara står i ett dokument eller en inställningsfil. Läs tjänsten innan något raderas.
 - Allt annat på samma konton hör till andra och står utan id, märkt **rörs inte**.
 - Radering, köp och en ny resurs som kostar pengar kräver ägarens ja. Inställningar och utrullningar av det som ligger på `main` gör ledaren utan att fråga, och säger till efteråt ([AGENTS.md](../AGENTS.md)).
@@ -19,7 +19,7 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 | 2 | **Förhandsbygget är spärrat i panelen.** Projektet har `previewDeploymentsDisabled: true` och ett Ignored Build Step som bara släpper igenom `main` (R, läst 5 november). Det räcker alltså inte att tillåta grenen i `vercel.json`. | Behövdes inte: ett förhandsbygge från kommandoraden gick igenom utan att någon spärr ändrades (29 december). Spärrarna för grenar står kvar. |
 | 3 | **Render `scoutgaming-studio-worker` bygger inte längre från `main`.** Annars hade den försökt bygga en raderad Dockerfile. | Klart: tjänsten är raderad 31 december (Y) |
 | 4 | **Render `croupier-v3` bygger inte från `main`.** | Klart: tjänsten är raderad 1 januari (Z) |
-| 5 | **Render `croupier-lab-director` och `croupier-lab-openclaw` bygger inte från `main`.** De kör vidare på sin gamla image. En manuell deploy, eller en ändrad miljövariabel som startar en deploy, faller efter mergen. | Automatiken är av, läst 29 december (T), och båda är pausade. Ingen Blueprint hos Render hör till scoutgaming (Z). De raderas sist i etapp 7 |
+| 5 | **Render `croupier-lab-director` och `croupier-lab-openclaw` bygger inte från `main`.** De kör vidare på sin gamla image. En manuell deploy, eller en ändrad miljövariabel som startar en deploy, faller efter mergen. | Klart: båda är raderade 2 januari (Z) |
 | 6 | **Ingen för över `main` till grenen `preview`.** Vercel `scoutgaming-preview` bygger den grenen av sig själv, och kanske även Render `scoutgaming-preview-engine`. | Klart: grenen, projektet och tjänsten är raderade 1 januari (Z) |
 | 7 | **Stommens PR har jobben `CI` och `Foreign branch guard`,** med exakt de namnen, och kommer från en gren `jakob/*`. | Kontrolleras på PR:en |
 | 8 | **Stommens PR raderar de gamla arbetsflödena.** Tre av dem går på schema och blir annars röda: `croupier.yml`, `environments.yml` och `kretslopp.yml`. | Kontrolleras på PR:en |
@@ -46,7 +46,7 @@ Scoutgamings egna resurser i molnet, med id, läge och vad som ska hända med va
 
 ## Render
 
-Arbetsytan har elva tjänster (Z, 1 jan). Fyra är scoutgamings: `spelserver`, `dealerworker` och de två pausade labbtjänsterna. De andra hör till andra projekt och rörs inte. Ingen Blueprint hör till scoutgaming.
+Arbetsytan hade elva tjänster 1 januari (Z). Två är scoutgamings: `spelserver` och `dealerworker`. De två labbtjänsterna raderades 2 januari. De andra hör till andra projekt och rörs inte. Ingen Blueprint hör till scoutgaming.
 
 | Resurs | Id | Läge | Bygger av sig själv från `main` | Vad som ska hända | Etapp | Källa |
 |---|---|---|---|---|---|---|
@@ -55,10 +55,10 @@ Arbetsytan har elva tjänster (Z, 1 jan). Fyra är scoutgamings: `spelserver`, `
 | `scoutgaming-studio-worker`, gamla jobbworkern | – | **Raderad 31 december**, med sin disk. Ägaren lät ledaren avgöra. Skälen: koden är raderad, jobbkön och lagren tömdes 29 december på ägarens ord, och disken höll enligt workerns egen beskrivning arbetsmappar och hämtade kopior av bankerna. Tjänstens tio inställningar sparades först krypterade hos ledaren | Nej | Inget kvar att göra | – | Y, läst 31 dec |
 | Disken `studio-worker-data`, 25 GB | – | **Raderad 31 december** med tjänsten. Innehållet lästes inte, eftersom tjänsten var pausad. Kostade 6,25 USD i månaden | Nej | Inget kvar att göra | – | Y, läst 31 dec |
 | `scoutgaming-preview-engine` | `srv-dbf61l0m7kps73ft7mk0` | **Raderad 1 januari.** Var pausad och hade ingen disk. Inställningarna sparades först krypterade hos ledaren | Nej | Inget kvar att göra | – | Z, 1 jan |
-| `croupier-lab-director`, med disken `lab-catalog` på 1 GB | `srv-danhlpjtqb8s73bv530g` | Pausad av ägaren 29 december. Inställningarna är sparade krypterade hos ledaren. **Disken är inte läst och går inte att få tillbaka efter en radering,** och ägaren vet det. Den kan kosta 0,25 USD i månaden till dess | Nej, läst 29 dec | Raderas som sista steg i etapp 7, båda samtidigt | 7 | T, 29 dec; Z, 1 jan; F och O för pris och disk |
-| `croupier-lab-openclaw`, med disken `openclaw-state` på 1 GB | `srv-danhiv3tqb8s73burkq0` | Pausad av ägaren 29 december. Inställningarna är sparade krypterade hos ledaren. **Disken är inte läst och går inte att få tillbaka efter en radering,** och ägaren vet det. Den kan kosta 0,25 USD i månaden till dess | Nej, läst 29 dec | Raderas som sista steg i etapp 7, båda samtidigt | 7 | T, 29 dec; Z, 1 jan; F och O för pris och disk |
-| Spelservern, `spelserver`, en web service | Inte i repot | Används sedan 31 december. Senast rullad ut 1 januari, på commiten för #1579 | Nej: för hand, låst till en commit, med `verktyg/utrullning.ts` | Behålls. Ledaren rullar ut det som ligger på `main` och säger till efteråt | – | Y, läst 31 dec; Z, 1 jan |
-| Dealerworkern, `dealerworker`, en bakgrundstjänst med disk på 5 GB | Inte i repot | Används sedan 1 januari, med ägarens ja. Senast rullad ut samma dag, på commiten för #1589. Omkring 26 USD i månaden (skattat ur listpriset) | Nej: för hand, låst till en commit | Behålls. Ledaren rullar ut det som ligger på `main` och säger till efteråt | – | Z, 1 jan |
+| `croupier-lab-director`, med disken `lab-catalog` på 1 GB | `srv-danhlpjtqb8s73bv530g` | **Raderad 2 januari,** med disken. Var pausad sedan 29 december. Inställningarna sparades först krypterade hos ledaren | Nej | Inget kvar att göra | – | T, 29 dec; Z, 2 jan; F och O för pris och disk |
+| `croupier-lab-openclaw`, med disken `openclaw-state` på 1 GB | `srv-danhiv3tqb8s73burkq0` | **Raderad 2 januari,** med disken. Var pausad sedan 29 december. Inställningarna sparades först krypterade hos ledaren | Nej | Inget kvar att göra | – | T, 29 dec; Z, 2 jan; F och O för pris och disk |
+| Spelservern, `spelserver`, en web service | Inte i repot | Används sedan 31 december. Senast rullad ut 2 januari, på commiten för #1615. En minut efter starten skrev den loggraden `bokforing` med utfallet `stammer` och 0 avvikelser | Nej: för hand, låst till en commit, med `verktyg/utrullning.ts` | Behålls. Ledaren rullar ut det som ligger på `main` och säger till efteråt | – | Y, läst 31 dec; Z, 2 jan |
+| Dealerworkern, `dealerworker`, en bakgrundstjänst med disk på 5 GB | Inte i repot | Används sedan 1 januari, med ägarens ja. Senast rullad ut 2 januari, på commiten för #1613. Omkring 26 USD i månaden (skattat ur listpriset) | Nej: för hand, låst till en commit | Behålls. Ledaren rullar ut det som ligger på `main` och säger till efteråt | – | Z, 1 och 2 jan |
 
 ## Neon
 
@@ -68,7 +68,7 @@ Neon läser inte GitHub, så inget här byggs från `main`.
 |---|---|---|---|---|---|---|
 | Organisationen för scoutgaming | `org-green-butterfly-00780270` | Används | Nej | Behålls | – | S, 18 nov; inte läst mot tjänsten |
 | Projekt `croupier-production` | `wandering-hill-60561912` | **Raderat 1 januari.** Lästes först: `scoutgaming_main` hade 0 tabeller och 0 rader. Neon kan återställa ett raderat projekt inom sju dagar | Nej | Inget kvar att göra | – | Z, 1 jan |
-| Projekt `scoutgaming-nystart` med databasen `scoutgaming` | Inte i repot | Används sedan 31 december. PostgreSQL 18, Frankfurt. 23 databasfiler är körda, `001` till `072` i serier med luckor. Sex roller, där `migrator`, `webb`, `spelserver`, `studio` och `dealerworker` har lösenord. Här ligger Scouts första konto, startscenen och demospelet sedan 31 december. Skapat genom Vercels koppling till Neon, utan koppling till något projekt. Kopplingen står kvar | Nej | Behålls. Döps inte om | – | Y, läst 31 dec; Z, 1 jan |
+| Projekt `scoutgaming-nystart` med databasen `scoutgaming` | Inte i repot | Används sedan 31 december. PostgreSQL 18, Frankfurt. 24 databasfiler är körda, `001` till `075` i serier med luckor. `073` och `074` ligger inte på `main` än. Sex roller, där `migrator`, `webb`, `spelserver`, `studio` och `dealerworker` har lösenord. Här ligger Scouts första konto, startscenen och demospelet sedan 31 december. Skapat genom Vercels koppling till Neon, utan koppling till något projekt. Kopplingen står kvar | Nej | Behålls. Döps inte om | – | Y, läst 31 dec; Z, 1 och 2 jan |
 | Resursen hos Vercel för `croupier-production` | `store_f0uLTbYiQKqQjLCY` | **Raderad 1 januari,** och projektet försvann med den. Den var bortkopplad från `scoutgaming` sedan 31 december. De 16 namnen `CROUPIER_NEON_*` är borta ur Vercel | Nej | Inget kvar att göra | – | Y, läst 31 dec; Z, 1 jan |
 | Grenen `main` i `croupier-production` | `br-flat-fog-b161a6r8` | **Raderad 1 januari** med projektet | Nej | Inget kvar att göra | – | Z, 1 jan |
 | Grenens anslutningspunkt | `ep-fragrant-meadow-b1qzb0qv` | **Raderad 1 januari** med projektet | Nej | Inget kvar att göra | – | Z, 1 jan |
@@ -153,17 +153,17 @@ Källorna har inga konto-id:n för de här tjänsterna. Namnen på alla gamla mi
 
 | Resurs | Id | Läge | Bygger av sig själv från `main` | Vad som ska hända | Etapp | Källa |
 |---|---|---|---|---|---|---|
-| Miljövariabler i Vercel och Render | – | Vercel `scoutgaming`: 17 gamla borttagna 31 december, på ägarens uppdrag, och Blobs tre 1 januari. Koden läser `WEBB_DATABAS_URL`, `PUBLIK_ADRESS`, `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` och `STUDIO_ADRESS`. Fyra äldre står kvar: `RESEND_API_KEY`, `CROUPIER_STUDIO_MAIL_FROM`, `CROUPIER_STUDIO_MOVING_DRIFT_API` och `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES`. De raderade projektens och tjänsternas inställningar försvann med dem | Nej. I Render kan en ändring starta en deploy. | `RESEND_API_KEY` står kvar: webben läser nyckeln under det namnet. `CROUPIER_STUDIO_MAIL_FROM` kan tas bort, för avsändaren är satt under `MEJL_AVSANDARE`. De två om rörelserna står kvar med GPU-kedjan. Labbtjänsternas försvinner med tjänsterna | 7 | Y, läst 31 dec; Z, 1 jan |
+| Miljövariabler i Vercel och Render | – | Vercel `scoutgaming`: 17 gamla borttagna 31 december, på ägarens uppdrag, och Blobs tre 1 januari. Koden läser `WEBB_DATABAS_URL`, `PUBLIK_ADRESS`, `SPELSERVER_ADRESS`, `INGRESS_HEMLIGHET` och `STUDIO_ADRESS`. Tre äldre står kvar: `RESEND_API_KEY`, `CROUPIER_STUDIO_MOVING_DRIFT_API` och `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES`. `CROUPIER_STUDIO_MAIL_FROM` togs bort 2 januari. De raderade projektens och tjänsternas inställningar försvann med dem, labbtjänsternas 2 januari | Nej. I Render kan en ändring starta en deploy. | `RESEND_API_KEY` står kvar med flit: webben läser nyckeln under det namnet. De två om rörelserna står kvar med GPU-kedjan | – | Y, läst 31 dec; Z, 1 och 2 jan |
 | Meshy | – | Används av games | Nej | Egen nyckel i dealerworkern, med köptak | 6 | B, 29 dec |
-| Resend, mejl | – | Koden läser nyckeln ur `MEJL_NYCKEL`, och annars ur dess gamla namn `RESEND_API_KEY`. Nyckeln står kvar under det gamla namnet i Vercel: värdet går inte att läsa ut och namnet inte att byta. Avsändaren läses bara ur `MEJL_AVSANDARE`, som är satt i produktionen. Utan den går inget mejl iväg | Nej | Behövs i den nya produkten. Nyckeln är ägarens och återanvänds. Inget nytt konto. Det gamla avsändarnamnet kan tas bort | 7 | P, 30 dec; Z, 1 jan |
-| OpenAI (`OPENAI_API_KEY`, `OPENCLAW_MODEL_API_KEY`) | – | Borttagen ur Vercel `scoutgaming` 31 december. Kopian i `scoutgaming-preview` försvann 1 januari. Kvar i den pausade `croupier-lab-openclaw`. Nyckeln är inte återkallad | Nej | Återkallas hos leverantören när ingen annan använder den. Det är inte prövat | 7 | Y, läst 31 dec; Z, 1 jan |
-| ElevenLabs (`ELEVENLABS_API_KEY`) | – | Kopiorna i spelmotorerna och jobbworkern försvann med tjänsterna. Nyckeln är inte återkallad | Nej | Återkallas hos leverantören när ingen annan använder den. Det är inte prövat | 7 | N, 11 nov; Z, 1 jan |
-| Cartesia (`CARTESIA_API_KEY`) | – | Borttagen ur Vercel 31 december. Kopian i spelmotorn försvann 1 januari. Nyckeln är inte återkallad | Nej | Återkallas hos leverantören när ingen annan använder den. Det är inte prövat | 7 | Y, läst 31 dec; Z, 1 jan |
-| Runway (`RUNWAY_API_KEY`) | – | Borttagen ur Vercel 31 december. Kopian i jobbworkern försvann med den samma dag. Nyckeln är inte återkallad | Nej | Återkallas hos leverantören när ingen annan använder den. Det är inte prövat | 7 | Y, läst 31 dec; Z, 1 jan |
+| Resend, mejl | – | Koden läser nyckeln ur `MEJL_NYCKEL`, och annars ur dess gamla namn `RESEND_API_KEY`. Nyckeln står kvar under det gamla namnet i Vercel: värdet går inte att läsa ut och namnet inte att byta. Avsändaren läses bara ur `MEJL_AVSANDARE`, som är satt i produktionen. Utan den går inget mejl iväg. Mejlet är påslaget sedan #1620, och ett riktigt provbrev gick iväg 2 januari | Nej | Behålls. Nyckeln är ägarens och återanvänds. Inget nytt konto. Det gamla avsändarnamnet togs bort 2 januari | – | P, 30 dec; Z, 1 och 2 jan |
+| OpenAI (`OPENAI_API_KEY`, `OPENCLAW_MODEL_API_KEY`) | – | Borttagen ur Vercel `scoutgaming` 31 december. Kopian i `scoutgaming-preview` försvann 1 januari. Kopian i `croupier-lab-openclaw` försvann med tjänsten 2 januari. Nyckeln är inte återkallad | Nej | Återanvänds (ägaren, 2 januari). Återkallas inte | – | Y, läst 31 dec; Z, 1 och 2 jan; P, 2 jan |
+| ElevenLabs (`ELEVENLABS_API_KEY`) | – | Kopiorna i spelmotorerna och jobbworkern försvann med tjänsterna. Nyckeln är inte återkallad | Nej | Återanvänds (ägaren, 2 januari). Återkallas inte | – | N, 11 nov; Z, 1 jan; P, 2 jan |
+| Cartesia (`CARTESIA_API_KEY`) | – | Borttagen ur Vercel 31 december. Kopian i spelmotorn försvann 1 januari. Nyckeln är inte återkallad | Nej | Återanvänds (ägaren, 2 januari). Återkallas inte | – | Y, läst 31 dec; Z, 1 jan; P, 2 jan |
+| Runway (`RUNWAY_API_KEY`) | – | Borttagen ur Vercel 31 december. Kopian i jobbworkern försvann med den samma dag. Nyckeln är inte återkallad | Nej | Återanvänds (ägaren, 2 januari). Återkallas inte | – | Y, läst 31 dec; Z, 1 jan; P, 2 jan |
 | RunPod (`RUNPOD_API_KEY`, `CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY`, `STUDIO_WORKER_RUNPOD_API_KEY`) | – | Satt i den gamla spelmotorn, som är raderad 1 januari. Nycklarna är sparade krypterade hos ledaren och inte återkallade | Nej | Behålls så länge GPU-platserna står kvar. Den tjänst som ska anropa workern får nyckeln när den behövs | – | N, 11 nov; Z, 1 jan |
 | GitGuardian | – | Styrs i tjänsten, inte i repot. Ingen obligatorisk check, stoppar ingen merge. Om den redan är bortkopplad är inte läst | Nej. Söker i varje PR tills den är bortkopplad | Kopplas bort (ägaren, 30 dec). Blir den röd till dess läser ledaren raden och mergar om det inte är en riktig hemlighet. Kvar som skydd: GitHubs hemlighetsskanning med push-spärr och `verktyg/repo.ts` | – | P, 30 dec; inte läst mot tjänsten |
 
-Återkalla en nyckel hos leverantören först när inget annat projekt använder den. Det är inte kontrollerat för någon av dem.
+Ägaren avgjorde 2 januari att nycklarna hos OpenAI, ElevenLabs, Cartesia och Runway återanvänds. Ingen av dem återkallas. Nycklarna till RunPod står kvar med GPU-kedjan.
 
 ## Källor
 
@@ -183,7 +183,7 @@ Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senast
 | M | `docs/plans/MILJOER.md` | 11 november |
 | N | `docs/operations/ENVIRONMENT-VARIABLES.md` | 11 november |
 | O | `services/openclaw/lab/render.yaml` | 31 oktober |
-| P | `nystart/PROTOKOLL.md` | 30 december |
+| P | `nystart/PROTOKOLL.md` | 30 december, och 2 januari för ägarens avgörande om nycklarna |
 | R | `docs/plans/REN-PRODUKTION.md` | 7 november |
 | S | `START-HERE.md` | 18 november |
 | T | `nystart/tomning.md`, kvittot på tömningen | 29 december |
@@ -191,7 +191,7 @@ Gamla filer läses med `git show 09a3002b:<sökväg>`. Datumet är filens senast
 | W | `services/studio-worker/render.yaml` | 11 november |
 | X | `docs/NEXT-AGENT.md` | 11 november |
 | Y | Tjänsten själv, läst av ledaren genom tjänstens eget gränssnitt. Ingen fil | 31 december |
-| Z | Som Y, före och efter raderingen | 1 januari |
+| Z | Som Y, före och efter raderingen | 1 och 2 januari |
 
 ## Det som källorna säger olika om
 
