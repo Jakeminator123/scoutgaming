@@ -67,7 +67,7 @@ test('hälsa och version är öppna på spelserverns egen värd, med rätt metod
 });
 
 test('varje signerad väg har en enda metod, och 405 kräver giltig signatur', () => {
-  const RATT = { kommando: 'POST', skobevis: 'GET', bolagsbevis: 'GET', anslutning: 'GET' };
+  const RATT = { kommando: 'POST', skobevis: 'GET', bolagsbevis: 'GET', bocker: 'GET', anslutning: 'GET' };
   for (const slag of SLAGEN) {
     for (const metod of METODER) {
       const ratt = metod === RATT[slag];
@@ -98,6 +98,17 @@ test('skobeviset har ingen fråga eller exakt en: skons id, för chefen och för
       assert.equal(signeradVag('GET', url), null, url);
       assert.deepEqual(provaIngress({ ...signerat(slag), url }, INGRESS), NEKAD, url);
     }
+  }
+});
+
+test('bokföringens väg är exakt, utan fråga', () => {
+  assert.equal(signeradVag('GET', VAG.bocker), 'bocker');
+  for (const url of [
+    `${VAG.bocker}/`, `${VAG.bocker}?`, `${VAG.bocker}?spelare=${SKO}`, `${VAG.bocker}#del`, `${VAG.bocker}\n`, `/x${VAG.bocker}`, '/api/drift', '/api/drift/', '/api/drift/bocker/1',
+    '/api/Drift/bocker', '/api/drift/%62ocker', '/api//drift/bocker', `/api/shared-room/${BORD}/bocker`,
+  ]) {
+    assert.equal(signeradVag('GET', url), null, url);
+    assert.deepEqual(provaIngress({ ...signerat('bocker'), url }, INGRESS), NEKAD, url);
   }
 });
 

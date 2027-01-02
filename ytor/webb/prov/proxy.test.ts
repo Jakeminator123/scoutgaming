@@ -136,6 +136,8 @@ test('ingen annan väg eller metod signeras', () => {
     ['POST', `${KOMMANDO}?a=1`],
     ['POST', `${KOMMANDO}/`],
     ['POST', KOMMANDO.replace('command', '%63ommand')],
+    // Bara webbens egen server frågar om bokföringen.
+    ['GET', '/api/drift/bocker'],
     ['GET', '/halsa'],
     ['GET', '/version'],
   ] as const) {

@@ -50,7 +50,7 @@ test('anslutningen går genom samma ingress utan att ursprung eller uppgradering
 });
 
 test('bordets anrop kräver hela signaturen och bär vidare det som inte är vårt', () => {
-  for (const slag of ['kommando', 'skobevis', 'bolagsbevis'] as const) {
+  for (const slag of ['kommando', 'skobevis', 'bolagsbevis', 'bocker'] as const) {
     const huvuden = godkand(signerat(slag, { 'if-none-match': '"fryst"', 'content-type': 'application/json' }));
     assert.equal(huvuden['if-none-match'], '"fryst"', slag);
     assert.equal(huvuden['content-type'], 'application/json', slag);
@@ -59,7 +59,7 @@ test('bordets anrop kräver hela signaturen och bär vidare det som inte är vå
     assert.deepEqual(prova(utanSignatur), NEKAD, slag);
   }
   for (const url of [`${VAG.kommando}/extra`, `/api/shared-room/${BORD}/okand`, `${VAG.skobevis}&extra=1`, `/api/shared-room/${BORD}/skobevis?sko=inget-uuid`]) {
-    for (const slag of ['kommando', 'skobevis', 'bolagsbevis'] as const) assert.deepEqual(prova({ ...signerat(slag), url }), NEKAD, url);
+    for (const slag of ['kommando', 'skobevis', 'bolagsbevis', 'bocker'] as const) assert.deepEqual(prova({ ...signerat(slag), url }), NEKAD, url);
   }
 });
 
@@ -183,8 +183,8 @@ test('ett dubbelt huvud nekas: alla på anslutningen, de skyddade på kommandot 
   }
 });
 
-test('kommandot och skobevisen får inte vara en uppgradering', () => {
-  for (const slag of ['kommando', 'skobevis', 'bolagsbevis'] as const) {
+test('kommandot, skobevisen och bokföringen får inte vara en uppgradering', () => {
+  for (const slag of ['kommando', 'skobevis', 'bolagsbevis', 'bocker'] as const) {
     for (const upgrade of ['websocket', 'h2c', '']) assert.deepEqual(prova(signerat(slag, { upgrade })), NEKAD, `${slag} ${upgrade}`);
   }
 });

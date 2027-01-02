@@ -431,7 +431,7 @@ Sju filer startar allt, `sidan/start.test.ts`, `sidan/spelaren.test.ts`, `sidan/
 - **Ordningen i `dealern.test.ts`:** där finns ingen person, och uppladdningen och fallet där en docka tas emot kräver det. Uppladdningen lämnar *Provdocka B* efter sig, och fallet om rörelserna sin lista. Fallet som godkänner en docka kräver båda. Kartans tre fall ligger först, före den första dealern. Tagningsplanen, tagningarna och klippen ur en tagning lägger själva in filmdealern de behöver. Handen med film lägger in en till och ligger sist.
 - **Ordningen i `spelarens-rundor.test.ts`:** historiken och rapporten läser händerna som fallen före har spelat, så de fyra stannar i samma fil. Ett fall som spelar vid ett annat spelbord ändrar rapporten.
 - **Det som alla sju behöver** ligger i `startat/sidan/allt.ts`: `startaProvet` startar och ger kontona, poolen, `skicka`, `oppna`, `kakaFor` och fönstren.
-- **Spelen läggs ut en gång i varje fil,** med `laggUtSpelen`: i `start.test.ts` i det första fallet av bolagets sidor, i `spelaren.test.ts` i det tredje av lobbyn, efter fallet som kräver att lobbyn är tom, och i `spelarens-rundor.test.ts` före det första fallet.
+- **Spelen läggs ut en gång i varje fil,** med `laggUtSpelen`: i `start.test.ts` i det första fallet av bolagets sidor, i `spelaren.test.ts` i det fjärde av lobbyn, efter de två fallen som kräver att lobbyn är tom, och i `spelarens-rundor.test.ts` före det första fallet.
 - **Tar en av filerna mer än 3 minuter i CI:** dela en gång till. En ny fil behöver egna portar, och får aldrig hamna i samma jobb som en av de andra. Provet i `verktyg/ci.test.ts` faller annars.
 
 - **Varje sida och rutt mot sju konton:** ingen, spelare, bolag, bolag utan medlemskap, `chief`, `developer` och `admin`. En byggd rad i `sidor.ts`, i `ytor/webb` eller `ytor/studio`, och en `rutt.ts` bredvid en `route.ts` i `ytor/webb` kommer med av sig själva. Det väntade räknas ur skyddet i raden, i `startprogram/matris.ts`. En ny platshållare, som `[bolag]`, behöver ett exempel i `EXEMPEL` där.
@@ -623,7 +623,7 @@ Spelarens två filer var en till och med den 1 januari 2027. Provsteget tog då 
 |---|---|---:|---:|---:|
 | `klick-sidan-1` | `bolagsgrans`, `provsida`, `uppgifterna` | – | – | 30 |
 | `klick-sidan-2` | `bolagsskrivning`, `scenlistan`, `webblasare` | – | – | 119 |
-| `klick-sidan-3` | `jamfor`, **`spelaren`** | 22 | 116 | 153 |
+| `klick-sidan-3` | `jamfor`, **`spelaren`** | 23 | 116, före det nyaste | 153, före det nyaste |
 | `klick-sidan-4` | `masken`, **`spelarens-rundor`** | 4 | 78 | 107 |
 | `klick-sidan-5` | `paketfilmen`, **`start`** | 27 | – | 148 |
 
@@ -636,6 +636,7 @@ De långa fallen hos spelaren:
 | en runda som en annan spelare spelar | `spelarens-rundor` | 34,4 |
 | bakgrunden och bordet byts under Mer | `spelaren` | 14,9 |
 | utan dealerns fil är bordet platt | `spelaren` | 10,8 |
+| går lobbyn inte att läsa svarar sidan 500 | `spelaren` | 9,3, bara mätt på den egna datorn |
 | lobbyn från startsidan till Ditt val | `spelaren` | 6,5 |
 | filmens fyra fall i `masken`, som går samtidigt | `masken` | 18,2, 15,1, 9,5 och 4,9 |
 
