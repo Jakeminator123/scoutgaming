@@ -10,6 +10,7 @@ import { type Fragval, latsadKanaltjanst, MOTOR, PUBLIK, SKO } from './hjalp.ts'
 import { nyBas, type Provbas, type Provsvar, startaSpelserver } from './starta.ts';
 
 const { oppet: BORDET, bOppet: B_BORDET, pausat: PAUSAT, borttaget: BORTTAGET } = ID.bord;
+const BOKVAG = '/api/drift/bocker';
 const SAKNAS = '00000000-0000-4000-8000-0000000000ff';
 const COMMIT = 'a'.repeat(40);
 const kommandovag = (bordId: string = BORDET): string => `/api/shared-room/${bordId}/command`;
@@ -59,6 +60,7 @@ test('varje väg utom hälsan och versionen kräver en session, och en session g
     kommando: (cookie?: string) => server.fraga(kommandovag(), { huvuden: { cookie }, kropp: SATT(1) }),
     skobevis: (cookie?: string) => server.fraga(skovag(), { huvuden: { cookie } }),
     bolagsbevis: (cookie?: string) => server.fraga(bolagsvag(), { huvuden: { cookie } }),
+    bocker: (cookie?: string) => server.fraga(BOKVAG, { huvuden: { cookie } }),
   };
   const anslutning = (cookie?: string) => server.anslut(BORDET, { cookie }).stangd;
   // En väg som läggs till utan att prövas här fäller provet.
@@ -87,7 +89,9 @@ test('varje väg utom hälsan och versionen kräver en session, och en session g
     }
   }
   for (const vem of ['a1', 'aAdmin'] as const) {
-    for (const cookie of [kaka(vem), `__Host-scout=${nyckeln(vem)}`]) provaNejet(await vagar.skobevis(cookie), 401, `skobevis: ${vem}`);
+    for (const cookie of [kaka(vem), `__Host-scout=${nyckeln(vem)}`]) {
+      for (const vag of ['skobevis', 'bocker'] as const) provaNejet(await vagar[vag](cookie), 401, `${vag}: ${vem}`);
+    }
   }
   for (const vem of ['a1', 'scout'] as const) {
     for (const cookie of [kaka(vem), `__Host-bolag=${nyckeln(vem)}`]) provaNejet(await vagar.bolagsbevis(cookie), 401, `bolagsbevis: ${vem}`);
@@ -108,9 +112,11 @@ test('varje väg utom hälsan och versionen kräver en session, och en session g
   anslutningen.ws.close();
   assert.equal(kod(await vagar.skobevis(kaka('scout'))), 'saknas', 'chefen får svar om skon, och den finns inte');
   assert.equal((await vagar.bolagsbevis(kaka('aAdmin'))).status, 200);
+  const bokforingen = await vagar.bocker(kaka('scout'));
+  assert.deepEqual([bokforingen.status, bokforingen.json()], [200, { senast: null, misslyckad: null }]);
 });
 
-test('skobeviset är chefens: en utvecklare nekas, och en återkallad session gäller inte längre', async (t) => {
+test('skobeviset och bokföringen är chefens: en utvecklare nekas, och en återkallad session gäller inte längre', async (t) => {
   const { bas, server, kaka } = await uppsattning(t);
   const satt = await server.fraga(kommandovag(), { huvuden: { cookie: kaka('a1') }, kropp: SATT(1) });
   const { windowId } = (satt.json() as { snapshot: { windowId: string } }).snapshot;
@@ -126,6 +132,8 @@ test('skobeviset är chefens: en utvecklare nekas, och en återkallad session g�
   assert.deepEqual(bevis.skor.map(({ skoId }) => skoId), [sko!.id]);
   assert.doesNotMatch(chefens.text, new RegExp(`${ID.spelare.a1}|"(?:payload|hash|cards|seed)"`), 'varken spelare, kedja eller kort');
 
+  const bokforingen = async (cookie: string): Promise<number> => (await server.fraga(BOKVAG, { huvuden: { cookie } })).status;
+
   // En ändrad roll avslutar sessionen. Den nya bär den nya rollen.
   const bytRoll = async (roll: 'developer' | 'chief', vy: 'utvecklare' | 'chef'): Promise<string> => {
     const fore = chefen;
@@ -135,10 +143,13 @@ test('skobeviset är chefens: en utvecklare nekas, och en återkallad session g�
   };
   chefen = await bytRoll('developer', 'utvecklare');
   provaNejet(await fraga(chefen), 403, 'en utvecklare');
+  assert.equal(await bokforingen(chefen), 403, 'en utvecklare');
   chefen = await bytRoll('chief', 'chef');
   assert.equal((await fraga(chefen)).status, 200, 'en chef');
+  assert.equal(await bokforingen(chefen), 200, 'en chef');
   await bas.admin.query('DELETE FROM identity.sessions WHERE account_id = $1', [ID.konton.scout]);
   provaNejet(await fraga(chefen), 401, 'återkallad');
+  assert.equal(await bokforingen(chefen), 401, 'återkallad');
 });
 
 /** Spelaren sätter sig och satsar, så att bordet får en öppen sko. Svaret är skons id. */

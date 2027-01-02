@@ -64,15 +64,15 @@ test('poolerns tillägg i värdens första led räknas inte, men bara där och b
 
 // Databasen ----------------------------------------------------------------------------------------------------------
 
-test('en databas utan någon av de sju filerna nekas, och bara numret följer med', async (t) => {
+test('en databas utan någon av de åtta filerna nekas, och bara numret följer med', async (t) => {
   const databas = await nyProvdatabas(t);
   const pool = databas.som('spelserver');
   const miljo = miljon({ adress: databas.adress('spelserver'), vantadVard: new URL(databas.adress('spelserver')).hostname, vantatNamn: databas.namn });
   await provaDatabasen(pool, miljo);
 
-  assert.deepEqual(DATABASFILER, [1, 10, 11, 30, 32, 33, 40]);
+  assert.deepEqual(DATABASFILER, [1, 10, 11, 30, 32, 33, 40, 75]);
   await databas.admin.query('ALTER TABLE ops.schema_migrations DISABLE TRIGGER USER');
-  for (const nummer of [1, 10, 11, 30, 32, 33, 40]) {
+  for (const nummer of [1, 10, 11, 30, 32, 33, 40, 75]) {
     const { rows: [rad] } = await databas.admin.query('DELETE FROM ops.schema_migrations WHERE version = $1 RETURNING *', [nummer]);
     assert.ok(rad, `fil ${nummer} var inte körd`);
     await assert.rejects(provaDatabasen(pool, miljo), {

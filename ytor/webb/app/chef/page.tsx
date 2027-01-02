@@ -3,12 +3,13 @@ import { Kort, Lankknapp, Listrad, Marke, Nyckeltal, Sektion, Sida, Tomt } from 
 import { antal, belopp } from '@scout/visning-utseende/belopp';
 import { Klarikon, PilHoger, Varningsikon } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { Forandring } from '../../delar/forandring.tsx';
 import { lasKalla } from '../../delar/las.ts';
 import { menyFor } from '../../delar/meny.ts';
 import { lasVal } from '../../delar/rapport.ts';
 import { Skal } from '../../delar/skal.tsx';
-import { spelservernSvarar } from '../../delar/spelservern.ts';
+import { hamtaBokkontroll, spelservernSvarar } from '../../delar/spelservern.ts';
 import { Valvaxel } from '../../delar/valutavaxel.tsx';
 import { skyddadSida } from '../../sida.ts';
 import { studionsAdress } from '../../studion.ts';
@@ -16,6 +17,7 @@ import { meny } from '../../texter/chef/meny.ts';
 import { oversikt } from '../../texter/chef/oversikt.ts';
 import { rapportord } from '../../texter/rapport.ts';
 import { Fakta } from './bolag/fakta.tsx';
+import { type Driftuppgift, driftraden } from './driften.ts';
 import { bolagslank, lasOversikten, type Oversikt, talen } from './oversikten.ts';
 import { lasVantar, type Vantarad, vantebesked } from './vantar.ts';
 
@@ -26,16 +28,18 @@ const tillStudion = (roll: Roll) =>
   vyerFor(roll).includes('utvecklare') && studionsAdress() !== null ? <Lankknapp href="/studio">{meny.tillStudion}</Lankknapp> : null;
 
 export default skyddadSida('/chef', async ({ aktor, sok }) => {
+  const huvuden = await headers();
   // Var för sig: går pengarna inte att läsa står Väntar kvar, och tvärtom.
-  const [svarar, pengarna, vantande] = await Promise.all([
+  const [svarar, bokforingen, pengarna, vantande] = await Promise.all([
     spelservernSvarar(),
+    hamtaBokkontroll(huvuden),
     lasKalla('Översiktens pengar', (tx) => lasOversikten(tx, aktor, { val: lasVal(sok), nu: new Date() })),
     lasKalla('Det som väntar', (tx) => lasVantar(tx, aktor)),
   ]);
   return (
     <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef')} hoger={tillStudion(aktor.roll)}>
       <Sida rubrik={oversikt.rubrik} ingress={rapportord.demo}>
-        <Driften svarar={svarar} vid={new Date()} />
+        <Driften uppgifter={driftraden({ svarar, bokforingen, nu: Date.now() })} />
         {pengarna === null ? <Olast /> : <Pengarna oversikten={pengarna} />}
         <Vantelista rader={vantande} />
       </Sida>
@@ -45,17 +49,23 @@ export default skyddadSida('/chef', async ({ aktor, sok }) => {
 
 const FAKTARUTNAT = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-x-6 gap-y-3';
 
-const KLOCKAN = new Intl.DateTimeFormat('sv-SE', { timeStyle: 'short', timeZone: 'Europe/Stockholm' });
+const DRIFTFARG = { bra: 'text-godkant', oklart: 'text-varning', fel: 'text-fel' } as const;
 
-function Driften({ svarar, vid }: { svarar: boolean; vid: Date }) {
-  const { driften } = oversikt;
-  const Ikon = svarar ? Klarikon : Varningsikon;
+/** En rad på en bred skärm. På en smal bryts den mellan uppgifterna. */
+function Driften({ uppgifter }: { uppgifter: readonly Driftuppgift[] }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-base">
-      <Ikon aria-hidden className={`size-5 shrink-0 ${svarar ? 'text-godkant' : 'text-fel'}`} />
-      <span className="font-medium">{svarar ? driften.svarar : driften.tyst}</span>
-      <span className="text-svag">{driften.kontrollerat(KLOCKAN.format(vid).replace(':', '.'))}</span>
-    </p>
+    <div className="flex flex-wrap gap-x-8 gap-y-2 text-base">
+      {uppgifter.map(({ lage, ord, kontrollerat }) => {
+        const Ikon = lage === 'bra' ? Klarikon : Varningsikon;
+        return (
+          <p key={ord} className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Ikon aria-hidden className={`size-5 shrink-0 ${DRIFTFARG[lage]}`} />
+            <span className="font-medium">{ord}</span>
+            {kontrollerat === null ? null : <span className="text-svag">{kontrollerat}</span>}
+          </p>
+        );
+      })}
+    </div>
   );
 }
 

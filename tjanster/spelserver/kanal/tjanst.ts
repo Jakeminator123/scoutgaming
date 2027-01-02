@@ -12,6 +12,7 @@ import {
 } from '@scout/grund-spelbord';
 import type { Bordskommando, Felkod, Kommandosvar } from '@scout/spel-blackjack/kontrakt/kommandon';
 import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
+import { type Bokval, skapaBokforingskontroll } from '../bokkontroll.ts';
 import { felkod } from '../logg.ts';
 import type { Kanaltjanst, Klocka, Logga, Speltyp } from '../typer.ts';
 import { type Anslutningstak, skapaAnslutning } from './anslutning.ts';
@@ -32,11 +33,12 @@ export type Kanaldelar = Readonly<{
   arBolagetsBord: typeof arBolagetsBord;
   tak: Partial<Anslutningstak>;
   tider: Partial<Kanaltider>;
+  bokval: Partial<Bokval>;
 }>;
 
 const DELAR: Kanaldelar = {
   skapaKorning: skapaBordskorning, korningsdelar: {}, skapaAnslutning, skapaBordskanal, provaBindning, gallerFortfarande, lasSkounderlag,
-  arBolagetsBord, tak: {}, tider: {},
+  arBolagetsBord, tak: {}, tider: {}, bokval: {},
 };
 
 /**
@@ -309,6 +311,8 @@ export function skapaKanaltjanst(
     return (await del.arBolagetsBord(pool, aktor, bordId)) ? skobevis(bordId, skoId) : null;
   }
 
+  const bokforingen = skapaBokforingskontroll({ pool, klocka, logga }, del.bokval);
+
   // Livslängden ------------------------------------------------------------------------------------------------------------
 
   /** En gång. Faller starten, eller stängs tjänsten under tiden, är den stängd för gott. */
@@ -321,6 +325,7 @@ export function skapaKanaltjanst(
         await korning.starta();
         if (lage !== 'startar') throw new Error('Tjänsten stängdes under starten.');
         lage = 'igang';
+        bokforingen.starta();
       } catch (fel) {
         // Ett fel i stängningen får inte dölja varför starten föll.
         await stang().catch(() => {});
@@ -341,6 +346,7 @@ export function skapaKanaltjanst(
     const delarna = [
       async () => bordskanal.stang(),
       async () => anslutning.stang(),
+      async () => bokforingen.stang(),
       async () => {
         while (pagar.size > 0) await Promise.all(pagar);
         await korning.stoppa();
@@ -360,5 +366,6 @@ export function skapaKanaltjanst(
     kommando: (...arg: Parameters<Kanaltjanst['kommando']>) => folj(() => kommando(...arg)),
     skobevis: (...arg: Parameters<Kanaltjanst['skobevis']>) => folj(() => skobevis(...arg)),
     bolagsbevis: (...arg: Parameters<Kanaltjanst['bolagsbevis']>) => folj(() => bolagsbevis(...arg)),
+    bokforing: () => bokforingen.utfall(),
   });
 }
