@@ -11,20 +11,20 @@ export type Streckfel = 'inaktuell' | 'borta' | 'ryms_inte' | 'utloggad' | 'neka
 export type Streckutfall = { lage: 'sparad'; version: number } | { lage: 'fel'; fel: Streckfel };
 export type Raderingsutfall = { lage: 'raderad' } | { lage: 'anvands'; klipp: readonly Klippnamn[] } | { lage: 'fel'; fel: Streckfel };
 
-const TID = 20_000;
+export const TID = 20_000;
 const FEL_FOR_KOD: Readonly<Record<string, Streckfel>> = {
   ej_inloggad: 'utloggad', nekad: 'nekad', samtycke_saknas: 'samtycke', person_raderas: 'samtycke', raderad: 'samtycke',
   saknas: 'borta', inaktuell: 'inaktuell', ogiltig_data: 'ryms_inte',
 };
 
 /** Samma fråga ger samma svar, så ett tappat svar frågas om en gång av sig självt. */
-async function tvaGanger<T>(skicka: () => Promise<Postsvar<T>>): Promise<Postsvar<T>> {
+export async function tvaGanger<T>(skicka: () => Promise<Postsvar<T>>): Promise<Postsvar<T>> {
   const svar = await skicka();
   return !svar.ok && svar.tappat ? skicka() : svar;
 }
 const felet = ({ kod, tappat }: { kod: string | null; tappat: boolean }): { lage: 'fel'; fel: Streckfel } =>
   ({ lage: 'fel', fel: tappat ? 'oklart' : kod !== null && Object.hasOwn(FEL_FOR_KOD, kod) ? FEL_FOR_KOD[kod]! : 'gick_inte' });
-const vagen = (id: string, sist: 'snitt' | 'radera'): `/${string}` => `/api/tagningar/${encodeURIComponent(id)}/${sist}`;
+export const vagen = (id: string, sist: 'snitt' | 'klipp' | 'radera'): `/${string}` => `/api/tagningar/${encodeURIComponent(id)}/${sist}`;
 
 /** Sparar strecken som de står, eller lägger ut de första efter det som dealern gör. */
 export async function sparaStrecken(id: string, fraga: Snittfraga, hamta: typeof fetch = fetch): Promise<Streckutfall> {

@@ -2,10 +2,10 @@
 // Vad kön får när något går fel står i efterAvbrott, efterFel och efterNej.
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, STUDIOGRANSER, transaktion } from '@scout/grund-databas';
-import type { PrivatLager } from '@scout/grund-filer';
+import { FilFel, type PrivatLager } from '@scout/grund-filer';
 import { type Felkod, type Framsteg, type Hamtat, JobbFel, type Jobblage, type Jobbtyp, klart, livstecken, oppnaMapp, svaraTom, vanta as lamna } from '@scout/grund-jobb';
 import { felkodFor, loggkodFor } from './felkod.ts';
-import { type Jobbkod, type Jobblager, Jobbstopp, type Logg, type Mappar, type Offentligt, type Raderingslager, type Resultat } from './typer.ts';
+import { type Allalager, type Jobbkod, type Jobblager, Jobbstopp, type Klipplager, type Logg, type Mappar, type Offentligt, type Raderingslager, type Resultat } from './typer.ts';
 
 export type Tider = {
   /** Mellan två livstecken. */
@@ -34,7 +34,7 @@ export type Omvarld = {
   readonly mappar: Mappar;
   /** Ger ett försök dess fillager, som lägger det hämtade i mappen. */
   readonly privat: (cacheMapp: string) => PrivatLager;
-  /** Det publika lagret. Bara jobbet radera-person får det. */
+  /** Det publika lagret. Jobbet radera-person får ta bort där, och kapa-tagning spara filmklipp. Inget annat jobb når det. */
   readonly offentligt: Offentligt;
   readonly logg: Logg;
   readonly nu: () => Date;
@@ -98,10 +98,10 @@ function efterNej(slut: Slut, fel: unknown): Slut {
  * Lagret bundet till försöket. När avbryt är brutet nekas varje nytt anrop innan det rör disken. Ett anrop som redan pågår kan
  * skapa mappen på nytt, så det står i pagar tills det har slutat.
  *
- * Bara jobbet radera-person får taBort och det publika lagret. För en annan typ finns de inte alls, och Jobbkoder nekar redan
- * en sådan kod.
+ * Bara jobbet radera-person får taBort, och bara kapa-tagning sparaFilmklipp. För en annan typ finns de inte alls, och Jobbkoder
+ * nekar redan en sådan kod.
  */
-function bind(lager: PrivatLager, offentligt: Offentligt, typ: Jobbtyp, avbryt: AbortSignal, pagar: Set<Promise<unknown>>): Raderingslager {
+function bind(lager: PrivatLager, offentligt: Offentligt, typ: Jobbtyp, avbryt: AbortSignal, pagar: Set<Promise<unknown>>): Allalager {
   const kor = <T>(egen: AbortSignal | undefined, anrop: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const svar = anrop(egen ? AbortSignal.any([avbryt, egen]) : avbryt);
     const slutat = (): void => void pagar.delete(svar);
@@ -115,18 +115,31 @@ function bind(lager: PrivatLager, offentligt: Offentligt, typ: Jobbtyp, avbryt: 
     provaInnehall: (post, egen) => kor(egen, (signal) => lager.provaInnehall(post, signal)),
     medProvadFil: (post, gor, egen) => kor(egen, (signal) => lager.medProvadFil(post, gor, signal)),
   };
-  if (typ !== 'radera-person') return alla as Raderingslager;
-  return {
+  const adressenNekar: Allalager['adressenNekar'] = (sokvag, egen) => kor(egen, (signal) => offentligt.adressenNekar(sokvag, signal));
+  const radering: Raderingslager = {
     ...alla,
     taBort: (fil, egen) => kor(egen, (signal) => lager.taBort(fil, signal)),
     publikt: { taBort: (fil, egen) => kor(egen, (signal) => offentligt.publikt.taBort(fil, signal)) },
-    adressenNekar: (sokvag, egen) => kor(egen, (signal) => offentligt.adressenNekar(sokvag, signal)),
+    adressenNekar,
   };
+  const klippning: Klipplager = {
+    ...alla,
+    sparaFilmklipp: (fil, innehall, egen) => kor(egen, async (signal) => {
+      // Det publika lagret tar ingen signal, så ett försök som är slut nekas här.
+      if (signal.aborted) throw new FilFel('avbruten');
+      if (fil.slag !== 'filmklipp' || fil.store !== 'public' || fil.personId !== null) throw new FilFel('nekad');
+      // Utan val: en kopia ute på nätet ska vara borta inom en timme när personen raderas.
+      await offentligt.publikt.spara(fil, innehall);
+    }),
+    adressenNekar,
+  };
+  const lagret: Jobblager = typ === 'radera-person' ? radering : typ === 'kapa-tagning' ? klippning : alla;
+  return lagret as Allalager;
 }
 
 /** Kör koden med livstecken och tidsgräns. Kastar bara Hanger. Efteråt är avbryt alltid brutet, och pagar har det som inte har slutat än. */
 async function korKoden(
-  { db, mappar, privat, offentligt, logg, nu, tider }: Omvarld, hamtat: Hamtat, kod: Jobbkod<Raderingslager>, stopp: AbortSignal, pagar: Set<Promise<unknown>>,
+  { db, mappar, privat, offentligt, logg, nu, tider }: Omvarld, hamtat: Hamtat, kod: Jobbkod<Allalager>, stopp: AbortSignal, pagar: Set<Promise<unknown>>,
 ): Promise<Slut> {
   const eget = new AbortController();
   const avbryt = AbortSignal.any([stopp, eget.signal]);
@@ -248,7 +261,7 @@ export async function tomOchSvara({ db, mappar, logg, nu }: Omvarld, jobb: strin
 }
 
 /** Koden är den som Jobbkoder har för jobbets typ. Sant när mappen är tom och svarad för. Kastar Hanger när koden, dess filer eller sparandet inte slutar: då är inget tömt. */
-export async function korForsok(omvarld: Omvarld, hamtat: Hamtat, kod: Jobbkod<Raderingslager>, stopp: AbortSignal): Promise<boolean> {
+export async function korForsok(omvarld: Omvarld, hamtat: Hamtat, kod: Jobbkod<Allalager>, stopp: AbortSignal): Promise<boolean> {
   omvarld.logg('jobb_hamtat', { jobb: hamtat.id, typ: hamtat.typ, forsok: hamtat.forsok });
   const pagar = new Set<Promise<unknown>>();
   await svaraKon(omvarld, hamtat, await korKoden(omvarld, hamtat, kod, stopp, pagar));

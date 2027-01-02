@@ -2,7 +2,7 @@
 // mapp, och inget av det skickas vidare. Bara page.tsx i steg 3 och 4 läser filen, och prov/underlag.test.ts fäller den som gör det
 // från webbläsaren.
 import type { Tx } from '@scout/grund-databas';
-import { lasDealernsFilmklipp, lasFilmdealers } from '@scout/innehall-filmklipp/lagring';
+import { type Kartfilm, lasDealernsFilmklipp, lasFilmdealers } from '@scout/innehall-filmklipp/lagring';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA, KRAVDA, listansRad, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Kartklipp, Klippkort, Klippuppgift, Kortrad, Schemarad, Valfalt, Valrad } from '@scout/innehall-rorelsescheman/format';
@@ -110,6 +110,7 @@ export function somKarta(dealer: Kartdealer, klippen: readonly Kartklipp[], spar
         // Filen hör till klippets egen väg i listan, också när klippet är flyttat.
         fil: listrad?.val === 'forval' ? FILERNA.get(vagen(listrad)) ?? null : null,
         ...(variant && { variant }),
+        film: null,
       },
       kalla: { fran, till, rutor, bilderPerSekund: takt, listrad, hurOfta: variant?.hurOfta ?? null, slutord: variant?.slutord ?? null },
     }];
@@ -195,4 +196,13 @@ export function flyttmal(karta: Serverkarta | null, rutor: readonly Ruta[]): rea
       annars: andraMal > 0 ? ['fel_mal'] : [], hinder: Object.fromEntries(svar.filter(({ besked }) => besked.length > 0).map(({ id, besked }) => [id, besked])),
     }];
   });
+}
+
+/**
+ * En filmdealers karta med filmernas vägar i lagret. **Bara page.tsx i steg 3 ropar på den**, med svaret från `lasDealernsKartfilmer`:
+ * där är också ogranskade och underkända klipp med, och steg 4 skickar raderna ur samma `lasDealerkarta` till webbläsaren.
+ */
+export function medFilmerna(karta: Serverkarta, filmerna: readonly Kartfilm[]): Serverkarta {
+  const perKlipp = new Map(filmerna.map(({ id, dealer: _dealer, version: _version, ...film }) => [id, film]));
+  return { ...karta, rader: karta.rader.map((rad) => ({ ...rad, film: rad.klipp.slag === 'film' ? perKlipp.get(rad.klipp.id) ?? null : null })) };
 }

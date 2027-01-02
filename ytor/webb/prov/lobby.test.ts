@@ -1,9 +1,10 @@
 // Lobbyn som helhet: utan konto, utan inställningar, med bolagen isär och utan ord som bara vi förstår.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { PubliceringsFel } from '@scout/grund-publicering';
 import { lasEgenlobby, lasLobbylage, lasScoutlobby, type Lobbykalla, spellank } from '../app/lobby/katalog.ts';
 import { egenvag, lobbyvag } from '../app/lobby/lobbyval.ts';
+import { pool } from '../miljo.ts';
 import { SIDOR } from '../sidor.ts';
 import { entre } from '../texter/spelare/entre.ts';
 import { lobby as ord } from '../texter/spelare/lobby.ts';
@@ -115,18 +116,65 @@ test('hälsans läge läser listan och ett bolags spelbord, en gång var, och et
   assert.equal(await lasLobbylage(null), 'stangd');
 });
 
-test('utan inställning är Scouts lobby stängd och inget bolag finns: inget kastas, och inget står i loggen', async (t) => {
+test('utan inställning är Scouts lobby stängd och inget bolag finns, och det som saknas står i loggen en gång', async (t) => {
   const logg = t.mock.method(console, 'error', () => {});
   const bada = async () => [await lasScoutlobby(sokI('/lobby?bolag=alpha')), await lasEgenlobby('alpha', sokI('/alpha'))];
   try {
-    assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
-    // En av två räcker inte.
-    process.env.PUBLIK_ADRESS = 'https://prov.exempel.invalid';
-    assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
+    for (let nr = 0; nr < 3; nr++) assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
+    // En av två räcker inte, och ett trasigt värde räknas som saknat. Det är en ny orsak, och värdet skrivs aldrig.
+    Object.assign(process.env, { PUBLIK_ADRESS: 'https://prov.exempel.invalid', WEBB_DATABAS_URL: databasadress('migrator') });
+    for (let nr = 0; nr < 3; nr++) assert.deepEqual(await bada(), [{ lage: 'stangd' }, { lage: 'saknas' }]);
   } finally {
     tomMiljo();
   }
-  assert.equal(logg.mock.callCount(), 0);
+  assert.deepEqual(logg.mock.calls.map(({ arguments: rad }) => rad), ['PUBLIK_ADRESS, WEBB_DATABAS_URL', 'WEBB_DATABAS_URL'].map((namn) => [`Webben är inte klar. Saknas eller är fel: ${namn}`]));
+});
+
+/** Webbens egen källa, med en påhittad databas bakom poolen. fragor är adressen i varje fråga, eller listan. */
+async function egenDatabas(t: TestContext) {
+  Object.assign(process.env, { PUBLIK_ADRESS: 'https://prov.exempel.invalid', WEBB_DATABAS_URL: databasadress('webb') });
+  t.after(tomMiljo);
+  const fragor: string[] = [];
+  const lage = { nere: false, oppna: new Set(['alpha']) };
+  t.mock.method(await pool(), 'query', async (_sql: string, [varde]: [string | string[]]) => {
+    fragor.push(typeof varde === 'string' ? varde : 'listan');
+    // Som drivrutinen: ett vanligt fel, med databasens värdnamn i texten.
+    if (lage.nere) throw new Error('getaddrinfo ENOTFOUND db.exempel.invalid');
+    const slugs = typeof varde === 'string' ? [varde].filter((slug) => lage.oppna.has(slug)) : [...lage.oppna];
+    return { rows: slugs.map((slug) => (typeof varde === 'string' ? { slug, bolagsnamn: slug, id: null } : { slug, namn: slug })) };
+  });
+  return { fragor, lage };
+}
+
+test('bolagets lobby frågar databasen en gång per besök, och ett bolag som skapas efter ett besök eller stängs och öppnas syns vid nästa', async (t) => {
+  // Klockan står still: inget svar får minnas, hur kort tid det än gäller. Webbens processer delar inget minne.
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const { fragor, lage } = await egenDatabas(t);
+  const egen = async (slug: string) => (await lasEgenlobby(slug, sokI(`/${slug}`))).lage;
+  for (let nr = 0; nr < 2; nr++) assert.deepEqual([await egen('alpha'), await egen('ny')], ['klar', 'saknas']);
+  // En fråga per besök, med eller utan ett öppet bolag. Fel form frågar aldrig.
+  assert.equal(await egen('Alpha'), 'saknas');
+  assert.deepEqual(fragor, ['alpha', 'ny', 'alpha', 'ny']);
+
+  // Chefen skapar bolaget efter besöken, och stänger det andra.
+  lage.oppna = new Set(['ny']);
+  assert.deepEqual([await egen('ny'), await egen('alpha')], ['klar', 'saknas']);
+  // Och öppnar det igen, strax efter ett besök som fick nej.
+  lage.oppna.add('alpha');
+  assert.deepEqual([await egen('alpha'), await egen('ny')], ['klar', 'klar']);
+  const scout = await lasScoutlobby(sokI('/lobby?bolag=alpha'));
+  assert.ok(scout.lage === 'klar' && scout.val?.bolag.slug === 'alpha');
+  assert.deepEqual(fragor.slice(4), ['ny', 'alpha', 'alpha', 'ny', 'listan', 'alpha']);
+});
+
+test('svarar inte databasen är bolagets lobby fel, aldrig saknas, och loggen säger lagring som för Scouts lobby', async (t) => {
+  const logg = t.mock.method(console, 'error', () => {});
+  const { fragor, lage } = await egenDatabas(t);
+  lage.nere = true;
+  for (let nr = 0; nr < 2; nr++) assert.deepEqual(await lasEgenlobby('gamma', sokI('/gamma')), { lage: 'fel' });
+  assert.deepEqual(await lasScoutlobby(sokI('/lobby')), { lage: 'fel' });
+  assert.deepEqual(fragor, ['gamma', 'gamma', 'listan']);
+  assert.deepEqual(logg.mock.calls.map(({ arguments: rad }) => rad), Array(3).fill(['Lobbyn kunde inte läsas: lagring']));
 });
 
 test('ett bolags lobby läser aldrig listan och nämner aldrig ett annat bolag', async () => {

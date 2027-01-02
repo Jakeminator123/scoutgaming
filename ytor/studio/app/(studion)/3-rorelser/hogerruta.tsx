@@ -12,13 +12,14 @@ import { Direktivet } from './direktiv.tsx';
 import { direktivkorten } from './direktivkort.ts';
 import type { Spelunderlag } from './dockscen.ts';
 import { FlyttaTill } from './dra.tsx';
-import { UnderkannIgen } from './granska-klipp.tsx';
+import { Filmruta, Filmspelaren, useFilmkartan } from './filmruta.tsx';
+import { GorOmGodkant, UnderkannIgen } from './granska-klipp.tsx';
 import { Halet } from './halet.tsx';
 import { flyttlistan, hogerruta, type Knapp as Knappnamn, type Listhandelse, type Merlage, merOppnas, vagenAttVisa } from './hogerruta.ts';
 import { Justera, Justerknapp } from './justera.tsx';
 import { farJusteras } from './justering.ts';
 import { dealernsVagar, halskal, type Ruta, type Urval } from './karta.ts';
-import { Klippen } from './klippen.tsx';
+import { Klippen, OmFilen } from './klippen.tsx';
 import { klippfil } from './leden.ts';
 import { Namnet } from './namnet.tsx';
 import { Spelruta } from './spelruta.tsx';
@@ -59,7 +60,9 @@ export function Hogerruta({ ruta, onTillKartan, ref, ...resten }: Val): ReactNod
 }
 
 /** Delarna som regelns knappar står i. Knapparna på ett klipp hör till klippens rader, så de ger en enda del. */
-const DELEN: Partial<Record<Knappnamn, 'klippen' | 'spela'>> = { godkann: 'klippen', underkann: 'klippen', valen: 'klippen', spela: 'spela' };
+const DELEN: Partial<Record<Knappnamn, 'klippen' | 'spela'>> = {
+  godkann: 'klippen', underkann: 'klippen', valen: 'klippen', 'gor-om': 'klippen', 'spela-film': 'klippen', spela: 'spela',
+};
 
 function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor, visaKlipp }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
   /** `flytt` är nyckeln till klippet vars lista Flytta till … är öppen. */
@@ -69,6 +72,7 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
   const [val, setVal] = useState<Valt>({ ruta: ruta.id, vag: vagenMed(visaKlipp) });
   /** Så många gånger ett handtag har bett om listan. Varje gång öppnas Mer, och fokus går till listans knapp. */
   const [bett, setBett] = useState(0);
+  const filmkartan = useFilmkartan();
   // En ny ruta börjar alltid på sin första väg, också när man kommer tillbaka till den. Ett klipp som just har flyttats hit visas på sin.
   if (val.ruta !== ruta.id) setVal({ ruta: ruta.id, vag: vagenMed(visaKlipp) });
   const vag = ruta.vagar.find(({ id }) => id === val.vag) ?? vagenAttVisa(ruta, urval);
@@ -94,6 +98,8 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
   // dealern inte har fyller inget hål.
   const skal = (vag && halskal({ ...ruta, vagar: [vag] }, urval)) ?? halskal(ruta, urval);
   const inlagda = dealerId === null ? [] : (vag?.klipp.flatMap(({ rad }) => rad ?? []) ?? []);
+  // Med ett enda klipp på kortet är det klart vilket som spelas.
+  const namnet = inlagda.length > 1 ? klippet?.rad?.namn ?? null : null;
   const ror = (): void => {
     // Vägen står kvar, också när valet gör en annan väg till rutans första.
     setVal({ ...val, ruta: ruta.id, vag: vag?.id ?? null });
@@ -109,12 +115,13 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
   };
   const delar: Readonly<Record<'klippen' | 'spela', ReactNode>> = {
     klippen: vag && <Klippen key="klippen" ruta={ruta} vag={vag} ordning={ordning} dealerId={dealerId} onFlyttlista={(klipp) => tillLista({ slag: 'handtag', klipp })} />,
-    // Nyckeln är alltid densamma, så att scenen är kvar när man byter ruta.
-    spela: (
+    // Nyckeln är alltid densamma, så att scenen är kvar när man byter ruta. En filmdealer har bara filmer.
+    spela: filmkartan ? (
+      <Filmruta key="spela" filmerna={inlagda.flatMap(({ film }) => film ?? [])} />
+    ) : (
       <Spelruta
         key="spela" vald={klippet && vag ? { ruta, vag, fil: klippfil({ ruta, vag }, klippet) } : null} rutor={rutor} urval={urval} spelas={spelas} fylld={fylld === 'spela'}
-        // Med ett enda klipp på kortet är det klart vilket som spelas.
-        namn={inlagda.length > 1 ? klippet?.rad?.namn ?? null : null}
+        namn={namnet}
       />
     ),
   };
@@ -128,6 +135,8 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
     'andra-vagar': vag && (
       <Vagarna key="andra-vagar" ruta={ruta} vagar={ruta.vagar.filter((en) => !hennes.includes(en))} rubrik={ord.andraVagar} rad={ord.andraVagarRad} vald={vag.id} onByt={bytVag} />
     ),
+    'gor-om-godkant': dealerId === null ? null : <GorOmGodkant key="gor-om-godkant" rader={inlagda} dealerId={dealerId} />,
+    'om-filen': <OmFilen key="om-filen" rader={inlagda} />,
     flytta: vag && (
       <FlyttaTill
         key="flytta" rader={inlagda.filter(farValjas)} oppen={val.flytt ?? null} bett={bett}
@@ -159,10 +168,10 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
       ) : null}
     </div>
   );
-  // Runt hela kortet, för också Mer har en knapp som ändrar ett klipp.
+  // Runt hela kortet, för också Mer har en knapp som ändrar ett klipp. Filmen spelas från klippens rader och visas under dem.
   return dealerId === null ? kortet : (
     <Klippforsoket dealerId={dealerId} onRor={ror}>
-      {kortet}
+      {filmkartan ? <Filmspelaren underlag={filmkartan.underlag}>{kortet}</Filmspelaren> : kortet}
     </Klippforsoket>
   );
 }

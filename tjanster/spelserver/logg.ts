@@ -52,6 +52,8 @@ const RADER: Readonly<Record<string, Rad>> = {
   kommando_fel: { tak: 500, kraver: 'kod', falt: { op: ord, kod: ord, status: heltal(100, 599), efterCommit: sant } },
   korning_fel: { tak: 500, kraver: 'kod', falt: { kod: ord, bordId, orsak: ord } },
   konto_fel: { tak: 200, kraver: 'rad', falt: { rad: kontorad } },
+  // Bara antalet avvikelser: vilken spelare, runda och summa det gäller skrivs aldrig.
+  bokforing: { tak: 50, kraver: 'utfall', falt: { utfall: ord, avvikelser: antal, kod: ord, tidMs: tid } },
   karnsumma_saknas: { tak: 50, kraver: 'kod', falt: { kod: ord } },
   start: { tak: 50, kraver: 'steg', falt: { steg: ord, utfall: ord, tidMs: tid } },
   stopp: { tak: 50, kraver: 'steg', falt: { steg: ord, utfall: ord, tidMs: tid } },

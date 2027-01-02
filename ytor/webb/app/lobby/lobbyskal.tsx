@@ -3,6 +3,7 @@ import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import type { ReactNode } from 'react';
 import { Bordsbild } from '../../delar/bordsbild.tsx';
+import { Felstatus } from '../../delar/felstatus.ts';
 import { Sidsprak } from '../../delar/sidsprak.tsx';
 import type { Huvudlage } from '../../delar/spelare.ts';
 import { Spelarhuvud } from '../../delar/spelarhuvud.tsx';
@@ -84,11 +85,11 @@ export function Lobbyskal({
   );
 }
 
-/** Lobbyn utan något att välja: tom, inte öppen än, eller ett fel. byt är adressen till de andra spelbolagen. */
+/** Lobbyn utan något att välja: tom, inte öppen än, eller ett fel, som svarar 500. byt är adressen till de andra spelbolagen. */
 export function Lobbybesked({ slag, byt, ...ram }: Skalval & { slag: 'tomt' | 'fel' | 'stangd'; byt?: string }) {
   const ord = lobby[ram.sprak];
   const { rubrik, ingress } = ord[slag];
-  return (
+  const sidan = (
     <Ram {...ram} klar>
       <div className="flex flex-1 flex-col justify-end pt-72 pb-10 sm:justify-center sm:pt-10 liggande:pt-4">
         <div role={slag === 'fel' ? 'alert' : undefined}>
@@ -116,4 +117,5 @@ export function Lobbybesked({ slag, byt, ...ram }: Skalval & { slag: 'tomt' | 'f
       </div>
     </Ram>
   );
+  return slag === 'fel' ? <Felstatus>{sidan}</Felstatus> : sidan;
 }

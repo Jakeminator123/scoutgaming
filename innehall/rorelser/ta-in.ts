@@ -166,6 +166,7 @@ function kvittoUr(paket: Paket, lista: Lista, prov: Pick<Kvitto, 'kodning' | 'fa
     version: paket.version,
     underlag: sorterad(paket.underlag),
     basdocka: paket.basdocka,
+    ...(paket.styrkod ? { styrkod: paket.styrkod } : {}),
     bilderPerSekund: paket.bilderPerSekund,
     bild: { bredd: paket.bild.bredd, hojd: paket.bild.hojd },
     kodning: prov.kodning,
@@ -230,7 +231,9 @@ const TOM: Lista = { bilderPerSekund: 0, bild: { bredd: 0, hojd: 0 }, poser: {},
 
 function skillnader(lista: Lista, kvitto: Kvitto, gammalLista: Lista | null, gammaltKvitto: Kvitto | null): string[] {
   const har = gammalLista ?? TOM;
-  const falt = (Object.keys(kvitto) as (keyof Kvitto)[]).filter((namn) => JSON.stringify(gammaltKvitto?.[namn]) !== JSON.stringify(kvitto[namn]));
+  // Också det gamla kvittots fält: ett valfritt fält som har fallit bort är en skillnad.
+  const alla = [...new Set([...Object.keys(kvitto), ...Object.keys(gammaltKvitto ?? {})])] as (keyof Kvitto)[];
+  const falt = alla.filter((namn) => JSON.stringify(gammaltKvitto?.[namn]) !== JSON.stringify(kvitto[namn]));
   const { kort, utanfor, storstaMm, kamerafalt } = kvitto.bordet;
   const svar = [
     ...(gammalLista ? [] : ['Repot har ingen lista som går att läsa.']),

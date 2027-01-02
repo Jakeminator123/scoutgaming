@@ -28,11 +28,12 @@ const MELLAN_FRAGOR = 1_000;
 
 /**
  * Varje försök får sitt eget privata lager, så att det hämtade töms med jobbets mapp. Städningen har ett eget utanför jobb/, och
- * dess cache är tom: den hämtar inget.
+ * dess cache är tom: den hämtar inget. Dess publika del skrivs ut fält för fält, så att vägen att spara aldrig följer med dit.
  */
 const hopsatta = (val: Lagerval, offentligt: Offentligt, mapp: string): Lagren => {
   const privat = (cacheMapp: string): PrivatLager => skapaPrivatLager({ ...val, cacheMapp });
-  return { privat, offentligt, stada: { privat: privat(join(mapp, 'stadcache')), ...offentligt } };
+  const { publikt, adressenNekar } = offentligt;
+  return { privat, offentligt, stada: { privat: privat(join(mapp, 'stadcache')), publikt: { taBort: (fil, avbryt) => publikt.taBort(fil, avbryt) }, adressenNekar } };
 };
 
 /** Båda lagren i en mapp på den egna datorn. Kastar FilFel nekad i produktionen. */

@@ -13,7 +13,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `varden.ts` | Webbens adress. `publikaHuvuden` sätter den som värd för sidorna i `sida.ts`. Ren kod |
 | `proxy.ts` | Körs före varje sida och rutt: tvättar huvuden, sätter säkerhetsregeln och sidans adress. Bara en sida med `tredimension` får det som 3D behöver. En sida med `bilder` får bara hämta bilder från `FILVARD`. En rutt får en regel som inte tillåter något. Med molnets lager får sidorna i `SIDOR` också skicka filer till leverantörens adress |
 | `tagningsplanen.ts`, `filmpris.ts` | Tagningsplanen och dess pris. Se *Tagningsplanen* |
-| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de tre rutterna. Se *Ladda upp en tagning* |
+| `tagningen.ts`, `tagningsrutter.ts`, `app/api/tagningar/` | En uppladdad tagning: det som sidan läser på servern, kontraktet med webbläsaren och de fyra rutterna. Se *Ladda upp en tagning* |
 | `valen.ts`, `utbud.ts`, `dealerslag.ts`, `filer.ts` | Steg 4: valen i adressen, det som går att välja och var filerna ligger |
 | `scenadress.ts`, `scenrutter.ts`, `app/api/scener/` | Den sparade scenen: dess plats i adressen, kontraktet med webbläsaren och de sju rutterna. Se *Spara scenen* och *Steg 5, Lägg ut* |
 | `lagg-ut/` | Det som Lägg ut gör på servern, och scenens bild. Se *Steg 5, Lägg ut* |
@@ -234,7 +234,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 
 ## Steg 3, Rörelser
 
-Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En rörelse går att justera och titta på, och inget av det sparas. Kartan är en dealers: överst väljer man dockan eller en filmdealer, och kortets klipp får *Förval*, *Variant* eller *Välj bort*, se *Klippvalen*. På varje kort, också på ett hål, skriver man hur dealern ska göra. Utan inlagd dealer visas listan som alla delar, utan val och utan fält.
+Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En filmdealers klipp spelas som film framför bordet, ett i taget. En rörelse går att justera och titta på, och inget av det sparas. Kartan är en dealers: överst väljer man dockan eller en filmdealer, och kortets klipp får *Förval*, *Variant* eller *Välj bort*, se *Klippvalen*. På varje kort, också på ett hål, skriver man hur dealern ska göra. Utan inlagd dealer visas listan som alla delar, utan val och utan fält.
 
 | Fil i `app/(studion)/3-rorelser/` | Innehåll |
 |---|---|
@@ -248,6 +248,8 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `grannar.ts` | Rundans ordning, och klippet före och efter en väg. Ren kod |
 | `leden.ts` | Filens namn, korten som ligger och läggs, och var en följd delas. Ren kod |
 | `spelruta.tsx`, `dockscen.ts` | *Spela* och *Spela med grannarna*. `dockscen.ts` hämtar 3D-koden, bordet, dockan och rörelserna, utan React |
+| `filmruta.tsx`, `filmscen.ts` | *Spela* för en filmdealer. `filmscen.ts` hämtar 3D-koden, bordet, filmen och kortets spår, och säger vad som fattas, utan React |
+| `granska-klipp.tsx` | *Godkänn*, *Underkänn* och *Gör om* på ett klipp, och de två under *Mer* för ett godkänt filmklipp |
 | `hogerruta.ts` | Regeln för klippkortet, som ren kod: läget, knappen som är fylld, det bredvid och det under *Mer* |
 | `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen`, `direktiv`, `tagningen` och `dra` har var sin fil |
 | `flytt.ts`, `dra.tsx` | Flytten av ett klipp till ett annat kort. `flytt.ts` är ren kod: beskedet för en ruta, begäran som flytten ger och dragets lägen. `dra.tsx` har handtaget på klippets rad, raden som följer med medan man drar, och listan *Flytta till …* |
@@ -277,7 +279,12 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Ett låst handtag säger varför,** med en knapp till närmaste tid där det är fritt. Ett klipp under omkring en halv sekund är låst hela vägen, och då säger läget att det är för kort.
 - **Under 768 px** finns bara *Spela*, *Jämför med förut* och *Klar*. Det styrs i klasserna, inte i koden.
 - **Klickprovet av läget läser** `data-justera`, som är lägets slag, och `data-handtag`: `R`, `L` eller `blick`.
-- **En ny knapp i klippkortet** får sin plats i `hogerruta.ts`, med ett prov: högst en är fylld. Har kortet ett nytt klipp är det *Godkänn*, annars *Spela*, och ett hål har ingen förrän *Beställ* finns (6.4-2). Direktivet står sist bredvid, också på ett hål, men inte i *Justera*. Under *Mer* ligger *Justera*, *Tagningen*, *Underkänn* för ett filmklipp som redan är godkänt, *Andra vägar*, och sist *Flytta till …*. Regeln säger också vilket klipp *Spela* gäller: det nya som har en egen fil, annars kortets första. Har kortet flera klipp står namnet på knappen.
+- **En ny knapp i klippkortet** får sin plats i `hogerruta.ts`, med ett prov: högst en är fylld. Har kortet ett nytt klipp är det *Godkänn*, annars *Spela*, och ett hål har ingen förrän *Beställ* finns (6.4-2). Direktivet står sist bredvid, också på ett hål, men inte i *Justera*. Dockan har en *Spela* för hela kortet. För en filmdealer har varje klipp sin egen, före *Godkänn*, så att man ser just det klippet innan man säger ja. Under *Mer* ligger *Justera*, *Tagningen*, *Underkänn* och *Gör om* för ett filmklipp som redan är godkänt, *Andra vägar*, *Mer om filen*, och sist *Flytta till …*. Regeln säger också vilket av dockans klipp *Spela* gäller: det nya som har en egen fil, annars kortets första. Har kortet flera klipp står namnet på dockans knapp, och på en films knapp för den som lyssnar.
+- **En films fel syns alltid.** Den spelas färdig från början till slut, annars säger rutan varför: filmen saknas, går inte att visa, kom inte fram eller stannade. Kortet på bordet kommer ur rutan på kartan, aldrig ur filmen. Filmens ruta är 16:9 så att hela filmen syns, och dockans är 4:3.
+- **Ett ogranskat klipp syns bara här.** Filmens väg läses av `lasDealernsKartfilmer`, som bara `page.tsx` i steg 3 ropar på. Steg 4 läser samma karta utan den, och en scen och en spelare får bara godkända klipp.
+- **Gör om** finns på ett filmklipp som är gjort ur en tagning, och leder till strecken på tagningens sida, `#strecken`. En mening under klippen säger vad man gör där. Inget händer med klippet: nya streck ger nya klipp, och det gamla ligger kvar.
+- **Kartan lovar bara det som spelas.** Har filmdealern inga klipp i steg 4 säger kortet att klippen inte går att spela i Grå studio än, läget heter *Förval* utan *spelas*, och knappen *Öppna Grå studio* finns inte. `page.tsx` läser svaret ur `lasFilmdealrarnasKlipp`, samma läsning som steg 4 använder. Klipp ur en tagning når steg 4 först genom en godkänd version av filmdealern.
+- **Klickprovet av filmen läser** `data-scen`, `data-spelning`, `data-filmfel` och `data-varv`.
 - **Vägarna heter som i steg 4,** med `vagtext`, aldrig som en kod. Dealerns egna vägar står överst, och bara när det finns något att välja. De hon inte har klipp till ligger under *Mer*.
 - **Direktivet hör till kortet, inte till klippet.** Ett hål har inget klipp, så servern ger rutan ett fast kort: första raden som tagningsplanen räknar med, annars listans. Därför står samma text i *Tagningsplanen*. Ankarna kommer alltid från servern.
 - **Det skrivna försvinner aldrig från rutan.** Fyller ett klipp hålet och börjar på ett annat ställe står texten under, som *Skrivet på rutan*. På *Försäkring* och *Marker* säger listan inte var handen börjar, så där finns inget fält, och rutan säger att det inte går än.
@@ -317,12 +324,13 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 
 ## Ladda upp en tagning
 
-`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och en remsa med bilder ur den. På remsan står ett streck där filmen delas, och strecken går att flytta. Under *Mer* raderas tagningen. Länken till sidan står överst i steg 3. Att kapa filmen till klipp kommer senare.
+`/3-rorelser/tagning` tar emot en film till en filmdealer och visar den: längd, takt, storlek, filmen och en remsa med bilder ur den. På remsan står ett streck där filmen delas, och strecken går att flytta. Under remsan görs varje del till ett eget klipp, och under *Mer* raderas tagningen. Länken till sidan står överst i steg 3.
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
 | `POST /api/tagningar`, med `Tagningsfraga` | `innehall.skriva` | Köar jobbet `las-tagning` för en film som redan är uppe. Svarar med `jobb`, eller `tagning` när filmen redan är läst. Samma fråga igen ger samma svar |
 | `PUT /api/tagningar/[id]/snitt`, med `Snittfraga` | `innehall.skriva` | Sparar strecken som en ny version, eller lägger ut dem ur följden när tagningen saknar snitt. Samma fråga igen ger samma svar. Hann någon före blir det 409 `inaktuell` |
+| `POST /api/tagningar/[id]/klipp`, med `Klippfraga` | `innehall.skriva` | Köar jobbet `kapa-tagning` för strecken som står på skärmen, och svarar med `jobb`. Är allt redan gjort svarar den `klart` och köar inget. Samma fråga igen ger samma jobb. 409 `inaktuell` när någon har sparat nya streck, 409 `pagar_redan` när klippen görs ur äldre, och 422 `ogiltig_data` när filmen inte går att göra klipp av |
 | `POST /api/tagningar/[id]/radera`, med `{ dealer }` | `innehall.skriva` | Tar bort tagningen. 409 `anvands` bär klippen som är gjorda ur den. Samma fråga igen ger samma svar |
 
 | Fil i `app/(studion)/3-rorelser/tagning/` | Innehåll |
@@ -333,6 +341,8 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `forloppet.tsx` | Jobbet medan filmen läses, *Försök igen* när läsningen inte gick, och vad filmen ska uppfylla när den inte duger |
 | `oppnad.tsx` | Tagningen: uppgifterna, filmen, remsan, hur filmen är delad och *Mer* |
 | `snitt.tsx` | Remsan med strecken: välj, flytta, spara och ångra. Utan snitt: följden och *Lägg ut strecken*. Remsan rullar i sin egen ram, också med piltangenterna |
+| `klippen.tsx`, `klippsvar.ts` | *Gör klippen*, förloppet och en rad per del. `klippsvar.ts` är frågan till servern och vad ett nej betyder, utan React. Se *Gör klippen* |
+| `stegknapp.tsx` | Knappen som väntar utan att tappa fokus, för strecken och klippen |
 | `rutorna.ts` | Bilden för en ruta och hoppet vid ett streck, utan React |
 | `skarv.tsx` | *Spela skarven*: en sekund före strecket och en efter, med två filmer i varandra |
 | `radera.tsx` | *Mer* med *Radera tagningen*, frågan, och klippen som hindrar den |
@@ -357,6 +367,16 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Kommer filmen inte fram är det ett tillfälligt fel.** Hämtningen görs om en gång av sig själv, och sedan vid nästa flytt eller nästa tryck på *Spela skarven*. Ett nytt tryck avbryter det förra men aldrig mätningen av filmen. Bara en film som är framme och ändå inte går att mäta får sitt nej för gott.
 - **Remsan visar jämnt fördelade bilder,** och rutorna intill ett streck på själva strecket. Det valda strecket rullas fram av sig självt, och bara remsan rullar.
 - **Knappar som inte går att använda just nu har `aria-disabled`,** inte `disabled`. Annars tappar knappen fokus mitt i en rad tryck.
+
+### Gör klippen
+
+- **Klippen görs ur de sparade strecken.** Är något streck osparat är knappen låst och en mening säger *Spara strecken först*. Frågan bär versionen som står på skärmen, så att ingen gör klipp ur streck som någon annan har flyttat.
+- **En film som inte går att göra klipp av har ingen knapp,** bara en mening om varför: den är inte filmad mot grönt, har fel form, visar riktiga kort eller saknar streck. Regeln är `kaphinder` i [filmklipp](../../innehall/filmklipp/LAS-MIG.md), och jobbet prövar den igen. Kraven står också vid uppladdningen, och svaret att kort syns säger direkt att filmen inte går att göra klipp av.
+- **Sidan och rutten räknar lika,** med `lasKapning` i `tagningen.ts`. Klart är det bara när det senaste jobbet för samma streck lyckades med räknesättet som gäller nu, alla klipp som det räknade finns kvar och ingen del går att få bättre: ingen väntar på rörelsen till sitt kort, och inget klipp saknar sin fil. Annars går det att trycka en gång till. Efter ett jobb som misslyckades står aldrig att klippen är klara.
+- **Ett tryck syns alltid.** Blev inget nytt gjort står det *Inget nytt blev gjort den här gången.* När alla klipp är gjorda finns ingen knapp: då står det att de är gjorda, och att man flyttar ett streck och sparar för att göra nya.
+- **En del utan klipp säger varför.** Skälen kommer ur jobbets sista framsteg, och orden står i `texter/tagning.ts`. Ett nytt skäl utan ord är ett typfel.
+- **Allt utom svaret på ett tryck kommer från servern,** så det står kvar efter en omladdning och syns också i en annan flik. När jobbet slutar läses sidan om. Räknaren, som *1 av 4*, kommer med dealerworkerns livstecken var 30:e sekund. Går arbetet fortare syns bara *Klippen görs*. Därför säger en mening från början att filmen läses först och att klippen räknas sedan.
+- **Ingen mening lovar att klippet syns hos spelarna.** Ett nytt klipp väntar på ett ja på kartan, och *Visa på kartan* leder dit. En mening säger att rutan ser tom ut tills ett klipp är godkänt och valt.
 
 ### Radera en tagning
 
@@ -721,7 +741,7 @@ Sex till är valfria och gäller steg 2 till 5. De läses i `filer.ts`, och ett 
 | `BORDSFIL` | Bordets 3D-fil: en väg på den egna adressen, till exempel `/lokala-filer/bord.glb`, eller en https-adress på `FILVARD` | Steg 2 och 4: *Bordet går inte att visa här än*. Steg 3: *Dockan går inte att visa här än* |
 | `RUMSBILDER` | Början på adressen till rummens bilder, bara på den egna adressen, till exempel `/lokala-filer/rum/`. Rummets id läggs till | Rummen går inte att välja, och sidan säger det |
 | `DOCKFILER` | Början på adressen till `docka.glb` och de bakade rörelserna, bara på den egna adressen, till exempel `/lokala-filer/docka/`. Filens namn läggs till | *Dockan går inte att visa här än*. Kartan fungerar ändå |
-| `FILMFILER` | Början på adressen till filmdealerns filmer och kortens spår i steg 4, och till scenernas bilder, bara på den egna adressen, till exempel `/lokala-filer/publikt`. Filens väg i lagret läggs till | `https://` och `FILVARD` används. Saknas den också har ingen filmdealer några klipp på sidan, och korten visar ritade bilder |
+| `FILMFILER` | Början på adressen till filmdealerns filmer och kortens spår i steg 3 och 4, och till scenernas bilder, bara på den egna adressen, till exempel `/lokala-filer/publikt`. Filens väg i lagret läggs till | `https://` och `FILVARD` används. Saknas den också har ingen filmdealer några klipp i steg 4, kartan säger *Filmen går inte att visa här än*, och korten visar ritade bilder |
 | `DOCKSPAR` | Bara steg 3: namnen på rörelserna som har ett spår bredvid sin fil, med blanksteg emellan | *Justera* säger *Kommer* på varje klipp |
 
 Fyra gäller filerna. De har inget förval. Ett trasigt värde ger inget lager, se *Lagret*:

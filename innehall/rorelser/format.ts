@@ -6,11 +6,28 @@
 // readonly: då går ett spår att lämna till figurmodellen som det är. Ändra ändå aldrig ett spår, gör ett nytt.
 import type { HandNr, Plats } from '@scout/innehall-bord/format';
 
-/** En arm: axel, armbåge, handled och handens 21 punkter. Punkt 0 är handleden, 4 tummens topp och 8, 12, 16 och 20 fingrarnas. */
-export type Arm = { s: number[]; e: number[]; w: number[]; p: number[][] };
+/**
+ * En arm: axel, armbåge, handled och handens 21 punkter. Punkt 0 är handleden, 4 tummens topp och 8, 12, 16 och 20 fingrarnas.
+ * `kantstod` är pekfingrets stöd mot kortets kant. Finns det i rutan är stoppet förberett, också när talet är 0.
+ */
+export type Arm = { s: number[]; e: number[]; w: number[]; p: number[][]; kantstod?: number };
 
-/** Kortet som hör till rutan: mitt, långsidans riktning och framsidans riktning. */
-export type Spelkort = { c: number[]; l: number[]; n: number[]; b?: number[]; tumfas?: number; stack?: number; pinch?: number };
+/**
+ * Kortet som hör till rutan: mitt, långsidans riktning och framsidans riktning. `oppningsgrepp` är greppet när kortet vänds
+ * upp. `tumgrepp` och `langgrepp` är tummens och långfingrets egna tal i samma grepp, och gäller före det när de finns.
+ */
+export type Spelkort = {
+  c: number[];
+  l: number[];
+  n: number[];
+  b?: number[];
+  tumfas?: number;
+  stack?: number;
+  pinch?: number;
+  oppningsgrepp?: number;
+  tumgrepp?: number;
+  langgrepp?: number;
+};
 
 /** En sak på bordet eller i handen, till exempel en marker. `c` är mitten av undersidan. */
 export type Sak = { slag: string; plats?: string; yaw?: number; antal: number; c: number[]; tumgrepp?: number };

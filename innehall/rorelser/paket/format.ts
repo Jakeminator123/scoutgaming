@@ -66,6 +66,11 @@ export type Kvitto = {
   readonly version: string;
   readonly underlag: Readonly<Record<string, string>>;
   readonly basdocka: string;
+  /**
+   * Avtrycken av varje fil i paketets mapp `styrkod`, sorterade och utan sökvägar. Ett avtryck är sha256 av filens text med
+   * radslutet LF, som `fore` i riggens kvitto. Saknas när paketet inte bär sin styrkod.
+   */
+  readonly styrkod?: readonly string[];
   readonly bilderPerSekund: number;
   readonly bild: { readonly bredd: number; readonly hojd: number };
   readonly kodning: { readonly profil: number; readonly niva: number };
@@ -159,9 +164,11 @@ const ansikte: Lasare<Record<string, number>> = (v, vag) => {
 };
 
 const punkt = lista(tal, 3);
-const ARM: Tabell<Arm> = { s: [punkt, true], e: [punkt, true], w: [punkt, true], p: [lista(punkt, 21), true] };
+// Ett nytt fält ställs sist och är valfritt. Då skrivs en ruta utan fältet som förut, byte för byte.
+const ARM: Tabell<Arm> = { s: [punkt, true], e: [punkt, true], w: [punkt, true], p: [lista(punkt, 21), true], kantstod: [tal, false] };
 const KORT: Tabell<Spelkort> = {
   c: [punkt, true], l: [punkt, true], n: [punkt, true], b: [lista(tal, 2), false], tumfas: [tal, false], stack: [tal, false], pinch: [tal, false],
+  oppningsgrepp: [tal, false], tumgrepp: [tal, false], langgrepp: [tal, false],
 };
 const SAK: Tabell<Sak> = { slag: [text, true], plats: [text, false], yaw: [tal, false], antal: [tal, true], c: [punkt, true], tumgrepp: [tal, false] };
 const RUTA: Tabell<Ruta> = {

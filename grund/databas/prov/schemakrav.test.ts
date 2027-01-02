@@ -17,10 +17,16 @@ const andrad = (nummer: string) => ({
 const utanSparr = (sats: string): string =>
   `ALTER TABLE ops.schema_migrations DISABLE TRIGGER USER; ${sats}; ALTER TABLE ops.schema_migrations ENABLE TRIGGER USER`;
 
-test('varje schemafil har sin kontrollsumma i SUMMOR', async () => {
+test('varje schemafil har sin kontrollsumma i SUMMOR, och en ändrad fil nekas, också baslinjen', async () => {
   const filer = await lasSchemafiler();
   for (const { version, namn, kontrollsumma } of filer) {
-    assert.equal(SUMMOR[version], kontrollsumma, `${namn} är ny eller ändrad. Skriv ${version}: '${kontrollsumma}' i SUMMOR i schemakrav.ts.`);
+    const rad = `${version}: '${kontrollsumma}'`;
+    assert.equal(
+      SUMMOR[version], kontrollsumma,
+      SUMMOR[version] === undefined
+        ? `${namn} är ny. Skriv ${rad} i SUMMOR i schemakrav.ts.`
+        : `${namn} är ändrad. En körd fil ändras aldrig: återställ den och skriv ändringen i en ny fil. Bara en fil som aldrig har legat på main får en ny summa: ${rad}.`,
+    );
   }
   assert.deepEqual(Object.keys(SUMMOR).map(Number), filer.map(({ version }) => version), 'en rad utan fil');
 });

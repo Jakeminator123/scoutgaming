@@ -432,22 +432,23 @@ Ledarens avgöranden efter flyttlistan:
 
 - **B saknar tre saker som ägaren har bett om:** beställa ett klipp, varianter och bygga en dealer. De byggs direkt efter B och stryks bara av ägaren. En dealer på film kommer i stopp C.
 - **Vågen 0 är inne, alla 18 PR:er, och stopp A är nått** (#1560). Av stopp B är 28 av 32 inne. Kvar är 6.2-2, 6.2-4, 6.2-5 och sist 6.1-F4, klickprovet av hela vägen.
+- **Införandet av games och casino har en egen plan:** [inforandet/PLAN.md](inforandet/PLAN.md). Den säger vem som äger vad i de tre repona, hur en tagg tas in och i vilken ordning stegen går. Stegen i kärnan har ingen rad i etappens räkning.
 
 **7. Drift.** De gamla tjänsterna, lagren och hemligheterna raderas (GPU-workern och nycklarna till RunPod står kvar tills vidare), en återställning av databasen provas och en hand spelas online. Steget *databasen döps om* är struket: produkten fick 31 december en ny databas som redan heter `scoutgaming`, och den gamla är raderad. Läge 1 januari: det gamla är raderat utom de tre första raderna här.
 
-**När etappen räknas:** när de två labbtjänsterna är borta och de fyra raderna i koden är inne: driftkontrollen, baslinjen, de tre fynden om webben och verktyget för ögonblicksbilder. Till dess är den 0 %. Mejlets gamla namn och leverantörernas nycklar väntar på ägaren och hindrar inte etappen. Avgjort av ledaren 1 januari.
+**När etappen räknas:** när de två labbtjänsterna är borta och de fyra raderna i koden är inne: driftkontrollen, baslinjen, de tre fynden om webben och verktyget för ögonblicksbilder. Till dess är den 0 %. Mejlets gamla avsändarnamn, som kan tas bort, och leverantörernas nycklar, som väntar på ägaren, hindrar inte etappen. Avgjort av ledaren 1 januari.
 
 Kvar i etapp 7:
 
 | Vad | Läge |
 |---|---|
 | `croupier-lab-director` och `croupier-lab-openclaw` hos Render raderas, som sista steg | Pausade. Diskarna är inte lästa och går inte att få tillbaka. Ägaren vet det |
-| Mejlets två gamla namn tas bort ur Vercel | Väntar på att `MEJL_NYCKEL` och `MEJL_AVSANDARE` sätts. Nyckeln är ägarens |
+| Mejlets gamla avsändarnamn tas bort ur Vercel | Kan tas bort: avsändaren är satt under `MEJL_AVSANDARE`. Nyckelns gamla namn står kvar, för webben läser nyckeln under det: värdet går inte att läsa ut och namnet inte att byta. Nyckeln är ägarens |
 | Nycklarna hos OpenAI, ElevenLabs, Cartesia och Runway återkallas ([driftregistret](drift.md), Övriga) | Inte återkallade. Om andra projekt använder dem är inte prövat |
-| Driftkontrollen: `kontrolleraBocker` körs mot den riktiga databasen, som en del av raden *Drift* ([plan-5-3](etapp-5/plan-5-3.md)) | Inte gjord. I dag körs den bara i prov |
-| Baslinjen, `001-baslinje.sql`, fryses ([LAS-MIG](../grund/databas/LAS-MIG.md)) | Inte gjort |
-| Tre fynd om webben ur #1388: lobbyn loggar inte en saknad inställning, bolagens adresser frågar databasen utan mellanlagring, och `/lobby` svarar 200 när den inte går att läsa | Inte gjorda. Webbens hälsa svarar 503 i det sista fallet sedan #1516 |
-| Verktyget för ögonblicksbilder av databasen och avsnittet om återställning ([flyttlistan](flyttlista/LISTA.md), etapp 7) | Inte gjorda |
+| Driftkontrollen: `kontrolleraBocker` körs mot den riktiga databasen, som en del av raden *Drift* ([plan-5-3](etapp-5/plan-5-3.md)) | Koden är inne. Spelservern prövar alla spelare en gång i timmen, och chefens driftrad visar utfallet. Kvar: ledaren rullar ut spelservern. Till dess står det på driftraden att det inte går att se om bokföringen stämmer |
+| Baslinjen, `001-baslinje.sql`, fryses ([LAS-MIG](../grund/databas/LAS-MIG.md)) | Gjort i #1608 |
+| Tre fynd om webben ur #1388: lobbyn loggar inte en saknad inställning, bolagens adresser frågar databasen utan mellanlagring, och `/lobby` svarar 200 när den inte går att läsa | Gjorda i #1610. Lobbyn läser databasen vid varje besök: bara *Skapa konto* mellanlagrar, och bara ett öppet bolag |
+| Verktyget för ögonblicksbilder av databasen och avsnittet om återställning ([flyttlistan](flyttlista/LISTA.md), etapp 7) | Gjorda i #1608. Ledaren har tagit de första bilderna av produktens databas |
 
 **8. Slutstädning.** `nystart/` raderas. Reglerna och dokumenten får sin slutliga form.
 

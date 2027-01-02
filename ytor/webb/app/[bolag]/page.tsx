@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { cache } from 'react';
+import { perBegaran } from '../../delar/per-begaran.ts';
 import { lasVem } from '../../delar/spelare.ts';
 import { oppenSida } from '../../sida.ts';
 import { lobby } from '../../texter/spelare/lobby.ts';
@@ -12,7 +12,7 @@ import { egenvag } from '../lobby/lobbyval.ts';
 import { Spelbordslista } from '../lobby/spelbordslista.tsx';
 
 /** Flikens namn och sidan delar en läsning. */
-const las = cache((slug: string, bord: string | null) => lasEgenlobby(slug, new URLSearchParams(bord === null ? [] : [['bord', bord]])));
+const las = perBegaran((_, slug: string, bord: string | null) => lasEgenlobby(slug, new URLSearchParams(bord === null ? [] : [['bord', bord]])));
 
 type Sidval = { params: Promise<{ bolag: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 

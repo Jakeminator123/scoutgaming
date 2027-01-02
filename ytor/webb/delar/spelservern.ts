@@ -1,6 +1,7 @@
-// Webbens egna frågor till spelservern, ställda från servern: svarar den, och vilka kortlekar har bordet?
+// Webbens egna frågor till spelservern, ställda från servern: svarar den, stämmer bokföringen, och vilka kortlekar har bordet?
 // Anropas i rita, när sidans transaktion är stängd. Inget här kastar: sidan ritas också när spelservern är borta eller äldre.
 import { type Ingress, signera } from '@scout/grund-ingress';
+import { type Bokkontroll, tolkaBokkontroll } from '@scout/grund-planbok/bokkontroll';
 import { type Skobevissvar, tolkaSkobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
 import { lasKoppling } from '../ingress.ts';
 import { egnaKakor } from '../kakor.ts';
@@ -26,6 +27,16 @@ export async function spelservernSvarar(delar: Partial<Anropsdelar> = {}): Promi
   const { lever, klar } = falten(svar.kropp);
   if (svar.status === 200 && lever === true && klar === true) return true;
   return nej('Hälsan', 'inte_klar', svar.status, false);
+}
+
+/** Den senaste kontrollen av bokföringen, för chefen. null: det gick inte att få veta, till exempel för att spelservern är äldre. */
+export async function hamtaBokkontroll(huvuden: Headers, delar: Partial<Anropsdelar> = {}): Promise<Bokkontroll | null> {
+  const svar = await fraga(
+    'Bokföringen', { vag: '/api/drift/bocker', huvuden: (ingress) => signera(baraKakan(huvuden, 'scout'), ingress) }, { ms: 1500, ...delar },
+  );
+  if (!svar) return null;
+  if (svar.status !== 200) return nej('Bokföringen', 'fel_status', svar.status, null);
+  return tolkaBokkontroll(svar.kropp) ?? nej('Bokföringen', 'trasigt_svar', svar.status, null);
 }
 
 /** Listan över bordets kortlekar, och redovisningen av den valda. huvuden är sidans, och bara ytans egen kaka går vidare. */
