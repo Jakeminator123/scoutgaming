@@ -20,7 +20,7 @@ export default skyddadSida<'/spelbolag', Mina>(
     return (
       <Skal hem="/spelbolag" yta="operator">
         <Sida className="relative isolate justify-center">
-          <div aria-hidden className="prickar absolute inset-0 -z-10" />
+          <div aria-hidden className="ljuskagla absolute inset-0 -z-10" />
           <div className="mx-auto w-full max-w-4xl text-center">
             <h1 className="text-sidrubrik">{valj.rubrik}</h1>
             <p className="mt-4 text-lg text-svag">{valj.ingress}</p>

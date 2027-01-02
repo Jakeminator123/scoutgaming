@@ -67,18 +67,20 @@ export function byggOversikt({ val, bolagen, rader, fore, aktiva, aktivaFore }: 
   };
 }
 
-/** Ett stort tal på sidan. valuta är null för ett antal. */
+/** Ett tal på sidan. valuta är null för ett antal. */
 export type Tal = { ord: string; nu: Oren; fore: Oren | null; valuta: Valuta | null };
 
-/** De fyra talen, i ordning. */
-export function talen({ summa, fore, valuta }: Pick<Oversikt, 'summa' | 'fore' | 'valuta'>): readonly Tal[] {
+/** Resultatet är det stora talet. Resten står under det, i ordning. */
+export function talen({ summa, fore, valuta }: Pick<Oversikt, 'summa' | 'fore' | 'valuta'>): { stort: Tal; resten: readonly Tal[] } {
   const { insats, utbetalning, resultat, rundor } = rapportord.tal;
-  return [
-    { ord: insats, nu: summa.insats, fore: fore?.insats ?? null, valuta },
-    { ord: utbetalning, nu: summa.ater, fore: fore?.ater ?? null, valuta },
-    { ord: resultat, nu: summa.netto, fore: fore?.netto ?? null, valuta },
-    { ord: rundor, nu: summa.rundor, fore: fore?.rundor ?? null, valuta: null },
-  ];
+  return {
+    stort: { ord: resultat, nu: summa.netto, fore: fore?.netto ?? null, valuta },
+    resten: [
+      { ord: insats, nu: summa.insats, fore: fore?.insats ?? null, valuta },
+      { ord: utbetalning, nu: summa.ater, fore: fore?.ater ?? null, valuta },
+      { ord: rundor, nu: summa.rundor, fore: fore?.rundor ?? null, valuta: null },
+    ],
+  };
 }
 
 /** Bolagets sida med samma dagar och valuta, så att talen där är de som man tryckte på. Förvalet ger en adress utan frågor. */

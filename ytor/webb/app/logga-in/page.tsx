@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { saknade } from '../../miljo.ts';
 import { inloggade, oppenSida } from '../../sida.ts';
@@ -34,19 +35,19 @@ export default oppenSida('/logga-in', async ({ sprak, sok }) => {
   return (
     <Ram sprak={sprak} rubrik={ord.rubrik} ingress={ord.ingress}>
       <Formular sprak={sprak} till={till} studion={studion} />
-      <p className="mt-4 text-base">
-        <a href={glomtvag(till)} className={LANK}>
+      <div className="-mt-2 flex flex-wrap items-center justify-between gap-x-6 text-base">
+        <Link href={glomtvag(till)} prefetch={false} transitionTypes={['framat']} className={LANK}>
           {ord.glomt}
-        </a>
-      </p>
-      {registreringen ? (
-        <p className="flex flex-wrap items-center gap-x-2 text-base text-svag">
-          {ord.nySpelare.fraga}
-          <a href={registreringen} className={LANK}>
-            {ord.nySpelare.skapa}
-          </a>
-        </p>
-      ) : null}
+        </Link>
+        {registreringen ? (
+          <p className="flex flex-wrap items-center gap-x-2 text-svag">
+            {ord.nySpelare.fraga}
+            <Link href={registreringen} prefetch={false} transitionTypes={['framat']} className={LANK}>
+              {ord.nySpelare.skapa}
+            </Link>
+          </p>
+        ) : null}
+      </div>
     </Ram>
   );
 });

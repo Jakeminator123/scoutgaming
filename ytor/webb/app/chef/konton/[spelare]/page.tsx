@@ -1,14 +1,15 @@
 import type { Journalrad, Lista } from '@scout/grund-planbok/rapport';
-import { Fel, Kort, Lankknapp, Listrad, Sektion, Sida, Tomt } from '@scout/visning-utseende';
 import { antal, belopp } from '@scout/visning-utseende/belopp';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { Arbetsrad, Avvikelse, Listbesked, Radlista } from '../../../../delar/arbetsrad.tsx';
+import { Arbetsuppslag, SIST, Tillbaka } from '../../../../delar/arbetssida.tsx';
 import { lasKalla } from '../../../../delar/las.ts';
 import { menyFor } from '../../../../delar/meny.ts';
 import { Skal } from '../../../../delar/skal.tsx';
+import { Fakta, Faktalista } from '../../../../delar/talen.tsx';
 import { skyddadSida } from '../../../../sida.ts';
 import { handelser as handelseord, spelaren as ord } from '../../../../texter/chef/konton.ts';
-import { Fakta } from '../../bolag/fakta.tsx';
 import { handelsenamn, tidpunkt } from '../handelser.ts';
 import { lasHandelserna, lasSpelaren, type Spelaren } from '../spelare.ts';
 import { Lagesknappar } from './lagesknapp.tsx';
@@ -23,23 +24,27 @@ export default skyddadSida<'/chef/konton/[spelare]', Spelaren | null>(
     const handelserna = await lasKalla('Spelarens händelser', (tx) => lasHandelserna(tx, aktor, id));
     return (
       <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef/konton')}>
-        <Sida rubrik={namn ?? ord.olastNamn} atgarder={<Lankknapp href="/chef/konton">{ord.tillbaka}</Lankknapp>}>
-          <Kort className="grid gap-6">
-            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-x-6 gap-y-4">
-              <Fakta namn={ord.saldo}>{belopp(saldo, valuta)}</Fakta>
-              <Fakta namn={ord.lage.namn}>{ord.lage[status]}</Fakta>
-              <Fakta namn={ord.bolag}>{bolag ?? ord.borttagetBolag}</Fakta>
-              <Fakta namn={ord.inloggning}>
-                <span className="wrap-anywhere">{namn === null ? ord.olastNamn : (inloggning ?? ord.medEpost)}</span>
-              </Fakta>
-              <Fakta namn={ord.skapat}>{tidpunkt(skapad)}</Fakta>
-            </dl>
+        <main className="flex flex-1 flex-col">
+          <Arbetsuppslag vy="ansikte" ovan={<Tillbaka href="/chef/konton" namn={ord.tillbaka} />} rubrik={namn ?? ord.olastNamn}>
+            <Faktalista>
+              <Fakta ord={ord.saldo}>{belopp(saldo, valuta)}</Fakta>
+              <Fakta ord={ord.lage.namn}>{status === 'active' ? ord.lage.active : <Avvikelse>{ord.lage[status]}</Avvikelse>}</Fakta>
+              <Fakta ord={ord.bolag}>{bolag ?? ord.borttagetBolag}</Fakta>
+              <Fakta ord={ord.inloggning}>{namn === null ? ord.olastNamn : (inloggning ?? ord.medEpost)}</Fakta>
+              <Fakta ord={ord.skapat}>{tidpunkt(skapad)}</Fakta>
+            </Faktalista>
             <Lagesknappar spelare={id} status={status} />
-          </Kort>
-          <Sektion rubrik={handelseord.rubrik} rad={handelserna && handelserna.rader.length > 0 ? raden(handelserna) : null}>
+          </Arbetsuppslag>
+          <Arbetsuppslag
+            niva={2}
+            vy="trekort"
+            rubrik={handelseord.rubrik}
+            ingress={handelserna && handelserna.rader.length > 0 ? raden(handelserna) : undefined}
+            className={SIST}
+          >
             <Handelselista handelserna={handelserna} />
-          </Sektion>
-        </Sida>
+          </Arbetsuppslag>
+        </main>
       </Skal>
     );
   },
@@ -49,26 +54,20 @@ export default skyddadSida<'/chef/konton/[spelare]', Spelaren | null>(
 const raden = ({ rader, fler }: Lista<Journalrad>) => (fler ? handelseord.kapad(antal(rader.length)) : handelseord.rad);
 
 function Handelselista({ handelserna }: { handelserna: Lista<Journalrad> | null }) {
-  if (handelserna === null) return <Fel rubrik={handelseord.olast.rubrik}>{handelseord.olast.rad}</Fel>;
-  if (handelserna.rader.length === 0) return <Tomt rubrik={handelseord.tomt} />;
+  if (handelserna === null) return <Listbesked rubrik={handelseord.olast.rubrik}>{handelseord.olast.rad}</Listbesked>;
+  if (handelserna.rader.length === 0) return <Listbesked rubrik={handelseord.tomt} />;
   return (
-    <ul aria-label={handelseord.rubrik} className="grid gap-2">
+    <Radlista namn={handelseord.rubrik}>
       {handelserna.rader.map(({ slag, belopp: andring, saldoEfter, valuta, vid }, nr) => (
-        <Listrad
+        <Arbetsrad
           // En rad har inget eget id, och listan ritas bara en gång.
           key={`${handelserna.rader.length - nr}`}
-          rubrik={handelsenamn(slag)}
-          rad={
-            <>
-              <p>{tidpunkt(vid)}</p>
-              <p className="mt-1 tabular-nums">
-                {handelseord.saldoEfter} {belopp(saldoEfter, valuta)}
-              </p>
-            </>
-          }
-          atgarder={<p className="text-md tabular-nums">{belopp(andring, valuta)}</p>}
+          liten
+          namn={handelsenamn(slag)}
+          lage={<span className="font-rubrik text-xl font-medium text-skrift tabular-nums">{belopp(andring, valuta)}</span>}
+          fakta={[tidpunkt(vid), `${handelseord.saldoEfter} ${belopp(saldoEfter, valuta)}`]}
         />
       ))}
-    </ul>
+    </Radlista>
   );
 }

@@ -17,7 +17,9 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 | `kakor.ts` | Namnen på webbens tre kakor |
 | `ingress.ts` | Kopplingen till spelservern, `lasKoppling`. Proxyn och sidorna läser samma. Läser aldrig `miljo.ts` |
 | `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress, signering till spelservern och vägen till studion |
-| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med scenens bild över en ritad, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarsida.tsx` ramen för *Profil* och *Historik* och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, `sidsprak.tsx` håller `<html lang>` rätt, `felstatus.ts` ger ett besked status 500, och `per-begaran.ts` låter flikens namn och sidan dela en läsning. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan. `jamn-tid.ts` ger ett svar som aldrig kommer före en fast tid. `rapport.ts`, `rapportlasning.ts`, `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx` och `valutavaxel.tsx` är rapporten, se *Rapporten*. `spelservern.ts`, `kortleken.ts` och `kortleksvy.tsx` är driftraden och kortlekarna, se *Kontrollera kortleken* |
+| `entre/` | Startsidans delar: filmen, kortborden, hjulet och studion |
+| `ovning/` | Övningsborden på startsidan. Låtsasmarker, och aldrig samma kod som bordet med riktigt saldo |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `spelkort.tsx` ett spelbord i en lobby med scenens bild över en ritad, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarram.tsx` ett uppslag med huvudet och vägen tillbaka, `spelarsida.tsx` ramen för *Profil* och *Historik*, `valrad.tsx` en rad att välja på i lobbyn, `dukning.ts` filten och dealern för ett spelbord och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, `sidsprak.tsx` håller `<html lang>` rätt, `felstatus.ts` ger ett besked status 500, och `per-begaran.ts` låter flikens namn och sidan dela en läsning. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan. `jamn-tid.ts` ger ett svar som aldrig kommer före en fast tid. `rapport.ts`, `rapportlasning.ts`, `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx` och `valutavaxel.tsx` är rapporten, se *Rapporten*. `spelservern.ts`, `kortleken.ts` och `kortleksvy.tsx` är driftraden och kortlekarna, se *Kontrollera kortleken* |
 | `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska, och `fel/` meningen för varje felkod |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
@@ -42,6 +44,40 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - En sida som läser uppgifter säger deras typ: `skyddadSida<'/spelbolag', Mina>(…)`. TypeScript kan inte räkna ut den ur det tredje argumentet.
 
 - Det fjärde argumentet, `fore`, körs före kontots prövning. Det är för en sida som svarar 404 eller 308 också för den som är utloggad, som spelbordet. Den vet inte vem som tittar.
+
+## Rummet bakom sidorna
+
+Bakom varje sida ligger ett och samma 3D-rum, [salongen](../../visning/salong/LAS-MIG.md). Layouten har ett `<Rummet/>`, och det lever kvar när man går till en annan sida med en `<Link>`. En sida är ett [`Uppslag`](../../visning/uppslag/LAS-MIG.md) med sin text och en plats i rummet, så flyger kameran dit:
+
+```tsx
+<Uppslag {...ENSKARM} vy="plats" bord="grafit" dealer="elfenben" rubrik={ord.rubrik} ingress={ord.ingress}>
+  …
+</Uppslag>
+```
+
+- Spelarens sidor får sitt uppslag av `Spelarram` i `delar/spelarram.tsx`, med huvudet och vägen tillbaka.
+- `dukningen(adress)` i `delar/dukning.ts` ger ett spelbord sin filt och sin dealer, samma i lobbyn som vid bordet.
+- Länken säger åt vilket håll sidan glider: `transitionTypes={['framat']}` mot bordet och `['bakat']` därifrån.
+
+Rummet är alltid utöver sidan, aldrig i stället för den. Allt ska gå att läsa och trycka på innan det har kommit, och utan det. Inget i rummet är det enda sättet att göra något, och det som syns där står också som text. Duken är gömd för skärmläsaren.
+
+Layouten läser `visning/uppslag` och får därför bara nå ren kod: inget ur `sida.ts`, `miljo.ts` eller `grund`. Sidan `/logga-in/valj-losenord` går man till med en vanlig länk, aldrig `<Link>`, så att länkens kod inte följer med.
+
+## Startsidan
+
+Varje del är ett `Uppslag` i `entre/`: rubriken och texten till vänster, motivet till höger. På en telefon ligger motivet överst. Kameran följer rullningen från del till del. Filmen överst går av sig själv en gång, och sedan går den att spela om.
+
+`ovning/` är borden man kan prova utan konto. Spelen kommer ur [`visning/ovningsspel`](../../visning/ovningsspel/LAS-MIG.md), som är ren kod:
+
+| Fil | Gör |
+|---|---|
+| `kortbord.ts`, `roulettebord.ts` | Ett bord: påsen, rundan och vad som har hunnit synas. Utan React |
+| `regi.ts` | Spelar upp rundans händelser i rummet, en i taget. Saknas rummet går rundan ändå, i samma takt |
+| `spelen.ts` | De tre kortspelen, kopplade till `kortbord.ts` |
+| `rakna.ts`, `orden.ts` | Korten som syns, vad de är värda och raden som berättar hur det går |
+| `delar.tsx` | Rutan, markerna och korten som HTML |
+
+Ett kort eller en summa skrivs först när det har landat, så att raden aldrig säger mer än bordet visar. Övningsmarker heter aldrig kronor, sparas ingenstans och når aldrig servern.
 
 ## Inloggade sidor
 

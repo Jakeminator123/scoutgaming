@@ -8,11 +8,13 @@ export const oversikt = {
     kontrollerat: (klockan: string) => `Kontrollerat ${klockan}`,
   },
   aktiva: 'Aktiva spelare',
-  bolagen: { rubrik: 'Bolagen', rad: 'Störst insats först.', borttaget: 'Borttaget bolag' },
+  bolagen: { rubrik: 'Bolagen', rad: 'Störst insats först. Strecket under varje bolag är insatsen.', borttaget: 'Borttaget bolag' },
   vantar: {
     rubrik: 'Väntar',
     rad: 'Spel som inte är öppna, och bolag som saknar en scen eller ett spel.',
     inget: 'Inget väntar',
+    /** Knappen på första skärmen. Den rullar ned till listan. */
+    visa: (antal: number) => (antal === 1 ? 'En sak väntar' : `${antal} saker väntar`),
     spel: (bolag: string, lage: string) => `${bolag} · ${lage}`,
     utan_scen: 'Har ingen scen. Den läggs ut i studion, och sedan kan bolaget publicera ett spel.',
     utan_spel: 'Har inget spel än.',

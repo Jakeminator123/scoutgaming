@@ -7,4 +7,6 @@ export const roll = {
   vantar: 'Din del öppnar snart.',
   chef: { namn: 'Chef', rad: 'Pengarna, spelen och bolagen' },
   utvecklare: { namn: 'Utvecklare', rad: 'Dealers och scener' },
+  /** På en del som inte är byggd än. */
+  kommer: 'Kommer',
 } as const;

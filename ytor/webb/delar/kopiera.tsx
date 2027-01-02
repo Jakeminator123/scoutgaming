@@ -14,7 +14,7 @@ export function Kopiera({ text }: { text: string }) {
   const klar = svar !== null && falt === null;
   return (
     <div className={falt === null ? 'flex min-w-0 flex-wrap items-center gap-3' : 'flex min-w-0 basis-full flex-wrap items-center gap-3'}>
-      <Knapp ikon={klar ? <Bock aria-hidden /> : null} onClick={() => void kopiera()}>
+      <Knapp slag="tyst" className="px-3" ikon={klar ? <Bock aria-hidden /> : null} onClick={() => void kopiera()}>
         {klar ? lobbyrad.kopierad : lobbyrad.kopiera}
       </Knapp>
       {/* Rutan finns från början, annars läser skärmläsaren inte upp det som kommer i den. */}

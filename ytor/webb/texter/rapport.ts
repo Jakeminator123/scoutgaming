@@ -4,6 +4,8 @@ export const rapportord = {
   demo: 'Allt spel är med demokrediter.',
   val: { period: 'Period', valuta: 'Valuta', dagar: { 7: '7 dagar', 30: '30 dagar' } },
 
+  /** Under sidans stora tal, som är resultatet. */
+  mening: { 7: 'Resultat de senaste 7 dagarna', 30: 'Resultat de senaste 30 dagarna' },
   tal: { insats: 'Insats', utbetalning: 'Utbetalning', resultat: 'Resultat', rundor: 'Rundor' },
   /** Talet är periodens före. Det kommer färdigt ur belopp eller antal. */
   forandring: {
@@ -23,7 +25,7 @@ export const rapportord = {
     /** Öppnar samma tal som en lista. */
     visa: 'Visa talen per dag',
   },
-  perSpel: { rubrik: 'Per spel', rad: 'Störst insats först.' },
+  perSpel: { rubrik: 'Per spel', rad: 'Störst insats först. Strecket under varje spel är insatsen.' },
   borttaget: 'Borttaget spel',
 
   tomt: 'Inga rundor under perioden',

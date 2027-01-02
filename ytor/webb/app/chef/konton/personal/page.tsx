@@ -1,6 +1,7 @@
 import { scoutHarRatt } from '@scout/grund-konton/regler';
-import { Kort, Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
+import { Listbesked } from '../../../../delar/arbetsrad.tsx';
+import { Arbetsuppslag, SIST } from '../../../../delar/arbetssida.tsx';
 import { lasKalla } from '../../../../delar/las.ts';
 import { menyFor } from '../../../../delar/meny.ts';
 import { Skal } from '../../../../delar/skal.tsx';
@@ -16,16 +17,19 @@ export const metadata: Metadata = { title: personal.titel };
 
 export default skyddadSida('/chef/konton/personal', async ({ aktor }) => {
   const personer = await lasKalla('Personalen', (tx) => lasPersonalen(tx, aktor));
+  const flikar = <Kontoflikar vald="personal" />;
   return (
     <Skal hem="/chef" vem={aktor.namn} yta="scout" meny={menyFor('chef', '/chef/konton')}>
-      <Sida rubrik={meny.konton} ingress={personal.ingress}>
-        <Kontoflikar vald="personal" />
+      <main className="flex flex-1 flex-col">
         {personer === null ? (
-          <Kort>{personal.olast}</Kort>
+          <Arbetsuppslag vy="plats" rubrik={meny.konton} ingress={personal.ingress} className={SIST}>
+            {flikar}
+            <Listbesked rubrik={personal.olast} />
+          </Arbetsuppslag>
         ) : (
-          <Personal personer={personer} farBjudaIn={scoutHarRatt(aktor.roll, aktor.vy, 'konto.bjud_in')} mejlPa={mejl() !== null} />
+          <Personal flikar={flikar} personer={personer} farBjudaIn={scoutHarRatt(aktor.roll, aktor.vy, 'konto.bjud_in')} mejlPa={mejl() !== null} />
         )}
-      </Sida>
+      </main>
     </Skal>
   );
 });

@@ -1,16 +1,18 @@
-import { Kort } from '@scout/visning-utseende';
 import { lobbyrad } from '../texter/spelbolag/start.ts';
 import { Kopiera } from './kopiera.tsx';
 
 /** Bolagets lobbyadress, hel, som länk och med Kopiera. null: adressen går inte att bygga, och då står det i stället. */
 export function Lobbyrad({ adress }: { adress: string | null }) {
-  if (adress === null) return <Kort className="text-base text-svag">{lobbyrad.saknas}</Kort>;
+  if (adress === null) return <p className="text-md text-svag">{lobbyrad.saknas}</p>;
   return (
-    <Kort className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <a href={adress} className="inline-flex min-h-11 max-w-full min-w-0 items-center rounded-md text-lg underline underline-offset-4 wrap-anywhere hover:text-accent">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <a
+        href={adress}
+        className="inline-flex min-h-11 max-w-full min-w-0 items-center rounded-md border-x border-x-transparent text-md text-skrift/80 underline decoration-skrift/30 underline-offset-6 transition-colors duration-200 wrap-anywhere hover:text-skrift hover:decoration-skrift"
+      >
         {adress}
       </a>
       <Kopiera text={adress} />
-    </Kort>
+    </div>
   );
 }
