@@ -260,10 +260,18 @@ function skapaVard(): Vard {
     duk = null;
   }
 
+  /** En dator som räknar grafiken på processorn har bara rummet där man spelar i det. */
+  const arForTungt = (): boolean => !platser.some(({ spelas }) => spelas) && (processorn ??= provaGrafiken());
+  function avsta(): void {
+    riv();
+    avstatt = true;
+    sag('saknas');
+  }
+
   async function hamta(): Promise<void> {
     if (!ruta || (lage !== 'av' && !avstatt)) return;
-    avstatt = !platser.some(({ spelas }) => spelas) && (processorn ??= provaGrafiken());
-    if (avstatt) return sag('saknas');
+    if (arForTungt()) return avsta();
+    avstatt = false;
     sag('hamtar');
     hamtning = new AbortController();
     const { signal } = hamtning;
@@ -272,9 +280,11 @@ function skapaVard(): Vard {
       modul = await import('@scout/visning-salong');
       await sidbytetKlart();
       signal.throwIfAborted();
+      // Sidan kan ha bytts medan koden hämtades.
+      if (arForTungt()) return avsta();
       duk = document.createElement('canvas');
       ruta.prepend(duk);
-      const program = ritasPaProcessorn(duk);
+      const program = (processorn ??= ritasPaProcessorn(duk));
       const latt = program || Math.min(innerWidth, innerHeight) < 700;
       // Skärmens grafik kan försvinna, till exempel när datorn har sovit. Då byggs rummet om, ett par gånger.
       duk.addEventListener('webglcontextlost', (h) => {
@@ -343,6 +353,7 @@ function skapaVard(): Vard {
     anmal(plats) {
       platser.push(plats);
       matt = false;
+      if (processorn && lage !== 'av' && arForTungt()) avsta();
       rulla();
       void hamta();
       return () => {

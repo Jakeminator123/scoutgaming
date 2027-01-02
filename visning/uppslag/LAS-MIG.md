@@ -29,7 +29,7 @@ Det som sidorna är byggda av. Ett **uppslag** är en skärm: texten till vänst
 4. `Sidbyte` ligger ytterst i sidan, bredvid huvudet och aldrig inuti ett eget element. Annars glider sidan ut men inte in.
 5. En plats som inte säger `bord`, `dealer` eller `tryck` behåller det som var på förra.
    Vet sidan vilka dealrar som kommer härnäst säger den det i `snart`. De byggs när kameran har kommit fram, så att bytet går fort.
-6. På en dator som ritar 3D på processorn, och för den som har bett om mindre rörelse, visas stillbilder: rummet ritas bara när något har ändrats. En dator som ritar på processorn bygger rummet bara där det `spelas`, som på startsidan. På alla andra sidor visar den ett ritat bord, för bygget låser sidan i flera sekunder.
+6. På en dator som ritar 3D på processorn, och för den som har bett om mindre rörelse, visas stillbilder: rummet ritas bara när något har ändrats. En dator som ritar på processorn har rummet bara där det `spelas`, som på startsidan. På alla andra sidor visar den ett ritat bord, och ett rum som redan finns rivs: varje bild kostar så mycket att sidbytena annars avbryts.
 7. Rummet byggs först när sidbytet har glidit klart, och bygget väntar om ett nytt byte börjar, se [`andrum.ts`](../salong/rum/andrum.ts). Bygget låser sidan korta stunder, och på en långsam dator avbryter webbläsaren annars bytet.
 
 `rullning.ts` räknar ut var mellan två platser man har rullat, och `uppstallning.ts` rubrikens storlek. `brutet-byte.ts` känner igen ett sidbyte som webbläsaren bröt för att fönstret ändrade storlek: då uteblir bara rörelsen. Alla tre har prov.
