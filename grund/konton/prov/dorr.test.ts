@@ -12,7 +12,7 @@ const namnen = (dorr: object): string[] => Object.keys(dorr).sort();
 test('huvuddörren släpper ut exakt de här namnen', () => {
   assert.deepEqual(namnen(huvud), [
     'KontoFel', 'begarNyttLosenord', 'bjudInScout', 'bytRoll', 'egetBevis', 'filsvar', 'fornyaInbjudan', 'hittaKonto', 'kontonamn',
-    'kravOmlast', 'lasEgenProfil', 'lasOmAktor', 'lasScoutkonton', 'loggaIn', 'loggaUt', 'oppen', 'provaSida',
+    'kravOmlast', 'lasEgenProfil', 'lasOmAktor', 'lasScoutkonton', 'lasScoutnamn', 'loggaIn', 'loggaUt', 'oppen', 'provaSida',
     'registreraSpelare', 'sattSpelarlosenord', 'skapaApp', 'skapaInbjudet', 'skapaMejl', 'skickaOm', 'skyddad',
     'sokSpelare', 'sparaProfil', 'svar', 'taBortScout', 'valjMedLank',
   ]);
