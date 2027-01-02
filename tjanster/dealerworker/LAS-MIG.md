@@ -359,7 +359,7 @@ python3.13 -m pip download --require-hashes --only-binary=:all: --implementation
 | Minnet när Blender skriver och läser det lilla provet | Högst 434,3 MB | Mätt i CI, raden `Blender:` |
 | Minnet när Blender läser den tunga dockan, 339 096 trianglar | Högst 1 206,8 MB i processen och 1 020,6 MB i containern, av 4 295 | Mätt i CI, raden `Blenderminne:`. På Windows, utan minnesgräns, 972 MB |
 | Steget kropp på den påhittade dockan, 325 324 trianglar | 52,7 s med en kärna och högst 958,0 MB av 2 147,5 i containern. Hela jobbet `pythonkedjan` tog 3 min 11 s, av högst tio | Mätt i CI, i första körningen av jobbet, raden `Tid och minne:`. På en hårt lastad egen Linux 2,5 till 5 minuter |
-| Stegen mun, tal och slut på samma docka | 44 till 62, 29 till 47 och 2 till 6 s, när kropp tog 180 till 258 s. Högst 474, 609 och 256 MB i programmen, mot 826 för kropp, och 936 MB i containern | Mätt två gånger på en hårt lastad egen Linux med 2 GB och en kärna. CI skriver sina egna tal under `Tid och minne:` |
+| Stegen mun, tal och slut på samma docka | I CI: 29,1, 14,8 och 0,8 s, och högst 416,8, 561,3 och 194,9 MB i programmen. Hela dockan tog 111,9 s med en kärna, varav kropp 67,2 s, och högst 792,1 MB av 2 147,5 i containern. På en hårt lastad egen Linux: 44 till 62, 29 till 47 och 2 till 6 s, när kropp tog 180 till 258 s | Mätt i CI i första körningen med hela dockan, raden `Tid och minne:`, och två gånger på egen Linux med 2 GB och en kärna |
 | Minnet för mätningen av bilder och film | Okänt | Steget finns inte här än |
 | mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
 
