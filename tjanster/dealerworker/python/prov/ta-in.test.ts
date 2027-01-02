@@ -27,7 +27,9 @@ test('varje speglad fil är som ta-in.ts skrev den, och inget annat ligger i map
     assert.equal(rad.ur, ur);
     assert.match(rad.fore, /^[\da-f]{64}$/);
     assert.equal(avtryck(las(till)), rad.efter, `${till} är ändrad för hand. Ändra i games, eller skriv en regel i regler.ts.`);
-    assert.ok(las(till).replaceAll('\r\n', '\n').startsWith(`# ${gor}\n# Speglad ur games (${ur}) av ta-in.ts.`), till);
+    // Data kan inte bära ett huvud. Där räcker avtrycket.
+    if (till.endsWith('.json')) assert.ok(JSON.parse(las(till)), till);
+    else assert.ok(las(till).replaceAll('\r\n', '\n').startsWith(`# ${gor}\n# Speglad ur games (${ur}) av ta-in.ts.`), till);
   }
   // Spegelns riggfiler är inte egna kopior: de läser innehall/rigg, och filerna finns där.
   const riggen = join(import.meta.dirname, '../../../../innehall/rigg');
@@ -35,6 +37,26 @@ test('varje speglad fil är som ta-in.ts skrev den, och inget annat ligger i map
     assert.ok(!/gemensamt\/|motor\//.test(rensa(las(till))), `${till} namnger en mapp i games`);
     for (const text of texterna(las(till))) for (const [, fil = ''] of text.matchAll(/innehall\/rigg\/([\w.]*)/g)) if (fil.endsWith('.json')) assert.ok(existsSync(join(riggen, fil)), fil);
   }
+});
+
+test('varje datafil som koden läser när den startar ligger på sin plats, också referenskroppen', () => {
+  // Kommandot prövar bara filens namn. Ligger den i fel mapp stannar steget först när det körs.
+  const lasta = INTAG.filer.filter(({ till }) => till.endsWith('.py')).flatMap(({ till }) => {
+    const [fran, kod] = [join(PYTHON, till), las(till)];
+    return [...kod.matchAll(/(HAR|Path\(__file__\)\.resolve\(\))((?:\.parents\[\d+\]|\.parent)+)\)? \/ "([^"]+\.json)"/g)].map(([, start, steg = '', namn = '']) => {
+      // HAR är filens mapp. parents[n] går n + 1 mappar upp.
+      const upp = [...steg.matchAll(/\.parent(?:s\[(\d+)\])?/g)].reduce((summa, [, nr]) => summa + Number(nr ?? 0) + 1, 0);
+      return { till, fil: join(start === 'HAR' ? dirname(fran) : fran, ...Array<string>(upp).fill('..'), namn) };
+    });
+  });
+  for (const { till, fil } of lasta) assert.ok(existsSync(fil), `${till} läser ${basename(fil)}, som inte ligger där.`);
+  assert.ok(lasta.some(({ till, fil }) => till === 'bygge/grundperson/export.py' && fil === join(PYTHON, 'bygge/referenskropp.json')));
+
+  // Inga mått av en verklig person: kroppen säger själv att den är påhittad, och har reglagen som den gjordes med.
+  const kroppen = JSON.parse(las('bygge/referenskropp.json')) as { typ: string; mpfb: Record<string, number>; backenMm: Record<string, number> };
+  assert.equal(kroppen.typ, 'syntetisk referenskropp');
+  assert.ok(Object.keys(kroppen.mpfb).length > 0);
+  assert.ok(kroppen.backenMm.hoftbredd! > 0 && kroppen.backenMm.rotOverHoft! > 0);
 });
 
 test('det som hålls utanför Git står i kvittot med sitt skäl, och filen finns ingenstans i mappen', () => {
@@ -97,6 +119,15 @@ test('kommandot skriver filerna utan kommentarer, och säger sedan att inget ski
   const merDel = taIn(games, COMMIT, { mal, intag: { ...INTAGET, filer: [...INTAGET.filer, fil('c')] }, skriv: true, namnlista: LISTA });
   assert.ok(merDel.rader.includes('bygge/c.py är ny.') && readFileSync(join(mal, KVITTOFIL), 'utf8').includes("'bygge/c.py'"));
   assert.ok(taIn(games, COMMIT, { mal, intag: INTAGET }).rader.includes('bygge/c.py speglas inte längre. Ta bort filen.'));
+});
+
+test('en datafil i listan skrivs som den är, utan huvud', (t) => {
+  const { games, mal } = ordna(t, { 'motor/matt.json': '{"a": 1}\r\n', 'motor/b.py': 'TAL = "matt.json"\n' });
+  nekas(() => taIn(games, COMMIT, { mal, intag: INTAGET, skriv: true, namnlista: LISTA }), /namnger matt\.json/);
+  const intag: Intag = { ...INTAGET, filer: [...INTAGET.filer, { ur: 'motor/matt.json', till: 'bygge/matt.json', gor: 'Måtten.' }] };
+  taIn(games, COMMIT, { mal, intag, skriv: true, namnlista: LISTA });
+  assert.equal(readFileSync(join(mal, 'bygge/matt.json'), 'utf8'), '{"a": 1}\n');
+  assert.deepEqual(taIn(games, COMMIT, { mal, intag }), { rader: ['Inget skiljer.'], skiljer: false });
 });
 
 test('en fil som hålls utanför Git skrivs aldrig i repot, bara dess avtryck och skälet', (t) => {

@@ -6,7 +6,7 @@ export const KVITTO: {
   /** Ligger med avsikt inte i Git. Bara filen med avtrycket `efter` duger när kedjan körs. */
   readonly utanforGit: Readonly<Record<string, { readonly ur: string; readonly fore: string; readonly efter: string; readonly varfor: string }>>;
 } = {
-  fran: 'f36c21ae2fd7332102a4e2fe41bd583e150e8770',
+  fran: '7f2e8f0848d70aeeddc923fa20c32e3cff3d0a0c',
   filer: {
     'bygge/lokalt.py': {
       ur: 'motor/bygge/lokalt.py',
@@ -110,8 +110,8 @@ export const KVITTO: {
     },
     'bygge/grundperson/rigg/track_render.py': {
       ur: 'motor/bygge/grundperson/rigg/track_render.py',
-      fore: '020a9800f21dccae5610199b6ee322e82f9853483c824443d4887304173109b1',
-      efter: 'fbe01dc9697b8ed62300e75572bd02ee6bf9d98691c995d5cb5da43a3817c5a6',
+      fore: '81b61f735df77ab38e506c95a57ca3ad97a06356dc6ef19253598d662cd90e1d',
+      efter: 'b381aef767d10467b6cb080aea691dc7dba1c2317f98c0033d06a545949852cd',
     },
     'bygge/grundperson/rigg/refine_shoulders.py': {
       ur: 'motor/bygge/grundperson/rigg/refine_shoulders.py',
@@ -195,13 +195,18 @@ export const KVITTO: {
     },
     'bygge/grundperson/export.py': {
       ur: 'motor/bygge/grundperson/export.py',
-      fore: '8e29248b3c8ccfdabf0e4bf58c863be6bfeb80577d3790e2a7aba2e4fde87fbc',
-      efter: '2c8269da81652e3f75731ef7837d902b72b8d774cec0a490c1fd07c2bea6a1ae',
+      fore: '8264e5d110feab07762c82c900979ca236c63ebf3887b132afdd8aaa21ebc1c8',
+      efter: '7f1ae03037b7290b39482600f08fbdcb0b923c84b4af3299caad1b351082a9fe',
     },
     'bygge/grundperson/hals.py': {
       ur: 'motor/bygge/grundperson/hals.py',
       fore: '0f3c055f342021027103e8ee7a4b96c41267be5557dfab66a3f9f7fda5d3a21c',
       efter: '2c610c339d8eb83a2616ecd69af95d993ef0edc9a05cc4fe180c4c11110b0b31',
+    },
+    'bygge/referenskropp.json': {
+      ur: 'motor/bygge/referenskropp.json',
+      fore: 'b6d7059e5b308ff1808c8da94a132f27139930a9b12410bcb489322b14f03bca',
+      efter: 'b6d7059e5b308ff1808c8da94a132f27139930a9b12410bcb489322b14f03bca',
     },
     'prov/bygge/test_tumvikt.py': {
       ur: 'tester/test_tumvikt.py',
@@ -210,8 +215,8 @@ export const KVITTO: {
     },
     'prov/bygge/test_armkedja.py': {
       ur: 'tester/test_armkedja.py',
-      fore: 'd59942f6675c8f68f46bbd27e14c0ea74b805908f58dbf2cff30eaca9ae1eb40',
-      efter: 'e64d7c7bb46d2c54786b76fe68aa52856441641a6c768dea492c264a10151aa3',
+      fore: 'a94ddd80fac84f2403954040298377f26b719f0d1f8a2e0b8ba7f97a7733eb54',
+      efter: '86b5a79d785d50cb9e23770101e2758ada8ff1cb3f02af767bd97188355e9e2b',
     },
   },
   utanforGit: {

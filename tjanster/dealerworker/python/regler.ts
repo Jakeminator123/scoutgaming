@@ -76,6 +76,7 @@ export const DELAR: Readonly<Record<string, readonly Kallfil[]>> = {
   slut: [
     grund('export.py', 'Steget slut: underarmens vridleder, axlar, hals och höft, och slutprovet mot standardskelettet.'),
     grund('hals.py', 'Halsbasens och nackens vridpunkter ur den egna ytan.'),
+    bygge('bygge/referenskropp.json', 'Måtten på en påhittad kropp, gjord med reglage i ett program. Steget slut läser rotens höjd över höften.'),
   ],
   prov: [
     prov('test_tumvikt.py', 'Tummens vikter mot hand och underarm, på påhittade punkter.'),
@@ -108,6 +109,8 @@ export const REGLER: readonly Regel[] = [
   { namn: 'modulens plats', fil: 'prov/bygge/test_tumvikt.py', traffar: 1, sok: /^from motor\.bygge\./gm, mot: 'from bygge.' },
   { namn: 'riggens Python är den som kör provet', fil: ARMPROVET, traffar: 1, sok: /from motor\.bygg import PYTHON/g, mot: 'from sys import executable as PYTHON' },
   { namn: 'mappen med filerna som prövas', fil: ARMPROVET, traffar: 1, sok: /parents\[1\] \/ "motor" \/ "bygge"/g, mot: 'parents[2] / "bygge"' },
+  // Modulen som provet läser hör till händernas form, och den är inte intagen.
+  { namn: 'provet av armhålans vikter', fil: ARMPROVET, traffar: 1, sok: /^ {8}def test_armhala_[^]*?(?=^ {8}(?:@|def ))/gm, mot: '' },
   // Förlagan visar sin dokumenttext som hjälp. Den texten följer inte med hit, och utan regeln stannar steget på den.
   { namn: 'hjälptexten ur munnens dokumenttext', fil: 'bygge/miner/mun_blick.py', traffar: 1, sok: /description=__doc__\.split\("\\n"\)\[0\]/g, mot: '' },
   { namn: 'hjälptexten ur munformernas dokumenttext', fil: 'bygge/lappsynk/lappformer.py', traffar: 1, sok: /description=__doc__\.split\("\\n"\)\[0\]/g, mot: '' },

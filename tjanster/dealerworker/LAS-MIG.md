@@ -390,6 +390,7 @@ Mätningen av personens bilder och film (6.7-F6) kommer i en egen PR. Till dess 
 Varje steg går också att köra för sig. `byggMunnen`, `byggMunformerna` och `gorFardig` tar filen från steget före med sitt avtryck. Har filen ändrats startar inget, och ett kvitto som inte gäller filen in, filen ut och godkända kontroller nekas. En ny del får sin egen funktion ovanpå `korSteg`.
 
 - **Stegen läser bara** ytan och filen från steget före, munnens förval, `innehall/rigg` och sin egen kod. Ledlistan och standardskelettet har ingen egen kopia här.
+- **Referenskroppen,** `python/bygge/referenskropp.json`, är en påhittad kropp som games har gjort med reglage i ett program. Ingen person är mätt. Steget slut läser två tal i den: höftens bredd, och hur högt över höften roten sitter. Personens egen höftbredd skalar dem.
 - **Ytans bild ändras aldrig,** och efter steget kropp är också punkterna och normalerna desamma, byte för byte. Provet kräver det. Steget mun delar huden mellan läpparna.
 - **Samma fil in ger samma fil ut.** Provet gör om steget slut och jämför avtrycken.
 - **Ett steg som misslyckas** kastar `Stegfel` med det sista som det skrev. Där kan sökvägar stå, så det hör inte hemma i ett svar.
@@ -406,10 +407,10 @@ Den första raden visar bara skillnaden. Den sista skriver bara [munnens förval
 
 1. Byt commiten, läs skillnaden och kör med `--skriv`. Namnlistan ska med: kommandot nekar en träff och säger fil och rad, aldrig namnet.
 2. Stannar det på en regel i `regler.ts` har förlagan ändrats där. Läs stället och rätta regeln. Antalet träffar är låst, så en regel slutar aldrig gälla i tysthet.
-3. Stannar det på en fil som inte står i listan: lägg den i rätt del av `DELAR`. En ny modul läggs i `moduler`, aldrig en som når nätet.
+3. Stannar det på en fil som inte står i listan: lägg den i rätt del av `DELAR`. Är det en datafil: läs först var talen kommer ifrån. Mått, medelvärden och exempel från en verklig person läggs i `UTANFOR_GIT`. En ny modul läggs i `moduler`, aldrig en som når nätet.
 4. Kör `node --test tjanster/dealerworker/python/prov/ta-in.test.ts`. Jobbet `pythonkedjan` i CI bygger dockan.
 
-- **Kommentarer och fria texter följer inte med.** De kan bära namn, och de hör till förlagan. Varje fil får i stället en rad om vad den gör. Kod som läser sin egen dokumenttext nekas, för den är borta här.
+- **Kommentarer och fria texter följer inte med.** De kan bära namn, och de hör till förlagan. Varje Pythonfil får i stället en rad om vad den gör. En datafil kan inte bära en sådan rad, så den skrivs som den är. Kod som läser sin egen dokumenttext nekas, för den är borta här.
 - **En fil i `UTANFOR_GIT` skrivs aldrig i repot.** Den läses, tvättas och får sitt avtryck i kvittot, med skälet. En fri text i den tas bort med en regel.
 - **En skillnad mot games är en regel eller en beställning.** Ska metoden ändras görs det i games, och kommer hit med nästa commit.
 - **Kvittot** har commiten, och avtrycken av varje fil före och efter.
