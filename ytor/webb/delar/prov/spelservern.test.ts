@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import type { Ingress } from '@scout/grund-ingress';
 import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
-import { type Anropsdelar, hamtaKortlekar, spelservernSvarar } from '../spelservern.ts';
+import { type Anropsdelar, hamtaBokkontroll, hamtaKortlekar, spelservernSvarar } from '../spelservern.ts';
 
 const BORD = '0b7f3c1e-5d2a-4f6b-8c9d-1e2f3a4b5c6d';
 const SKO = '9a0e7c14-2b3d-4e5f-8a6b-7c8d9e0f1a2b';
@@ -33,6 +33,7 @@ function prov(t: TestContext, svarar: (init: RequestInit) => Response | Promise<
     anrop,
     logg: () => mock.calls.map(({ arguments: rad }) => rad.join(' ')),
     lever: () => spelservernSvarar(delar),
+    bokforingen: () => hamtaBokkontroll(sidans(), delar),
     lekar: (skoId: string | null = null, yta: 'scout' | 'operator' = 'scout') => hamtaKortlekar({ yta, huvuden: sidans(), bordId: BORD, skoId }, delar),
   };
 }
@@ -79,6 +80,28 @@ test('hälsan frågas osignerat, och bara lever och klar på riktigt är ja', as
     ['en annan sida', () => new Response('<html>')],
   ];
   for (const [namn, svaret] of nej) assert.equal(await prov(t, svaret).lever(), false, namn);
+});
+
+test('bokföringen frågas signerat med bara chefens kaka, och bara ett helt svar är ett utfall', async (t) => {
+  const SVARET = { senast: { vid: 1_000, avvikelser: 2 }, misslyckad: null };
+  const ja = prov(t, () => Response.json(SVARET));
+  assert.deepEqual(await ja.bokforingen(), SVARET);
+  const { headers, cache, redirect, method = 'GET' } = ja.anrop[0]!.init;
+  assert.deepEqual([ja.anrop[0]!.adress, method, cache, redirect], ['https://spel.example.test/api/drift/bocker', 'GET', 'no-store', 'error']);
+  assert.deepEqual([(headers as Headers).get('cookie'), (headers as Headers).get('x-scout-hemlighet')], [KAKOR.scout, KOPPLING.hemlighet]);
+  assert.ok(!(headers as Headers).has('authorization') && !(headers as Headers).has('x-real-ip'));
+
+  for (const [namn, svaret, kod] of [
+    ['äldre', () => new Response(null, { status: 421 }), 'fel_status 421'], ['utan rätt', () => Response.json({ kod: 'nekad' }, { status: 403 }), 'fel_status 403'],
+    ['fel status', () => Response.json(SVARET, { status: 503 }), 'fel_status 503'], ['fel form', () => Response.json({ senast: {} }), 'trasigt_svar 200'],
+    ['en annan sida', () => new Response('<html>'), 'trasigt_svar 200'],
+  ] as const) {
+    const { bokforingen, logg } = prov(t, svaret);
+    assert.equal(await bokforingen(), null, namn);
+    assert.deepEqual(logg(), [`Bokföringen hos spelservern: ${kod}`], namn);
+  }
+  const utan = prov(t, () => Response.json(SVARET), { koppling: () => null });
+  assert.deepEqual([await utan.bokforingen(), utan.anrop], [null, []]);
 });
 
 test('utan koppling går inget anrop, och inget kastas när kopplingen faller', async (t) => {

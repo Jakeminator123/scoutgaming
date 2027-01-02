@@ -1,4 +1,5 @@
-// Beställningen i schema/061-bestallning.sql: vad varje roll får och inte får, och två anslutningar åt båda hållen.
+// Beställningen i schema/061-bestallning.sql: vad varje roll får och inte får, och två anslutningar åt båda hållen. Och klippet ur en
+// tagning (069), som läggs till med samma rättighet.
 // Riktig PostgreSQL. Det som nekas står utskrivet här och läses inte ur matrisen: det ska synas om SQL-filen och matrisen
 // ändras ihop.
 import assert from 'node:assert/strict';
@@ -11,11 +12,12 @@ import type { Rad } from '../typer.ts';
 import {
   andraJobb, bestallning, dealer, DEALER, jobb, KORS, kop, laggInDealrar, LEVERANTOR, nekas, nyttId, PERSON, PLAN, slut, tak,
 } from './hjalp-bestallning.ts';
-import { FILMDEALER, KLIPP, laggInFilm } from './hjalp-film.ts';
+import { FILMDEALER, FILMFIL, KLIPP, laggInFilm } from './hjalp-film.ts';
 import { medOppna, utfall, vantarPa, vantarPaRad } from './hjalp-las.ts';
 
 const NEKAD = { code: '42501' };
 const av = ID.konton.scout;
+const VEM = `'${av}'`;
 const TJANSTER = ROLLER.filter((roll): roll is Tjansteroll => roll !== 'migrator');
 
 async function medDealrar(t: TestContext) {
@@ -83,9 +85,43 @@ test('studion beställer, köar, köper, låser taket och sparar beviset, och de
     [{ person_id: PERSON.a, provider_erasure: { svar: 1 } }, { person_id: null, provider_erasure: { svar: 1 } }]);
 });
 
+test('dealerworkern lägger till ett klipp som är kapat ur en tagning, men aldrig med en rättighet, en anmärkning eller en granskning', async (t) => {
+  const db = await medDealrar(t);
+  await laggInFilm(db.admin);
+  await bestallning(db.admin, 821);
+  const [studio, arbetare, tagning] = [db.som('studio'), db.som('dealerworker'), nyttId(881)];
+  await arbetare.query(
+    `INSERT INTO studio.film_takes (id, dealer_id, camera, table_shape, method, original_asset_id, frames, fps, width, height, cards, created_by)
+     VALUES ($1, $2, 'kamera-1', 'halvcirkel', 'docka-filmad', $3, 100, 24, 64, 36, 'syns', $4)`, [tagning, FILMDEALER, FILMFIL.original.id, av]);
+  await arbetare.query(`INSERT INTO studio.film_take_cuts (take_id, dealer_id, version, cuts, created_by) VALUES ($1, $2, 1, '{}', $3)`, [tagning, FILMDEALER, av]);
+
+  const [SNITTET, VARDEN] = [', take_id, cut_version, cut_position', `, '${tagning}', 1, 2`];
+  await laggTillKlipp(arbetare, 873, SNITTET, VARDEN);
+  assert.deepEqual(
+    await las(arbetare, 'SELECT take_id, cut_version, cut_position, rights, remarks, review, reviewed_by FROM studio.film_clips WHERE id = $1', [nyttId(873)]),
+    [{ take_id: tagning, cut_version: 1, cut_position: 2, rights: 'unclear', remarks: null, review: 'pending', reviewed_by: null }]);
+  await laggTillKlipp(studio, 874, SNITTET, VARDEN);
+
+  for (const [kolumn, varde] of [
+    ['rights', `'unclear'`], ['remarks', `'prov'`], ['review', `'pending'`], ['review, reviewed_by, reviewed_at', `'approved', ${VEM}, now()`],
+  ]) await assert.rejects(laggTillKlipp(arbetare, 875, `${SNITTET}, ${kolumn}`, `${VARDEN}, ${varde}`), NEKAD, kolumn);
+  // Bara de tre kolumnerna. Den som har rätten stoppas först av att resten av klippet saknas, så ett nej på rätten gäller just dem.
+  const bara = `INSERT INTO studio.film_clips (take_id, cut_version, cut_position) VALUES ('${tagning}', 1, 1)`;
+  for (const roll of TJANSTER) {
+    const klient = await db.som(roll).connect();
+    try {
+      await klient.query('SET default_transaction_read_only = off');
+      await assert.rejects(klient.query(bara), roll === 'studio' || roll === 'dealerworker' ? { code: '23502' } : NEKAD, roll);
+      await assert.rejects(klient.query('UPDATE studio.film_clips SET cut_position = 1'), NEKAD, `${roll} ändrar`);
+    } finally {
+      klient.release(true);
+    }
+  }
+  assert.equal((await las(db.admin, 'SELECT FROM studio.film_clips WHERE take_id IS NOT NULL')).length, 2);
+});
+
 // Vad rollerna inte får -------------------------------------------------------------------------------------------
 
-const VEM = `'${av}'`;
 const NY_BESTALLNING = `INSERT INTO studio.orders (request_key, dealer_id, method, recipe, plan_hash, created_by)
   VALUES (gen_random_uuid(), '${DEALER.utanPerson}', 'filma-docka', '{}', '${PLAN}', ${VEM})`;
 const NYTT_JOBB = `INSERT INTO studio.jobs (kind, payload, max_attempts, lease_seconds, created_by) VALUES ('prov-steg', '{}', 3, 60, ${VEM})`;

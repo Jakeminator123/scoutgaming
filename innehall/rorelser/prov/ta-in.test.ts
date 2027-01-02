@@ -72,6 +72,34 @@ test('hela vägen: visar, skriver, och säger sedan att inget skiljer', async (t
   assert.deepEqual(readdirSync(paket, { recursive: true }), fore);
 });
 
+test('kvittot bär styrkodens avtryck när paketet har mappen, och inget fält när den saknas', async (t) => {
+  const m = mal(t);
+  const skriv = { ...m.filer, namnlista: m.namnlista, skriv: true };
+  // Två minipaket är lika byte för byte, så bara mappen styrkod skiljer dem åt.
+  const [utan, med] = [minipaket(t), minipaket(t)];
+  const filer = { 'a.ts': 'ett\r\ntvå\r\n', [`${NAMN}/b.ts`]: 'ett\ntvå\n', [`${NAMN}/djupt/${NAMN}.json`]: '{"tre": 3}\n' };
+  for (const [fil, text] of Object.entries(filer)) {
+    mkdirSync(join(med, 'styrkod', fil, '..'), { recursive: true });
+    writeFileSync(join(med, 'styrkod', fil), text);
+  }
+  const lf = (text: string) => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
+
+  assert.equal((await taIn(utan, skriv)).kod, 0);
+  assert.ok(!Object.hasOwn(m.kvitto(), 'styrkod') && !m.text().includes('styrkod'), 'fältet skrivs inte när mappen saknas');
+
+  assert.deepEqual(await taIn(med, m.filer), { rader: ['Kvittot skiljer i: styrkod.', 'Kör igen med --namnlista och --skriv för att skriva om listan och kvittot.'], kod: 1 });
+  const { rader, kod } = await taIn(med, skriv);
+  assert.deepEqual([kod, rader], [0, ['Kvittot skiljer i: styrkod.', 'Listan och kvittot är omskrivna.']]);
+  assert.deepEqual(m.kvitto().styrkod, Object.values(filer).map(lf).toSorted(), 'sorterade, med radslutet LF');
+  assert.equal(new Set(m.kvitto().styrkod).size, 2, 'samma text med två radslut är samma avtryck');
+  assert.deepEqual(Object.keys(m.kvitto()).slice(4, 6), ['basdocka', 'styrkod']);
+  utanNamn(m.text() + rader.join('\n'));
+  assert.deepEqual(await taIn(med, m.filer), { rader: ['Inget skiljer.'], kod: 0 });
+
+  // Ett paket utan mappen mot ett kvitto som har fältet: det som föll bort är också en skillnad.
+  assert.equal((await taIn(utan, m.filer)).rader[0], 'Kvittot skiljer i: styrkod.');
+});
+
 test('--skriv utan namnlista nekar före allt annat, och inget skrivs', async (t) => {
   const m = mal(t);
   assert.deepEqual(await taIn(minipaket(t), { ...m.filer, skriv: true }), UTAN_LISTA);

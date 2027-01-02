@@ -18,6 +18,7 @@ import { lasNyPerson, lasRadering, lasSamtycke } from '../app/api/personer/indat
 import { provrundan } from '../app/api/provrunda/indata.ts';
 import type { Ruttrad } from '../app/api/ruttrad.ts';
 import { lasForkontroll, lasLage, lasLaggut, lasNyScen, lasSparning } from '../app/api/scener/indata.ts';
+import { lasKlippfraga } from '../app/api/tagningar/indata.ts';
 import { TILLATNA } from '../filrutter.ts';
 
 const APP = join(import.meta.dirname, '../app');
@@ -174,6 +175,16 @@ test('kropparna för förkontrollen och Lägg ut har exakt sina fält, och varje
   for (const aterkallade of [undefined, null, [PERSON], { [PERSON.replace(/1$/, '3')]: 'tiden' }, { [ANNAT]: null }]) {
     assert.equal(lasLaggut(JSON.parse(JSON.stringify({ ...trycket, aterkallade }))), null, JSON.stringify(aterkallade));
   }
+});
+
+test('kroppen till klippen har bara dealern och versionen på skärmen', () => {
+  const fraga = { dealer: PERSON, sedd: 3 };
+  assert.deepEqual(lasKlippfraga(fraga), fraga);
+  const trasiga: unknown[] = [
+    null, [], {}, { dealer: PERSON }, { sedd: 3 }, { ...fraga, strecken: [0, 9] }, { ...fraga, tagning: PERSON }, { ...fraga, led: [1] }, { ...fraga, dealer: 'x' },
+    { ...fraga, dealer: [PERSON] }, ...[0, -1, 1.5, '3', null, 2 ** 53].map((sedd) => ({ ...fraga, sedd })),
+  ];
+  for (const ra of trasiga) assert.equal(lasKlippfraga(ra), null, JSON.stringify(ra));
 });
 
 test('tabellen har bara typer som lagret tar emot', () => {

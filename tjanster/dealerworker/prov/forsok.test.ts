@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, Lagringsfel, type Tx } from '@scout/grund-databas';
-import { FilFel, filsokvag, lasFil, type Filpost, type PrivatLager, registreraFil, skapaPrivatLager } from '@scout/grund-filer';
+import { type Fil, FilFel, filsokvag, lasFil, type Filpost, type PrivatLager, registreraFil, skapaPrivatLager } from '@scout/grund-filer';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
 import { hamta, type Hamtat } from '@scout/grund-jobb';
 import { nyPglite } from '@scout/prov-databas';
@@ -18,7 +18,7 @@ import { markDatabasen } from '../felkod.ts';
 import { Hanger, korForsok, type Omvarld, TIDER } from '../forsok.ts';
 import { skapaLogg } from '../logg.ts';
 import { oppnaMappar } from '../mapp.ts';
-import { type Jobbkod, type Jobbkoder, Jobbstopp, type Raderingslager } from '../typer.ts';
+import { type Allalager, type Jobbkod, type Jobbkoder, Jobbstopp, type Klipplager, type Raderingslager } from '../typer.ts';
 import { begarAvbrottFor, INGET_OFFENTLIGT, jobbraden, koaJobb, laggInUnderlag, mapprader, PROVTYP } from './hjalp.ts';
 
 type Varld = Omvarld & {
@@ -445,7 +445,10 @@ test('bara raderingen av en person får taBort och det publika lagret, och de sl
   const v: Varld = {
     ...(await varld(t)),
     offentligt: {
-      publikt: { taBort: async ({ path }, avbryt) => (nekaBrutet(avbryt), void publika.push(path)) },
+      publikt: {
+        taBort: async ({ path }, avbryt) => (nekaBrutet(avbryt), void publika.push(path)),
+        spara: async () => assert.fail('raderingen sparar inget'),
+      },
       adressenNekar: async (_, avbryt) => (nekaBrutet(avbryt), true),
     },
   };
@@ -484,6 +487,92 @@ test('bara raderingen av en person får taBort och det publika lagret, och de sl
   // @ts-expect-error taBort finns inte för den typen
   const fel: Jobbkoder = { 'baka-rorelser': radera };
   assert.deepEqual([ratt['radera-person'], fel['baka-rorelser']], [radera, radera]);
+});
+
+/** Ett publikt filmklipp utan person, som i registret. */
+function klippfil(innehall: Buffer): Fil {
+  const { id, fil } = post(innehall);
+  return { ...fil, id, slag: 'filmklipp', store: 'public', personId: null, path: filsokvag('filmklipp', id, fil.sha256, fil.contentType) };
+}
+
+/** Köar och hämtar ett jobb av typen, som `ta` gör för provets egen typ. */
+async function taAv(v: Varld, typ: Hamtat['typ'], nr: number): Promise<Hamtat> {
+  if (typ === 'radera-person') return taRadering(v);
+  await koaJobb(v.studio, nr, { typ });
+  const hamtat = await hamta(v.db, { typer: [typ], arbetare: v.mappar.arbetare, nu: new Date() });
+  assert.ok(hamtat);
+  return hamtat;
+}
+
+test('bara klippen ur en tagning får läggas i det publika lagret, och bara publika filmklipp utan person', async (t) => {
+  const sparade: unknown[][] = [];
+  const v: Varld = {
+    ...(await varld(t)),
+    offentligt: {
+      publikt: { taBort: async () => assert.fail('inget tas bort'), spara: async (...allt) => (sparade.push(allt), { url: '' }) },
+      adressenNekar: async () => true,
+    },
+  };
+  const innehall = Buffer.from('klippet');
+  const klippet = klippfil(innehall);
+
+  const NAMN = ['sparaFilmklipp', 'adressenNekar', 'taBort', 'publikt'] as const satisfies readonly (keyof Allalager)[];
+  const nar = async (typ: Hamtat['typ'], nr: number): Promise<string[]> => {
+    let sett: string[] = [];
+    await korForsok(v, await taAv(v, typ, nr), async ({ privat }) => {
+      sett = NAMN.filter((namn) => namn in privat);
+      return { lage: 'klart' };
+    }, ALDRIG);
+    return sett;
+  };
+  for (const [i, typ] of (['las-tagning', 'baka-rorelser', 'tvatta-bild', 'ta-emot-docka', 'latta-varianter'] as const).entries()) {
+    assert.deepEqual(await nar(typ, 511 + i), [], typ);
+  }
+  assert.deepEqual(await nar('radera-person', 520), ['adressenNekar', 'taBort', 'publikt']);
+  assert.deepEqual(await nar('kapa-tagning', 521), ['sparaFilmklipp', 'adressenNekar']);
+
+  let sparat: Klipplager | undefined;
+  const kapa: Jobbkod<Klipplager> = async ({ privat }) => {
+    sparat = privat;
+    await privat.sparaFilmklipp(klippet, innehall);
+    for (const fel of [{ slag: 'dockor' }, { slag: 'scener' }, { store: 'blob' }, { personId: ID.konton.scout }] satisfies Partial<Fil>[]) {
+      await assert.rejects(privat.sparaFilmklipp({ ...klippet, ...fel }, innehall), { kod: 'nekad' }, JSON.stringify(fel));
+    }
+    return { lage: 'klart' };
+  };
+  const hamtat = await taAv(v, 'kapa-tagning', 522);
+  await korForsok(v, hamtat, kapa, ALDRIG);
+  assert.equal((await jobbraden(v.admin, hamtat.id)).lage, 'succeeded');
+  await assert.rejects(sparat!.sparaFilmklipp(klippet, innehall), { kod: 'avbruten' }, 'efter försöket sparas inget');
+  // Bara filen och innehållet: inget val som ger kopiorna ute på nätet en längre livslängd.
+  assert.deepEqual(sparade, [[klippet, innehall]]);
+
+  const ratt: Jobbkoder = { 'kapa-tagning': kapa };
+  // @ts-expect-error sparaFilmklipp finns inte för den typen
+  const fel: Jobbkoder = { 'las-tagning': kapa };
+  assert.deepEqual([ratt['kapa-tagning'], fel['las-tagning']], [kapa, kapa]);
+});
+
+test('en uppladdning som pågår när försöket slutar hinner sluta före tömningen', async (t) => {
+  const v = await varld(t);
+  const slapp = Promise.withResolvers<void>();
+  const handelser: string[] = [];
+  const spara: Omvarld['offentligt']['publikt']['spara'] = async () => {
+    handelser.push('börjar');
+    await slapp.promise;
+    handelser.push('slutar');
+    return { url: '' };
+  };
+  const mappar: Omvarld['mappar'] = { ...v.mappar, tom: async (jobbId) => (handelser.push('töms'), v.mappar.tom(jobbId)) };
+  const kapa: Jobbkod<Klipplager> = async ({ privat }) => {
+    const innehall = Buffer.from('x');
+    void privat.sparaFilmklipp(klippfil(innehall), innehall).catch(() => {});
+    setTimeout(slapp.resolve, 100);
+    return { lage: 'klart' };
+  };
+  const offentligt = { ...INGET_OFFENTLIGT, publikt: { ...INGET_OFFENTLIGT.publikt, spara } };
+  assert.equal(await korForsok({ ...v, offentligt, mappar }, await taAv(v, 'kapa-tagning', 531), kapa, ALDRIG), true);
+  assert.deepEqual(handelser, ['börjar', 'slutar', 'töms']);
 });
 
 test('en radering som pågår när försöket slutar hinner sluta före tömningen', async (t) => {

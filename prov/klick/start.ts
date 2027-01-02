@@ -18,7 +18,7 @@ import { geEgnaScener } from './startprogram/egna-scener.ts';
 import { type LokalaFiler, medFiler, oppnaFiler, oppnaMapp } from './startprogram/filerna.ts';
 import { oppnaFillagret } from './startprogram/fillagret.ts';
 import { DEN_FILMADE_DOCKAN, FILMBORDET, laggUtFilmbordet } from './startprogram/filmbordet.ts';
-import { laggInFilmdealern } from './startprogram/filmdealern.ts';
+import { FILMDEALER, laggInFilmdealern, laggInProvtagningen } from './startprogram/filmdealern.ts';
 import { type Startval, taVarden } from './startprogram/flaggor.ts';
 import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/fordelare.ts';
 import { startaKanalen } from './startprogram/kanalen.ts';
@@ -59,7 +59,7 @@ export async function oppnaWebben(
   // Före fördelaren, så att lagret stängs efter den och dess anslutningar.
   if (lager) attStanga.push(lager.stang);
   const svara = medFiler(skapaFordelare(regler, portar), filer);
-  const fordelare = await taPort(lager?.framfor(medBilderna(svara, filer, lager.nyckel)) ?? svara, ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta);
+  const fordelare = await taPort(lager?.framfor(medBilderna(svara, filer, lager.nyckel), filer) ?? svara, ['127.0.0.1'], egna ?? PORTAR, uppgradering.ta);
   const efter = (steg: number): number | undefined => egna && fordelare.port + steg;
   // Fördelaren stänger inte förrän varje öppen anslutning är bruten.
   attStanga.push(fordelare.stang, async () => uppgradering.stang());
@@ -103,11 +103,11 @@ export async function oppnaWebben(
  * visar samma docka, också utan medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen och delar vid
  * Filmbordet. Den kräver medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den
  * skrivs länken aldrig ut, och den ligger bara i breven: så hamnar den aldrig i loggen från CI. paket är mappen med rörelsepaketet,
- * och bara dealerworkern får veta den.
+ * och bara dealerworkern får veta den. filmapp i svaret är studions fillager, som försvinner när allt stängs.
  */
 export async function startaAllt(
   val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
-): Promise<Startat> {
+): Promise<Startat & { filmapp: string }> {
   const { bygg = true, medSpel = false, avbryt, visaBrev, port, film, paket, ...mappar } = val;
   if (film !== undefined && !medSpel) throw new Error(FILM_UTAN_SPEL);
   // Före bygget: en mapp som saknas eller inte duger ska sägas på en gång.
@@ -171,7 +171,7 @@ export async function startaAllt(
       await laggInProvklipp(igang);
     }
     avbryt?.throwIfAborted();
-    return { ...igang, ytor, dealerworker, spelserver, kanal, breven, slut, stang };
+    return { ...igang, filmapp: filmapp!, ytor, dealerworker, spelserver, kanal, breven, slut, stang };
   } catch (fel) {
     await stang().catch((orsak: unknown) => console.error(orsak));
     throw fel;
@@ -239,15 +239,22 @@ async function kommando({ bygg, medSpel, ...val }: Flaggor): Promise<0 | 1> {
     console.log(bygg ? 'Bygger webben och studion och startar databasen. Det tar någon minut …' : 'Startar databasen, studion, spelservern och webben …');
     const visaBrev = (brev: LokaltBrev): void => console.log(brevtext(brev));
     const { slut, stang, ...igang } = await startaAllt({ ...val, bygg, medSpel, avbryt: avbrott.signal, visaBrev });
-    // Inte i startaAllt: proven räknar Provbolagets scener.
+    let provtagning = false;
+    // Inte i startaAllt: proven räknar Provbolagets scener, och de ska gå utan FFmpeg.
     try {
       if (medSpel) await geRumsscener(igang, { slug: PROVBOLAG.slug });
+      if (medSpel) provtagning = await laggInProvtagningen(igang, igang);
     } catch (fel) {
       await stang().catch((orsak: unknown) => console.error(orsak));
       throw fel;
     }
     console.log(besked(igang, medSpel, medSpel, val.film !== undefined));
     if (val.film !== undefined) console.log(`${DEN_FILMADE_DOCKAN} finns också i studions scen, under Film.`);
+    if (medSpel) {
+      console.log(provtagning
+        ? `En tagning att göra klipp av, strax: ${igang.adress}/studio/3-rorelser/tagning?dealer=${FILMDEALER.id}`
+        : `FFmpeg finns inte på datorn, så ${FILMDEALER.namn} får ingen tagning att göra klipp av.`);
+    }
     if (personerTasEmot()) console.log('Studion tar emot filer med en verklig person: PERSONFILER_OPPNA är ja.');
     await Promise.race([avbrutet, slut]);
     if (!avbrott.signal.aborted) console.error(`${DELARNA} avslutades. Allt stängs.`);

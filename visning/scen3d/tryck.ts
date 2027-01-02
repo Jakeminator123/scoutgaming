@@ -36,18 +36,22 @@ const sidansTypsnitt = (): Typsnitt | undefined => ('document' in webb ? webb.do
 /**
  * Klart när tryckets typsnitt går att rita med. Trycket ritas en gång och byter aldrig typsnitt i bilden, så bordet väntar här.
  * Nekas aldrig: saknas typsnittet på sidan, går det inte att läsa eller dröjer det längre än `LANGSTA_VANTAN` ritas trycket med
- * reserven, och den står kvar under besöket.
+ * reserven, och den står kvar under besöket. Avbryts `avbryt` är väntan slut genast, och den som väntar läser signalen själv.
+ * Klockan går aldrig kvar.
  */
-export async function vantaPaTypsnitt(typsnitten: Typsnitt | undefined = sidansTypsnitt()): Promise<void> {
-  if (!typsnitten) return;
-  let klocka: ReturnType<typeof setTimeout> | undefined;
-  const forLange = new Promise<void>((klart) => void (klocka = setTimeout(klart, LANGSTA_VANTAN)));
+export async function vantaPaTypsnitt(typsnitten: Typsnitt | undefined = sidansTypsnitt(), avbryt?: AbortSignal): Promise<void> {
+  if (!typsnitten || avbryt?.aborted) return;
+  let sluta = (): void => {};
+  const slut = new Promise<void>((klart) => void (sluta = () => klart()));
+  const klocka = setTimeout(sluta, LANGSTA_VANTAN);
+  avbryt?.addEventListener('abort', sluta);
   try {
-    await Promise.race([typsnitten.load(`${VIKT} 16px "${TRYCKTYPSNITT}"`, RADER.map(({ text }) => text).join('')), forLange]);
+    await Promise.race([typsnitten.load(`${VIKT} 16px "${TRYCKTYPSNITT}"`, RADER.map(({ text }) => text).join('')), slut]);
   } catch {
     // Typsnittet gick inte att läsa. Då ritar webbläsaren med reserven.
   } finally {
     clearTimeout(klocka);
+    avbryt?.removeEventListener('abort', sluta);
   }
 }
 
