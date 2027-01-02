@@ -186,7 +186,7 @@ test('en dragen insats hittas när en annan i rundan är avräknad men inte den 
     await planbok.syncHands(BORD, []);
   });
   const glomd = [fel('insats_utan_avrakning', 0, 10_000, rundaId, scout1)];
-  // Driftkontrollen körs av en yta, alltså med webbens rätt.
+  // Driftkontrollen körs av spelservern. Webben har samma läsrätt men anropar den aldrig.
   for (const roll of ['spelserver', 'webb'] satisfies Roll[]) assert.deepEqual(await kontrolleraBocker(som(roll)), glomd, roll);
   assert.deepEqual(await kontrolleraBocker(spelserver, { spelarId: scout1 }), glomd);
   assert.deepEqual(await kontrolleraBocker(spelserver, { spelarId: a1 }), []);
