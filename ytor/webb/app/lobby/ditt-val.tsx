@@ -1,6 +1,5 @@
-import { Lankknapp, knappklass } from '@scout/visning-utseende';
+import { Lankknapp } from '@scout/visning-utseende';
 import { PilHoger } from '@scout/visning-utseende/ikoner';
-import Link from 'next/link';
 import { finns } from '../../sidor.ts';
 import { lobby } from '../../texter/spelare/lobby.ts';
 import type { Sprak } from '../../texter/sprak.ts';
@@ -17,8 +16,6 @@ export function DittVal({ val, sprak, medBolag = false, borjaOm }: { val: Bordsv
   const { bolag, spel } = val;
   if (spel === null) return null;
   const lank = spellank(val, spel.id);
-  const oppen = finns('/[bolag]/[spel]/[spelbord]');
-  const pil = <PilHoger aria-hidden />;
   return (
     <section
       aria-label={ord.rubrik}
@@ -41,14 +38,9 @@ export function DittVal({ val, sprak, medBolag = false, borjaOm }: { val: Bordsv
             {ord.borjaOm}
           </Lankknapp>
         ) : null}
-        {lank && oppen ? (
-          <Link href={lank} prefetch={false} transitionTypes={['framat']} className={knappklass({ slag: 'primar', storlek: 'stor' })}>
-            {ord.spela}
-            {pil}
-          </Link>
-        ) : null}
-        {lank && !oppen ? (
-          <Lankknapp href={lank} slag="primar" storlek="stor" kommer sprak={sprak} ikonEfter={pil}>
+        {/* En vanlig länk: bordet har en egen säkerhetsregel, och den kommer bara när sidan laddas om. Se Säkerhetsregler för skript i LAS-MIG.md. */}
+        {lank ? (
+          <Lankknapp href={lank} slag="primar" storlek="stor" kommer={!finns('/[bolag]/[spel]/[spelbord]')} sprak={sprak} ikonEfter={<PilHoger aria-hidden />}>
             {ord.spela}
           </Lankknapp>
         ) : null}
