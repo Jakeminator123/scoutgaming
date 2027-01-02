@@ -184,7 +184,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
-| `POST /api/dealrar/[id]/gor-klara`, med `{}` | `innehall.skriva` | Köar alla rörelser för dockans senaste version. Två tryck ger samma jobb. En docka med en person kräver grinden och personens ja |
+| `POST /api/dealrar/[id]/gor-klara`, med `{}` | `innehall.skriva` | Köar rörelserna för dockans senaste version: alla, utom dem som dealern har raderat. Två tryck ger samma jobb. En docka med en person kräver grinden och personens ja |
 
 | Läge | Kortet säger | Knapp |
 |---|---|---|
@@ -199,6 +199,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 
 - **Utan version finns inget kort.**
 - **Alla tal kommer från servern.** *Alla är klara* läses ur de sparade raderna och sägs bara när inget saknas, aldrig för att jobbet heter klart. När jobbet slutar, och när servern har svarat på ett tryck, läses sidan om.
+- **En raderad rörelse görs aldrig igen.** Dess fil kommer inte tillbaka, så jobbet hade stannat på den. Har dealern raderat någon av listans rörelser skickar `gor-klara.ts` de andras id:n, annars en tom lista. Är alla raderade, eller är de andra fler än `FLEST_VALDA`, blir svaret `inaktuell` och inget köas. På kortet räknas en raderad rörelse som klar, medan mätaren bara räknar dem som jobbet gör.
 - **En rörelse som inte gick att göra om** har sin gamla rad kvar och räknas som klar. Bara jobbets `gickInte` säger det. Den gröna bocken står när inget saknas och inget gick fel.
 - **Rutan som läses upp** finns hela tiden, tom medan jobbet går. Dölj den aldrig med `hidden`, för då läses inte slutet upp.
 - **Efter ett tappat svar läses sidan inte om,** för utan nät hade den försvunnit innan felet gick att läsa. Trycker någon igen blir det samma jobb.

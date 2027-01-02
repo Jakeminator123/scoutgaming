@@ -3,10 +3,11 @@
 import type { Las, Tx } from '@scout/grund-databas';
 import { JobbFel, koa } from '@scout/grund-jobb';
 import { KontoFel } from '@scout/grund-konton';
-import { bakmal } from '@scout/innehall-dockor/bakjobb';
+import { bakmal, FLEST_VALDA } from '@scout/innehall-dockor/bakjobb';
 import { lasDockor, lasRorelselage } from '@scout/innehall-dockor/lagring';
 import { dealerbevis } from '@scout/innehall-personer/lagring';
-import { lasListansRorelser } from '@scout/innehall-rorelsescheman/lagring';
+import type { Valrad } from '@scout/innehall-rorelsescheman/format';
+import { lasKlippval, lasListansRorelser } from '@scout/innehall-rorelsescheman/lagring';
 import { fastId } from '@scout/innehall-scener/rader';
 import { kravGrind } from './app/api/filregler.ts';
 
@@ -17,8 +18,20 @@ const LISTAN = fastId('schema', 'standard-1');
 export const lasListan = (db: Las): ReturnType<typeof lasListansRorelser> => lasListansRorelser(db, LISTAN);
 
 /**
- * gar_inte: listan är tom, eller så är versionen underkänd eller saknar den tunga filen. pagar_redan: ett annat urval av rörelser
- * görs för samma version. avbryts: någon har bett jobbet sluta, och det har inte slutat än.
+ * Rörelserna i jobbets uppgift. Tom för hela listan, så länge dealern inte har raderat någon av dem. Annars listans utan de raderade:
+ * deras filer kommer aldrig tillbaka, så jobbet hade stannat på den första. Null när ingen är kvar, för en tom uppgift betyder alla,
+ * och när de är fler än jobbet tar emot: hellre ett nej än rörelser som tyst hoppas över.
+ */
+export function valdaRorelser(lista: readonly { readonly id: string; readonly version: number }[], val: readonly Pick<Valrad, 'klipp' | 'lage'>[]): readonly string[] | null {
+  const kvar = lista.filter(({ id, version }) =>
+    !val.some(({ klipp, lage }) => lage === 'raderad' && klipp.slag === 'rorelse' && klipp.id === id && klipp.version === version));
+  if (kvar.length === lista.length) return [];
+  return kvar.length === 0 || kvar.length > FLEST_VALDA ? null : kvar.map(({ id }) => id).sort();
+}
+
+/**
+ * gar_inte: listan är tom, `valdaRorelser` ger null, eller så är versionen underkänd eller saknar den tunga filen. pagar_redan: ett
+ * annat urval av rörelser görs för samma version. avbryts: någon har bett jobbet sluta, och det har inte slutat än.
  */
 export type Koutfall =
   | { readonly utfall: 'koat'; readonly jobb: { readonly id: string } }
@@ -32,7 +45,7 @@ async function lasDockan(tx: Tx, dealerId: string): Promise<{ medPerson: boolean
 }
 
 /**
- * Köar alla rörelser för dockans senaste version, eller ger jobbet som redan gör dem. Visar dockan en person krävs grinden och
+ * Köar alla rörelser som dealern inte har raderat, för dockans senaste version, eller ger jobbet som redan gör dem. Visar dockan en person krävs grinden och
  * personens ja, och jobbet bär personen. Låsen tas i ordningen person, dealer delat. Kontot läser rutten om sist.
  */
 export async function koaRorelserna(tx: Tx, { dealerId, kontoId, nu }: { dealerId: string; kontoId: string; nu: Date }): Promise<Koutfall> {
@@ -49,7 +62,11 @@ export async function koaRorelserna(tx: Tx, { dealerId, kontoId, nu }: { dealerI
   const laget = await lasRorelselage(tx, { dealerId, version, lista });
   if (lista.length === 0 || !laget?.kanGoras) return { utfall: 'gar_inte' };
 
-  const payload = { dealer: dealerId, version, rorelser: [] };
+  // Också efter låset: den som raderar ett klipp tar det ensamt.
+  const rorelser = valdaRorelser(lista, (await lasKlippval(tx, dealerId)).val);
+  if (rorelser === null) return { utfall: 'gar_inte' };
+
+  const payload = { dealer: dealerId, version, rorelser };
   try {
     const { jobb } = await koa(tx, { typ: 'baka-rorelser', payload, bestallning: null, mal: bakmal(payload), person: bevis, efter: null, skapadAv: kontoId, nu });
     return { utfall: 'koat', jobb: { id: jobb.id } };

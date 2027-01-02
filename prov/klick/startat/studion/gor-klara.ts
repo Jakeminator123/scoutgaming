@@ -175,7 +175,22 @@ export async function provaGorklarsTryck(s: Rorelsestudion): Promise<void> {
   const [ett, tva] = await Promise.all((await medDealernsLas(s, vaxer, 2, VERSION_2)).map((svaret) => jobbet(s, svaret)));
   assert.equal(tva, ett);
   assert.deepEqual(await jobben(s, vaxer), [raden(ett!, vaxer, s.kontoId, { mal: `dealer/${vaxer}/version/2`, payload: { dealer: vaxer, version: 2, rorelser: [] } })]);
-  for (const dealer of [id, vaxer]) assert.deepEqual(await s.journalen(dealer, 'dealer'), [], 'jobbet bär kontot, inte journalen');
+
+  // Har dealern raderat en av rörelserna görs bara de andra, och två tryck ger fortfarande ett jobb. Är alla raderade köas inget.
+  const { id: utan } = await nyDocka(s);
+  const radera = (rorelse: string): Promise<unknown> => s.admin.query(
+    `INSERT INTO studio.clip_choices (dealer_id, motion_id, motion_version, sha256, choice, removed_at, removed_by) VALUES ($1, $2, 1, repeat('ab', 32), 'bortvald', now(), $3)`, [utan, rorelse, s.kontoId]);
+  const kvar = (await laggInProvlistan(s.studions)).map((rorelse) => rorelse.id).filter((rorelse) => rorelse !== vald).sort();
+  await radera(vald);
+  const deAndra = await jobbet(s, await gorKlara(s, 'scout', utan));
+  assert.equal(await jobbet(s, await gorKlara(s, 'scout', utan)), deAndra);
+  const utanRaderad = [raden(deAndra, utan, s.kontoId, { payload: { dealer: utan, version: 1, rorelser: kvar } })];
+  assert.deepEqual(await jobben(s, utan), utanRaderad);
+  await avsluta(s, deAndra, 'succeeded');
+  for (const rorelse of kvar) await radera(rorelse);
+  assert.deepEqual(await nejet(s, utan), INAKTUELL);
+  assert.equal((await jobben(s, utan)).length, 1);
+  for (const dealer of [id, vaxer, utan]) assert.deepEqual(await s.journalen(dealer, 'dealer'), [], 'jobbet bär kontot, inte journalen');
 }
 
 /** En docka som visar en person kräver grinden och personens ja, och jobbet bär personen. Namnet står aldrig i ett svar eller ett jobb. */
