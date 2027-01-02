@@ -1,8 +1,28 @@
-// Proven av den rena kontrollen av tider: node verktyg/prov.ts tjanster/dealerworker/film
+// Proven av det som inte behöver FFmpeg: node verktyg/prov.ts tjanster/dealerworker/film
 // Proven som startar FFmpeg ligger i prov/klick/startat/film.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arJamn } from './ffmpeg.ts';
+import { antalTradar } from '../steg.ts';
+import { arJamn, tradar } from './ffmpeg.ts';
+import { kapstorlek } from './kapa.ts';
+
+test('utan fast antal får programmet lika många trådar som förut, och ett fast antal gäller på varje dator', () => {
+  const datorns = antalTradar();
+  assert.deepEqual(tradar('-threads'), datorns === null ? [] : ['-threads', String(datorns)]);
+  assert.deepEqual(tradar('-threads', 1), ['-threads', '1']);
+});
+
+test('klippet är högst 1280 brett, förstoras aldrig, har jämna mått och ryms i en telefon med masken under', () => {
+  for (const [bredd, hojd, vantat] of [
+    [1280, 720, [1280, 720]], [1920, 1080, [1280, 720]], [3840, 2160, [1280, 720]], [1728, 972, [1280, 720]],
+    [160, 90, [160, 90]], [161, 91, [160, 90]], [1279, 719, [1278, 718]],
+    // Höga bilder kommer över taket vid full bredd.
+    [1280, 960, [1216, 912]], [1080, 1920, [776, 1378]],
+  ] as const) {
+    const bild = kapstorlek({ bredd, hojd });
+    assert.deepEqual([bild.bredd, bild.hojd], vantat, `${bredd} x ${hojd}`);
+  }
+});
 
 test('tider som står still är ingen jämn takt', () => {
   assert.equal(arJamn([0, 0, 0, 0, 0]), false);

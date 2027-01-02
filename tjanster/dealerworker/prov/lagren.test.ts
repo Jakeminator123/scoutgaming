@@ -186,8 +186,12 @@ test('en persons fil som sparas, läses och tas bort når bara det privata lagre
   assert.deepEqual(filer('privat'), [publik.fil.path]);
   assert.deepEqual(filer('publikt'), [bild.fil.path]);
 
-  await moln.laggUpp('publikt', publik.fil.path, publik.innehall);
-  for (const { publikt } of [offentligt, stada]) await publikt.taBort(publik.fil);
+  // Städningen får ta bort i det publika lagret, men aldrig spara där.
+  assert.deepEqual([Object.keys(stada).sort(), Object.keys(stada.publikt)], [['adressenNekar', 'privat', 'publikt'], ['taBort']]);
+  for (const { publikt } of [offentligt, stada]) {
+    await moln.laggUpp('publikt', publik.fil.path, publik.innehall);
+    await publikt.taBort(publik.fil);
+  }
   baraMed('publikt', [PAKETET]);
   assert.deepEqual([filer('privat'), filer('publikt')], [[publik.fil.path], [bild.fil.path]]);
 

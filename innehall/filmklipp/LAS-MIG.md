@@ -1,6 +1,6 @@
 # Filmklipp
 
-Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kort. Paketet har formatet, kontrollen och räkningen kring klippen, och läsningen av dem i databasen. Allt utom `./lagring` och `./foljdval` går att köra i webbläsaren.
+Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kort. Paketet har formatet, kontrollen och räkningen kring klippen, och läsningen av dem i databasen. Allt utom `./lagring`, `./foljdval`, `./klippid` och `./generation` går att köra i webbläsaren.
 
 | Dörr | Gör |
 |---|---|
@@ -17,7 +17,7 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./flytta-hand` | `flyttaHanden` flyttar handen i en ruta ur friläggningen, med flytten ur `./kortfoljd` |
 | `./maskbild` | `maskbild` gör en ritad ruta utan bakgrund till bilden på svart med masken under |
 | `./uppgift` | `somUppgift` gör ett klipp till det som `passar` i [rorelsescheman](../rorelsescheman/LAS-MIG.md) prövar mot ett kort |
-| `./lagring` | `lasFilmuppgift` läser klippets uppgift, filmens SHA-256, om klippet är underkänt och om det kan spelas, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är. `sparaFilmdealerversion`, `godkannFilmdealerversion`, `filmdealernKlar` och `lasFilmdealrarnasKlipp` sparar och läser en filmdealers klipp. `lasTagningensKlipp` läser klippen som låser en tagning och `taBortTagning` tar bort den. `taFilmklippfiler` ger filerna som försvinner med ett raderat klipp. `lasScenklipp` läser klippen i en låst scen åt spelarens bord, som rollen `webb`. `granskaFilmklipp` godkänner och underkänner ett klipp, `lasDealernsFilmklipp` läser dem till kartan och `frysFilmdealer` låser dealerns val. Se [Lagringen](#lagringen). Bara för servern |
+| `./lagring` | `lasFilmuppgift` läser klippets uppgift, filmens SHA-256, om klippet är underkänt och om det kan spelas, `lasFilmdealers` filmdealrarna i bruk och `lasDealernsFilmer` det som en dealers användbara klipp är gjorda för, som rollen `studio`. `sparaTagning`, `sparaStillbilder`, `sparaSnitt`, `lasTagningar`, `lasTagning`, `lasStillbilder` och `lasSnitt` sparar och läser en tagning, `lasTagningForFilm` säger om en film redan är en och `lasDealerperson` vilken person en dealer är. `sparaFilmdealerversion`, `godkannFilmdealerversion`, `filmdealernKlar` och `lasFilmdealrarnasKlipp` sparar och läser en filmdealers klipp. `lasTagningensKlipp` läser klippen som låser en tagning och `taBortTagning` tar bort den. `taFilmklippfiler` ger filerna som försvinner med ett raderat klipp. `sparaTagningensKlipp` sparar klippen som är kapade ur en tagning, och `lasGjordaKlipp`, `lasKapadeKlipp` och `lasDealernsKartfilmer` läser dem åt jobbet, tagningens sida och kartan. `lasScenklipp` läser klippen i en låst scen åt spelarens bord, som rollen `webb`. `granskaFilmklipp` godkänner och underkänner ett klipp, `lasDealernsFilmklipp` läser dem till kartan och `frysFilmdealer` låser dealerns val. Se [Lagringen](#lagringen). Bara för servern |
 | `./filmuppgifter` | `filmuppgifter` säger vad som ska filmas för en dealer, och vad som redan finns, räknas fram eller ingår i något annat |
 | `./tagningsplan` | `planeraTagningar` lägger uppgifterna i så billiga tagningar som den hittar |
 | `./tagningspris` | `prisFor` räknar priset för en tagning och `summera` lägger ihop flera, i hela tal |
@@ -27,6 +27,11 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./strecken` | Strecken på remsan: `strecken` säger var de står och hur långt de får gå, `flyttat` vart ett steg leder, `medStrecken` ger snittet med flyttade streck och `snittForHand` det första när ägaren säger vad dealern gör. `landningen` säger i vilken ruta kortet landar och hur långt den får flyttas, och `medLandningen` ger snittet med den flyttad. `hoppfarg` ger hoppets färg, se [Strecken](#så-flyttas-ett-streck) |
 | `./filmkort` | `kortomraden` säger var filmens egna kort kan synas i varje ruta av klippet. `skapaKorthal` gör dem till hål i en frilagd ruta, eller svarar nej med en mening som går att visa. Bara för en tagning med `kort: 'syns'`, annars kastar den. Se [Filmens eget kort](#så-blir-filmens-eget-kort-ett-hål) |
 | `./mjuk-skarv` | `skarvandar` säger vilken ruta som är ankarets bild för varje led, och `provaAnden` om änden redan är lika, tonas eller nekas. `ankarvikt` ger ankarets del i en ruta, `kortskydd` var inget får tonas, och `skapaToning` tonar en frilagd ruta. Se [Skarven](#så-blir-skarven-mjuk) |
+| `./kapjobb` | Jobbet `kapa-tagning`, som gör ett snitts led till klipp: uppgiften (`lasKapjobb`) och målet i kön (`kapmal`) |
+| `./klippid` | `klippId` räknar klippets id ur tagningen, snittversionen, ledets nummer och generationen. Bara för servern |
+| `./ledrorelse` | `rorelseForLed` går från filmens avtryck i ett led till rörelsens id, version och rutor, med raderna ur `lasListansRorelser` i [rorelsescheman](../rorelsescheman/LAS-MIG.md). Null när ingen rad passar: klippet sparas ändå, utan rörelse |
+| `./generation` | `kapgeneration` räknar generationen för klippen ur en tagning, och `KAPSATT` är räknesättets nummer. Det enda stället där den räknas. Bara för servern |
+| `./kapskal` | `kaphinder` säger varför en tagning inte kan bli klipp, och `KAPSKAL` varför ett led inte blev det. `tillTal` och `lasTal` bär lägena och räknesättets nummer genom jobbets framsteg, som bara får ha tal |
 
 ## Det här gäller
 
@@ -214,7 +219,25 @@ Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat 
 - **Filerna kan visa ett ansikte.** De är av slaget `filmklipp`, ligger i det privata lagret och bär dealerns person. Annars blir det `ogiltigt`.
 - `saknas` betyder att dealern, tagningen eller filen inte finns eller är borttagen, eller att beställningen gäller en annan dealer. Raderas personen blir det `ogiltig_data`, ur databasens egen spärr. Inget fel bär ett värde.
 - Det gröna har högst 4 096 fält, som ryms i databasens 65 536 tecken.
-- `studio.film_clips` har plats för tagningen, snittets version och ledets nummer. Ingen dörr fyller dem än, inte heller `sparaFilmdealerversion`.
+- `studio.film_clips` har plats för tagningen, snittets version och ledets nummer. Bara `sparaTagningensKlipp` fyller dem. Ett klipp ur `sparaFilmdealerversion` har dem tomma.
+
+**Klippen ur en tagning** är rader i `studio.film_clips`, ett per led, snittversion och generation. De ändras aldrig, utom granskningen och rättigheten.
+
+| Gör | Roll | Gäller |
+|---|---|---|
+| `sparaTagningensKlipp` | `dealerworker` | Sparar klippen i en transaktion per tagning. Samma anrop en gång till ger `fanns` och samma id:n. Annat innehåll under samma id ger `inaktuell` |
+| `lasGjordaKlipp` | `dealerworker` | Klippen som har en rad ur en snittversion i en generation, med filmens och kortspårets id:n. Också underkända och raderade. Raden skrivs före filerna, så jobbet ser själv efter i lagret vad som återstår |
+| `lasKapadeKlipp` | `studio` | Alla klipp som är kapade ur tagningen, med led, snittversion, generation och granskning. Också underkända och raderade: `lasTagningensKlipp` säger vilka som låser |
+| `lasDealernsKartfilmer` | `studio`, **bara kartan i steg 3** | En filmdealers klipp med filernas platser i lagret, och klippets id, tagning och snittversion. Ogranskat och underkänt är med |
+
+- **Steg 4, en scen och en spelare får aldrig läsa `lasDealernsKartfilmer`**: den har klipp som ingen har godkänt. De har `lasFilmdealrarnasKlipp` och `lasScenklipp`. Spärrat, raderat och tillbakadraget är inte med, som i `lasDealernsFilmklipp`, och inte heller ett klipp med en privat eller bortbegärd fil eller en dealer vars person raderas eller är raderad.
+- **Den som kapar säger bara det den ensam vet:** ledets nummer, filmen, kortspåret, rörelsen, bilden och de två rutorna för handen. Rutorna, handlingen, målet och ankarna läses ur ledet. Metoden, kvaliteten, kameran, bordsformen, takten, originalet, dockans film och beställningen läses ur tagningen.
+- **Ett klipp väntar alltid på granskning** och har oklar rättighet. Det är databasens förval, och rollen får inte skriva något annat.
+- **Generationen** är ett kort avtryck av hur filmen räknades: 1 till 40 små bokstäver, siffror och bindestreck, aldrig ett id. Ett nytt räknesätt eller ett nytt snitt ger nya klipp, och de gamla ligger kvar. Klipp ur två generationer möts aldrig.
+- **`kapgeneration` ger varje tagning sin egen generation,** också två av samma dealer: skarven mellan dem är inte mätt. En hand går alltså inte att sätta ihop ur två tagningar än. Höj `KAPSATT` när räkningen ändras eller när dealerworkerns container får en annan FFmpeg. Annars ger samma klipp andra byte, och ett avbrutet jobb kan inte laga det som saknas.
+- `ogiltigt` är ett led utan handling, ett led med kort utan kortspår, en film eller ett spår som är privat eller av fel sort, och samma led eller film två gånger. `saknas` är en okänd, borttagen eller en annan dealers tagning, en okänd snittversion, ett led eller en rörelse som inte finns och en fil som är begärd bort. `ogiltig_data` är databasens egna spärrar, till exempel när personen raderas.
+- **Dörren prövar inte personens ja**, och inte heller `sparaTagning` gör det. Den som anropar gör det med `dealerbevis` i samma transaktion. Den läser inte heller filerna: `provaKortspar`, `overTaket` och spärren mot hål prövas innan.
+- **Registrera filmerna i samma transaktion.** En publik fil bär inte personens märke, så en film som inget klipp pekar på hittas inte när personen raderas.
 
 **En filmdealers version** är en rad i `studio.film_dealer_versions`, en rad per klipp i `studio.film_clips` och klippens ordning i `studio.film_dealer_clips`.
 

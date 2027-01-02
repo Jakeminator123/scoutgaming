@@ -38,7 +38,7 @@ export async function begardaIgar(studio: Databaspool, ids: readonly string[]): 
 
 /** Det publika lagret i ett prov som inte ska röra det. */
 export const INGET_OFFENTLIGT: Offentligt = {
-  publikt: { taBort: async () => assert.fail('det publika lagret används inte här') },
+  publikt: { taBort: async () => assert.fail('det publika lagret används inte här'), spara: async () => assert.fail('det publika lagret används inte här') },
   adressenNekar: async () => assert.fail('den publika adressen används inte här'),
 };
 
