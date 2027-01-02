@@ -2,7 +2,10 @@
 
 /** Tiderna är millisekunder sedan 1970. Svaret säger aldrig vilken spelare, runda eller summa en avvikelse gäller. */
 export type Bokkontroll = Readonly<{
-  /** Den senaste kontrollen som gick att göra, och hur många avvikelser den hittade. null: ingen än. */
+  /**
+   * Den senaste kontrollen som gick att göra, och hur många avvikelser den hittade. null: ingen än. En kontroll som avbröts
+   * av ett fel står här bara när den redan hade hittat fler än den före. Då är antalet det minsta det kan vara.
+   */
   senast: Readonly<{ vid: number; avvikelser: number }> | null;
   /** När det senaste försöket gjordes, om det inte gick. null när det senaste försöket lyckades. */
   misslyckad: number | null;

@@ -10,7 +10,7 @@ Allt som ändrar eller läser spelarnas pengar. Belopp är alltid hela ören, so
 | `@scout/grund-planbok/regler` | `WalletDenied`, `PlanbokFel`, `ledgerKey` och plånbokens typer. Ren kod | Speltypen |
 | `@scout/grund-planbok/konto` | `skapaSpelare`, `sattSpelarstatus`, `SpelarkontoFel` | Ytorna, på servern |
 | `@scout/grund-planbok/rapport` | Spelarens historik, rundor och konto, bolagets och chefens rapport, spelarlistan och pengajournalen. Bara läsning | Ytorna, på servern |
-| `@scout/grund-planbok/bocker` | `kontrolleraBocker` | Bara `tjanster/spelserver`, och proven |
+| `@scout/grund-planbok/bocker` | `kontrolleraBocker`, och `kontrolleraNastaSpelare` som driften går genom alla med | Bara `tjanster/spelserver`, och proven |
 | `@scout/grund-planbok/bokkontroll` | `Bokkontroll`, svaret om den senaste kontrollen, och `tolkaBokkontroll`. Ren kod | Spelservern och webbens server |
 
 Vem som får läsa dörrarna står under `dorrar` och `rena` i [granser.json](../../granser.json).
@@ -40,6 +40,7 @@ Webben får bara läsa. Den skapar och spärrar spelare genom databasens två fu
 - `netto` är `ater - insats` i spelarens egna svar och `insats - ater` i bolagets och chefens rapport.
 - Valutor läggs aldrig ihop.
 - `kontrolleraBocker` räknar en dragen insats utan avräkning som ett fel när rundan är över. Rundans läge ägs av `grund/spelbord`, så i bordets senaste runda syns felet först när någon annan i rundan är avräknad, när nästa runda drar sin första insats eller efter ett dygn.
+- Driften kontrollerar en spelare i taget, var och en i sin egen transaktion. `kontrolleraBocker` utan spelare läser hela bokföringen i en sats, och den når till slut databasens gräns på 15 sekunder. En ny prövning i `bocker.ts` får därför inte läsa de andras rader när en spelare är vald. Ett prov räknar raderna.
 
 ## Lägga till en rörelse
 
