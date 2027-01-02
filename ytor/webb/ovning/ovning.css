@@ -80,9 +80,14 @@
   border: 2px solid #2a3034;
 }
 
+/* Ligger korten på bordet i rummet syns de inte en gång till på sidan. Rummet är dolt för skärmläsaren, så den läser dem ändå här. */
 @media (min-aspect-ratio: 1/1) {
   body:has(.rummet[data-rum='redo']) .korten-pa-sidan {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
