@@ -7,7 +7,9 @@ export const nytt = {
   ejKlara: (namnen: string) => `Går inte att lägga ut än: ${namnen}.`,
   bakgrund: 'Bakgrund',
   bord: 'Bord',
-  uppgifter: 'Namn, språk och gräns',
+  /** Ett steg i taget. Vart och ett går att öppna direkt, för allt är redan ifyllt. */
+  steg: { rad: 'Stegen', dealer: 'Dealer', bord: 'Bord', namn: 'Namn', grans: 'Gräns', nasta: (namn: string) => `Nästa: ${namn}` },
+  uppgifter: 'Namn och språk',
   namn: { etikett: 'Spelets namn', brist: 'Skriv spelets namn, med högst 100 tecken.' },
   sprak: 'Språk',
   grans: {

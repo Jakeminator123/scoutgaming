@@ -24,11 +24,21 @@ export type Spelval = { scen: string; bakgrund: string; bord: string; namn: stri
 export type Forsokslage = { laddar: boolean; last: boolean; brist: boolean; fel: Extract<Utfall<never>, { ok: false }> | null };
 export type Spelforsok = { publicera(p: { bolag: string; val: Spelval; valen: Valen }): Promise<void> };
 
+/** Stegen i formuläret, i ordning. Bakgrunden väljs i samma steg som bordet. */
+export const STEGEN = ['dealer', 'bord', 'namn', 'grans'] as const;
+export type Steg = (typeof STEGEN)[number];
+
 export const REDO: Forsokslage = { laddar: false, last: false, brist: false, fel: null };
 
 /** Meningarna till ett nej i Nytt spel och i Ändra spel. lagring är också ett oklart svar. */
 export const nyttfel = felmening({ ...publiceringsfel, ...ord.fel, okant: ord.oklart, lagring: ord.oklart });
 export const andringsfel = felmening({ ...publiceringsfel, ...andra.fel, okant: andra.oklart, lagring: andra.oklart });
+
+/** Steget med det som ska rättas. null: felet hör inte till något av fälten, och då står man kvar. */
+export function stegetAttRatta({ brist, fel }: Forsokslage): Steg | null {
+  if (brist) return 'namn';
+  return fel && OM_DEALERN.has(fel.kod) ? 'dealer' : null;
+}
 
 /** Nivåerna med spelets egna namn och tal, i hela kronor. */
 export const NIVAER = roomLimitProfiles().map(({ id, label, min, max }) => ({ varde: id, namn: label, rad: ord.grans.franTill(antal(min), antal(max)) }));
@@ -182,11 +192,15 @@ const AVGJORT: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godk
 /** Svaren som gör att Ändra spel inte längre vet vad spelet har. Ändringen kan vara sparad, eller så är sidans revision gammal. */
 const LAS_IN: ReadonlySet<string> = new Set(['okant', 'lagring', 'inaktuell']);
 
+/** Svaren om det som är valt. Bakgrund och bord följer dealern, så valet börjar om där. */
+const OM_DEALERN: ReadonlySet<string> = new Set(['scen_ej_tilldelad', 'scen_ej_godkand', 'radering_paus']);
+
 /** Samma tecken och längd som grund/publicering nekar. */
 const FORBJUDET = /[\p{Cc}\p{Zl}\p{Zp}\p{Cf}\p{Cs}]/u;
 const LANGSTA_NAMN = 100;
 
-function harNamnbrist(varde: string): boolean {
+/** Formuläret frågar före nästa steg, och försöket frågar innan något skickas. */
+export function harNamnbrist(varde: string): boolean {
   const namn = varde.trim();
   return namn === '' || [...namn].length > LANGSTA_NAMN || FORBJUDET.test(namn);
 }
