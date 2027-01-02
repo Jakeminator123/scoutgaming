@@ -11,12 +11,16 @@ import {
   PubliceringsFel,
 } from '@scout/grund-publicering';
 import { speladress } from '@scout/grund-publicering/adress';
-import { pool, saknade } from '../../miljo.ts';
+import { pool, saknadeMedLogg } from '../../miljo.ts';
 import { valj } from './lobbyval.ts';
 
 export type Bolag = Bolagslobby['bolag'];
 /** Svaren prövas här, så källan behöver inte lova någon form. */
-export type Lobbykalla = { bolagslista(): Promise<unknown>; bolagslobby(slug: string): Promise<unknown> };
+export type Lobbykalla = {
+  bolagslista(): Promise<unknown>;
+  /** null, eller felet saknas: inget öppet bolag har adressen. */
+  bolagslobby(slug: string): Promise<unknown>;
+};
 /** Något gick inte att läsa, eller hade fel form. */
 export type Nej = { lage: 'fel' };
 export type Bordsval = { bolag: Bolag; spelen: readonly LobbySpel[]; spel: LobbySpel | null };
@@ -48,6 +52,8 @@ export async function lasScoutlobby(sok: URLSearchParams, kalla: Lobbykalla | nu
 /**
  * Ett enda bolags lobby. Bolaget tas ur adressen, och fel form frågar aldrig databasen. Kastar aldrig.
  * Utan inställningen kan inget bolag ha en lobby. Då finns sidan inte, så att en felskriven adress inte ser riktig ut.
+ * En adress i rätt form är en fråga varje gång, med eller utan ett öppet bolag. Inget minns svaret: webben går i flera processer,
+ * och ett bolag som skapas, öppnas eller stängs ska synas vid nästa besök i var och en.
  */
 export async function lasEgenlobby(slug: string, sok: URLSearchParams, kalla: Lobbykalla | null = webbens()): Promise<Egenlobby> {
   if (kalla === null || !arBolagsslug(slug)) return { lage: 'saknas' };
@@ -80,24 +86,28 @@ export function spellank({ bolag, spelen }: Pick<Bordsval, 'bolag' | 'spelen'>, 
 
 // Inre -----------------------------------------------------------------------------------------------------------
 
-/** Webbens egen databas, eller null när en inställning saknas. */
+/** Webbens egen databas, eller null när en inställning saknas. Då står dess namn i loggen. */
 function webbens(): Lobbykalla | null {
-  if (saknade().length > 0) return null;
+  if (saknadeMedLogg().length > 0) return null;
   return {
     bolagslista: async () => lasBolagslista(await pool()),
     bolagslobby: async (slug) => lasBolagslobby(await pool(), slug),
   };
 }
 
-/** null: bolaget finns inte. Allt annat som går fel kastas, också ett svar för ett annat bolag. */
-async function lasBolaget(kalla: Lobbykalla, slug: string): Promise<Bolagslobby | null> {
-  let svar: unknown;
+async function saknasSomNull(lasning: Promise<unknown>): Promise<unknown> {
   try {
-    svar = await kalla.bolagslobby(slug);
+    return await lasning;
   } catch (fel) {
     if (fel instanceof PubliceringsFel && fel.kod === 'saknas') return null;
     throw fel;
   }
+}
+
+/** null: bolaget finns inte. Allt annat som går fel kastas, också ett svar för ett annat bolag. */
+async function lasBolaget(kalla: Lobbykalla, slug: string): Promise<Bolagslobby | null> {
+  const svar = await saknasSomNull(kalla.bolagslobby(slug));
+  if (svar === null) return null;
   const lobby = provaBolagslobby(svar);
   if (lobby.bolag.slug !== slug) throw new Error('Svaret gäller ett annat bolag');
   return lobby;
