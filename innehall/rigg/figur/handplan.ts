@@ -1,5 +1,4 @@
 // Vilken handpose som gäller i en ruta, och hur mycket den får flytta fingrarna.
-// Speglad ur games (rorelser/rigg/handplan.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils,Vector3} from "three";
 import {handankare,type Handankare,type Handsida} from './handankare.ts';

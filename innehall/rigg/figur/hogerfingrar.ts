@@ -1,5 +1,4 @@
 // Ger höger hands fingrar plats bredvid varandra och vid pekningen.
-// Speglad ur games (rorelser/rigg/hogerfingrar.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {Line3,MathUtils,Object3D,Quaternion,SkinnedMesh,Vector3} from "three";
 import type {FigurePose} from './figure-model.ts';

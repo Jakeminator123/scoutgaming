@@ -1,5 +1,4 @@
 // Vad en hand kan göra: ledernas gränser, och vad som bryter mot dem.
-// Speglad ur games (rorelser/rigg/dockan/kropp/hand-rule.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {CARD, add, cross, dot, length, mul, sub, unit, type Vec3} from './bordet.ts';
 import {FINGERS, axesOf, local} from './hand-pose.ts';

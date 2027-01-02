@@ -50,7 +50,7 @@ flowchart LR
 - **Det publika fillagret** har det som spelaren ändå ser: dockan som följer med produkten, hennes rörelser, rum, bord och den bild av en utlagd dealer som visas i lobbyn.
 - **Lägg ut nekar** om något i det som ställdes in ligger i det privata lagret. Det hade aldrig nått spelaren, och en fryst kopia går inte att rätta.
 - **Databasen** ligger hos Neon och har konton, bolag, pengar, rundor, spel och innehållets rader. Varje fil i lagren har en rad där.
-- **En egen docka** kommer i dag in som en färdig fil i steg 1. Dockans rigg (skelettet) och rörelsepaketet har sin källa i repot games, se avsnitt 5.
+- **En egen docka** kommer i dag in som en färdig fil i steg 1. Dockans rigg (skelettet) och rörelsepaketet kommer ur repot games men ägs här, se avsnitt 5.
 
 ### När någon spelar det utlagda spelet
 
@@ -387,12 +387,12 @@ På startsidan går det att prova fyra spel utan konto. De är en liten egen mot
 
 ```mermaid
 flowchart LR
-  games["games<br/>docka, rigg och rörelser"] -- "tas in med ett kvitto" --> sg["scoutgaming<br/>produkten"]
+  games["games<br/>docka, byggkedja och rörelsepaket"] -- "tas in med ett kvitto" --> sg["scoutgaming<br/>produkten"]
   casino["casino<br/>labb för utseende och film"] -- "förlaga" --> sg
 ```
 
 - **scoutgaming** är produkten: webben, studion, spelet, pengarna och driften. Allt som körs byggs här.
-- **games** är källan till dockans rigg och till rörelsepaketet. Materialet tas in med ett kommando från en utpekad version, och ett kvitto i repot säger vilken. Riggens kod är speglad därifrån.
+- **games** är där dockans rigg och rörelsepaketet gjordes. Båda ägs av scoutgaming sedan versionen `scoutgaming-2`, och riggens kod ändras här. Ett nytt rörelsepaket kan fortfarande komma därifrån: det tas in med ett kommando, och ett kvitto i repot säger vilken version. Byggkedjan i Python, som gör en persons docka, är en låst kopia ur games.
 - **casino** är ett labb för utseende, 3D och film. Kod skrivs om här med casino som förlaga, och rummen och bordens filtar kommer därifrån.
 - **Inget anrop och inget paket går mellan repona.** Det som ändras i games eller casino når därför inte produkten förrän det tas in på nytt.
 - **Planerat:** att games och casino får en tagg, ett namn på en viss version, som scoutgaming läser.

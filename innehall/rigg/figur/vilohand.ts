@@ -1,5 +1,4 @@
 // Böjer fingrarna i handen som vilar, tills huden möter filten och sargen.
-// Speglad ur games (rorelser/rigg/dockan/kropp/vilohand.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils,Object3D,Quaternion,SkinnedMesh,Vector3} from "three";
 import {hudmatt,vilovikt} from './bordskontakt.ts';

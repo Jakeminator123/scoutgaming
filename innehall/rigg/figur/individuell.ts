@@ -1,5 +1,4 @@
 // Höft, hållning och armbågar efter den enskilda kroppen.
-// Speglad ur games (rorelser/rigg/individuell.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import { MathUtils, Vector3 } from "three";
 import { LIVE } from './bordet.ts';

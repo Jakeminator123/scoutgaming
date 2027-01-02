@@ -1,7 +1,7 @@
-// Riggens format: vilka leder en docka har, vilka ansiktsformer den kan visa, och händernas mått. Bara typer och de tre
-// speglade JSON-filerna, så att det går att läsa i webbläsaren.
+// Riggens format: vilka leder en docka har, vilka ansiktsformer den kan visa, och händernas mått. Bara typer och tre
+// JSON-filer, så att det går att läsa i webbläsaren.
 //
-// Talen hör till dockan och inte till bordet. JSON-filerna skrivs av ta-in.ts och ändras aldrig för hand.
+// Talen hör till dockan och inte till bordet. En ändrad ledlista får ett nytt nummer, se LAS-MIG.md.
 import handprofiler from './handprofiler.json' with { type: 'json' };
 import leder from './leder.json' with { type: 'json' };
 import mimik from './mimik.json' with { type: 'json' };
