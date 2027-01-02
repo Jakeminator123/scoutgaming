@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { MATT } from '@scout/innehall-bord/matt';
-import { ankarversion, foljerTeckenregeln, rutavtryck, rutaUr, type Sedda } from '../paket/format.ts';
-import { filavtryck, lasPaket, Paketfel, SPARGRANSER, varjeRad } from '../paket/las.ts';
+import { ankarversion, foljerTeckenregeln, rutavtryck, rutaUr, type Rad, type Sedda } from '../paket/format.ts';
+import type { Sparkalla } from '../paket/kalla.ts';
+import { lasKlippfil, skrivKlippfil } from '../paket/klippfil.ts';
+import { filavtryck, lasPaket, lasStyrkod, Paketfel, SPARGRANSER, STYRKODSGRANSER, varjeRad } from '../paket/las.ts';
 import { FILMER, minipaket, type Andring } from './minipaket.ts';
 import { helGiv, kallkort } from './provspar.ts';
 
@@ -45,6 +47,46 @@ test('rutaUr väljer bara formatets fält, räknar resten och ändrar inte käll
   assert.ok(sedda.med.has('card.c') && sedda.med.has('R.p') && !sedda.med.has('bord'));
   assert.throws(() => rutaUr({ ...RUTA, h: ['Provnamn', 0, 0] }), (fel: Error) => /Fältet h /.test(fel.message) && !fel.message.includes('Provnamn'));
   assert.throws(() => rutaUr({ ...RUTA, R: { ...RUTA.R, p: RUTA.R.p.slice(1) } }), /Fältet R\.p /);
+});
+
+/** Armens stöd mot kanten och kortets tre grepp, som de står sist i en skriven ruta. */
+const STOD = ',"kantstod":0';
+const GREPP = ',"oppningsgrepp":0.5,"tumgrepp":0.25,"langgrepp":0.75';
+const MED_GREPP = { ...RUTA, R: { ...RUTA.R, kantstod: 0 }, card: { ...RUTA.card!, langgrepp: 0.75, tumgrepp: 0.25, oppningsgrepp: 0.5 } };
+
+test('de fyra valfria fälten läses när de finns, räknas som formatets och ändrar ställningens version', () => {
+  const sedda: Sedda = { med: new Set(), utan: new Set() };
+  assert.deepEqual(rutaUr({ ...MED_GREPP, R: { ...MED_GREPP.R, k: 1 } }, sedda), MED_GREPP);
+  for (const falt of ['R.kantstod', 'card.oppningsgrepp', 'card.tumgrepp', 'card.langgrepp']) assert.ok(sedda.med.has(falt), falt);
+  assert.ok(!sedda.med.has('L.kantstod'));
+  assert.deepEqual([...sedda.utan], ['R.k']);
+  // Utan fälten är rutan densamma som förut: inget av dem läggs till.
+  assert.deepEqual(rutaUr(RUTA), RUTA);
+  assert.notEqual(ankarversion(MED_GREPP), ankarversion(RUTA));
+  assert.notEqual(ankarversion({ ...RUTA, R: { ...RUTA.R, kantstod: 0 } }), ankarversion(RUTA));
+  assert.throws(() => rutaUr({ ...RUTA, L: { ...RUTA.L, kantstod: 'Provnamn' } }), (fel: Error) => /Fältet L\.kantstod /.test(fel.message) && !fel.message.includes('Provnamn'));
+  for (const falt of ['oppningsgrepp', 'tumgrepp', 'langgrepp']) {
+    assert.throws(() => rutaUr({ ...RUTA, card: { ...RUTA.card!, [falt]: null } }), new RegExp(`Fältet card\\.${falt} `));
+  }
+});
+
+test('spårfilen bär de fyra fälten sist i armen och kortet, och en ruta utan dem skrivs som förut', () => {
+  const film = 'c'.repeat(64);
+  const rad = { avtryck: film, kategori: 'klipp', fran: 'A1', till: 'A2.3', rutor: 2 } as Rad;
+  const kalla = (forsta: typeof RUTA): Sparkalla => ({
+    hoft: [0, 0.9, 0],
+    skon: null,
+    klipp: () => [{ bild: 1, ruta: forsta, synlig: true }, { bild: 2, ruta: RUTA, synlig: false }],
+  });
+  const [med, utan] = [kalla(MED_GREPP), kalla(RUTA)].map((k) => new TextDecoder().decode(skrivKlippfil(film, k)));
+  assert.deepEqual(lasKlippfil(Buffer.from(med!), rad).rutor, kalla(MED_GREPP).klipp(film));
+  assert.deepEqual(lasKlippfil(Buffer.from(utan!), rad).rutor, kalla(RUTA).klipp(film));
+  // Fälten står sist, i tabellens ordning. Tas de bort ur texten är filen byte för byte den som skrivs utan dem.
+  const [forsta, andra] = med!.split('\n').slice(1, 3);
+  assert.ok(forsta!.includes(`]]${STOD}},"L":`) && forsta!.includes(`${GREPP}}},"synlig":true`), 'fälten står inte sist');
+  assert.ok(!andra!.includes('kantstod') && !andra!.includes('grepp'));
+  assert.equal(med!.replace(STOD, '').replace(GREPP, ''), utan);
+  assert.ok(!utan!.includes('kantstod') && !utan!.includes('grepp'));
 });
 
 test('lika bilder ger lika rutavtryck, och ordningen räknas', () => {
@@ -168,6 +210,51 @@ test('uppgifter som inte går ihop, och ord utanför teckenregeln, nekas', async
   await nekas(t, kortet((kort) => void delete kort['hand']), /^Ställning \d+: handen saknas/);
   await nekas(t, kortet((kort) => void delete kort['plats']), /^Ställning \d+: platsen saknas/);
   await nekas(t, kortet((kort) => { for (const falt of ['plats', 'hand', 'kort']) delete kort[falt]; }), /^Ställning \d+: kortets nummer saknas/);
+});
+
+/** Lägger filer i paketets mapp styrkod. */
+const styrkod = (mapp: string, filer: Readonly<Record<string, string | Buffer>>): void => {
+  for (const [fil, innehall] of Object.entries(filer)) {
+    mkdirSync(join(mapp, 'styrkod', fil, '..'), { recursive: true });
+    writeFileSync(join(mapp, 'styrkod', fil), innehall);
+  }
+};
+const avtryckAv = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+test('styrkodens avtryck räknas med radslutet LF, i alla mappar, sorterade och utan namn', async (t) => {
+  assert.equal((await lasPaket(minipaket(t))).styrkod, undefined, 'utan mappen finns inget fält');
+  const mapp = minipaket(t);
+  mkdirSync(join(mapp, 'styrkod', 'tom'), { recursive: true });
+  assert.deepEqual((await lasPaket(mapp)).styrkod, [], 'en tom mapp ger en tom lista');
+  styrkod(mapp, { 'b.ts': 'ett\ntvå\n', [`${HEMLIGT}/djupt/a.ts`]: 'ett\r\ntvå\r\n', [`${HEMLIGT}/c.json`]: '{"tre": 3}\n', 'å.ts': 'fyra å\n' });
+  const lasta = (await lasPaket(mapp)).styrkod!;
+  assert.deepEqual(lasta, ['ett\ntvå\n', 'ett\ntvå\n', '{"tre": 3}\n', 'fyra å\n'].map(avtryckAv).toSorted());
+  assert.ok(lasta.every((ett) => /^[0-9a-f]{64}$/.test(ett)));
+});
+
+test('styrkoden har säkerhetstak, och en länk eller en fil i mappens ställe nekas utan text ur paketet', async (t) => {
+  const nej = (mening: RegExp) => (fel: unknown): boolean =>
+    fel instanceof Paketfel && mening.test(fel.message) && !fel.message.includes(HEMLIGT) && fel.cause === undefined;
+  const mapp = minipaket(t);
+  styrkod(mapp, { [`${HEMLIGT}/a.ts`]: 'tolv tecken\n', 'b.ts': 'tolv tecken\n' });
+  // En mapp och två filer på tolv byte var.
+  assert.equal((await lasStyrkod(mapp, { filer: 3, byte: 24 }))!.length, 2);
+  await assert.rejects(lasStyrkod(mapp, { filer: 2, byte: 24 }), nej(/^Mappen styrkod har fler än 2 filer och mappar\.$/));
+  await assert.rejects(lasStyrkod(mapp, { filer: 3, byte: 23 }), nej(/^Mappen styrkod är större än 23 byte\.$/));
+  assert.ok(STYRKODSGRANSER.filer >= 1000 && STYRKODSGRANSER.byte >= 2 ** 24, 'taken är säkerhetstak, inte mått på ett paket');
+
+  const utanfor = mkdtempSync(join(tmpdir(), 'utanfor-'));
+  t.after(() => rmSync(utanfor, { recursive: true, force: true }));
+  writeFileSync(join(utanfor, 'kod.ts'), HEMLIGT);
+  symlinkSync(utanfor, join(mapp, 'styrkod', 'lank'), 'junction');
+  await assert.rejects(lasPaket(mapp), nej(/^Mappen styrkod har något som varken är en fil eller en mapp\.$/));
+
+  const lankad = minipaket(t);
+  symlinkSync(utanfor, join(lankad, 'styrkod'), 'junction');
+  await assert.rejects(lasPaket(lankad), nej(/^styrkod i paketet är ingen mapp\.$/));
+  const fil = minipaket(t);
+  writeFileSync(join(fil, 'styrkod'), HEMLIGT);
+  await assert.rejects(lasPaket(fil), nej(/^styrkod i paketet är ingen mapp\.$/));
 });
 
 /** Lägger till packad text sist i spåret. Hopfogade gzip-delar är en fil. */
