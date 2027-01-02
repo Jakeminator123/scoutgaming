@@ -5,7 +5,7 @@ import { inre } from './app.ts';
 import { KontoFel } from './fel.ts';
 import { raknaForsok, slappKonto } from './forsok.ts';
 import { avtryck, taBortKaka } from './kaka.ts';
-import { hittaKonto, lasKontoEnsamt, namnkrock } from './konto.ts';
+import { hittaKonto, lasKontoEnsamt, NAMNLOS, namnkrock } from './konto.ts';
 import { natnyckel } from './nat.ts';
 import { losenordDuger, normaliseraEpost } from './regler.ts';
 import { type Yta, ytaFor } from './roller.ts';
@@ -18,14 +18,14 @@ const GILTIG = { invite: 72 * TIMME, reset: 2 * TIMME } as const;
 /** 32 byte som base64url. */
 const NYCKEL = /^[A-Za-z0-9_-]{43}$/;
 
-/** Bara för grund/bolag. Visningsnamnet är "Inbjuden" tills personen valt ett eget: databasen kräver 2 till 40 tecken. */
+/** Bara för grund/bolag. Visningsnamnet är NAMNLOS tills personen valt ett eget. */
 export async function skapaInbjudet(
   tx: Tx,
   u: { epost: string; roll: 'admin' | 'operator'; skapadAv: string; nu: Date },
 ): Promise<{ konto: Konto; lank: string }> {
   const epost = normaliseraEpost(u.epost);
   if (epost === null) throw new KontoFel('ogiltigt');
-  const visningsnamn = 'Inbjuden';
+  const visningsnamn = NAMNLOS;
   const { rows } = await tx.query<{ id: string }>(
     'INSERT INTO identity.accounts (role, display_name) VALUES ($1, $2) RETURNING id', [u.roll, visningsnamn],
   );

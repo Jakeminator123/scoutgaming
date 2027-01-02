@@ -67,7 +67,9 @@ test('kortet säger klar precis när kravPerson ger ett bevis, och varje läge h
   assert.equal(korten.size, fall.length + 2);
   for (const [nr, [vad, lage]] of fall.entries()) {
     const { id, namn } = personer[nr]!;
-    assert.deepEqual(korten.get(id), { id, namn: lage === 'raderad' ? null : namn, lage }, vad);
+    // Det andra ja:ets lägen prövas i andra-jaet.test.ts.
+    const leverantor = vad === 'bara leverantören, förbi koden' ? 'raknas-inte' : 'inte-lamnat';
+    assert.deepEqual(korten.get(id), { id, namn: lage === 'raderad' ? null : namn, lage, leverantor }, vad);
     const fickBevis = await gor(studio, (tx) => kravPerson(tx, { personId: id, andamal: 'bygga', nu: NU })).then(() => true, () => false);
     assert.equal(fickBevis, lage === 'klar', `${vad}: kravPerson`);
   }
