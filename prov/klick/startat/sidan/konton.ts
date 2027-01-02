@@ -36,7 +36,7 @@ export async function provaKonton(sida: Page, adress: string): Promise<void> {
   const traffen = innehall.getByRole('list', { name: 'Spelare' }).getByRole('listitem');
   await innehall.getByText(`Sökning på ”${extra('spelare')}”.`).waitFor();
   assert.equal(await traffen.count(), 1);
-  assert.equal(await enRad(traffen), `${NAMN} Användarnamn ${extra('spelare')} Bolag ${PROVBOLAG.namn} Saldo 1 000,00 kr Läge Aktivt`);
+  assert.equal(await enRad(traffen), `${NAMN} ${PROVBOLAG.namn} · Saldo 1 000,00 kr · Användarnamn ${extra('spelare')} Aktivt`);
   await felfri(sida, 'listan');
 
   await traffen.getByRole('link', { name: NAMN }).click();

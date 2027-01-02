@@ -67,7 +67,7 @@ export async function provaNyttSpel(sida: Page, adress: string): Promise<void> {
   await tabbaTill(sida, valdI(sida, 'Gräns'), 'Gräns');
   await tryck('ArrowRight');
   const kortet = innehall.getByRole('complementary').getByRole('article');
-  assert.match(await enRad(kortet), /^Fredagsspelet Insats 100,00 kr till 25 000,00 kr Språk Svenska$/);
+  assert.match(await enRad(kortet), /^Fredagsspelet 100,00 kr till 25 000,00 kr · Svenska$/);
 
   await sida.getByRole('navigation').first().getByRole('link', { name: 'Team' }).press('Enter');
   const fragan = sida.getByRole('alertdialog', { name: ord.lamna.rubrik });
@@ -90,11 +90,12 @@ export async function provaNyttSpel(sida: Page, adress: string): Promise<void> {
   await sida.goBack();
   assert.equal(sida.url(), eraSpel);
 
-  const raden = innehall.getByRole('list', { name: 'Era spel' }).getByRole('link', { name: SPELET.namn });
+  const hela = innehall.getByRole('list', { name: 'Era spel' }).getByRole('listitem').filter({ hasText: SPELET.namn });
+  const raden = hela.getByRole('link', { name: SPELET.namn, exact: true });
   assert.equal(await raden.getAttribute('href'), SPELET.kort);
   for (const [width, height] of BREDDER) {
     await sida.setViewportSize({ width, height });
-    assert.match(await enRad(raden), /^Fredagsspelet Öppet Gräns 100,00 kr till 25 000,00 kr Språk Svenska Rundor 7 dagar 0 /, String(width));
+    assert.match(await enRad(hela), /^Fredagsspelet 100,00 kr till 25 000,00 kr · Svenska · Rundor 7 dagar: 0 · Senast publicerat: .+ Öppet Ändra Pausa /, String(width));
   }
   await tabbaTill(sida, raden, SPELET.namn);
   await tryck('Enter');

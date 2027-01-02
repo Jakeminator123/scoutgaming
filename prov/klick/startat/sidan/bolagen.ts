@@ -39,10 +39,11 @@ export async function provaEraSpel(sida: Page, adress: string): Promise<void> {
   for (const [{ namn, adress: bord }, grans, sprak] of [
     [PROVSPEL[0], '20,00 kr till 700,00 kr', 'Svenska'], [PROVSPEL[1], '50,00 kr till 3 000,00 kr', 'Engelska'],
   ] as const) {
-    const kortet = korten.getByRole('link', { name: namn });
-    assert.equal(await kortet.getAttribute('href'), `${LOBBYN}?bord=${bord}`);
+    const kortet = korten.getByRole('listitem').filter({ hasText: namn });
+    assert.equal(await kortet.getByRole('link', { name: namn, exact: true }).getAttribute('href'), `${LOBBYN}?bord=${bord}`);
     const text = await enRad(kortet);
-    assert.ok(text.startsWith(`${namn} Öppet Gräns ${grans} Språk ${sprak} Rundor 7 dagar 0 Senast publicerat `), text);
+    assert.match(text, / Öppet Ändra Pausa /);
+    assert.ok(text.startsWith(`${namn} ${grans} · ${sprak} · Rundor 7 dagar: 0 · Senast publicerat: `), text);
   }
   await provaKopiera(sida, adress);
   await provaSidan(sida, ['Kopiera', 'Pausa', 'Pausa']);
@@ -79,14 +80,16 @@ export async function provaChefensBolag(sida: Page, adress: string): Promise<voi
   await sida.getByRole('navigation').first().getByRole('link', { name: 'Bolag' }).click();
   await sida.waitForURL(`${adress}/chef/bolag`);
   assert.equal(await sida.getByRole('heading', { level: 1 }).innerText(), 'Bolag');
-  assert.match(await enRad(innehall), /Allt spel är med demokrediter\./);
+  // Provets webbläsare räknar grafiken på processorn. Då byggs inget rum bakom chefens sidor, så de går fort.
+  assert.equal(await sida.locator('.rummet canvas').count(), 0);
+  assert.match(await enRad(sida.getByRole('contentinfo')), /Allt spel är med demokrediter\./);
 
   const raden = async (namn: string): Promise<string> =>
     enRad(innehall.getByRole('listitem').filter({ has: sida.getByRole('link', { name: namn, exact: true }) }));
-  for (const namn of ['Scout', ...FIXTURBOLAG.map((bolag) => bolag.namn)]) assert.match(await raden(namn), /Läge Aktivt/, namn);
-  assert.match(await raden(AVSTANGT.namn), /Läge Avstängt/);
+  for (const namn of ['Scout', ...FIXTURBOLAG.map((bolag) => bolag.namn)]) assert.match(await raden(namn), /Aktivt$/, namn);
+  assert.match(await raden(AVSTANGT.namn), /Avstängt$/);
   // Ingen har spelat hos Provbolaget. Det är noll, och inte samma sak som att talen inte gick att läsa.
-  assert.match(await raden(PROVBOLAG.namn), /Läge Aktivt Öppna spel 2 Resultat 7 dagar 0,00 kr$/);
+  assert.match(await raden(PROVBOLAG.namn), / 2 öppna spel · Resultat 0,00 kr Aktivt$/);
   await provaSidan(sida, []);
 
   await innehall.getByRole('link', { name: PROVBOLAG.namn, exact: true }).click();
@@ -207,22 +210,23 @@ function raknaAnrop(sida: Page, rutt: `/api/${string}`): readonly string[] {
   return anrop;
 }
 
-/** Något är skrivet i faltet. En länk och Logga ut ger sidans egen fråga, och bakåt ger webbläsarens. */
+/** Något är skrivet i faltet. En länk, Logga ut och bakåt ger sidans egen fråga, och en omladdning ger webbläsarens. */
 async function provaOsparat(sida: Page, adress: string, falt: Locator): Promise<void> {
   const [har, skrivet] = [sida.url(), await falt.inputValue()];
   const fragan = sida.getByRole('alertdialog', { name: 'Lämna utan att skapa bolaget?' });
   const kvar = async (): Promise<void> => assert.deepEqual([sida.url(), await falt.inputValue()], [har, skrivet]);
   const utloggningar = raknaAnrop(sida, '/api/konto/logga-ut');
   const lanken = sida.getByRole('navigation').first().getByRole('link', { name: 'Översikt' });
-  for (const knapp of [lanken, sida.getByRole('button', { name: 'Logga ut' })]) {
-    await knapp.click();
+  const vagar = [() => lanken.click(), () => sida.getByRole('button', { name: 'Logga ut' }).click(), () => sida.evaluate('history.back()')];
+  for (const lamna of vagar) {
+    await lamna();
     await fragan.getByRole('button', { name: 'Stanna kvar' }).click();
     await fragan.waitFor({ state: 'detached' });
     await kvar();
   }
   assert.deepEqual(utloggningar, [], 'frågan kom efter utloggningen');
 
-  const [webblasarens] = await Promise.all([sida.waitForEvent('dialog'), sida.evaluate('history.back()')]);
+  const [webblasarens] = await Promise.all([sida.waitForEvent('dialog'), sida.evaluate('setTimeout(() => location.reload())')]);
   assert.equal(webblasarens.type(), 'beforeunload');
   await webblasarens.dismiss();
   await kvar();
