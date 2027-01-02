@@ -200,7 +200,8 @@ test('två grannar delar till fyra händer var, och inget annat kort flyttas', (
   for (const rader of [...Object.values(SCHEMAN), []]) {
     const hela = spela('grannar', rader);
     let delningar = 0;
-    for (const { namn, svar, fore, efter } of hela.slice(0, -1)) {
+    let urEnAnnan = 0;
+    for (const { namn, svar, val, fore, efter } of hela.slice(0, -1)) {
       const delning = svar.presentation.events.find((h) => h.type === 'split');
       const nya = new Set(svar.presentation.events.flatMap((h) => (h.type === 'deal' ? h.shoeDraw : [])));
       const { drag } = facit(svar, fore);
@@ -217,8 +218,15 @@ test('två grannar delar till fyra händer var, och inget annat kort flyttas', (
       // Allt nytt på bordet är given eller det delade kortet.
       const tillkomna = [...efter.keys()].filter((plats) => !fore.has(plats) && !nya.has(drag.get(plats)!));
       assert.deepEqual(tillkomna, [`${hand(delning.nyttHandNr)}C1`], namn);
+      // Dealern tar kortet ur handen som spelaren delade. Listans klipp tar det ur handen närmast före, och spelas aldrig för en annan.
+      const led = val.steg.find(({ lagger }) => lagger?.id === `${hand(delning.nyttHandNr)}C1`)!;
+      const narmast = delning.handNr === delning.nyttHandNr - 1;
+      const iListan = rader.some(({ handling, mal }) => handling === 'dela' && mal.plats === 7 - delning.box && mal.hand === delning.nyttHandNr);
+      assert.ok(iListan || rader === FORSTA_RADERNA || rader.length === 0, namn);
+      assert.deepEqual([led.tar, led.klipp !== null], [[gamla], narmast && iListan], namn);
+      if (!narmast) urEnAnnan += 1;
     }
-    assert.equal(delningar, 6);
+    assert.deepEqual([delningar, urEnAnnan], [6, 2]);
     const hander = new Set([...hela.at(-2)!.efter.keys()].filter((plats) => plats.startsWith('P')).map((plats) => plats.slice(0, 4)));
     assert.deepEqual([...hander].sort(), [3, 4].flatMap((plats) => [1, 2, 3, 4].map((nr) => `P${plats}H${nr}`)));
   }

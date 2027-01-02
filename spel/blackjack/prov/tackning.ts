@@ -1,5 +1,6 @@
 // Räknar provrundorna mot paketets lista: hur mycket som har film, vad som saknas, vilka handlingar som behövs och hur få
 // filmer som räcker.
+import { arAlternativ } from '@scout/innehall-rorelser/paket/delning';
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
 import { grafUr, spela } from '@scout/innehall-rorelser/paket/graf';
 import type { Graf, Spelning, Steg } from '@scout/innehall-rorelser/paket/graf';
@@ -42,13 +43,14 @@ export function tackning(graf: Graf, runda: Runda): Tackning {
   };
 }
 
-/** Steget med våra ord, till exempel "marker, plats 2, ut". */
-export const medOrd = ({ handling, mal = {} }: Steg): string =>
-  [handling, ...(['plats', 'hand', 'kort'] as const).flatMap((f) => (mal[f] === undefined ? [] : `${f} ${mal[f]}`)), ...(mal.riktning ? [mal.riktning] : [])].join(', ');
+/** Steget med våra ord, till exempel "marker, plats 2, ut" eller "dela, plats 4, hand 3, ur hand 1". */
+export const medOrd = ({ handling, mal = {} }: Steg): string => [
+  handling, ...(['plats', 'hand', 'kort'] as const).flatMap((f) => (mal[f] === undefined ? [] : `${f} ${mal[f]}`)),
+  ...(mal.riktning ? [mal.riktning] : []), ...(mal.franHand ? [`ur hand ${mal.franHand}`] : []),
+].join(', ');
 
-/** Det reservtrappan tar tills ett paket bär det: marker, försäkringsmarker, och delning och kort till hand 3 och 4. */
-export const tarReserven = ({ handling, mal }: Steg): boolean =>
-  handling === 'marker' || handling === 'forsakring' || ((handling === 'dela' || handling === 'ge-kort') && (mal?.hand ?? 1) > 2);
+/** Det enda som reservtrappan tar: marker, försäkringsmarker, och en delning från en annan hand än den närmast före. */
+export const tarReserven = (steg: Steg): boolean => steg.handling === 'marker' || steg.handling === 'forsakring' || arAlternativ(steg);
 
 /** Varför rundan inte går att spela, med rundan och steget. Tomt betyder att den går. */
 export function brister({ namn, steg: alla, spelning: { luckor, stopp }, stoppskal: skal }: Tackning, godtas: (lucka: Steg) => boolean = () => false): string[] {

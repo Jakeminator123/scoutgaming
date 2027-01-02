@@ -30,7 +30,8 @@ const nagotAv = <T extends string>(...ord: readonly T[]): Prov => (v) => ord.inc
 const arJaNej: Prov = (v) => typeof v === 'boolean';
 const arVal = nagotAv<Klippval>('forval', 'variant', 'bortvald');
 
-const MAL: Falt = { plats: heltal(1, 7), hand: heltal(1, 4), kort: arVersion, riktning: nagotAv<NonNullable<Klippmal['riktning']>>('ut', 'in') } satisfies Record<keyof Klippmal, Prov>;
+/** `franHand` går inte att spara än, så ett kort med den nekas. */
+const MAL: Falt = { plats: heltal(1, 7), hand: heltal(1, 4), kort: arVersion, riktning: nagotAv<NonNullable<Klippmal['riktning']>>('ut', 'in') } satisfies Record<Exclude<keyof Klippmal, 'franHand'>, Prov>;
 /** En hand kräver en plats, som i `provaSchema`. */
 const arMal: Prov = (v) => harForm(v, {}, MAL) && (!Object.hasOwn(v, 'hand') || Object.hasOwn(v, 'plats'));
 const KORT = { handling: arText(80), mal: arMal, fran: arText(40), till: arText(40) } satisfies Record<keyof Klippkort, Prov>;

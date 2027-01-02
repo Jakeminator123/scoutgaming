@@ -137,7 +137,7 @@ export async function planera(underlag: Underlag, fraga: Planfraga, avbryt?: Abo
   const rorelse = kortets(laget.pa);
   const framrakning = await raknaFram(underlag, laget, fraga.kort, avbryt);
   const { vagar, stangda } = vagarna({
-    slag: 'docka', hand: fraga.kort.mal.hand ?? null, kanGoras: laget.kanGoras,
+    slag: 'docka', kanGoras: laget.kanGoras,
     rorelse: rorelse && { id: rorelse.id, version: rorelse.version, bakad: rorelse.bakad },
     framrakning: framrakning && (framrakning.lage === 'gar' ? { lage: 'gar', ur: framrakning.ur } : framrakning),
   });

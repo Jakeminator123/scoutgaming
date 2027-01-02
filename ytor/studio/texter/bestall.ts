@@ -16,7 +16,6 @@ const vagar: Readonly<Record<Vag, string>> = {
 
 const skal: Readonly<Record<Skal, string>> = {
   'gar-inte-att-gora': 'Dockan går inte att göra rörelser för. Se vad som saknas i steg 2.',
-  'star-kvar': 'I hand 3 och 4 står dealern kvar, så här behövs ingen egen rörelse.',
   'ingen-kalla': 'Det finns inget annat kort på samma plats att räkna ur.',
   'nar-inte': 'Handen når inte dit från något annat kort.',
   'sparen-saknas': 'Underlaget till rörelserna finns inte här, så inget går att räkna ur.',

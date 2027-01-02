@@ -42,6 +42,36 @@ export const DELNINGEN: readonly Ram[] = [
     nyPresentation([{ type: 'split', box: 3, handNr: 1, nyttHandNr: 2, insats: 2_500 }, givet(NYA[0]!), givet(NYA[1]!, 3, 2)], { ver: 2, startAt: 6_500, endAt: 11_500 })],
 ];
 
+const VALORER = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const, FARGER = ['♠', '♥', '♦', '♣'] as const;
+/**
+ * Två grannar, plats 4 och 3, som delar till fyra händer var: hand 1, hand 2, och sist hand 1 igen fast hand 3 är närmast den nya.
+ * Inget kort är likt ett annat, så ett kort ur fel hand syns. Klienten prövar aldrig att det som delas är ett par.
+ */
+export const GRANNARNA: readonly Ram[] = (() => {
+  let dragna = 9;
+  const nytt = (): Kort => { dragna += 1; return { r: VALORER[dragna % 13]!, s: FARGER[dragna % 4]!, shoeDraw: dragna }; };
+  let hander = [3, 4].map((box) => nyHand(box, { cards: [nytt(), nytt()] }));
+  const ramar: Ram[] = [];
+  const ram = (events: readonly Handelse[], langd: number): void => {
+    const ver = ramar.length + 1, startAt = ramar.length * 20_000, endAt = startAt + langd;
+    const lage = rundlage(hander, { mina: [3, 4], version: ver, serverNow: startAt, plan: planen(ver, startAt, endAt), actionDeadline: startAt + 20_000 });
+    ramar.push([startAt, lage, nyPresentation(events, { ver, startAt, endAt })]);
+  };
+  ram([...hander.map(({ cards, box }) => givet(cards[0]!, box)), givet(UPPE, null), ...hander.map(({ cards, box }) => givet(cards[1]!, box)), giv(7, null, true)], 15_000);
+  for (const box of [3, 4]) {
+    for (const [ur, till] of [[1, 2], [2, 3], [1, 4]] as const) {
+      const [forst, sist] = [nytt(), nytt()];
+      hander = hander.flatMap((hand) => {
+        if (hand.box !== box || hand.handNr !== ur) return [hand];
+        const [kvar, flyttat] = hand.cards as [Kort, Kort];
+        return [{ ...hand, splitFrom: box, cards: [kvar, forst] }, nyHand(box, { splitFrom: box, handNr: till, cards: [flyttat, sist] })];
+      });
+      ram([{ type: 'split', box, handNr: ur, nyttHandNr: till, insats: 2_500 }, givet(forst, box, ur), givet(sist, box, till)], 9_700);
+    }
+  }
+  return ramar;
+})();
+
 /** Korten på bordets egen bild, skrivna som scenens och i samma ordning varje gång. */
 export function bildensKort(bild: Bordsbild | null): readonly Bordskort[] {
   const rad = (forst: string, kort: Bordsbild['dealer']['kort']): Bordskort[] => kort.map(({ kort: motiv }, i) => ({ id: `${forst}C${i + 1}`, motiv }) as Bordskort);

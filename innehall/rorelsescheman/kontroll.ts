@@ -27,13 +27,15 @@ const heltal = (v: number, minst: number, hogst: number = Number.MAX_SAFE_INTEGE
 const ankarnyckel = ({ namn, version }: Ankare): string => JSON.stringify([namn, version]);
 const sammaAnkare = (a: Ankare, b: Ankare): boolean => a.namn === b.namn && a.version === b.version;
 
-function malbrister({ plats, hand, kort, riktning }: Klippmal): string[] {
+function malbrister({ plats, hand, kort, riktning, franHand }: Klippmal): string[] {
   return [
     ...(plats === undefined || heltal(plats, 1, 7) ? [] : ['platsen ska vara 1 till 7']),
     ...(hand === undefined || heltal(hand, 1, 4) ? [] : ['handen ska vara 1 till 4']),
     ...(hand !== undefined && plats === undefined ? ['en hand kräver en plats'] : []),
     ...(kort === undefined || heltal(kort, 1) ? [] : ['kortets nummer ska vara ett heltal från 1']),
     ...(riktning === undefined || riktning === 'ut' || riktning === 'in' ? [] : ['riktningen ska vara ut eller in']),
+    // Databasen har inget fält för den. Raden hade sparats som delningen ur handen närmast före.
+    ...(franHand === undefined ? [] : ['handen som en delning tar kortet från går inte att spara än']),
   ];
 }
 

@@ -6,6 +6,7 @@ import type { Handling } from '../kontrakt/handlingar.ts';
 
 type Plats = NonNullable<Mal['plats']>;
 type Hand = NonNullable<Mal['hand']>;
+type Kallhand = NonNullable<Mal['franHand']>;
 type Riktning = NonNullable<Mal['riktning']>;
 
 export type Handelse =
@@ -14,7 +15,7 @@ export type Handelse =
   | { readonly typ: 'given'; readonly platser: readonly Plats[] }
   /** Ett kort som en spelare bad om. */
   | { readonly typ: 'kort'; readonly plats: Plats; readonly hand: Hand; readonly kort: number }
-  /** Handen `ur` delas till den nya handen `till`, och båda får sitt andra kort. */
+  /** Handen `ur` delas till den nya handen `till`, och båda får sitt andra kort. Steget säger `ur` bara när den inte är närmast före. */
   | { readonly typ: 'delning'; readonly plats: Plats; readonly ur: Hand; readonly till: Hand }
   | { readonly typ: 'dealerkort'; readonly kort: number }
   | { readonly typ: 'forsakring' | 'utbetalning'; readonly plats: Plats; readonly riktning: Riktning }
@@ -41,7 +42,7 @@ function stegFor(h: Handelse): Steg[] {
     }
     case 'kort': return [osakert(spelarkort(h.plats, h.hand, h.kort)), VANTAN];
     case 'delning': return [
-      gor('dela', { mal: { plats: h.plats, hand: h.till } }),
+      gor('dela', { mal: { plats: h.plats, hand: h.till, ...(h.ur !== h.till - 1 && { franHand: h.ur as Kallhand }) } }),
       spelarkort(h.plats, h.ur, 2), osakert(spelarkort(h.plats, h.till, 2)), VANTAN,
     ];
     case 'erbjuden-forsakring': return [gor('erbjud-forsakring'), VANTAN];
@@ -105,8 +106,9 @@ export const OVRIGA: readonly Runda[] = [
   { namn: 'Sju kort till samma hand', handelser: [given(2), ...EXTRAKORT.map((nr) => ettKort(2, 1, nr)), vandning, insamling(2)] },
   {
     namn: 'Omdelning till hand 3 och 4',
-    handelser: [given(4), delning(4, 1, 2), delning(4, 2, 3), delning(4, 3, 4), vandning, insamling(4)],
+    handelser: [given(4), delning(4, 1, 2), delning(4, 2, 3), delning(4, 3, 4), ettKort(4, 4, 3), ettKort(4, 3, 3), vandning, insamling(4)],
   },
+  { namn: 'Hand 1 delas två gånger', handelser: [given(4), delning(4, 1, 2), delning(4, 1, 3), vandning, insamling(4)] },
   {
     namn: 'Med svep och utbetalning',
     handelser: [

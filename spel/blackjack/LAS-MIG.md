@@ -191,7 +191,7 @@ En marker är 100 ören. Nivåerna står i hela marker i `ROOM_LIMIT_PRESETS`, e
 
 - **Utskriften** har en rad per runda (steg, andel med film, längd och vad som saknar film), handlingarna som rundorna behöver och minsta spelbara mängd per handling. Marker begärs bara i en runda, och väntan räknas inte.
 - **Grönt, men andra tal:** paketet har andra filmer. Jämför utskriften med den förra och skriv skillnaden i PR:en. En lucka som paketet nu fyller försvinner av sig själv.
-- **Rött, "ingen film":** paketet saknar en film som en vanlig runda måste ha. Bara marker, försäkringsmarker, och delning och kort till hand 3 och 4 får sakna film.
+- **Rött, "ingen film":** paketet saknar en film som en vanlig runda måste ha. Bara marker, försäkringsmarker och en delning från en annan hand än den närmast före får sakna film.
 - **Rött, "filmen finns men går inte att nå":** ingen följd av filmer leder dit. Felet säger runda och steg. Det säger också när handen inte når skon efteråt, eller inte når vilan vid en lucka.
 - **Rött om kort i kedjan:** filmen som gör vändningen, titten eller delningen tar och lägger inte det kort som den ska.
 - **Rött om `kravs`:** grundrundorna behöver en handling som kontraktet säger går att vara utan. Ändra `kontrakt/handlingar.ts` och facit i `prov/handlingar.test.ts`.

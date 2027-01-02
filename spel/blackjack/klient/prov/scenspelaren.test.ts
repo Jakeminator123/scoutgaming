@@ -6,7 +6,7 @@ import type { Spelscen } from '@scout/innehall-scener/format';
 import { type Scenlage, type Scenspelarval, type Scenyta, skapaScenspelare } from '../scenspelaren.ts';
 import { korttider } from '../klocka.ts';
 import { lugn, oppnat } from './oppnat.ts';
-import { bildensKort, DELNINGEN, ordnade, type Ram, RUNDAN, spela, type Uppspelat } from './rundan.ts';
+import { bildensKort, DELNINGEN, GRANNARNA, ordnade, type Ram, RUNDAN, spela, type Uppspelat } from './rundan.ts';
 import { bakningen, filen, type Filmsatt, FILMSCENEN, filmfilen, KLIPPEN, las, provyta, RORELSERNA, SCENEN } from './scen.ts';
 
 type Over = Partial<Scenspelarval> & { ritar?: boolean; slapar?: number; klar?: Promise<void>; film?: Filmsatt };
@@ -336,6 +336,48 @@ test('samma händelser med platt bord, docka och film ger samma kort på samma t
     const filmens = foljden();
     const { filmat } = await samma(() => ({ ...PA_FILM, hamta }), 'dealer', filmens.vid, 'exakt');
     assert.deepEqual([filmens.tider, filmat.flatMap(({ led }) => led).filter(({ film }) => film.startsWith('film-ge-kort'))], [docka.tider, []]);
+  }
+});
+
+/** `GRANNARNA` med en scen. Svaret är bordets kort och knappar vid varje tid som planerna har. Scenens kort prövas vid samma tider. */
+async function grannarna(over: Over): Promise<{ sett: { tid: number; kort: string[]; knappar: unknown }[]; scen: Scen }> {
+  const h = oppnat(() => assert.fail('inget kommando ska skickas'));
+  const scen = scenen(h, over);
+  await lugn();
+  const sett: { tid: number; kort: string[]; knappar: unknown }[] = [];
+  let nu = 0;
+  for (const [vid, lage, presentation] of GRANNARNA) {
+    await h.gaLugnt(vid - nu);
+    h.lage(lage, presentation);
+    nu = vid;
+    // Scenen tar ramen strax efter bordet.
+    for (const tid of new Set([vid + 10, ...korttider(presentation!).map(({ syns }) => syns), lage.plan!.turnAt])) {
+      await h.gaLugnt(tid - nu);
+      nu = tid;
+      sett.push({ tid, kort: utskrivna(scen.bild()), knappar: h.bord.las().bild!.knappar });
+      if (scen.spelare.lage() !== 'dealer') continue;
+      assert.deepEqual([...scen.spelare.ligger()].sort(), id(scen.bild()), `${tid} ms`);
+      if (tid === lage.plan!.turnAt) assert.deepEqual(utskrivna(scen.ligger()), utskrivna(scen.bild()), `${tid} ms`);
+    }
+  }
+  assert.deepEqual(scen.brott, []);
+  scen.spelare.stang();
+  h.bord.stang();
+  return { sett, scen };
+}
+
+test('två grannar delar till fyra händer, också ur hand 1: samma kort, tider och knappar med docka, med film och utan en första bild', async () => {
+  // Den första bilden kommer aldrig. Då är bordet platt hela handen.
+  const { sett, scen } = await grannarna({ klar: new Promise(() => {}) });
+  assert.ok(!scen.lagen.includes('dealer'));
+  // Åtta händer med två kort var, och dealerns två. Den sista delningen på plats 4 tog kortet i hand 1, inte i hand 3.
+  assert.equal(sett.at(-1)!.kort.length, 18);
+  const kortet = (ram: number, plats: string) => sett.find(({ tid }) => tid === GRANNARNA[ram]![1].plan!.turnAt)!.kort.find((ett) => ett.startsWith(plats))!.split(' ')[1];
+  assert.equal(kortet(3, 'P4H4C1'), kortet(2, 'P4H1C2'));
+  for (const over of [{}, PA_FILM, { ...PA_FILM, film: 'bildlos' }, { ...PA_FILM, film: 'hanger' }] as const) {
+    const med = await grannarna(over);
+    assert.deepEqual(med.scen.lagen.at(-1), 'dealer');
+    assert.deepEqual(med.sett, sett);
   }
 });
 

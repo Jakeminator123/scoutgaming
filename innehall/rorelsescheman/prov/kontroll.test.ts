@@ -33,6 +33,7 @@ test('varje brist har sin mening', () => {
     [{ ...VILA, mal: { plats: 1, hand: 5 } }, 'handen ska vara 1 till 4'],
     [{ ...VILA, mal: { hand: 1 } }, 'en hand kräver en plats'],
     [{ ...VILA, mal: { kort: 0 } }, 'kortets nummer ska vara ett heltal från 1'],
+    [{ ...VILA, handling: 'dela', kravs: false, mal: { plats: 1, hand: 3, franHand: 1 } }, 'handen som en delning tar kortet från går inte att spara än'],
     [{ ...VILA, kedja: [] }, 'kedjan är tom'],
     [{ ...GIV, kedja: [{ ...drag, start: -1 }, kort] }, 'en bit i kedjan saknar film eller rutor'],
     [{ ...GIV, kedja: [drag, { ...kort, fran: nyVersion }] }, 'bit 2 i kedjan börjar inte där förra biten slutade'],

@@ -1,32 +1,27 @@
 // Rutorna som går att trycka på i steg 4, och namnet på varje väg. Ren kod som når webbläsaren, så här läses aldrig listan.
 import { SKON } from '@scout/innehall-rorelser/paket/graf';
-import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
 import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { forstaVagen } from '../3-rorelser/grannar.ts';
 import { dealernsVagar, type Halskal, halskal, harRorelse, type Ruta, type Urval, type Vag } from '../3-rorelser/karta.ts';
 
 export const URVALET: Urval = { bara: 'allt', hogstaNiva: null };
 
-/** Dealerns kort hör till båda. Hand 3 och 4 väntar på ägarens svar (PR 5c). */
-export const HANDERNA: readonly [1, 2] = [1, 2];
-
-const iHanderna = (hand: number): boolean => HANDERNA.some((nr) => nr === hand);
+/** Så många händer får en plats ha. Dealerns kort hör till alla. */
+export const HANDERNA: readonly [1, 2, 3, 4] = [1, 2, 3, 4];
 
 /** Det dockan gör med kort. Resten av rundan står på kartan i steg 3. */
-const MED: Partial<Record<Handling, (mal: Klippmal) => boolean>> = {
-  'ge-kort': ({ hand = 1 }) => iHanderna(hand),
-  titta: () => true,
-  'vand-kort': () => true,
-  dela: ({ hand = 1 }) => iHanderna(hand),
-  'samla-in': () => true,
-};
+const MED: ReadonlySet<Handling> = new Set(['ge-kort', 'titta', 'vand-kort', 'dela', 'samla-in']);
 
-/** Rutorna i steg 4: hand 1 och 2 och dealerns, i kartans ordning. Tagningarna skickas inte med. */
+/** Rutorna i steg 4: alla händers och dealerns, i kartans ordning. Tagningarna skickas inte med. */
 export const kortrutor = (rutor: readonly Ruta[]): readonly Ruta[] =>
-  rutor.filter(({ handling, mal }) => MED[handling]?.(mal) ?? false).map((ruta) => ({
+  rutor.filter(({ handling }) => MED.has(handling)).map((ruta) => ({
     ...ruta,
     vagar: ruta.vagar.map((vag) => ({ ...vag, klipp: vag.klipp.map((klipp) => ({ ...klipp, tagning: [] })) })),
   }));
+
+/** Rutorna utanför rutnätet för en vald hand. En delning hör till handen som den skapar, så hand 1 har ingen. */
+export const ovrigaRutor = (rutor: readonly Ruta[], hand: number): readonly Ruta[] =>
+  rutor.filter(({ handling, mal }) => handling !== 'ge-kort' && (mal.hand ?? hand) === hand);
 
 const arHel = ({ fran, till }: Pick<Vag, 'fran' | 'till'>): boolean => fran === SKON && till === SKON;
 

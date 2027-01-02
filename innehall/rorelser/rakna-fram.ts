@@ -13,7 +13,7 @@ import { harSaker, provaRorelse } from './kontroll.ts';
 import type { Lista, Rad } from './paket/format.ts';
 import { Paketfel } from './paket/las.ts';
 import type { Paketspar } from './paket/spar.ts';
-import { type Kalla, type Skal, starKvar } from './vagar.ts';
+import type { Kalla, Skal } from './vagar.ts';
 
 /** Det går inte. Meningen går att visa som den är. */
 export class Nekat extends Error {}
@@ -159,7 +159,6 @@ export async function provaFramrakning({ kort, kallor, lista, spar }: {
   readonly lista: Lista;
   readonly spar: (klipp: readonly string[]) => Promise<Paketspar>;
 }): Promise<{ readonly lage: 'gar'; readonly ur: Kalla; readonly rorelse: Rorelse } | { readonly lage: 'gar-inte'; readonly skal: Skal }> {
-  if (starKvar(kort.mal.hand ?? null)) return { lage: 'gar-inte', skal: 'star-kvar' };
   const skalen = new Set<Skal>();
   for (const { id, version, rad } of iOrdning(kort, kallor)) {
     let kalla: Rorelse;

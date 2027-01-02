@@ -69,6 +69,20 @@ test('delning: bara det delade kortet flyttas, och alla andra ligger där de lå
   assert.deepEqual(saker.map(({ lagger }) => lagger!.id), ['P4H2C1', 'P4H1C2', 'P4H2C2']);
 });
 
+test('delas hand 1 en gång till säger momentet källhanden, och kortet kommer ur den. Från handen närmast före är målet som förut', () => {
+  const handerna = [1, 2, 3, 4].map((handNr) => nyHand(3, { handNr: handNr as 1 | 2 | 3 | 4, cards: kort(handNr * 10, handNr * 10 + 1) }));
+  const delas = (handNr: 1 | 2 | 3, nyttHandNr: 2 | 3 | 4) => {
+    const plan = nyPresentation([{ type: 'split', box: 3, handNr, nyttHandNr, insats: 2_500 }]);
+    const { bord, saker: [sak] } = sakerUr(plan, rundlage(handerna));
+    assert.ok(bord.some(({ id }) => id === `P4H${handNr}C2`) && !bord.some(({ id }) => id === `P4H${nyttHandNr}C1`), 'före planen låg kortet på källhanden');
+    return { mal: momentUr(plan, rundlage(handerna))[0]!.mal, tar: sak!.tar, lagger: sak!.lagger!.id };
+  };
+  for (const [fran, till, mal] of [
+    [1, 2, { plats: 4, hand: 2 }], [2, 3, { plats: 4, hand: 3 }], [3, 4, { plats: 4, hand: 4 }],
+    [1, 3, { plats: 4, hand: 3, franHand: 1 }], [1, 4, { plats: 4, hand: 4, franHand: 1 }], [2, 4, { plats: 4, hand: 4, franHand: 2 }],
+  ] as const) assert.deepEqual(delas(fran, till), { mal, tar: [`P4H${fran}C2`], lagger: `P4H${till}C1` }, `${fran} till ${till}`);
+});
+
 test('saknas rundan eller kortet blir det inget moment och inget fel', () => {
   const utan: Bordslage = { ...TVA, round: null };
   assert.deepEqual(momentUr(GIVEN, utan), []);
