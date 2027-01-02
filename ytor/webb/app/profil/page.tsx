@@ -15,7 +15,7 @@ export default skyddadSida<'/profil', Spelaruppgifter>('/profil', ({ data }) => 
   const { namn, sprak } = data.spelare;
   const ord = profil[sprak];
   return (
-    <Spelarsida har="/profil" rubrik={ord.rubrik} ingress={ord.ingress} uppgifter={data}>
+    <Spelarsida har="/profil" vy="portratt" rubrik={ord.rubrik} ingress={ord.ingress} uppgifter={data}>
       <Formular visningsnamn={namn} sprak={sprak} />
     </Spelarsida>
   );

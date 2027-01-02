@@ -1,7 +1,8 @@
-// Länkarna mellan sidorna under /logga-in. De är vanliga a-länkar: en hel sidladdning släpper det som skrevs ur minnet.
+// Länkarna mellan sidorna under /logga-in.
 
 /** En länk i löpande text, minst 44 punkter hög. */
-export const LANK = 'inline-flex min-h-11 items-center font-medium text-skrift underline underline-offset-4 hover:text-accent';
+export const LANK =
+  'inline-flex min-h-11 items-center font-medium text-skrift underline decoration-skrift/45 underline-offset-4 transition-colors duration-200 hover:decoration-skrift';
 
 // till är återvägen som /logga-in fick, från en lobby, ett spelbord eller en skyddad sida. Den ska följa med fram och tillbaka, annars
 // tappar spelaren sitt bord och länken till registreringen. Den skrivs inte ut och prövas inte här: det gör /logga-in varje gång.

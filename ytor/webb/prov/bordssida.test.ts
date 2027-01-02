@@ -66,7 +66,7 @@ test('beskeden finns på båda språken, och upplysningen säger demo, 18+ och a
   for (const [sprak, demo, dealern] of [['sv', /Demo utan riktiga pengar/, /Dealern är ingen människa/], ['en', /Demo without real money/, /dealer is not a real person/]] as const) {
     const { upplysning, saknas, konto, spelare_stangd: stangd } = bordet[sprak];
     for (const monster of [/18\+/, demo, dealern]) assert.match(upplysning, monster, sprak);
-    assert.equal(new Set([saknas, konto, stangd].map(({ rubrik }) => rubrik.join(' '))).size, 3, sprak);
+    assert.equal(new Set([saknas, konto, stangd].map(({ rubrik }) => rubrik)).size, 3, sprak);
   }
-  assert.equal(bordet.sv.saknas.rubrik.join(' '), 'Spelbordet finns inte eller är stängt just nu');
+  assert.equal(bordet.sv.saknas.rubrik, 'Spelbordet finns inte eller är stängt just nu');
 });

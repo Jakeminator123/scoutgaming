@@ -1,55 +1,58 @@
-import { Lankknapp } from '@scout/visning-utseende';
+import { Lankknapp, knappklass } from '@scout/visning-utseende';
 import { PilHoger } from '@scout/visning-utseende/ikoner';
+import Link from 'next/link';
 import { finns } from '../../sidor.ts';
 import { lobby } from '../../texter/spelare/lobby.ts';
 import type { Sprak } from '../../texter/sprak.ts';
 import { type Bordsval, spellank } from './katalog.ts';
+import { bordsfakta } from './spelbordslista.tsx';
 
 /**
- * Det valda, längst ner på sidan. Det visas först när ett spelbord är valt, och ligger kvar medan man bläddrar om
- * skärmen är hög nog. På telefon går det från kant till kant, så att inget kort sticker fram under.
+ * Det valda, under bordet i rummet. Det visas först när ett spelbord är valt, och ligger kvar medan man bläddrar om skärmen är hög nog.
+ * På en telefon går det från kant till kant längst ned.
  * medBolag är för Scouts lobby. borjaOm är adressen utan val, och saknas när det inte finns något annat att välja.
  */
-export function DittVal({ val, sprak, medBolag = false, borjaOm }: { val: Bordsval; sprak: Sprak; medBolag?: boolean; borjaOm?: string }) {
+export function DittVal({ val, sprak, medBolag = false, borjaOm }: { val: Bordsval; sprak: Sprak; medBolag?: boolean; borjaOm?: string | undefined }) {
   const ord = lobby[sprak].dittVal;
   const { bolag, spel } = val;
   if (spel === null) return null;
   const lank = spellank(val, spel.id);
+  const oppen = finns('/[bolag]/[spel]/[spelbord]');
+  const pil = <PilHoger aria-hidden />;
   return (
     <section
       aria-label={ord.rubrik}
       className={
-        'flex flex-wrap items-center gap-x-8 gap-y-3 border-faltkant bg-bakgrund/95 py-4 backdrop-blur max-sm:-mx-kant max-sm:border-y max-sm:px-kant sm:rounded-xl sm:border sm:px-6 ' +
-        '[@media(min-height:40rem)]:sticky [@media(min-height:40rem)]:bottom-0 sm:[@media(min-height:40rem)]:bottom-3'
+        'glas z-10 flex animate-upp-in flex-wrap items-center gap-x-6 gap-y-3 p-4 pl-6 ' +
+        'absolute right-kant bottom-8 left-[calc(var(--spacing-kant)+var(--text)+2.5rem)] [@media(min-height:40rem)]:fixed ' +
+        'staende:sticky staende:inset-auto staende:bottom-0 staende:order-last staende:rounded-none staende:border-x-0 staende:border-b-0 staende:px-5'
       }
     >
-      <h2 className="text-lg max-sm:sr-only">{ord.rubrik}</h2>
-      <dl className="flex min-w-0 flex-1 flex-wrap gap-x-8 sm:basis-56 gap-y-2">
-        {medBolag ? <Rad namn={ord.bolag} varde={bolag.namn} /> : null}
-        <Rad namn={ord.bord} varde={spel.namn} />
-      </dl>
-      <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-between">
+      <div className="min-w-0 flex-1 basis-44">
+        <p className="font-rubrik text-xl leading-tight font-medium wrap-anywhere">{spel.namn}</p>
+        <p className="mt-1 text-base text-pretty text-skrift/75">
+          {medBolag ? <><span>{bolag.namn}</span> · </> : null}
+          {bordsfakta(spel, sprak)}
+        </p>
+      </div>
+      <div className="flex items-center gap-1 staende:w-full staende:justify-between">
         {borjaOm ? (
-          <Lankknapp href={borjaOm} slag="tyst" rund className="max-sm:-ml-4">
+          <Lankknapp href={borjaOm} slag="tyst" className="staende:-ml-4">
             {ord.borjaOm}
           </Lankknapp>
         ) : null}
-        {/* Öppnas av sig själv när bordets sida finns i sidlistan. */}
-        {lank ? (
-          <Lankknapp href={lank} slag="primar" rund kommer={!finns('/[bolag]/[spel]/[spelbord]')} sprak={sprak} ikonEfter={<PilHoger aria-hidden />}>
+        {lank && oppen ? (
+          <Link href={lank} prefetch={false} transitionTypes={['framat']} className={knappklass({ slag: 'primar', storlek: 'stor' })}>
+            {ord.spela}
+            {pil}
+          </Link>
+        ) : null}
+        {lank && !oppen ? (
+          <Lankknapp href={lank} slag="primar" storlek="stor" kommer sprak={sprak} ikonEfter={pil}>
             {ord.spela}
           </Lankknapp>
         ) : null}
       </div>
     </section>
-  );
-}
-
-function Rad({ namn, varde }: { namn: string; varde: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-svag">{namn}</dt>
-      <dd className="text-md font-medium wrap-anywhere">{varde}</dd>
-    </div>
   );
 }

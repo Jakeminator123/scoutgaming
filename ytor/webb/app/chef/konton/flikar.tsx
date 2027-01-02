@@ -1,27 +1,22 @@
+import { MENYORD } from '@scout/visning-utseende';
+import Link from 'next/link';
 import { flikar } from '../../../texter/chef/konton.ts';
 
 const VAL = [
-  { nyckel: 'spelare', href: '/chef/konton' },
-  { nyckel: 'personal', href: '/chef/konton/personal' },
+  { nyckel: 'spelare', href: '/chef/konton', hall: 'bakat' },
+  { nyckel: 'personal', href: '/chef/konton/personal', hall: 'framat' },
 ] as const;
 
-/** De två delarna av Konton. Vanliga länkar, med samma utseende som valen i rapporten. */
+/** De två delarna av Konton, som ord bredvid varandra. Texten glider åt det håll som ordet ligger. */
 export function Kontoflikar({ vald }: { vald: (typeof VAL)[number]['nyckel'] }) {
   return (
     <nav aria-label={flikar.namn} className="max-w-full">
-      <ul className="inline-flex flex-wrap gap-1 rounded-lg border border-faltkant bg-dampad p-1">
-        {VAL.map(({ nyckel, href }) => (
+      <ul className="flex flex-wrap gap-1">
+        {VAL.map(({ nyckel, href, hall }) => (
           <li key={nyckel}>
-            <a
-              href={href}
-              aria-current={nyckel === vald ? 'page' : undefined}
-              className={
-                'inline-flex min-h-11 items-center rounded-md border border-transparent px-4 text-md font-medium text-svag transition-colors duration-150 ' +
-                'hover:bg-upphojd hover:text-skrift aria-[current=page]:border-accent aria-[current=page]:bg-accent/10 aria-[current=page]:text-accent'
-              }
-            >
+            <Link href={href} prefetch={false} transitionTypes={[hall]} aria-current={nyckel === vald ? 'page' : undefined} className={MENYORD}>
               {flikar[nyckel]}
-            </a>
+            </Link>
           </li>
         ))}
       </ul>

@@ -8,6 +8,7 @@ import { DittVal } from './ditt-val.tsx';
 import { lasScoutlobby } from './katalog.ts';
 import { Lobbybesked, Lobbyskal } from './lobbyskal.tsx';
 import { lobbyvag } from './lobbyval.ts';
+import { bolagsmotiv, bordsmotiv } from './motiv.ts';
 import { Spelbordslista } from './spelbordslista.tsx';
 import { Steg } from './steg.tsx';
 
@@ -44,7 +45,16 @@ export default oppenSida('/lobby', async ({ sok }) => {
   if (bolagen.length === 0) return <Lobbybesked slag="tomt" sprak={sprak} spelare={spelare} tillbaka={lobbyvag()} />;
   if (val === null) {
     return (
-      <Lobbyskal {...ord.valjBolag} sprak={sprak} spelare={spelare} tillbaka={lobbyvag()} trasig={trasig} steg={<Steg sprak={sprak} />}>
+      <Lobbyskal
+        {...ord.valjBolag}
+        sprak={sprak}
+        spelare={spelare}
+        tillbaka={lobbyvag()}
+        trasig={trasig}
+        steg={<Steg sprak={sprak} />}
+        vy="sida"
+        rader={bolagsmotiv(bolagen)}
+      >
         <Bolagslista namn={ord.steg.bolag} bolagen={bolagen} />
       </Lobbyskal>
     );
@@ -63,9 +73,12 @@ export default oppenSida('/lobby', async ({ sok }) => {
       tillbaka={vag(spel?.adress)}
       trasig={trasig}
       steg={<Steg sprak={sprak} valt={bolag.namn} byt={byt} />}
+      vy={spel ? 'sitt' : 'plats'}
+      rader={bordsmotiv(spelen)}
+      valt={spel?.adress}
+      under={spel ? <DittVal val={val} sprak={sprak} medBolag borjaOm={byt ?? (spelen.length > 1 ? lobbyvag() : undefined)} /> : undefined}
     >
       <Spelbordslista namn={ord.steg.bord} spelen={spelen} valt={spel} sprak={sprak} vag={vag} />
-      <DittVal val={val} sprak={sprak} medBolag borjaOm={byt ?? (spelen.length > 1 ? lobbyvag() : undefined)} />
     </Lobbyskal>
   );
 });

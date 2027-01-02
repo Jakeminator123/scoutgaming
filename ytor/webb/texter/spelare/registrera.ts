@@ -4,8 +4,7 @@ import type { Tvasprakig } from '../sprak.ts';
 const { min, max } = LOSENORD.player;
 
 const sv = {
-  // Den andra delen står i lime.
-  rubrik: ['Skapa', 'konto'] as readonly [string, string],
+  rubrik: 'Skapa konto',
   // Var kontot gäller står alltid på sidan. Det går inte att byta efteråt.
   hosBolaget: (bolag: string) => `Kontot gäller hos ${bolag}. Du spelar med demokrediter, inga riktiga pengar.`,
   hosAlla: 'Kontot gäller hos alla spelbolag. Du spelar med demokrediter, inga riktiga pengar.',
@@ -26,16 +25,16 @@ const sv = {
   loggaIn: 'Logga in',
   utanSkript: 'Slå på JavaScript i webbläsaren för att skapa konto.',
   hem: 'Till startsidan',
-  stangt: { rubrik: ['Nya konton', 'är stängda'] as readonly [string, string], ingress: 'Det går inte att skapa konto just nu. Försök igen senare.' },
+  stangt: { rubrik: 'Nya konton är stängda', ingress: 'Det går inte att skapa konto just nu. Försök igen senare.' },
   // Samma besked för ett okänt och ett stängt spelbolag, och aldrig dess namn.
-  nej: { rubrik: ['Det går inte', 'att skapa konto här'] as readonly [string, string], ingress: 'Länken stämmer inte, eller så tar spelbolaget inte emot nya spelare.' },
+  nej: { rubrik: 'Det går inte att skapa konto här', ingress: 'Länken stämmer inte, eller så tar spelbolaget inte emot nya spelare.' },
 };
 
 // Sidan där en ny spelare skapar sitt konto: formuläret, och beskeden när det inte går.
 export const registrera: Tvasprakig<typeof sv> = {
   sv,
   en: {
-    rubrik: ['Create', 'account'],
+    rubrik: 'Create an account',
     hosBolaget: (bolag) => `Your account works at ${bolag}. You play with demo credits, no real money.`,
     hosAlla: 'Your account works at every casino. You play with demo credits, no real money.',
     namn: 'Username',
@@ -55,7 +54,7 @@ export const registrera: Tvasprakig<typeof sv> = {
     loggaIn: 'Log in',
     utanSkript: 'Turn on JavaScript in your browser to create an account.',
     hem: 'To the start page',
-    stangt: { rubrik: ['New accounts', 'are closed'], ingress: 'You cannot create an account right now. Try again later.' },
-    nej: { rubrik: ['You cannot', 'create an account here'], ingress: 'The link is wrong, or the casino is not taking new players.' },
+    stangt: { rubrik: 'New accounts are closed', ingress: 'You cannot create an account right now. Try again later.' },
+    nej: { rubrik: 'You cannot create an account here', ingress: 'The link is wrong, or the casino is not taking new players.' },
   },
 };

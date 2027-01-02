@@ -2,6 +2,7 @@
 
 import { Bekrafta, Falt, Knapp } from '@scout/visning-utseende';
 import { useRef, useState } from 'react';
+import { RADORD } from '../../delar/arbetsrad.tsx';
 import { felmening } from '../../delar/felmening.ts';
 import { oklart } from '../../texter/chef/bolag.ts';
 import { spelaren } from '../../texter/chef/konton.ts';
@@ -68,7 +69,7 @@ export function TaBort({ bolag, namn, spel }: Val) {
 
   return (
     <>
-      <Knapp slag="fara" aria-label={spel === undefined ? undefined : `${ord.spel.knapp} ${namn}`} disabled={!levande} onClick={oppna}>
+      <Knapp slag="tyst" className={RADORD} aria-label={spel === undefined ? undefined : `${ord.spel.knapp} ${namn}`} disabled={!levande} onClick={oppna}>
         {ord[slag].knapp}
       </Knapp>
       <Bekrafta

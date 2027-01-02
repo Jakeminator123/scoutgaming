@@ -5,9 +5,8 @@ import type { Tvasprakig } from '../sprak.ts';
 const { min, max } = LOSENORD.personal;
 
 const sv = {
-  // Den andra delen står i lime.
-  rubrik: ['Glömt', 'lösenordet?'] as readonly [string, string],
-  ingress: 'Vi skickar en länk till din e-post. Med den väljer du ett nytt lösenord.',
+  rubrik: 'Glömt lösenordet?',
+  ingress: 'Vi mejlar dig en länk. Med den väljer du ett nytt lösenord.',
   namn: 'Användarnamn eller e-post',
   skicka: 'Skicka länk',
   // Står alltid på sidan, före och efter.
@@ -26,8 +25,8 @@ const sv = {
 export const glomt: Tvasprakig<typeof sv> = {
   sv,
   en: {
-    rubrik: ['Forgot', 'password?'],
-    ingress: 'We send a link to your email. Use it to choose a new password.',
+    rubrik: 'Forgot your password?',
+    ingress: 'We email you a link. Use it to choose a new password.',
     namn: 'Username or email',
     skicka: 'Send link',
     spelare: 'A player account has no email and cannot get a link.',
@@ -42,7 +41,7 @@ export const glomt: Tvasprakig<typeof sv> = {
 };
 
 const valjSv = {
-  rubrik: ['Välj', 'lösenord'] as readonly [string, string],
+  rubrik: 'Välj lösenord',
   ingress: 'Med länken i mejlet väljer du lösenordet till ditt konto.',
   losenord: 'Nytt lösenord',
   upprepat: 'Upprepa lösenordet',
@@ -71,7 +70,7 @@ const valjSv = {
 export const valj: Tvasprakig<typeof valjSv> = {
   sv: valjSv,
   en: {
-    rubrik: ['Choose', 'password'],
+    rubrik: 'Choose a password',
     ingress: 'Use the link in the email to choose the password for your account.',
     losenord: 'New password',
     upprepat: 'Repeat the password',

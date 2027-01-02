@@ -1,12 +1,12 @@
 // Valen i Nytt spel och Ändra spel, och händelserna bakom Publicera och Spara, utan React. Formuläret ger samma nej som
 // servern, och servern avgör.
 import { arSpeladress } from '@scout/grund-publicering/adress';
+import type { LobbySpel } from '@scout/grund-publicering/lobbyform';
 import { type Gransniva, spelgranser, type Sprak } from '@scout/spel-blackjack/kontrakt/granser';
 import { roomLimitProfiles } from '@scout/spel-blackjack/kontrakt/gransnivaer';
 import { antal } from '@scout/visning-utseende/belopp';
 import { felmening } from '../../delar/felmening.ts';
 import { ettITaget, skicka, type Utfall } from '../../delar/skicka.ts';
-import type { Kortspel } from '../../delar/spelkort.tsx';
 import { publiceringsfel } from '../../texter/fel/publicering.ts';
 import { andra } from '../../texter/spelbolag/andra.ts';
 import { nytt as ord } from '../../texter/spelbolag/nytt.ts';
@@ -95,15 +95,16 @@ export const kropp = (val: Spelval, valen: Valen, nyckel: string): NyttSpel => (
 /** Allt skickas, också det som är orört, och då som det är sparat. revision är den som sidan läste, och servern avgör vad som är nytt. */
 export const andringskropp = (val: Spelval, valen: Valen, revision: number): Spelandring => ({ revision, ...innehall(val, valen) });
 
-/** Kortet som spelaren får se. Bildens ljus räknas ur adressen, som servern bildar av namnet på samma sätt. En färdig adress står kvar. */
-export function lobbykort({ namn, sprak, grans }: Spelval, valuta: string, ljusUr = namn): Kortspel {
+/** Det som lobbyn säger om ett spelbord. */
+export type Lobbyns = Pick<LobbySpel, 'namn' | 'sprak' | 'valuta' | 'minMinor' | 'maxMinor'>;
+
+/** Raden som spelaren får se. */
+export function lobbyraden({ namn, sprak, grans }: Spelval, valuta: string): Lobbyns {
   const { minMinor, maxMinor } = spelgranser(grans);
-  const adress = ljusUr.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '')
-    .slice(0, LANGSTA_ADRESS).replace(/-$/, '');
-  return { namn: namn.trim() || ord.lobbyn.utanNamn, adress: arSpeladress(adress) ? adress : 'spel', sprak, valuta, minMinor, maxMinor };
+  return { namn: namn.trim() || ord.lobbyn.utanNamn, sprak, valuta, minMinor, maxMinor };
 }
 
-/** Bilden på kortet, och raden om den. Lobbyn visar alltid scenens egen bild, också när bolaget har valt annat, och då säger raden det. */
+/** Bilden på raden, och meningen om den. Lobbyn visar alltid scenens egen bild, också när bolaget har valt annat, och då säger raden det. */
 export function kortbild(val: Spelval, valen: Valen): { bild: string | null; rad: string } {
   const dealer = dealern(valen, val.scen);
   const { rad, medBild, egnaVal } = ord.lobbyn;
@@ -184,7 +185,6 @@ const LAS_IN: ReadonlySet<string> = new Set(['okant', 'lagring', 'inaktuell']);
 /** Samma tecken och längd som grund/publicering nekar. */
 const FORBJUDET = /[\p{Cc}\p{Zl}\p{Zp}\p{Cf}\p{Cs}]/u;
 const LANGSTA_NAMN = 100;
-const LANGSTA_ADRESS = 48;
 
 function harNamnbrist(varde: string): boolean {
   const namn = varde.trim();

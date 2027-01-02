@@ -63,13 +63,54 @@ export function lamnarSidan(klick: Klick, lank: { href: string; target: string; 
   return till.protocol.startsWith('http') && !hopp;
 }
 
+/** Var fönstret nyss stod, och hur många steg i historiken som det sedan gick. */
+export type Hopp = { fran: string; steg: number };
+
+/**
+ * Webbläsarens bakåt och framåt. Ett mjukt sidbyte laddar ingen ny sida, så webbläsaren frågar inte själv. När händelsen kommer har
+ * adressen redan bytts: vakten går tillbaka dit den var, och frågar sedan. Svaret lämna går samma väg en gång till.
+ */
+export function skapaHistorikvakt(
+  provaLamna: Vakt['provaLamna'],
+  fonstret: { har: () => string; hopp: () => Hopp; ga: (steg: number) => void },
+): (handelse: Pick<Event, 'stopImmediatePropagation'>) => void {
+  let gorTillbaka = false;
+  return (handelse) => {
+    if (gorTillbaka) {
+      gorTillbaka = false;
+      handelse.stopImmediatePropagation();
+      return;
+    }
+    const { fran, steg } = fonstret.hopp();
+    const [nu, nyss] = [new URL(fonstret.har()), new URL(fran)];
+    // Ett hopp till en plats på samma sida rör inte det som är skrivet.
+    if (nu.pathname === nyss.pathname && nu.search === nyss.search) return;
+    if (provaLamna(() => fonstret.ga(steg))) return;
+    handelse.stopImmediatePropagation();
+    gorTillbaka = true;
+    fonstret.ga(-steg);
+  };
+}
+
+/** Följer var fönstret stod före varje byte. En webbläsare utan navigation säger inte hur långt det gick, och då är det ett steg bakåt. */
+function foljHoppen(): { hopp: () => Hopp; sluta: () => void } {
+  let hopp: Hopp = { fran: location.href, steg: -1 };
+  const navigation = 'navigation' in window ? window.navigation : null;
+  const bytt = ({ from }: NavigationCurrentEntryChangeEvent) => {
+    const nu = navigation?.currentEntry;
+    if (from.url && nu) hopp = { fran: from.url, steg: nu.index - from.index || -1 };
+  };
+  navigation?.addEventListener('currententrychange', bytt);
+  return { hopp: () => hopp, sluta: () => navigation?.removeEventListener('currententrychange', bytt) };
+}
+
 /** En vakt som får veta av sidan när något har ändrats. */
 function foljandeVakt(forst: boolean, onFraga: (fragar: boolean) => void) {
   let nu = forst;
   return { vakt: skapaVakt({ arAndrat: () => nu, onFraga }), folj: (andrat: boolean) => void (nu = andrat) };
 }
 
-/** Frågar en gång när man lämnar sidan med något osparat: vid en länk, vid provaLamna och när fliken stängs. */
+/** Frågar en gång när man lämnar sidan med något osparat: vid en länk, vid bakåt, vid provaLamna och när fliken stängs. */
 export function useOsparat(andrat: boolean): Pick<Vakt, 'provaLamna' | 'lamna' | 'stanna' | 'slapp' | 'aterstall'> & { fragar: boolean } {
   const [fragar, setFragar] = useState(false);
   const [{ vakt, folj }] = useState(() => foljandeVakt(andrat, setFragar));
@@ -86,12 +127,18 @@ export function useOsparat(andrat: boolean): Pick<Vakt, 'provaLamna' | 'lamna' |
       handelse.preventDefault();
       handelse.stopPropagation();
     };
+    const { hopp, sluta } = foljHoppen();
+    const historik = skapaHistorikvakt(vakt.provaLamna, { har: () => location.href, hopp, ga: (steg) => history.go(steg) });
     document.addEventListener('click', klick, true);
+    // På vägen in, så att vakten hinner före Nexts egen lyssnare.
+    window.addEventListener('popstate', historik, true);
     window.addEventListener('beforeunload', vakt.foreStangning);
     // Webbläsarens bakåtknapp kan visa sidan som den var. Då gäller inte det gamla svaret.
     window.addEventListener('pageshow', vakt.aterstall);
     return () => {
+      sluta();
       document.removeEventListener('click', klick, true);
+      window.removeEventListener('popstate', historik, true);
       window.removeEventListener('beforeunload', vakt.foreStangning);
       window.removeEventListener('pageshow', vakt.aterstall);
     };

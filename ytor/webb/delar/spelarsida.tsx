@@ -1,18 +1,18 @@
-import { Lankknapp, Sida, Sidfot } from '@scout/visning-utseende';
+import { ENSKARM, Uppslag, type Uppslagsval } from '@scout/visning-uppslag';
+import { PilVanster } from '@scout/visning-utseende/ikoner';
+import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
 import { hemmet, type Spelaruppgifter } from '../app/profil/spelaruppgifter.ts';
 import { bordet } from '../texter/spelare/bordet.ts';
-import { lobby } from '../texter/spelare/lobby.ts';
-import { Sidsprak } from './sidsprak.tsx';
-import { Spelarhuvud } from './spelarhuvud.tsx';
 import type { Menyvag } from './spelarmeny.ts';
-import { Utloggning } from './utloggning.tsx';
+import { Spelarram } from './spelarram.tsx';
 
-/** Ramen för spelarens egna sidor: samma huvud som i lobbyn, rubriken, vägen till lobbyn och sidfoten. Allt på profilens språk. */
+/** Spelarens egna sidor: samma huvud som i lobbyn, vägen tillbaka dit, rubriken och innehållet. Allt på profilens språk. */
 export function Spelarsida({
   har,
   rubrik,
   ingress,
+  vy,
   uppgifter: { spelare, bolag },
   children,
 }: {
@@ -20,27 +20,45 @@ export function Spelarsida({
   har: Menyvag;
   rubrik: string;
   ingress?: string;
+  /** Platsen i rummet. */
+  vy: Uppslagsval['vy'];
   uppgifter: Spelaruppgifter;
   children: ReactNode;
 }): ReactElement {
   const { sprak } = spelare;
   const hem = hemmet(bolag);
   return (
-    <div lang={sprak} className="flex flex-1 flex-col">
-      {/* Efter layoutens, som bara vet webbläsarens språk. */}
-      <Sidsprak onskat={sprak} />
-      <Spelarhuvud
-        sprak={sprak}
-        spelare={{ lage: 'inne', ...spelare }}
-        tillbaka={har}
-        bolag={bolag ?? undefined}
-        har={har}
-        loggaUt={<Utloggning yta="player" till={hem.efterUtloggning} sprak={sprak} />}
-      />
-      <Sida bred rubrik={rubrik} ingress={ingress} atgarder={<Lankknapp href={hem.lobby}>{bordet[sprak].lobby}</Lankknapp>}>
+    <Spelarram
+      sprak={sprak}
+      spelare={{ lage: 'inne', ...spelare }}
+      tillbaka={har}
+      bolag={bolag ?? undefined}
+      har={har}
+      efter={hem.efterUtloggning}
+      steg={har}
+    >
+      <Uppslag
+        {...ENSKARM}
+        vy={vy}
+        bord="grafit"
+        dealer="grafit"
+        lag
+        rubrik={rubrik}
+        ingress={ingress}
+        ovan={
+          <Link
+            href={hem.lobby}
+            prefetch={false}
+            transitionTypes={['bakat']}
+            className="group -ml-1 inline-flex min-h-11 items-center gap-2 self-start rounded-md px-1 text-md text-skrift/80 transition-colors duration-200 hover:text-skrift"
+          >
+            <PilVanster aria-hidden className="size-5 transition-[translate] duration-300 ease-mjuk group-hover:-translate-x-1" />
+            {bordet[sprak].lobby}
+          </Link>
+        }
+      >
         {children}
-      </Sida>
-      <Sidfot bred>{lobby[sprak].sidfot}</Sidfot>
-    </div>
+      </Uppslag>
+    </Spelarram>
   );
 }
