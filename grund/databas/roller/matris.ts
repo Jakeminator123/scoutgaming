@@ -181,6 +181,9 @@ export const MATRIS: Matris = {
     studio: { SELECT: true, INSERT: true, UPDATE: ['label', 'draft', 'revision', 'status', 'saved_at'] },
   },
   'studio.scene_versions': {
+    // Spelserverns enda rad i studio: bordsbilden till Sprites säger vilken dealer en fryst spelversion visar. Den läser det
+    // bara genom lasVersionensDealer i grund/publicering.
+    spelserver: { SELECT: ['scene_id', 'version', 'dealer_id', 'film_dealer_id'] },
     webb: { SELECT: true },
     studio: { SELECT: true, INSERT: true },
     // Spärren scene_locks_bake läser kolumnerna när dealerworkern lägger till en bakning.

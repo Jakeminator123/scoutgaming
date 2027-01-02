@@ -89,7 +89,7 @@ BEGIN
   GRANT USAGE ON SCHEMA identity TO spelserver, webb, studio, lasning;
   GRANT USAGE ON SCHEMA play TO spelserver, webb, lasning;
   GRANT USAGE ON SCHEMA publish TO spelserver, webb, studio, lasning;
-  GRANT USAGE ON SCHEMA studio TO webb, studio, dealerworker;
+  GRANT USAGE ON SCHEMA studio TO spelserver, webb, studio, dealerworker;
   GRANT USAGE ON SCHEMA ops TO spelserver, webb, studio, dealerworker, lasning;
 
   -- ==== Steg 1: baslinjen (001 till 009) =======================================================================
@@ -211,6 +211,10 @@ BEGIN
   -- ==== Steg 6: spelbordet (040 till 049) ======================================================================
 
   -- ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) =====================================================================
+
+  -- Bordsbilden till Sprites säger vilken dealer en fryst spelversion visar. Spelservern läser det bara genom
+  -- lasVersionensDealer i grund/publicering, och når inget annat i studio.
+  GRANT SELECT (scene_id, version, dealer_id, film_dealer_id) ON studio.scene_versions TO spelserver;
 
   -- ==== Etapp 5: scenytan (060) ================================================================================
 

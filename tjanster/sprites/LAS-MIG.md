@@ -10,7 +10,7 @@ Dealerns personlighet vid bordet, på en egen maskin hos Fly.io av slaget Sprite
 | Dealerns egna tal- och reaktionsklipp | `klipp/` | Ett klipp per stämning |
 | Minnet | `minne/` | Minns en spelare i 30 dagar, se [Minnet](#minnet) |
 
-Tjänsten tar emot bordsbilden, svarar på frågor och glömmer spelare, för många bord, dealers och bolag samtidigt. Ingenting här anropar en AI-modell, ElevenLabs, RunPod eller Fly, och bara spelservern använder den: den skickar bordsbilden när den är påslagen, se [Bordsbilden](../spelserver/LAS-MIG.md#bordsbilden). **Den får inte slås på i produktens miljö förrän spelservern också skickar glömskan,** och förrän namnet och rätten att läsa dealern är klara, se samma avsnitt. Mappen har inga beroenden: den går med bara Node.
+Tjänsten tar emot bordsbilden, svarar på frågor och glömmer spelare, för många bord, dealers och bolag samtidigt. Ingenting här anropar en AI-modell, ElevenLabs, RunPod eller Fly, och bara spelservern använder den: den skickar bordsbilden när den är påslagen, se [Bordsbilden](../spelserver/LAS-MIG.md#bordsbilden). **Den får inte slås på i produktens miljö förrän spelservern också skickar glömskan,** och förrän ledaren har kört rollernas fil i produktens databas, så att spelservern får läsa dealern, se samma avsnitt. Mappen har inga beroenden: den går med bara Node.
 
 ## Gränser som aldrig bryts
 
@@ -242,7 +242,7 @@ Det här hör inte till samtalets kontrakt i dag. Varje rad tas i sitt steg.
 
 | Steg | Kvar |
 |---|---|
-| Spelserverns bordsbild | Glömskan: den skickas när ett konto tas bort, och skickas igen tills svaret är `Klart`, också efter en omstart. Spelservern börjar då om historiken. Tills dess är bordsbilden avstängd i produktens miljö. Namnet: den som inte har bytt visningsnamn heter som sin inloggning, och det namnet sparas i minnet här. Kvar att avgöra: ska registreringen i `grund/konton` ge ett neutralt namn |
+| Spelserverns bordsbild | Glömskan: den skickas när ett konto tas bort, och skickas igen tills svaret är `Klart`, också efter en omstart. Spelservern börjar då om historiken. Tills dess är bordsbilden avstängd i produktens miljö. Känd följd: den som inte har bytt visningsnamn heter som sin inloggning, och det namnet sparas i minnet här |
 | Chatten | En ny bild direkt när en fråga får `okant_bord`, också när inget har ändrats vid bordet. Talfönstrets längd, och hur länge spelservern slutar fråga efter `taket` och `avstangt`. En öppen fråga per spelare och en minsta tid mellan frågor. En knapp vid bordet som glömmer spelaren, och repliken om «Glöm mig» pekar då på den. Rutan säger vem som ser frågan och svaret |
 | Drift | Kostnadstakets belopp per dygn, och brytaren som ger `avstangt`. En maskin som sover städar inte: den måste väckas minst en gång per dygn, annars ligger minnen kvar längre än 30 dagar. En enda maskin per disk |
 | AI-modell | En `Samtalsdealer` som lyssnar på signalen. Ordlistan mot privata anteckningar ligger i de lokala svaren, så modellens anteckningar behöver en egen spärr. Kostnadstaket i koden, före det första betalda anropet. Frågans id skrivs till disken före anropet, så att en omstart mitt i det inte köper en gång till, och ett avbrutet betalt anrop förbrukar id:t |

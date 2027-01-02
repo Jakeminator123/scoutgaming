@@ -295,6 +295,9 @@ test('dealern hör till den frysta versionen: dockan eller filmdealern, och inge
   assert.equal(filmdealer, await dealern('film_dealer_id', film.sceneId));
   assert.equal(await medScen(4, (await egenScen(egen, { bolag: [A], dealer: 'stillbild' })).sceneId), null);
   assert.equal(await lasVersionensDealer(webb, oppet, 1), docka, 'en äldre version har kvar sin dealer');
+  // I drift är det spelservern som läser, med sin egen roll.
+  const spelserver = egen.som('spelserver');
+  for (const [nr, vantad] of [docka, docka, filmdealer, null].entries()) assert.equal(await lasVersionensDealer(spelserver, oppet, nr + 1), vantad);
 
   const { db, antal } = raknad(webb);
   await assert.rejects(lasVersionensDealer(db, oppet, 9), SAKNAS);

@@ -21,10 +21,6 @@ const PLATS = 3;
 
 test('en riktig runda: dealern är den utlagda versionens, inget konto går över dörren, och en död mottagare ändrar inget', async (t) => {
   const bas = await nyBas(t);
-  // Rollen saknar rätten i drift, och det här provet döljer det. Stryk de två raderna när rätten finns i roller/03-rattigheter.sql:
-  // då prövar provet den riktiga rollen.
-  await bas.admin.query('GRANT USAGE ON SCHEMA studio TO spelserver');
-  await bas.admin.query('GRANT SELECT (scene_id, version, dealer_id, film_dealer_id) ON studio.scene_versions TO spelserver');
 
   /** svarar är falskt när mottagaren tiger. */
   const sprites = { svarar: true, bilder: [] as Bordsbild[], huvuden: [] as (string | undefined)[] };

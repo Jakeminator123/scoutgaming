@@ -145,11 +145,12 @@ Klockan räknas som fallen också när ett varv har pågått i 10 sekunder: då 
 
 När något syns vid ett bord skickar servern en bild av bordet till [Sprites](../sprites/LAS-MIG.md), så att dealern vet vad som händer. Formen är `Bordsbild` i `tjanster/sprites/kontrakt.ts`, den enda filen som läses därifrån.
 
-**Den är avstängd** tills `SPRITES_ADRESS` är satt. Tre saker ska vara klara innan den slås på i produktens miljö:
+**Den är avstängd** tills `SPRITES_ADRESS` är satt. Två saker ska vara klara innan den slås på i produktens miljö:
 
 1. **Glömskan är inne.** I dag kan ett konto som tas bort inte glömmas hos Sprites.
-2. **Rollen `spelserver` får läsa dealern,** kolumnerna `scene_id`, `version`, `dealer_id` och `film_dealer_id` i `studio.scene_versions`. I dag når den inte schemat `studio`, och då får inget bord någon bild. Inget prov fäller det: `prov/bordsbild-databas.test.ts` ger sig rätten själv.
-3. **Namnet är avgjort.** Den som registrerar sig får sitt inloggningsnamn som visningsnamn, och det går då till Sprites och sparas där tills spelaren byter det. Servern ser bara visningsnamnet och kan inte skilja dem åt.
+2. **Rollernas fil är körd i produktens databas.** Rollen `spelserver` läser kolumnerna `scene_id`, `version`, `dealer_id` och `film_dealer_id` i `studio.scene_versions`, och inget annat i schemat `studio`. Rätten står i [03-rattigheter.sql](../../grund/databas/roller/03-rattigheter.sql), och `prov/bordsbild-databas.test.ts` prövar den med den riktiga rollen. Ledaren kör filen innan adressen sätts, annars får inget bord någon bild.
+
+**Känd följd:** den som inte har bytt visningsnamn heter som sin inloggning, och det namnet går då till Sprites och sparas där.
 
 | Fas | När bilden skickas | Korten |
 |---|---|---|
@@ -163,7 +164,7 @@ När något syns vid ett bord skickar servern en bild av bordet till [Sprites](.
 - **Spelaren är en referens:** HMAC-SHA256 av kontots id med `SPRITES_REFERENSHEMLIGHET`. Den är densamma vid alla bord och i alla bolag. Kontots id går aldrig över dörren.
 - **Namnet** kommer från spelarens anslutning eller kommando. En e-postadress blir `p***`, utan domän. Ett namn som inte duger, eller som servern inte har hört sedan starten, blir `Spelare` och platsens nummer.
 - **Historiken** är de tio senaste händerna och sittningens antal och netto, per spelare, dealer och bolag. Den ligger bara i minnet, börjar om tom efter en omstart och glöms när spelaren reser sig. Servern minns högst 5 000 spelare.
-- **Dealern** är den i bordets utlagda spelversion, läst med `lasVersionensDealer` i `grund/publicering`. Går den inte att läsa, eller har scenen ingen, får bordet ingen bild, och skälet loggas en gång per bord. [Rollen](../../grund/databas/LAS-MIG.md) saknar rätten i dag, se ovan.
+- **Dealern** är den i bordets utlagda spelversion, läst med `lasVersionensDealer` i `grund/publicering`. Går den inte att läsa, eller har scenen ingen, får bordet ingen bild, och skälet loggas en gång per bord.
 - **Spelet väntar aldrig.** Läsningarna går i bakgrunden, en i taget för hela servern. Per bord är högst ett anrop på väg, i högst 3 sekunder, och en bild väntar. En nyare ersätter den som väntar. Vid stopp bryts anropet.
 - **Versionen** är det större av den förra plus ett och klockan i ms, så den börjar aldrig om.
 

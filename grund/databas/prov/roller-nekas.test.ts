@@ -463,6 +463,34 @@ test('rollerna klarar sina riktiga skrivningar genom databasens spärrar', async
   }));
 });
 
+test('spelservern läser vilken dealer en scenversion visar, och ingenting annat i studion', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  const spelserver = db.som('spelserver');
+  // Skrivna för sig, inte lästa ur matrisen: en kolumn till ska fälla provet också när SQL-filen och matrisen ändras ihop.
+  const FYRA = ['scene_id', 'version', 'dealer_id', 'film_dealer_id'];
+  const fraga = `SELECT ${FYRA.join(', ')} FROM studio.scene_versions ORDER BY scene_id, version`;
+  const { rows } = await spelserver.query(fraga);
+  assert.ok(rows.some((rad) => rad['dealer_id'] !== null));
+  assert.deepEqual(rows, (await db.admin.query(fraga)).rows);
+
+  const studions = (await lasKolumner(db.admin)).filter(({ tabell }) => tabell.startsWith('studio.'));
+  const andra = studions.filter(({ tabell, kolumn }) => tabell === 'studio.scene_versions' && !FYRA.includes(kolumn)).map(({ kolumn }) => kolumn);
+  const tabeller = [...new Set(studions.map(({ tabell }) => tabell))].filter((tabell) => tabell !== 'studio.scene_versions');
+  assert.ok(andra.includes('placement') && andra.includes('created_by'));
+  for (const tabell of ['studio.dealers', 'studio.scenes', 'studio.persons', 'studio.scene_files']) assert.ok(tabeller.includes(tabell), tabell);
+  for (const sats of [
+    'SELECT * FROM studio.scene_versions',
+    ...andra.map((kolumn) => `SELECT ${kolumn} FROM studio.scene_versions`),
+    ...tabeller.map((tabell) => `SELECT FROM ${tabell}`),
+    'SELECT scene_id FROM studio.scene_versions FOR SHARE',
+    'INSERT INTO studio.scene_versions (scene_id, version) SELECT scene_id, 90 FROM studio.scene_versions',
+    ...FYRA.map((kolumn) => `UPDATE studio.scene_versions SET ${kolumn} = ${kolumn}`),
+    'DELETE FROM studio.scene_versions',
+    'TRUNCATE studio.scene_versions',
+  ]) await assert.rejects(spelserver.query(sats), { code: NEKAD }, sats);
+});
+
 test('dealerworkern lägger till en docka men kan inte godkänna den, inte heller i någon annans namn', async (t) => {
   const db = await nyProvdatabas(t);
   await laggInFixtur(db.admin);
