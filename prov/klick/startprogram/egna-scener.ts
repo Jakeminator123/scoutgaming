@@ -18,11 +18,13 @@ const KVALLSBLA = {
 } as const;
 /** bord och bakgrund är namnen på raderna. Id:na är fasta, så att en körning till hittar scenerna. */
 const EGNA = [
-  { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f902', namn: 'Studiobordet', bord: 'Casinogrön', bakgrund: 'Studio' },
-  { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f903', namn: 'Kvällssalongen', bord: 'Vinröd', bakgrund: KVALLSBLA.namn },
+  { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f902', version: 1, namn: 'Studiobordet', bord: 'Casinogrön', bakgrund: 'Studio' },
+  { sceneId: '5d1c7a52-90f3-4b6e-8a27-3e64c0b1f903', version: 1, namn: 'Kvällssalongen', bord: 'Vinröd', bakgrund: KVALLSBLA.namn },
 ] as const;
-/** I den ordning bolaget får dem. Den sista är förvald i Nytt spel. */
-export const EGNA_SCENER: readonly { sceneId: string; namn: string }[] = [STARTSCEN, ...EGNA];
+/** I den ordning bolaget får dem, med versionen i en ny databas. Den sista är förvald i Nytt spel. */
+export const EGNA_SCENER: readonly { sceneId: string; version: number; namn: string }[] = [STARTSCEN, ...EGNA];
+/** Scenens version ur listan, så att ett prov aldrig skriver startscenens själv. En scen som inte står där får 1. */
+export const egnaVersionen = (sceneId: string): number => EGNA_SCENER.find((en) => en.sceneId === sceneId)?.version ?? 1;
 
 /** Bolagets slug. Går att köra om, och för flera bolag. */
 export async function geEgnaScener({ databas, bolag: slug }: Pick<Igang, 'databas'> & { bolag: string }): Promise<void> {
@@ -58,13 +60,13 @@ async function lasStillbilderna(tx: Tx, skapadAv: string): Promise<void> {
   const { rows: [start] } = await tx.query<{ sko: string; slask: string }>(
     'SELECT shoe_id AS sko, discard_id AS slask FROM studio.scene_versions WHERE scene_id = $1 AND version = $2', [STARTSCEN.sceneId, STARTSCEN.version],
   );
-  for (const { sceneId, namn, ...delar } of EGNA) {
+  for (const { sceneId, version, namn, ...delar } of EGNA) {
     const { rows: [val] } = await tx.query<{ bord: string; bakgrund: string }>(
       `SELECT (SELECT t.id FROM studio.table_designs t WHERE t.label = $1) AS bord,
          (SELECT b.id FROM studio.backgrounds b WHERE b.label = $2) AS bakgrund`,
       [delar.bord, delar.bakgrund],
     );
     await skapaScen(tx, { id: sceneId, namn, skapadAv });
-    await frysStillbild(tx, { sceneId, version: 1, ...val!, ...start!, stol: null, stillbild: null, skapadAv });
+    await frysStillbild(tx, { sceneId, version, ...val!, ...start!, stol: null, stillbild: null, skapadAv });
   }
 }
