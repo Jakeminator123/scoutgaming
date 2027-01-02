@@ -27,7 +27,7 @@ export function Vikrad({ namn, valt, rubrik = false, oppen, onByt, children }: R
             aria-controls={id}
             aria-describedby={valt ? `${id}-valt` : undefined}
             onClick={onByt}
-            className="-ml-px min-h-11 max-w-full cursor-pointer wrap-break-word rounded-sm border border-transparent text-left after:absolute after:inset-0"
+            className="-ml-px min-h-11 cursor-pointer wrap-anywhere rounded-sm border border-transparent text-left after:absolute after:inset-0"
           >
             {namn}
           </button>
