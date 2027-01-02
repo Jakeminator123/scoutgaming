@@ -42,6 +42,18 @@ RUN for kalla in \
   echo 'Ingen av källorna gav Blender med rätt avtryck.' >&2; \
   exit 1
 
+# De tre modellerna som mätningen läser, tillsammans 42 MB. De är för stora för Git. Versionen står i adressen, och avtrycken är
+# desamma som i python/bygge/lokalt.py, som prövar dem igen vid varje läsning. Ett annat avtryck stoppar bygget.
+RUN set -e; mkdir /opt/matmodeller; cd /opt/matmodeller; for modell in \
+    64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff:face_landmarker/face_landmarker \
+    64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b:pose_landmarker/pose_landmarker_heavy \
+    fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1:hand_landmarker/hand_landmarker \
+  ; do \
+    fil="${modell##*/}.task"; \
+    curl --silent --show-error --fail --proto '=https' --connect-timeout 10 --max-time 120 --retry 5 --retry-all-errors --output "$fil" "https://storage.googleapis.com/mediapipe-models/${modell#*:}/float16/1/$fil"; \
+    echo "${modell%%:*}  $fil" | sha256sum --check --strict; \
+  done
+
 # Två Pythonmiljöer, en låsfil var med avtryck per paket: mätningen och bygget kräver olika versioner av samma paket.
 # Ett paket som saknas i listan eller har ett annat avtryck stoppar bygget, och inget byggs ur källkod.
 COPY tjanster/dealerworker/python/matning.txt tjanster/dealerworker/python/rigg.txt /opt/python/

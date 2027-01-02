@@ -52,6 +52,10 @@ Det finns nio jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
 | `python/matning.txt`, `python/rigg.txt` | Låsfilerna för de två Pythonmiljöerna i avbilden, se [Blender och Python](#blender-och-python) |
 | `python/prov/` | `lasfiler.test.ts` prövar låsfilerna utan docker. `blenderprov.py` och `miljoprov.py` körs i containern. Inget av det följer med i avbilden |
+| `python/bygge/`, `python/prov/bygge/`, `python/kvitto.ts` | Spegeln av byggkedjan i games och dess prov, och kvittot. Skrivs bara av `ta-in.ts`, se [Byggkedjan i Python](#byggkedjan-i-python) |
+| `python/ta-in.ts`, `python/regler.ts`, `python/rensa.ts` | Kommandot som hämtar spegeln, listan över filer och ändringar, och det som tar bort kommentarerna |
+| `python/kor.ts`, `python/utan_nat.py` | Startar ett steg i kedjan, och stänger nätet för det |
+| `python/prov/kedjan.ts` | CI-jobbet `pythonkedjan`. `natprov.py`, `dorrprov.ts` med `dorrprov.py`, `korprov.py`, `pahittad_docka.py` och `kroppsprov.ts` körs av det i containern |
 
 ## Starta
 
@@ -301,7 +305,7 @@ node tjanster/dealerworker/prov/minne.ts <samma fil>
 
 ## Blender och Python
 
-De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. Inget hämtas från nätet när containern startar, och proven av dem går utan nät.
+De ligger i avbilden för bygget av en dealer, och startas genom `python/kor.ts`, se [Byggkedjan i Python](#byggkedjan-i-python). Ingen jobbkod gör det än. Inget hämtas från nätet när containern startar, och proven av dem går utan nät.
 
 | Vad | Plats i avbilden | Version | Källa | Lås | Licens |
 |---|---|---|---|---|---|
@@ -309,24 +313,24 @@ De ligger i avbilden för bygget av en dealer. Ingen jobbkod använder dem än. 
 | Python | `/usr/bin/python3.13` | 3.13.5, `python3.13-venv=3.13.5-2+deb13u5` | Debians arkiv, samma datum som FFmpeg | Version och datum | PSF |
 | Mätningen av bilder och film | `/opt/python/matning/bin/python` | mediapipe 1.2.2, numpy 2.5.4, opencv-contrib-python 5.0.0.93, pillow 13.0.0, och 15 paket som mediapipe drar in | PyPI | sha256 per paket i `python/matning.txt` | Apache 2.0, BSD, MIT-CMU. certifi har MPL 2.0 |
 | Bygget av kropp och skelett | `/opt/python/rigg/bin/python` | numpy 2.4.4, scipy 1.17.1, opencv-python 4.13.0.92, pillow 12.1.1 | PyPI | sha256 per paket i `python/rigg.txt` | BSD, Apache 2.0, MIT-CMU |
+| Mätmodellerna för ansikte, kropp och händer | `/opt/matmodeller/*.task`, 42 MB | Version 1, `float16` | `storage.googleapis.com/mediapipe-models` | sha256 per fil, i `Dockerfile` och i `python/bygge/lokalt.py`. `prov/avbild.test.ts` jämför dem | Apache 2.0 |
 
 - **Blender har flera källor,** för den officiella nekar ibland byggmaskiner i molnet: den svarade 403 i CI:s första körning och lämnade ut filen i nästa. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
 - **Blenders licens gäller programmet.** Det startas som ett eget program och byggs aldrig in i vår kod. Licenstexterna ligger i `/opt/blender/license`. OpenCV-paketen bär egna kopior av FFmpeg (LGPL 2.1) och Qt 5 (LGPL 3).
 - **Miljöerna är två** för att mätningen och bygget kräver olika versioner av numpy, pillow och OpenCV, och båda OpenCV-paketen lägger modulen `cv2`. Blender har dessutom en egen Python med eget numpy. Den rörs inte, och inget installeras i den.
 - **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
-- **mediapipe skickar mätvärden till Google när en mätning körs.** Det står i paketets egna uppgifter (Privacy Notice), och dess programbibliotek har adressen `play.googleapis.com/log`. Värdena gäller prestanda och användning. Bilderna stannar på datorn, enligt samma text, och den som använder paketet svarar för samtycket. Vi har inte hittat något sätt att stänga av det i paketet. Proven visar det inte: de startar aldrig en mätning.
-- **Inget som körs i miljön `matning` får nå nätet, och det är inte stängt än.** Det gäller också stegen för kropp och mun som läser mediapipe. Dealerworkern har nät, för databasen, så ett program som den startar har det också. 6.7-F4, som skriver hur ett Pythonsteg startas, bestämmer hur nätet stängs. Det ska vara prövat innan en bild på en person mäts.
+- **mediapipe skickar mätvärden till Google när en mätning körs.** Det står i paketets egna uppgifter (Privacy Notice), och dess programbibliotek har adressen `play.googleapis.com/log`. Värdena gäller prestanda och användning. Bilderna stannar på datorn, enligt samma text, och den som använder paketet svarar för samtycket. Vi har inte hittat något sätt att stänga av det i paketet. Jobbet `pythonkedjan` mäter bara en påhittad docka, utan nät.
+- **Inget som körs i miljön `matning` når nätet.** Dealerworkern har nät, för databasen, så ett program som den startar har det också. Därför går varje steg genom `python/utan_nat.py`: Linux nekar sedan varje ny socket, för programmet och allt det startar, och det går inte att ångra. Går det inte att stänga startar inget. Starta aldrig miljöns Python på ett annat sätt, inte heller för hand. Proven i containern är undantaget: den är själv utan nät.
 - **Allt ägs av root.** `node` kan köra programmen men inte ändra dem eller installera något.
 - **Systembiblioteken** i Dockerfile är de som filerna i Blender och i paketen själva säger att de läser. Blender behöver dem också utan skärm.
 - **Lagren ligger före koden,** så att en lokal ombyggnad bara gör om det som har ändrats. CI har ingen cache och bygger allt varje gång.
 
-**Kör dem alltid så här,** genom `steg.ts`:
+**Kör dem alltid så här,** genom `steg.ts`, och kedjans steg genom `korSteg` i `python/kor.ts`:
 
 | Program | Flaggor | Varför |
 |---|---|---|
 | Blender | `--background --factory-startup --disable-autoexec --offline-mode --python-exit-code 1` | Ingen skärm, inga egna inställningar, inga skript ur filen som öppnas och inget nät. Utan den sista ger ett fel i skriptet slutkod 0 |
-| Python | `-I -B` | Inget läses ur miljön eller mappen där det startas, och inga filer skrivs bredvid koden. Flaggorna stänger inte nätet |
-| Python i miljön `matning` | `-I -B`, och utan nät. Sättet saknas än | mediapipe skickar annars mätvärden till Google, se ovan |
+| Python | `-I -B`, genom `utan_nat.py` | Inget läses ur miljön eller mappen där det startas, och inga filer skrivs bredvid koden. Flaggorna stänger inte nätet, det gör `utan_nat.py`. Program som ett steg själv startar har bara `-B`, men ärver den rena miljön och det stängda nätet |
 
 Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöver därför en egen början på raden, som `SVAR `.
 
@@ -353,8 +357,55 @@ python3.13 -m pip download --require-hashes --only-binary=:all: --implementation
 | Avbilden, komprimerad | Under värdens gräns på 10 GB | Skattat. Gränsen är läst i värdens dokumentation |
 | Minnet när Blender skriver och läser det lilla provet | Högst 434,3 MB | Mätt i CI, raden `Blender:` |
 | Minnet när Blender läser den tunga dockan, 339 096 trianglar | Högst 1 206,8 MB i processen och 1 020,6 MB i containern, av 4 295 | Mätt i CI, raden `Blenderminne:`. På Windows, utan minnesgräns, 972 MB |
-| Minnet för hela bygget av en dealer | Okänt | Inte mätt. 2 GB är inte visat räcka |
+| Kropp och skelett på den påhittade dockan, 325 324 trianglar | 2,5 till 5 minuter med en kärna och högst 795 MB i programmen | Mätt på en egen Linux med 2 GB och en kärna, där steget blev klart. CI skriver sina egna tal på raden `Tid och minne:` |
+| Minnet för mun, munformer, slut och mätning | Okänt | Stegen finns inte här än |
 | mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
+
+## Byggkedjan i Python
+
+Kedjan gör en köpt yta till en dealer som går att röra. Metoden ägs av games. Här ligger en spegel av den, låst till en commit, och **ingen ändrar en speglad fil för hand**: `python/prov/ta-in.test.ts` fäller det. Den första delen är inne:
+
+| Del i `DELAR` | Gör | Går att köra |
+|---|---|---|
+| `kropp` | Skelett, hudvikter, blinkning, mimik och armbågar på personens egen yta | Ja, `byggKroppen` |
+| `slut` | Underarmens vridleder, axlar, hals och höft, och slutprovet mot standardskelettet | Nej. Filerna är med för att skelettets prov läser dem, och steget väntar på munnen |
+| `prov` | Förlagans egna prov av skelett och vikter | Ja, `prov/korprov.py` |
+
+Mun och munformer (6.7-F5) och mätningen (6.7-F6) kommer i egna PR:er.
+
+**Köra ett steg.** `byggKroppen({ yta, ut, beteckning, mapp, avbryt })` i `python/kor.ts` tar den köpta ytan, en enda nät utan skelett i stående A-pose, och ger dockans fil med avtryck, antal leder och ansiktsformer, och punkten mellan ögonen. Det som ligger i `ut` läses av nästa steg. `beteckning` hamnar i filen: skicka ett id, aldrig ett namn. En ny del får sin egen funktion ovanpå `korSteg`.
+
+- **Steget läser bara** ytan, `innehall/rigg` och sin egen kod. Ledlistan och standardskelettet har ingen egen kopia här.
+- **Ytan ändras aldrig.** Punkterna, normalerna och bilden är desamma byte för byte i den färdiga filen, och provet kräver det.
+- **Ett steg som misslyckas** kastar `Stegfel` med det sista som det skrev. Där kan sökvägar stå, så det hör inte hemma i ett svar.
+
+**Ta in en ny version ur games,** från repots rot, med en ren kopia av games på rätt commit:
+
+```
+node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <hela commiten>
+node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <hela commiten> --namnlista <fil utanför Git> --skriv
+```
+
+Utan `--skriv` visas bara skillnaden. Slutkod 0 är att inget skiljer, eller att allt är skrivet. 1 är att något skiljer, och 2 att intaget nekas. Då är inget skrivet.
+
+1. Byt commiten, läs skillnaden och kör med `--skriv`. Namnlistan ska med: kommandot nekar en träff och säger fil och rad, aldrig namnet.
+2. Stannar det på en regel i `regler.ts` har förlagan ändrats där. Läs stället och rätta regeln. Antalet träffar är låst, så en regel slutar aldrig gälla i tysthet.
+3. Stannar det på en fil som inte står i listan: lägg den i rätt del av `DELAR`. En ny modul läggs i `moduler`, aldrig en som når nätet.
+4. Kör `node --test tjanster/dealerworker/python/prov/ta-in.test.ts`. Jobbet `pythonkedjan` i CI bygger dockan.
+
+- **Kommentarer och fria texter följer inte med.** De kan bära namn, och de hör till förlagan. Varje fil får i stället en rad om vad den gör.
+- **En skillnad mot games är en regel eller en beställning.** Ska metoden ändras görs det i games, och kommer hit med nästa commit.
+- **Kvittot** har commiten, och avtrycken av varje fil före och efter.
+- **Hålls utanför:** verktygen som gör grunddockan, och köpet av förlagor, som är omskrivet i `jobb/vyer.ts` och `jobb/yta.ts`.
+
+**Jobbet `pythonkedjan` i CI** kör `node tjanster/dealerworker/python/prov/kedjan.ts`, som kräver Docker. Alla containrar är utan nät:
+
+1. Bygger avbilden.
+2. Visar att sju vägar ut går utan `utan_nat.py` och nekas med den, i båda Pythonmiljöerna.
+3. Startar ett steg genom `korSteg`, och visar att nätet är stängt för det. Samma steg utan `korSteg` får skapa en socket.
+4. Kör förlagans egna prov.
+5. Gör en påhittad docka ur formler, med känt skelett. Ingen bild och ingen person ligger bakom den.
+6. Bygger kropp och skelett på den genom `byggKroppen`, med 2 GB minne och en kärna, och jämför lederna med dockans. Raden `Tid och minne:` i loggen har talen.
 
 ## Utrullningen
 

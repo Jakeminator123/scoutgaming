@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { PLATSER } from '../python/kor.ts';
 import { arProv, BLENDER, BORJAN, DEALERWORKERN, DOCKERFIL, instruktioner, kopieradeMappar, PYTHONMILJOER, ROT, ROTFILER, STARTFIL } from './avbild.ts';
 
 const las = (fil: string): string => readFileSync(join(ROT, fil), 'utf8');
@@ -50,6 +51,13 @@ const HAMTA_BLENDER = [
   '&& rm /tmp/blender.tar.xz; exit $?; };',
   "rm -f /tmp/blender.tar.xz; done; echo 'Ingen av källorna gav Blender med rätt avtryck.' >&2; exit 1",
 ].join(' ');
+/** Mätmodellerna som kedjan läser, med avtrycken som den själv prövar. Mappen i leverantörens lager heter som modellen utan storlek. */
+const MODELLER = [...las(`${DEALERWORKERN}/python/bygge/lokalt.py`).matchAll(/^ {4}"(\w+)\.task": "([\da-f]{64})",$/gm)].map(([, namn = '', summa = '']) => `${summa}:${namn.replace(/_heavy$/, '')}/${namn}`);
+const HAMTA_MODELLERNA = [
+  `RUN set -e; mkdir ${PLATSER.matmodeller}; cd ${PLATSER.matmodeller}; for modell in ${MODELLER.join(' ')} ; do fil="\${modell##*/}.task";`,
+  "curl --silent --show-error --fail --proto '=https' --connect-timeout 10 --max-time 120 --retry 5 --retry-all-errors",
+  '--output "$fil" "https://storage.googleapis.com/mediapipe-models/${modell#*:}/float16/1/$fil"; echo "${modell%%:*}  $fil" | sha256sum --check --strict; done',
+].join(' ');
 const lasfil = (miljo: string): string => `${DEALERWORKERN}/python/${miljo}.txt`;
 const PYTHON = [
   `COPY ${PYTHONMILJOER.map(lasfil).join(' ')} /opt/python/`,
@@ -60,6 +68,7 @@ const vantade = (paket: readonly string[]): string[] => [
   `FROM node:${NODE}-trixie-slim@sha256:<summa>`,
   DEBIAN,
   HAMTA_BLENDER,
+  HAMTA_MODELLERNA,
   ...PYTHON,
   'WORKDIR /app',
   `COPY ${ROTFILER.join(' ')} ./`,
@@ -216,6 +225,22 @@ test('Blender hämtas ur en av källorna: alla är https och har samma fil, och 
   ];
   fallerVarForSig(blender, oprovat);
   for (const [del, till] of oprovat) assert.ok(!packarBaraUppProvat(blender.replace(del, () => till)), `${String(del)} -> ${till}`);
+});
+
+test('mätmodellerna är de tre som kedjan kräver, i en låst version och med kedjans avtryck, och ett fel stoppar bygget', () => {
+  assert.equal(MODELLER.length, 3);
+  assert.deepEqual([PLATSER.blender, PLATSER.rigg, PLATSER.matning], [BLENDER, '/opt/python/rigg/bin/python', '/opt/python/matning/bin/python']);
+  fallerVarForSig(raden('RUN set -e; mkdir '), [
+    [/[\da-f]{64}/, '0'.repeat(64)],
+    [` ${MODELLER[1]}`, ''],
+    ['set -e; ', ''],
+    ["--proto '=https' ", ''],
+    [' --fail', ''],
+    ['float16/1/', 'float16/latest/'],
+    ['storage.googleapis.com', 'example.test'],
+    [' --strict', ''],
+    [/; echo [^;]+/, ''],
+  ]);
 });
 
 test('Python installeras bara ur låsfilerna: avtryck krävs, inget byggs ur källkod, och ett fel i den första miljön stoppar', () => {
