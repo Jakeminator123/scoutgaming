@@ -73,17 +73,23 @@ function gamesFiler(mapp: string): Set<string> {
 }
 
 /** Det filen läser som varken speglas eller är tillåtet, och hänvisningar till filer i games som inte följer med. */
-function okandaLasningar(kod: string, intag: Intag, egna: ReadonlySet<string>): string[] {
+function okandaLasningar(till: string, kod: string, intag: Intag, egna: ReadonlySet<string>): string[] {
   const filer = new Set(alla(intag).map(({ till }) => posix.basename(till)));
   const speglade = new Set([...filer].map((fil) => posix.basename(fil, '.py')));
+  const platser = new Set(alla(intag).map((fil) => fil.till));
+  const platsernas = new Set([...platser].filter((plats) => plats.includes('/')).map((plats) => plats.split('/')[0]!));
   const far = (modul: string): boolean => {
+    // .syskon ligger i samma mapp, och bygge.grundperson.glb går från python/. Då ska filen ligga just där.
+    if (/^\.\w/.test(modul)) return platser.has(posix.join(posix.dirname(till), `${modul.slice(1).replaceAll('.', '/')}.py`));
     const [forst = '', ...fler] = modul.split('.');
-    // bygge.grundperson.glb är en speglad fil. Annars räknas paketet: scipy.sparse hör till scipy.
-    return forst === 'bygge' ? speglade.has(fler.at(-1) ?? '') : speglade.has(forst) || intag.moduler.includes(forst);
+    if (fler.length > 0 && platsernas.has(forst)) return platser.has(`${modul.replaceAll('.', '/')}.py`);
+    // Annars räknas paketet: scipy.sparse hör till scipy.
+    return speglade.has(forst) || intag.moduler.includes(forst) || intag.moduler.includes(modul);
   };
   const ren = baraKod(kod);
   const importer = [
-    ...[...ren.matchAll(/^[ \t]*from[ \t]+([\w.]+)[ \t]+import\b/gm)].map((traff) => traff[1]!),
+    ...[...ren.matchAll(/^[ \t]*from[ \t]+([\w.]+)[ \t]+import\b(.*)$/gm)].flatMap(([, modul = '', namn = '']) =>
+      (/^\.+$/.test(modul) ? namn.split(',').map((ett) => modul + (ett.trim().split(/\s+/)[0] ?? '')) : [modul])),
     ...[...ren.matchAll(/^[ \t]*import[ \t]+([\w., \t]+)$/gm)].flatMap((traff) => traff[1]!.split(',').map((del) => del.trim().split(/\s+/)[0]!)),
   ];
   const satser = [...ren.matchAll(/(?:^|[;:])[ \t]*(?:from|import)\b/gm)].length;
@@ -91,7 +97,8 @@ function okandaLasningar(kod: string, intag: Intag, egna: ReadonlySet<string>): 
   // En import som inte gick att läsa ovan får inte slinka förbi, och inte heller en som räknas fram när koden körs.
   const lasta = [...ren.matchAll(/^[ \t]*(?:from[ \t]+[\w.]+[ \t]+import\b|import[ \t]+[\w., \t]+$)/gm)].length;
   if (satser !== lasta) okanda.push('har en import som inte går att läsa');
-  if (/\b(?:__import__|importlib|runpy)\b/.test(ren)) okanda.push('läser in en modul med ett namn som räknas fram');
+  // importlib.metadata läser bara ett pakets version.
+  if (/\b(?:__import__|importlib(?!\.metadata import )|runpy)\b/.test(ren)) okanda.push('läser in en modul med ett namn som räknas fram');
   // Dokumenttexten är borttagen, så den är None här. Koden skulle stanna när den körs.
   if (/\b__doc__\s*[.[]/.test(ren)) okanda.push('läser sin egen dokumenttext');
   for (const text of texterna(kod)) {
@@ -125,7 +132,7 @@ export function spegla(kalla: Texter, intag: Intag, egna: ReadonlySet<string> = 
         return [till, kod] as const;
       }
       if (rensa(kod) !== kod) throw new Kallfel(`En regel lämnade en kommentar eller tomma rader i ${till}.`);
-      const okanda = okandaLasningar(kod, intag, egna);
+      const okanda = okandaLasningar(till, kod, intag, egna);
       if (okanda.length) throw new Kallfel(`${ur} ${okanda.join(', ')}, som inte står i regler.ts.`);
       return [till, huvud(fil) + kod] as const;
     } catch (fel) {
@@ -187,7 +194,7 @@ function provaCommit(mapp: string, fran: string): void {
     return stdout.trim();
   };
   if (git('rev-parse', 'HEAD') !== fran) throw new Kallfel('Mappen med games står på en annan commit än den som står efter --fran.');
-  if (git('status', '--porcelain', '--', 'motor', 'tester')) throw new Kallfel('Mappen med games har egna ändringar. Läs en ren kopia.');
+  if (git('status', '--porcelain', '--', 'motor', 'tester', 'gemensamt')) throw new Kallfel('Mappen med games har egna ändringar. Läs en ren kopia.');
 }
 
 /** Alla ord i namn och texter. Huvudet räknas inte. */
