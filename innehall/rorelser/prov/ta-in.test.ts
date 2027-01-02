@@ -102,6 +102,39 @@ test('kvittot bär styrkodens avtryck när paketet har mappen, och inget fält n
   assert.deepEqual((await taIn(utan, m.filer)).rader.slice(0, 2), ['Kvittot skiljer i: styrkod.', SAKNAS]);
 });
 
+test('kvittot får games-commit, scenhöjd och hållningsversion bara när manifestet säger dem, och listan är densamma', async (t) => {
+  const m = mal(t);
+  const skriv = { ...m.filer, namnlista: m.namnlista, skriv: true };
+  const med = (falt: Record<string, unknown>) => minipaket(t, { filer: ({ manifest }) => Object.assign(manifest, falt) });
+  const FALT = ['gamesCommit', 'scenCm', 'hallningsversion'] as const;
+  for (const falt of [{}, { gamesCommit: null, scenCm: null, hallningsversion: null }]) {
+    assert.equal((await taIn(med(falt), skriv)).kod, 0);
+    assert.ok(FALT.every((namn) => !Object.hasOwn(m.kvitto(), namn)), 'inget fält skrivs');
+  }
+  const lista = m.lista();
+
+  const sagt = { gamesCommit: '0123456789abcdef'.repeat(3).slice(0, 40), scenCm: 181.5, hallningsversion: 3 };
+  const paket = med(sagt);
+  const { rader, kod } = await taIn(paket, skriv);
+  assert.deepEqual([kod, rader[0]], [0, `Kvittot skiljer i: paket, ${FALT.join(', ')}.`]);
+  const { gamesCommit, scenCm, hallningsversion } = m.kvitto();
+  assert.deepEqual({ gamesCommit, scenCm, hallningsversion }, sagt);
+  assert.deepEqual(m.lista(), lista);
+  assert.deepEqual(await taIn(paket, m.filer), { rader: ['Inget skiljer.'], kod: 0 });
+  assert.equal((await taIn(med({ scenCm: 181.5 }), skriv)).kod, 0);
+  assert.deepEqual(FALT.filter((namn) => Object.hasOwn(m.kvitto(), namn)), ['scenCm'], 'vart och ett för sig');
+
+  const fore = m.text();
+  for (const [falt, varden, mening] of [
+    ['gamesCommit', ['abc', 'A'.repeat(40), 'g'.repeat(40), 7], 'Manifestets commit i games har fel form.'],
+    ['scenCm', ['181.5', 1.815, 99, 251, 1815], 'Manifestets höjd i scenen har fel form.'],
+    ['hallningsversion', ['3', 0, 1.5], 'Manifestets hållningsversion har fel form.'],
+  ] as const) {
+    for (const varde of varden) assert.deepEqual(await taIn(med({ [falt]: varde }), skriv), { rader: [mening], kod: 2 }, String(varde));
+  }
+  assert.equal(m.text(), fore, 'ett nekat paket skriver inget');
+});
+
 test('--skriv utan namnlista nekar före allt annat, och inget skrivs', async (t) => {
   const m = mal(t);
   assert.deepEqual(await taIn(minipaket(t), { ...m.filer, skriv: true }), UTAN_LISTA);

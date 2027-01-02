@@ -29,6 +29,7 @@ else:
     import armbagsvikter
     from avatar_elbow import bandlangd
     import export
+    import minfalt
     import rackvidd
     from glb import hierarchy
 
@@ -130,6 +131,17 @@ else:
             self.assertFalse((vikt[:, 2]*vikt[:, 4]).any())
             self.assertTrue((vikt[:, 2:].max(axis=0)>0).all())
 
+        def test_nasskuggan_foljer_bara_sakra_punkter_i_ansiktet(self):
+            import mun_blick
+            l = np.full((478, 3), np.nan)
+            l[2] = [0,0,0]
+            l[98] = [-16,2,0]
+            l[99] = l[60] = [-8,2,0]
+            pos = np.array([[-8,2,0],[-8,2,-10],[0,2,0],[8,2,0]])
+            np.testing.assert_allclose(mun_blick.nasskugga(pos,l,1),[.68,1,1,1])
+            self.assertEqual(mun_blick.formglipa({"oppen_mun":{"glipa_per_jawOpen":.7}}),.4)
+            self.assertEqual(mun_blick.formglipa({"oppen_mun":{"glipa_per_jawOpen":.3}}),.3)
+
         def test_backenpunkt_utgar_fran_hoftbredd(self):
             v, h = np.array([.11, .0, .02]), np.array([-.11, .0, .02])
             rygg = np.array([.0, .19, .02])
@@ -139,6 +151,16 @@ else:
             self.assertLess(export.backenpunkt(v,h,rygg/3)[1], .03)
             with self.assertRaises(ValueError):
                 export.backenpunkt(h,v,rygg)
+
+        def test_kakens_lokala_rattning_haller_lappar_och_vila_fasta(self):
+            p = np.array([[0., 0, 0], [.01, 0, 0], [.004, .0005, 0], [.005, -.01, 0]])
+            t = np.array([[0,1,2],[0,3,1]])
+            g = np.array([[0., -.004, 0],[0., -.004, 0],[0., -.005, 0],[0., 0, 0]])
+            self.assertEqual(len(minfalt.vanda(p,t,g)), 1)
+            ny = minfalt.ratta_yta(p,t,g,[0,1])
+            self.assertFalse(len(minfalt.vanda(p,t,ny)))
+            np.testing.assert_array_equal(ny[[0,1,3]],g[[0,1,3]])
+            np.testing.assert_array_equal(minfalt.ratta_yta(p,t,g,[0,1,2]),g)
 
         def test_nyckelben_foljer_axeln_och_stannar_under_halsen(self):
             axel = np.array([.19, .55, -.04])

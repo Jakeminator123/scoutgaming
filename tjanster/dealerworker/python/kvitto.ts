@@ -3,6 +3,8 @@
 export const KVITTO: {
   readonly fran: string;
   readonly filer: Readonly<Record<string, { readonly ur: string; readonly fore: string; readonly efter: string }>>;
+  /** Ligger med avsikt inte i Git. Bara filen med avtrycket `efter` duger när kedjan körs. */
+  readonly utanforGit: Readonly<Record<string, { readonly ur: string; readonly fore: string; readonly efter: string; readonly varfor: string }>>;
 } = {
   fran: 'f36c21ae2fd7332102a4e2fe41bd583e150e8770',
   filer: {
@@ -136,6 +138,61 @@ export const KVITTO: {
       fore: '0ce0b7a9c517f6cd019bbdd3a143b5819fd6984b637218a8ecc5e2e27e7d623a',
       efter: 'e2b17bbb636287819628f57229c52f9d6ea794baea311a3d631533b033eaf11d',
     },
+    'bygge/miner/mun_blick.py': {
+      ur: 'motor/bygge/miner/mun_blick.py',
+      fore: '5e8752c7eef364050436cc3b3b7d067cd1749378a2096a64f9a7cfe46fbd16e6',
+      efter: '060e575420aea41727de9d4d72ccd9248d2716188afa20e67654fed1b9709ea3',
+    },
+    'bygge/miner/munhala.py': {
+      ur: 'motor/bygge/miner/munhala.py',
+      fore: 'b1ebc32e5c645245f333a5a9dbcb7625029ff57ffae6c6c735589a0696233b99',
+      efter: 'baf3ccf7593a4ea6fa758667a7a0cdf6c22c73da3aa8823d0e9e7216e3052043',
+    },
+    'bygge/miner/minbilder.py': {
+      ur: 'motor/bygge/miner/minbilder.py',
+      fore: '434e82c9b4eff2d748f04cea5106ea3416989ef6a7c9f47feded689e9a2457db',
+      efter: 'f7a4558eafb9acbde2e59f3f5484ba05833234c379d3e64722c222a755c2e08b',
+    },
+    'bygge/miner/minfalt.py': {
+      ur: 'motor/bygge/miner/minfalt.py',
+      fore: 'f7c5894240131a968b5d1d88a8b30af0d3cb95ff87420789bdb0d2d36ccefe31',
+      efter: '4450968e688f55f220e0f0dfefa9bc6e8d17d1567e299925283ba18ebc6b6220',
+    },
+    'bygge/miner/drivning.py': {
+      ur: 'motor/bygge/miner/drivning.py',
+      fore: '95ee05844bb7a3fbe43681f5520a82f35e9024f4f55abf0c7d863c94a016ecd6',
+      efter: '604406bef84c7520b7361a22291b4e7e1744d6d6a0ac2720903964df3ffcc857',
+    },
+    'bygge/miner/kontroll.py': {
+      ur: 'motor/bygge/miner/kontroll.py',
+      fore: '14866704e5ccd06adb35aa3b606a4a4c25733d0254a27e6e70c50b3b640d88e4',
+      efter: 'd41b470500913b3483aeab03b8dca5d7b0fe097394083116a8de0b1f6589fe53',
+    },
+    'bygge/miner/nat.py': {
+      ur: 'motor/bygge/miner/nat.py',
+      fore: '3f28cd3d30f2f2cb7000f0045343660d56b61cfce1bf6a1ecfd23a4950144778',
+      efter: '305a2bc23ae3d28d2e9d39b7137930211471a01d463659137d49331f4b843165',
+    },
+    'bygge/miner/glbfil.py': {
+      ur: 'motor/bygge/miner/glbfil.py',
+      fore: '35767004535d509a6656809bf7de549bc8b8c26c9fe6a15754eb3d9e99766a25',
+      efter: 'f69b7f7e80c7b332523e5d7f9b4da4df088b603ac419a111673730ded5f60e63',
+    },
+    'bygge/miner/raster.py': {
+      ur: 'motor/bygge/miner/raster.py',
+      fore: '97b36c1b47e3457a41c4534a2c140686fbe098ddef3d82d18c435524a397b83d',
+      efter: '6b1d08f5c23ce301b8936389f169d0be43e99608007baab0c4cd58ee32d06ed6',
+    },
+    'bygge/miner/mp_las.py': {
+      ur: 'motor/bygge/miner/mp_las.py',
+      fore: '51de26b2da5f11f52cb38f5a922f7cf9e04beaca66bed1490609b9a02231856d',
+      efter: '1308be7e6496dc8c90d21e041e718a7928f2bf37fbe52ae9e69f5b51d3cc9202',
+    },
+    'bygge/lappsynk/lappformer.py': {
+      ur: 'motor/bygge/lappsynk/lappformer.py',
+      fore: '2fdf5cece50cce7942b005cc2b892bad0be8b13e54b34e12517f8a41dab6755d',
+      efter: '15279955c59c2e4e221a14d173c5b3bd5d00c257c60532311a3c025f88754144',
+    },
     'bygge/grundperson/export.py': {
       ur: 'motor/bygge/grundperson/export.py',
       fore: '8e29248b3c8ccfdabf0e4bf58c863be6bfeb80577d3790e2a7aba2e4fde87fbc',
@@ -154,7 +211,15 @@ export const KVITTO: {
     'prov/bygge/test_armkedja.py': {
       ur: 'tester/test_armkedja.py',
       fore: 'd59942f6675c8f68f46bbd27e14c0ea74b805908f58dbf2cff30eaca9ae1eb40',
-      efter: '3b512c90bd88ec83f02f6c9d0b6178ea78d1f538e957566bc00879044e9b4cb3',
+      efter: 'e64d7c7bb46d2c54786b76fe68aa52856441641a6c768dea492c264a10151aa3',
+    },
+  },
+  utanforGit: {
+    'forval.json': {
+      ur: 'motor/bygge/miner/forval.json',
+      fore: '17d79edfd2b0591fffc11aeec54e7b44b2013f6efa23c458a8fd0b1c7b2ee09b',
+      efter: '8da28f191a555790cc4452cc9fab8103ebb67c0f2dc8e1a80a8deadcd07a32d4',
+      varfor: 'Förvalen bygger på mätningar av verkliga personer.',
     },
   },
 };

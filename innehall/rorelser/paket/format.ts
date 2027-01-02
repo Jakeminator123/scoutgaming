@@ -79,6 +79,12 @@ export type Kvitto = {
    * riggen och listan ur samma version av games. Ett paket utan mappen ger ett kvitto utan fältet, och det går inte in i main.
    */
   readonly styrkod: readonly string[];
+  /** Commiten i games som paketet är gjort ur, 40 tecken. Den och de två nästa skrivs bara när manifestet säger dem. */
+  readonly gamesCommit?: string;
+  /** Höjden i centimeter som dockan har i scenen i paketets filmer. */
+  readonly scenCm?: number;
+  /** Versionen av hållningen som rörelserna är gjorda med, från 1. */
+  readonly hallningsversion?: number;
   readonly bilderPerSekund: number;
   readonly bild: { readonly bredd: number; readonly hojd: number };
   readonly kodning: { readonly profil: number; readonly niva: number };
