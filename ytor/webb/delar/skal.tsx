@@ -28,7 +28,7 @@ const NAMN = 'max-w-[max(5.5rem,calc(100%-11.75rem))] truncate pl-1 text-md text
 
 // På en telefon ligger valen i en ruta som webbläsaren själv öppnar och stänger (popover). På en bredare skärm är samma ruta en rad i huvudet.
 const RUTA =
-  'max-sm:glas max-sm:fixed max-sm:inset-auto max-sm:top-17 max-sm:right-kant max-sm:m-0 max-sm:min-w-52 max-sm:p-2 max-sm:text-skrift ' +
+  'max-sm:glas max-sm:fixed max-sm:inset-auto max-sm:top-17 max-sm:right-kant max-sm:m-0 max-sm:min-w-[min(13rem,calc(100vw-2*var(--spacing-kant)))] max-sm:p-2 max-sm:text-skrift ' +
   'sm:static sm:m-0 sm:flex sm:size-auto sm:items-center sm:gap-1 sm:overflow-visible sm:border-0 sm:bg-transparent sm:p-0 sm:text-inherit';
 
 /**

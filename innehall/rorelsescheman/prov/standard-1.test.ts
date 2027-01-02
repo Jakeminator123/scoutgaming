@@ -6,6 +6,7 @@ import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, listansRad, STANDARD_1, standardUr } from '../blackjack/standard-1.ts';
 import type { Schemarad } from '../format.ts';
 import { forLanga, ospelbara, provaSchema, saknas, uppgifter, vagen } from '../kontroll.ts';
+import { rorelseId } from '../rorelse-id.ts';
 import { BYTET, film, FILMER, lista } from './hjalp.ts';
 
 const KORT = { plats: 1, hand: 1, kort: 1 };
@@ -86,16 +87,18 @@ test('paketets lista: varje kort till hand 1 och till dealern har en hel giv, oc
   }
 });
 
-test('listansRad hittar varje rad i paketets lista, och bara den', () => {
-  // Två rader med samma väg, versioner och rutor hade gett den ena den andras avtryck.
-  assert.ok(STANDARD_1.every((rad) => listansRad(rad) === rad), 'en rad går inte att hitta');
+test('listansRad hittar varje rad i paketets lista på rörelsens id, och aldrig raden för en rörelse vars film är utbytt', () => {
+  // Två rader med samma id hade gett den ena den andras avtryck.
+  assert.ok(STANDARD_1.every((rad) => listansRad(rorelseId(rad)) === rad), 'en rad går inte att hitta');
+  // Samma väg, samma versioner av ankarna och lika många rutor, men en av filmerna är en annan: så ser en gammal rörelse ut.
+  for (const rad of STANDARD_1) {
+    for (const nr of rad.kedja.keys()) {
+      const gammal = { ...rad, kedja: rad.kedja.map((bit, i) => (i === nr ? { ...bit, avtryck: '0'.repeat(64) } : bit)) };
+      assert.equal(listansRad(rorelseId(gammal)), null);
+    }
+  }
   const [rad] = STANDARD_1 as [Schemarad];
-  assert.equal(listansRad({ ...rad, val: 'variant', niva: 9 } as Schemarad), rad, 'bara rörelsens egna uppgifter räknas');
-  const okanda: readonly Schemarad[] = [
-    { ...rad, handling: 'okand' }, { ...rad, mal: { plats: 8 } }, { ...rad, rutor: rad.rutor + 1 }, { ...rad, fran: { ...rad.fran, namn: 'okand' } },
-    { ...rad, fran: { ...rad.fran, version: 'okand' } }, { ...rad, till: { ...rad.till, version: 'okand' } },
-  ];
-  assert.deepEqual(okanda.map(listansRad), okanda.map(() => null));
+  assert.deepEqual([listansRad(rorelseId({ ...rad, handling: 'okand' })), listansRad('okand'), listansRad('')], [null, null, null]);
 });
 
 test('nollställda krav döljer inte att handen blir stående vid skon', () => {

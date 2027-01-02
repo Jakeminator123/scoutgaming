@@ -38,6 +38,7 @@ import { avtryck, HELA, KAPADE, rorelseUr } from '../prov/pahittade-rorelser.ts'
 import { type Jobbkod, Jobbstopp, type Klipplager } from '../typer.ts';
 import { JOBBKODER } from './index.ts';
 import { skapaKapaTagning } from './kapa-tagning.ts';
+import { rorelseId } from './provets-rorelser.ts';
 import { raknaKort } from './rakna-kort.ts';
 import type { oppnaSparkalla } from './sparkalla.ts';
 
@@ -567,7 +568,7 @@ test('följer ledet en rörelse i den låsta listan bär klippet rörelsen och d
   const vald = FORSTA_RADERNA.find(({ kedja, mal }) => kedja.length === 1 && mal.kort === undefined
     && LISTA.rader.some((rad) => rad.avtryck === kedja[0]!.avtryck && rad.handling !== undefined && rad.segment.length === 1 && !rad.kort));
   assert.ok(vald, 'listan har ingen sådan rad');
-  const [listan, rorelse, schemat] = [egetId(781), egetId(782), fastId('schema', 'standard-1')];
+  const [listan, rorelse, schemat] = [egetId(781), rorelseId(vald), fastId('schema', 'standard-1')];
   await transaktion(v.studio, (tx) => sparaPaketlistan(tx, { filId: listan }));
   const { handling, mal, fran, till, rutor } = vald;
   await transaktion(v.studio, (tx) => sparaRorelse(tx, {

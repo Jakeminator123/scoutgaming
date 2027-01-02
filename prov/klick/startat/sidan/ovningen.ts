@@ -65,6 +65,25 @@ export async function provaOvningen({ sida, fel }: OppenSida): Promise<void> {
   assert.equal(sedan.marker + sedan.insats, PASEN + (await gav(hjulet)));
   assert.equal(await hjulet.getByRole('list').getByRole('listitem').count(), 1, 'numret står i listan');
 
+  await provaUpplastaKort(sida);
+
   assert.deepEqual(fragor, [], 'övningen frågar aldrig servern');
   assert.deepEqual(riktiga(fel), []);
+}
+
+/** När rummet är framme ligger korten på bordet där, och sidans egna syns inte. Skärmläsaren ser inte rummet, så den läser dem på sidan. */
+async function provaUpplastaKort(sida: Page): Promise<void> {
+  // Provets webbläsare bygger inget rum. Det här är märket som sidan får när det är framme.
+  await sida.evaluate("document.querySelector('.rummet').dataset.rum = 'redo'");
+  const bord = sida.locator('#trekort');
+  await bord.scrollIntoViewIfNeeded();
+  await bord.locator('[data-varde="100"]').click();
+  await knappen(bord, 'Dela ut').click();
+  await knappen(bord, 'Lägg dig').waitFor();
+  const [mina, dealerns] = [bord.getByRole('list').nth(0).getByRole('listitem'), bord.getByRole('list').nth(1).getByRole('listitem')];
+  const korten = await mina.allInnerTexts();
+  assert.equal(korten.length, 3);
+  for (const kort of korten) assert.match(kort, /^[\dA-Z]+[♠♥♦♣]$/);
+  assert.deepEqual(await dealerns.allInnerTexts(), Array(3).fill('kort med baksidan upp'));
+  assert.ok((await bord.locator('.korten-pa-sidan').boundingBox())!.width <= 1, 'korten syns inte två gånger');
 }

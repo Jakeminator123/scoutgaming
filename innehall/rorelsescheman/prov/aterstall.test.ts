@@ -77,14 +77,14 @@ test('en flytt som tog ett förvals plats ångras helt, och en gång till ändra
 test('den första flytten av ett klipp ångras med kortet och valet som kartan visade', async (t) => {
   const v = await start(t);
   const [listans, gammalt] = [await paketets(v, 203, KEDJAN), await egen(v, 202, VINKA)];
-  await egen(v, 204, KEDJAN);
+  const nytt = await egen(v, 204, KEDJAN);
   await laggInLista(v, [[listans, KEDJAN]]);
   await valj(v, { klipp: gammalt, revision: null, val: 'forval', beskrivning: 'Ler' });
   const kartan = () => lasDealernsRorelser(v.studio, { dealerId: DOCKA, lista: PROVLISTAN });
   const visas = async (): Promise<unknown> => (await kartan()).map(({ klipp, kort, val, foljerMed }) => [klipp.id, kort, val, foljerMed]);
   const fore = await visas();
-  for (const [nr, val, granskning] of [[203, 'forval', ['godkand', 'godkand']], [204, 'bortvald', ['ny', 'underkand']]] as const) {
-    const klippet = async () => (await kartan()).find(({ klipp }) => klipp.id === nyttId(nr))!;
+  for (const [{ id }, val, granskning] of [[listans, 'forval', ['godkand', 'godkand']], [nytt, 'bortvald', ['ny', 'underkand']]] as const) {
+    const klippet = async () => (await kartan()).find(({ klipp }) => klipp.id === id)!;
     const visad = await klippet();
     assert.deepEqual([visad.rad, visad.val, visad.kort], [null, val, HEMMA]);
     const svar = await valj(v, { klipp: visad.klipp, revision: null, kort: BORTA, val: 'forval' });
