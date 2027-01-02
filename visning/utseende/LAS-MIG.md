@@ -53,7 +53,7 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | `Stegrad` | Numrerade steg i namngivna avdelningar, som en meny. Ryms i 320 px |
 | `Marke`, `Snurra`, `Listrad` | Litet märke, väntan, en rad i en lista med en linje under |
 | `Tomt`, `Fel`, `Vantar` | Sidans lägen när det inte finns något att visa |
-| `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px. Huvudet har ingen ram och står kvar när man rullar. Ett menyval med `kommer` är ingen länk, utan namnet och ordet *Kommer*. `MENYORD` är klassen för ett ord i en egen meny |
+| `Varumarke`, `Sidhuvud`, `Sida`, `Sidfot` | Skalet runt en sida. `bred` på entrén och lobbyn, annars högst 1280 px. Huvudet har ingen ram och står kvar när man rullar. Utan meny ger ordmärket plats åt `hoger` på en smal telefon. Ett menyval med `kommer` är ingen länk, utan namnet och ordet *Kommer*. `MENYORD` är klassen för ett ord i en egen meny |
 | `Reglage` | Ett tal som man drar i, med etikett och värdet i ord (`text`). Steg och gränser är webbläsarens, och `onPointerUp` och `onKeyUp` går vidare till fältet |
 | `Prisruta` | Vad ett köp kostar, ett ja och en knapp, lika för alla köp. Utan `kop` bara priset. Priserna är hela cent. Rutan håller själv krysset: det faller när `plan` eller något i rutan ändras, och varje köp kräver ett nytt. `plan` är planens avtryck, samma som köpet skickar, och syns inte: utan det gäller ett ja också en annan dealer med samma ord och pris. Räcker inte dagens tak säger sidan det med `last` |
 | `Jamfor` | Två bilder eller ytor bredvid varandra, 4:3, med namnet under. Staplas när den egna bredden inte räcker |

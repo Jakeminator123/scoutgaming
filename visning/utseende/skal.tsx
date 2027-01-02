@@ -31,7 +31,13 @@ export const MENYORD =
   'inline-flex min-h-11 items-center rounded-full border border-transparent px-3.5 text-md font-medium whitespace-nowrap text-skrift/80 ' +
   'transition-colors duration-200 hover:bg-skrift/10 hover:text-skrift aria-[current=page]:bg-skrift/14 aria-[current=page]:text-skrift';
 
-/** Sidhuvudet. Det ligger kvar överst när man rullar. På telefon ligger menyn på en egen rad och bryter, så den behöver inget skript. */
+/** Får ordmärket inte plats på raden bryter det, och då syns bara märket. */
+const MARKE = 'h-8 min-w-8 flex-wrap overflow-hidden gap-y-2';
+
+/**
+ * Sidhuvudet. Det ligger kvar överst när man rullar. På telefon ligger menyn på en egen rad och bryter, så den behöver inget skript.
+ * Utan meny ger ordmärket plats åt `hoger` på en smal telefon, så att båda står på samma rad.
+ */
 export function Sidhuvud({
   hem,
   meny = [],
@@ -48,10 +54,12 @@ export function Sidhuvud({
   return (
     <header className="sidhuvud">
       <div className={klassnamn(bredd(bred), 'flex min-h-18 flex-wrap items-center gap-x-3 gap-y-1 py-3 md:gap-x-6')}>
-        <a href={hem} className="inline-flex min-h-11 items-center rounded-md">
-          <Varumarke />
-          <span className="sr-only">, {ord[sprak].tillStartsidan}</span>
-        </a>
+        <div className={klassnamn('flex', !meny.length && 'min-w-8 flex-1 basis-8')}>
+          <a href={hem} className="inline-flex min-h-11 min-w-8 items-center rounded-md">
+            <Varumarke className={meny.length ? undefined : MARKE} />
+            <span className="sr-only">, {ord[sprak].tillStartsidan}</span>
+          </a>
+        </div>
         {meny.length ? (
           <nav aria-label={ord[sprak].meny} className="order-last w-full md:order-none md:w-auto">
             <ul className="-mx-3 flex flex-wrap gap-1 md:mx-0">
