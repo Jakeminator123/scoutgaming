@@ -5,14 +5,18 @@ import { lasJobb, lasPayload } from '@scout/grund-jobb';
 import type { Filmdealer } from '@scout/innehall-dockor/format';
 import { lasFilmdealrar, lasInlamnade } from '@scout/innehall-dockor/lagring';
 import { type Filmval, idFor, valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
+import { kapgeneration, KAPSATT } from '@scout/innehall-filmklipp/generation';
+import { kapmal, lasKapjobb } from '@scout/innehall-filmklipp/kapjobb';
+import { type Kaphinder, kaphinder, type Kapskal, lasTal } from '@scout/innehall-filmklipp/kapskal';
 import {
-  type Klippnamn, lasDealerperson, lasSnitt, lasStillbilder, lasTagning, lasTagningar, lasTagningensKlipp, lasTagningForFilm,
+  type Klippnamn, lasDealerperson, lasKapadeKlipp, lasSnitt, lasStillbilder, lasTagning, lasTagningar, lasTagningensKlipp, lasTagningForFilm,
   type Stillbild, type Tagning,
 } from '@scout/innehall-filmklipp/lagring';
 import { type Ledkant, ledkanter } from '@scout/innehall-filmklipp/strecken';
 import type { Snittled } from '@scout/innehall-filmklipp/tagning';
 import { lasTagningsjobb, tagningsmal } from '@scout/innehall-filmklipp/tagningsjobb';
 import { lasPersoner } from '@scout/innehall-personer/lagring';
+import type { Granskning } from '@scout/innehall-rorelsescheman/format';
 import { arSlut, type Jobbuppgift, jobbuppgift } from './delar/jobblage.ts';
 import { personfilerOppna } from './grind.ts';
 import type { Tagningsfraga } from './tagningsrutter.ts';
@@ -37,6 +41,18 @@ export type Tagningsrad = Pick<Tagning, 'id' | 'metod' | 'rutor' | 'bilderPerSek
 /** Ett led i snittet: rutorna, båda med, och vad dealern gör. Rörelsens avtryck stannar på servern. `fran` och `till` är ankarnas namn. */
 export type Ledrad = Pick<Snittled, 'forsta' | 'sista' | 'handling' | 'plats' | 'hand' | 'kort' | 'riktning'> & { readonly fran: string; readonly till: string };
 
+/** Klippen ur den senaste versionen av snittet, och arbetet som gör dem. */
+export type Kapning = {
+  /** Varför tagningen inte går att göra klipp av. Null när det går. */
+  readonly hinder: Kaphinder | null;
+  /** Arbetet som pågår, också ur en äldre version, eller det senaste som är slut för den här. */
+  readonly jobb: Jobbuppgift | null;
+  /** Sant när ett tryck till inte hade gjort något nytt. */
+  readonly klart: boolean;
+  /** Leden som har ett klipp eller ett skäl, i filmens ordning. `led` är numret i snittet, från 1. */
+  readonly rader: readonly { readonly led: number; readonly granskning: Granskning | null; readonly skal: Kapskal | null }[];
+};
+
 /** Tagningen som sidan visar. Filmen och bilderna hämtas med sina id:n genom /studio/api/fil/[id]. */
 export type Oppnad = Tagningsrad & {
   readonly film: string;
@@ -50,6 +66,7 @@ export type Oppnad = Tagningsrad & {
   readonly kanter: readonly Ledkant[] | null;
   /** Klippen som visar tagningen. Så länge listan inte är tom går tagningen inte att radera. */
   readonly klipp: readonly Klippnamn[];
+  readonly kapning: Kapning;
 };
 
 /** Läsningen av en film. `fraga` är den som köade jobbet, så att samma film går att läsa igen med samma svar. Null när den är trasig. */
@@ -140,6 +157,39 @@ async function oppna(db: Las, id: string | null, dealerId: string): Promise<Tagn
   return {
     ...raden(tagning), film: tagning.original, stillbilder: await lasStillbilder(db, id), snitt,
     version: version?.version ?? 0, kanter: version && ledkanter(version.snitt), klipp: await lasTagningensKlipp(db, { id, dealerId }),
+    kapning: await lasKapning(db, tagning, version?.version ?? null),
+  };
+}
+
+/**
+ * Ett spår kan ha kommit sedan jobbet räknade. Har delen både ett klipp och ett skäl saknas klippets fil, utom när någon annan hann
+ * före: en rad räknas aldrig som ett gjort klipp bara för att den finns.
+ */
+const garAttGora = (skal: Kapskal, harKlipp: boolean): boolean => skal === 'utan-spar' || (harKlipp && skal !== 'annan-fil');
+
+/**
+ * Räknas på ett ställe, så att sidan och rutten alltid säger samma sak. `version` är snittets senaste, och null utan snitt. Klipp,
+ * skäl och ett klart jobb ur en äldre version eller ett annat räknesätt är inte med.
+ */
+export async function lasKapning(db: Las, tagning: Tagning, version: number | null): Promise<Kapning> {
+  const { id, dealerId } = tagning;
+  const hinder = kaphinder(tagning, version !== null);
+  const senast = (await lasJobb(db, { typ: 'kapa-tagning', mal: kapmal({ dealer: dealerId, tagning: id }) })).at(-1);
+  const galler = senast !== undefined && version !== null && lasKapjobb(await lasPayload(db, senast.id))?.version === version;
+  const raknat = galler ? lasTal(senast.framsteg?.tal) : null;
+  const annatSatt = raknat !== null && raknat.satt !== KAPSATT;
+  const laget = annatSatt ? null : raknat;
+  const gjorda = (await lasKapadeKlipp(db, { id, dealerId })).filter((ett) => ett.version === version && ett.generation === kapgeneration(id));
+  const granskningar = new Map(gjorda.map(({ led, granskning }) => [led, granskning]));
+  const skalen = laget?.skal ?? {};
+  const leden = [...new Set([...granskningar.keys(), ...Object.keys(skalen).map(Number)])].sort((a, b) => a - b);
+  return {
+    hinder,
+    jobb: senast && ((galler && !annatSatt) || !arSlut(senast.lage)) ? jobbuppgift(senast) : null,
+    // Saknas ett klipp som jobbet räknade finns det också mer att göra.
+    klart: hinder === null && senast?.lage === 'succeeded' && laget !== null && granskningar.size >= laget.klara
+      && !Object.entries(skalen).some(([led, skal]) => garAttGora(skal, granskningar.has(Number(led)))),
+    rader: leden.map((led) => ({ led, granskning: granskningar.get(led) ?? null, skal: skalen[led] ?? null })),
   };
 }
 

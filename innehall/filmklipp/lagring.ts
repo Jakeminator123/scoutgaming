@@ -1067,13 +1067,16 @@ export async function sparaTagningensKlipp(
 }
 
 /**
- * Klippen som redan är gjorda ur en tagnings snittversion i en generation, i ledens ordning, som rollen dealerworker. Också ett som
- * ägaren har underkänt eller raderat: det görs inte om. Något okänt ger en tom lista.
+ * Klippen som har en rad ur en tagnings snittversion i en generation, i ledens ordning, som rollen dealerworker. Också ett som ägaren
+ * har underkänt eller raderat. `film` och `spar` är filernas id:n. Raden skrivs före filerna, så den som frågar ser själv efter i
+ * lagret om de ligger där. Något okänt ger en tom lista.
  */
-export async function lasGjordaKlipp(db: Las, sokt: Snittval): Promise<readonly { readonly id: string; readonly led: number }[]> {
+export async function lasGjordaKlipp(db: Las, sokt: Snittval): Promise<readonly {
+  readonly id: string; readonly led: number; readonly film: string; readonly spar: string | null;
+}[]> {
   if (!arSnittval(sokt)) return [];
-  const { rows } = await db.query<{ id: string; led: number }>(
-    `SELECT id, cut_position AS led FROM studio.film_clips
+  const { rows } = await db.query<{ id: string; led: number; film: string; spar: string | null }>(
+    `SELECT id, cut_position AS led, film_asset_id AS film, track_asset_id AS spar FROM studio.film_clips
     WHERE take_id = $1 AND dealer_id = $2 AND cut_version = $3 AND generation = $4 ORDER BY cut_position, id`,
     [sokt.tagningId, sokt.dealerId, sokt.version, sokt.generation],
   );

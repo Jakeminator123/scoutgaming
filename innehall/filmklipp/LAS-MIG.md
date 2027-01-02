@@ -1,6 +1,6 @@
 # Filmklipp
 
-Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kort. Paketet har formatet, kontrollen och räkningen kring klippen, och läsningen av dem i databasen. Allt utom `./lagring` och `./foljdval` går att köra i webbläsaren.
+Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kort. Paketet har formatet, kontrollen och räkningen kring klippen, och läsningen av dem i databasen. Allt utom `./lagring`, `./foljdval`, `./klippid` och `./generation` går att köra i webbläsaren.
 
 | Dörr | Gör |
 |---|---|
@@ -30,6 +30,8 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 | `./kapjobb` | Jobbet `kapa-tagning`, som gör ett snitts led till klipp: uppgiften (`lasKapjobb`) och målet i kön (`kapmal`) |
 | `./klippid` | `klippId` räknar klippets id ur tagningen, snittversionen, ledets nummer och generationen. Bara för servern |
 | `./ledrorelse` | `rorelseForLed` går från filmens avtryck i ett led till rörelsens id, version och rutor, med raderna ur `lasListansRorelser` i [rorelsescheman](../rorelsescheman/LAS-MIG.md). Null när ingen rad passar: klippet sparas ändå, utan rörelse |
+| `./generation` | `kapgeneration` räknar generationen för klippen ur en tagning, och `KAPSATT` är räknesättets nummer. Det enda stället där den räknas. Bara för servern |
+| `./kapskal` | `kaphinder` säger varför en tagning inte kan bli klipp, och `KAPSKAL` varför ett led inte blev det. `tillTal` och `lasTal` bär lägena och räknesättets nummer genom jobbets framsteg, som bara får ha tal |
 
 ## Det här gäller
 
@@ -224,7 +226,7 @@ Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat 
 | Gör | Roll | Gäller |
 |---|---|---|
 | `sparaTagningensKlipp` | `dealerworker` | Sparar klippen i en transaktion per tagning. Samma anrop en gång till ger `fanns` och samma id:n. Annat innehåll under samma id ger `inaktuell` |
-| `lasGjordaKlipp` | `dealerworker` | Klippen som redan är gjorda ur en snittversion i en generation, så att jobbet vet vad som återstår. Också underkända och raderade |
+| `lasGjordaKlipp` | `dealerworker` | Klippen som har en rad ur en snittversion i en generation, med filmens och kortspårets id:n. Också underkända och raderade. Raden skrivs före filerna, så jobbet ser själv efter i lagret vad som återstår |
 | `lasKapadeKlipp` | `studio` | Alla klipp som är kapade ur tagningen, med led, snittversion, generation och granskning. Också underkända och raderade: `lasTagningensKlipp` säger vilka som låser |
 | `lasDealernsKartfilmer` | `studio`, **bara kartan i steg 3** | En filmdealers klipp med filernas platser i lagret, och klippets id, tagning och snittversion. Ogranskat och underkänt är med |
 
@@ -232,6 +234,7 @@ Den kortaste vägen räknas bara ur uppgifterna och `vagar`. Om ett framräknat 
 - **Den som kapar säger bara det den ensam vet:** ledets nummer, filmen, kortspåret, rörelsen, bilden och de två rutorna för handen. Rutorna, handlingen, målet och ankarna läses ur ledet. Metoden, kvaliteten, kameran, bordsformen, takten, originalet, dockans film och beställningen läses ur tagningen.
 - **Ett klipp väntar alltid på granskning** och har oklar rättighet. Det är databasens förval, och rollen får inte skriva något annat.
 - **Generationen** är ett kort avtryck av hur filmen räknades: 1 till 40 små bokstäver, siffror och bindestreck, aldrig ett id. Ett nytt räknesätt eller ett nytt snitt ger nya klipp, och de gamla ligger kvar. Klipp ur två generationer möts aldrig.
+- **`kapgeneration` ger varje tagning sin egen generation,** också två av samma dealer: skarven mellan dem är inte mätt. En hand går alltså inte att sätta ihop ur två tagningar än. Höj `KAPSATT` när räkningen ändras eller när dealerworkerns container får en annan FFmpeg. Annars ger samma klipp andra byte, och ett avbrutet jobb kan inte laga det som saknas.
 - `ogiltigt` är ett led utan handling, ett led med kort utan kortspår, en film eller ett spår som är privat eller av fel sort, och samma led eller film två gånger. `saknas` är en okänd, borttagen eller en annan dealers tagning, en okänd snittversion, ett led eller en rörelse som inte finns och en fil som är begärd bort. `ogiltig_data` är databasens egna spärrar, till exempel när personen raderas.
 - **Dörren prövar inte personens ja**, och inte heller `sparaTagning` gör det. Den som anropar gör det med `dealerbevis` i samma transaktion. Den läser inte heller filerna: `provaKortspar`, `overTaket` och spärren mot hål prövas innan.
 - **Registrera filmerna i samma transaktion.** En publik fil bär inte personens märke, så en film som inget klipp pekar på hittas inte när personen raderas.

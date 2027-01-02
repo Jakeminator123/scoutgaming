@@ -11,7 +11,9 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { filsokvag } from '@scout/grund-filer/format';
+import { filsokvag, type Slag } from '@scout/grund-filer/format';
+import { skapaLokalKlient } from '@scout/grund-filer/lokal';
+import { PUBLIKT } from './filerna.ts';
 import { type Fillager, LAGERVAG, oppnaFillagret } from './fillagret.ts';
 
 type Villkor = { sokvag: string; typ: string; bytes: number; till: number };
@@ -169,6 +171,44 @@ test('utan nyckeln syns det aldrig om en fil finns, och ingen annan väg än fil
     assert.ok(!allt.includes(id) && !allt.includes(lager.nyckel) && !allt.includes(lager.mapp));
   }
   assert.equal(loggen.mock.callCount(), 0);
+});
+
+test('bara ett publikt filmklipp lämnas ut utan nyckeln, och aldrig ett privat original', async (t) => {
+  const { lager } = await oppna(t);
+  const klient = skapaLokalKlient(lager.mapp);
+  const filen = async (access: 'private' | 'public', slag: Slag, typ: string): Promise<string> => {
+    const sokvag = filsokvag(slag, randomUUID(), createHash('sha256').update(FILEN).digest('hex'), typ);
+    await klient.put(sokvag, FILEN, { access, nyckel: lager.nyckel, contentType: typ, abortSignal: AbortSignal.timeout(20_000) });
+    return sokvag;
+  };
+  const [film, spar] = [await filen('public', 'filmklipp', 'video/mp4'), await filen('public', 'filmklipp', 'application/json')];
+  const iMinnet = { svar: new Map([[`${PUBLIKT}/${spar}`, { typ: 'application/json', innehall: Buffer.from('minnets') }]]) };
+  // Servern svarar 299 på det som går vidare.
+  const server = createServer(lager.framfor((_fraga, ut) => void ut.writeHead(299).end(), iMinnet)).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const fraga = async (sokvag: string, method = 'GET') => {
+    const svar = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${PUBLIKT}/${sokvag}`, { method });
+    return { status: svar.status, typ: svar.headers.get('content-type'), kropp: Buffer.from(await svar.arrayBuffer()) };
+  };
+  assert.deepEqual(await fraga(film), { status: 200, typ: 'video/mp4', kropp: FILEN });
+  const vidare = { status: 299, typ: null, kropp: Buffer.alloc(0) };
+  const nekade = {
+    'ett privat original': await filen('private', 'filmklipp', 'video/mp4'),
+    'en privat stillbild': await filen('private', 'filmklipp', 'image/webp'),
+    'en publik fil av ett annat slag': await filen('public', 'dockor', GLB),
+    'en privat docka': await filen('private', 'dockor', GLB),
+    'en som inte finns': filsokvag('filmklipp', randomUUID(), 'a'.repeat(64), 'video/mp4'),
+    'en annan form': `${film}/`,
+    'en kodad väg': film.replace('/', '%2F'),
+  };
+  for (const [vad, sokvag] of Object.entries(nekade)) assert.deepEqual(await fraga(sokvag), vidare, vad);
+  // Det som startprogrammet redan har i minnet svarar det på själv, och bara en läsning svarar lagret på.
+  assert.deepEqual(await fraga(spar), vidare);
+  for (const metod of ['HEAD', 'PUT', 'DELETE']) assert.equal((await fraga(film, metod)).status, 299, metod);
 });
 
 test('allt annat går vidare, och mappen är borta när lagret är stängt', async (t) => {

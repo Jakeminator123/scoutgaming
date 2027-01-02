@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Klippval } from '@scout/innehall-rorelsescheman/format';
 import { createElement } from 'react';
-import type { Klipprad } from '../../../../klippvalsrutter.ts';
+import type { Klippfilm, Klipprad } from '../../../../klippvalsrutter.ts';
 import { rita } from '../../../../prov/rita.ts';
 import { justera } from '../../../../texter/justera.ts';
+import { kartan as ord } from '../../../../texter/kartan.ts';
+import { klippval } from '../../../../texter/klippval.ts';
 import type { Spelunderlag } from '../dockscen.ts';
+import type { Filmunderlag } from '../filmscen.ts';
 import { hogerruta, type Knapp, type Ordning, vagenAttVisa } from '../hogerruta.ts';
 import type { Klipp, Ruta, Vag } from '../karta.ts';
 
@@ -25,8 +28,15 @@ function inlagt(val: Klippval, rad: Partial<Klipprad> = {}): Klipp {
   return klipp(val, { metod: hela.klipp.slag === 'film' ? 'film' : 'rorelse', tagning: eget ? [] : [BITEN], rad: hela });
 }
 const nytt = (rad: Partial<Klipprad> = {}): Klipp => inlagt('bortvald', { granskning: 'ny', valt: false, fil: null, ...rad });
-const film = (val: Klippval, granskning: Klipprad['granskning']): Klipp =>
-  inlagt(val, { klipp: { slag: 'film', id: `film-${nr}` }, granskning, fil: null, valt: granskning !== 'ny' });
+const film = (val: Klippval, granskning: Klipprad['granskning'], filmen: Klippfilm | null = null): Klipp =>
+  inlagt(val, { klipp: { slag: 'film', id: `film-${nr}` }, granskning, fil: null, valt: granskning !== 'ny', film: filmen });
+const SKON = { namn: 'A2.3', version: '1' } as const;
+/** Filmen med sin adress. Utan tagning har klippet kommit på ett annat sätt än ur en kapad film. */
+const medFilm = (tagning: string | null = 'tagning-1'): Klippfilm => ({
+  handling: 'ge-kort', plats: 2, hand: 1, kort: 1, riktning: null, fran: SKON, till: SKON, rutor: 61, bilderPerSekund: 30, bild: { bredd: 960, hojd: 540 },
+  utsnitt: { x: 0, y: 0, bredd: 960, hojd: 540 }, genomskinlighet: 'mask', handbyte: null, slappruta: 45,
+  film: `filmklipp/${++nr}/film.webm`, spar: `filmklipp/${nr}/spar.json`, tagning,
+});
 
 function ordningen(klippen: readonly Klipp[], lage: { justerar?: boolean; harSpar?: boolean; harDirektiv?: boolean } = {}): Ordning {
   const vag = { id: 'vagen', fran: 'A2.3', till: 'A2.3', klipp: klippen };
@@ -91,6 +101,26 @@ test('ett underkänt filmklipp går att godkänna men inte att välja, och då �
   assert.deepEqual(platserna(ordningen([film('bortvald', 'ny'), film('bortvald', 'underkand')])), { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann'], mer: [] });
 });
 
+test('Gör om står bredvid för ett nytt och ett underkänt filmklipp, under Mer för ett godkänt, och bara när klippet har en tagning', () => {
+  assert.deepEqual(platserna(ordningen([film('bortvald', 'ny', medFilm())])),
+    { lage: 'nytt', fylld: 'godkann', bredvid: ['spela-film', 'underkann', 'gor-om'], mer: ['om-filen'] });
+  assert.deepEqual(platserna(ordningen([film('bortvald', 'underkand', medFilm())])),
+    { lage: 'granskat', fylld: 'spela-film', bredvid: ['godkann', 'gor-om'], mer: ['om-filen'] });
+  assert.deepEqual(platserna(ordningen([film('forval', 'godkand', medFilm())])),
+    { lage: 'granskat', fylld: 'spela-film', bredvid: ['valen'], mer: ['underkann-igen', 'gor-om-godkant', 'om-filen'] });
+  // Ett nytt bredvid det som redan gäller: var sin väg tillbaka.
+  const bada = ordningen([film('forval', 'godkand', medFilm()), film('bortvald', 'ny', medFilm('tagning-2'))]);
+  assert.deepEqual([bada.bredvid, bada.mer, bada.spelas], [['spela-film', 'underkann', 'gor-om', 'valen'], ['underkann-igen', 'gor-om-godkant', 'om-filen'], null]);
+  for (const granskning of ['ny', 'godkand', 'underkand'] as const) {
+    for (const filmen of [null, medFilm(null)]) {
+      const alla = knapparna(ordningen([film('bortvald', granskning, filmen)]));
+      assert.ok(!alla.some((knapp) => knapp.startsWith('gor-om')), granskning);
+      // Utan adress finns inget att spela och inga mått att visa.
+      assert.deepEqual([alla.includes('spela-film'), alla.includes('om-filen')], [filmen !== null, filmen !== null], granskning);
+    }
+  }
+});
+
 test('Spela gäller det nya klippet när det har en egen fil, annars kortets första, och aldrig ett klipp utan fil', () => {
   const [listans, medFil] = [inlagt('forval'), nytt({ fil: 'egen-fil' })];
   for (const [vad, klippen, vantat] of [
@@ -129,7 +159,7 @@ test('Justera öppnas bara för en rörelse med spår, och är då det enda läg
   // Utan spår står knappen kvar och säger att det kommer.
   const utan = ordningen([klipp('forval')], { ...begart, harSpar: false });
   assert.deepEqual([utan.lage, utan.mer], ['granskat', ['justera', 'tagningen']]);
-  for (const [vad, klippen] of [['film', [film('forval', 'godkand')]], ['bortvald', [klipp('bortvald')]], ['hål', []]] as const) {
+  for (const [vad, klippen] of [['film', [film('forval', 'godkand')]], ['film med adress', [film('forval', 'godkand', medFilm())]], ['bortvald', [klipp('bortvald')]], ['hål', []]] as const) {
     const svaret = ordningen(klippen, begart);
     assert.notEqual(svaret.lage, 'justera', vad);
     assert.ok(!knapparna(svaret).includes('justera'), vad);
@@ -148,6 +178,61 @@ test('ett flyttat klipp justeras ur sitt eget spår, aldrig ur spåret som hör 
     return new RegExp(`<button[^>]*>${justera.knapp}</button>`).test(html);
   };
   assert.deepEqual([kanOppnas('ratta-kort.p2.h1.k1.A2.3-A2.3'), kanOppnas('ge-kort.p2.h1.k1.A2.3-A2.3')], [true, false]);
+});
+
+test('en filmdealers klipp spelas som film, säger när filmen inte kan visas, och Gör om leder till rätt dealer och tagning', async () => {
+  const { Hogerruta } = await import('../hogerruta.tsx');
+  const { Filmkarta } = await import('../filmruta.tsx');
+  const underlag = { filer: '/filmer', bordsfil: '/bord.glb' } as Filmunderlag;
+  const rutan = (klippen: Klipp | readonly Klipp[], filmkartan: Filmunderlag | null, iGraStudio = false): string => {
+    const vag = { id: 'vagen', fran: 'A2.3', till: 'A2.3', klipp: [klippen].flat() };
+    const ruta: Ruta = { id: 'ge-kort.p2.h1.k1', stadium: 'giv', handling: 'ge-kort', mal: KORTET.mal, kravs: true, vagar: [vag] };
+    return rita(createElement(Filmkarta, { underlag: filmkartan, iGraStudio }, createElement(Hogerruta, {
+      ruta, rutor: [ruta], urval: { bara: 'allt', hogstaNiva: null }, spelas: null, medSpar: [], dealerId: 'dealern-1', skrivna: [], onRor() {}, onTillKartan() {},
+    })));
+  };
+  const spela = new RegExp(`<button[^>]*>${ord.spela}</button>`);
+  const lankar = (html: string): readonly string[] => [...html.matchAll(/href="([^"]*\/tagning\?[^"]*)"/g)].map(([, adress]) => adress!.replaceAll('&amp;', '&'));
+
+  const ny = rutan(film('bortvald', 'ny', medFilm('tagning-7')), underlag);
+  assert.ok(spela.test(ny) && !ny.includes(ord.filmenInteHar) && !ny.includes(ord.filmenSaknas));
+  const [adressen, ...fler] = lankar(ny).map((adress) => new URL(adress, 'https://studion.test'));
+  assert.deepEqual([Object.fromEntries(adressen!.searchParams), adressen!.hash, fler], [{ dealer: 'dealern-1', tagning: 'tagning-7' }, '#strecken', []]);
+  // Måtten ligger hopfällda, och vägen i lagret skrivs aldrig ut.
+  assert.ok(ny.includes(ord.omFilen) && ny.includes('960 × 540 punkter') && ny.includes('61 bilder'));
+  assert.ok(!ny.includes('filmklipp/'));
+
+  const utanLager = rutan(film('bortvald', 'ny', medFilm()), null);
+  assert.ok(!spela.test(utanLager) && utanLager.includes(ord.filmenInteHar));
+  for (const granskning of ['ny', 'godkand', 'underkand'] as const) {
+    const utan = rutan(film('forval', granskning), underlag);
+    assert.ok(!spela.test(utan) && utan.includes(ord.filmenSaknas), granskning);
+  }
+  const godkant = rutan(film('forval', 'godkand', medFilm()), underlag);
+  assert.ok(godkant.indexOf(klippval.gorOmRad) > godkant.indexOf('<details'));
+  assert.equal(lankar(godkant).length, 1);
+  // Ett nytt och ett underkänt säger vad man ska göra utan att Mer öppnas.
+  for (const granskning of ['ny', 'underkand'] as const) {
+    const html = rutan(film('bortvald', granskning, medFilm()), underlag);
+    assert.ok(html.includes(klippval.gorOmRad) && html.indexOf(klippval.gorOmRad) < html.indexOf('<details'), granskning);
+  }
+
+  // Varje klipp på kortet går att se innan någon svarar: knappen står på raden, före Godkänn, och säger vilket klipp den gäller.
+  const spelaNamn = (html: string): readonly (string | undefined)[] =>
+    html.split('<li').slice(1).map((rad) => new RegExp(`<button[^>]*aria-label="([^"]*)"[^>]*>${ord.spela}</button>`).exec(rad.split(`>${klippval.godkann}<`)[0]!)?.[1]);
+  for (const tva of [
+    [film('bortvald', 'ny', medFilm()), film('bortvald', 'ny', medFilm('tagning-2'))],
+    [film('forval', 'godkand', medFilm()), film('variant', 'godkand', medFilm()), film('bortvald', 'underkand', medFilm())],
+  ]) {
+    assert.deepEqual(spelaNamn(rutan(tva, underlag)).toSorted(), tva.map(({ rad }) => ord.spelaKlippet(rad!.namn)).toSorted());
+  }
+
+  // Det som är valt spelas inte i Grå studio förrän en godkänd version av dealern har det, och då ska inget säga något annat.
+  const valt = [film('forval', 'godkand', medFilm()), film('variant', 'godkand', medFilm())];
+  const [utanStudio, medStudio] = [rutan(valt, underlag), rutan(valt, underlag, true)];
+  assert.ok(utanStudio.includes(ord.filmenSpelasInte) && !utanStudio.includes(ord.tillGraStudio) && !utanStudio.includes(ord.filmenSpelas));
+  for (const lofte of [klippval.forklaring, klippval.lagen.forval, klippval.lagen.variant]) assert.ok(!utanStudio.includes(lofte) && medStudio.includes(lofte), lofte);
+  assert.ok(medStudio.includes(ord.tillGraStudio) && medStudio.includes(ord.filmenSpelas) && !medStudio.includes(ord.filmenSpelasInte));
 });
 
 test('ett eget förval utan fil går varken att spela eller justera, för då hade listans rörelse visats', () => {
@@ -170,7 +255,7 @@ test('kortet stannar på dealerns väg när allt där är bortvalt, och utan egn
 test('varje knapp står på exakt en plats, och bara ett nytt klipp fyller Godkänn', () => {
   const sorter = [
     klipp('forval'), klipp('bortvald'), inlagt('forval'), inlagt('forval', { fil: null }), inlagt('bortvald'), nytt(), film('forval', 'godkand'), film('bortvald', 'ny'),
-    film('bortvald', 'underkand'),
+    film('bortvald', 'underkand'), film('forval', 'godkand', medFilm()), film('bortvald', 'ny', medFilm()), film('bortvald', 'underkand', medFilm(null)),
   ];
   const sedda = new Set<Knapp>();
   for (const a of sorter) {
@@ -187,5 +272,5 @@ test('varje knapp står på exakt en plats, och bara ett nytt klipp fyller Godk�
     }
   }
   // Andra vägar kräver en ruta med flera och har sitt eget prov ovan.
-  assert.deepEqual([...sedda].sort(), ['godkann', 'justera', 'spela', 'tagningen', 'underkann', 'underkann-igen', 'valen']);
+  assert.deepEqual([...sedda].sort(), ['godkann', 'gor-om', 'gor-om-godkant', 'justera', 'om-filen', 'spela', 'spela-film', 'tagningen', 'underkann', 'underkann-igen', 'valen']);
 });

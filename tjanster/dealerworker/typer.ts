@@ -1,6 +1,6 @@
 // Typerna som dealerworkerns filer delar. En jobbkod skrivs mot Jobbkod och når bara det som står där.
 import type { Databaspool, Lagringskod, Tx } from '@scout/grund-databas';
-import type { PrivatLager, PubliktLager } from '@scout/grund-filer';
+import type { Fil, PrivatLager, PubliktLager } from '@scout/grund-filer';
 import { FELKODER, type Felkod, type Framsteg, type Hamtat, type Jobblage, type Jobbtyp } from '@scout/grund-jobb/typer';
 
 // Jobbkoden ------------------------------------------------------------------------------------------------------
@@ -35,10 +35,22 @@ export type Raderingslager = Jobblager & Pick<PrivatLager, 'taBort'> & {
   adressenNekar(sokvag: string, avbryt?: AbortSignal): Promise<boolean>;
 };
 
-/** Den publika delen av Raderingslager, som programmet öppnar en gång. */
-export type Offentligt = Pick<Raderingslager, 'publikt' | 'adressenNekar'>;
+/**
+ * Fillagret för jobbet kapa-tagning, och inget annat jobb: spelarens film och kortspår ska ligga publikt. Filens rad och klippets ska
+ * vara sparade innan filen sparas. En publik fil bär inte personens märke, så raderingen av personen hittar den bara genom klippet.
+ */
+export type Klipplager = Jobblager & Pick<Raderingslager, 'adressenNekar'> & {
+  /** Nekar varje annat slag än filmklipp, en privat fil och en fil med person. Skriver aldrig över. */
+  sparaFilmklipp(fil: Fil, innehall: Uint8Array, avbryt?: AbortSignal): Promise<void>;
+};
 
-/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. Undantagen är radera-person, baka-rorelser som sparar rörelserna medan det går, och filernas rader i las-tagning, kopa-vyer och kopa-yta, se LAS-MIG.md. */
+/** Allt som ett försök kan ge. Vad just det här jobbet får avgör bind i forsok.ts. */
+export type Allalager = Raderingslager & Klipplager;
+
+/** Det publika lagret, som programmet öppnar en gång. */
+export type Offentligt = Pick<Raderingslager, 'adressenNekar'> & { readonly publikt: Pick<PubliktLager, 'taBort' | 'spara'> };
+
+/** Gör jobbet i mappen. Rader i databasen skrivs bara i las och spara, aldrig genom db. Undantagen är radera-person, baka-rorelser som sparar rörelserna medan det går, kapa-tagning som sparar ett klipp i taget före dess filer, och filernas rader i las-tagning, kopa-vyer och kopa-yta, se LAS-MIG.md. */
 export type Jobbkod<Lager extends Jobblager = Jobblager> = (val: {
   readonly hamtat: Hamtat;
   readonly db: Databaspool;
@@ -50,8 +62,10 @@ export type Jobbkod<Lager extends Jobblager = Jobblager> = (val: {
   framsteg(nytt: Framsteg): void;
 }) => Promise<Resultat>;
 
-/** Bara typer som har en kod här hämtas ur kön. En kod som vill ha taBort går bara in under radera-person. */
-export type Jobbkoder = Readonly<Partial<Record<Exclude<Jobbtyp, 'radera-person'>, Jobbkod> & Record<'radera-person', Jobbkod<Raderingslager>>>>;
+/** Bara typer som har en kod här hämtas ur kön. En kod som vill ha taBort går bara in under radera-person, och en som vill ha sparaFilmklipp bara under kapa-tagning. */
+export type Jobbkoder = Readonly<Partial<
+  Record<Exclude<Jobbtyp, 'radera-person' | 'kapa-tagning'>, Jobbkod> & Record<'radera-person', Jobbkod<Raderingslager>> & Record<'kapa-tagning', Jobbkod<Klipplager>>
+>>;
 
 /** Så säger en jobbkod att försöket inte går vidare. Felet bär bara koden, aldrig en text. Utan omtag är jobbet slut. */
 export class Jobbstopp extends Error {
