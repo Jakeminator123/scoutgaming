@@ -1,0 +1,208 @@
+// Speglingen av byggkedjan ur games: att ingen har ändrat en speglad fil för hand, och att kommandot nekar det som inte går ihop.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { KVITTO } from '../kvitto.ts';
+import { DELAR, INTAG, type Intag, type Kallfil, type Regel } from '../regler.ts';
+import { rensa, texterna } from '../rensa.ts';
+import { avtryck, Kallfel, KVITTOFIL, taIn } from '../ta-in.ts';
+
+// Körs proven från en Git-hook pekar GIT_DIR på det riktiga repot.
+for (const namn of Object.keys(process.env)) if (namn.startsWith('GIT_')) delete process.env[namn];
+
+const PYTHON = join(import.meta.dirname, '..');
+const las = (fil: string): string => readFileSync(join(PYTHON, fil), 'utf8');
+const pythonfiler = (mapp: string): string[] =>
+  readdirSync(join(PYTHON, mapp), { recursive: true, encoding: 'utf8' }).map((fil) => `${mapp}/${fil.replaceAll('\\', '/')}`).filter((fil) => !fil.includes('__pycache__') && /\.[^/]+$/.test(fil));
+
+test('varje speglad fil är som ta-in.ts skrev den, och inget annat ligger i mapparna', () => {
+  assert.match(KVITTO.fran, /^[\da-f]{40}$/);
+  assert.deepEqual([...pythonfiler('bygge'), ...pythonfiler('prov/bygge')].sort(), Object.keys(KVITTO.filer).sort());
+  assert.deepEqual(INTAG.filer.map(({ till }) => till), Object.keys(KVITTO.filer));
+  for (const { till, ur, gor } of INTAG.filer) {
+    const rad = KVITTO.filer[till]!;
+    assert.equal(rad.ur, ur);
+    assert.match(rad.fore, /^[\da-f]{64}$/);
+    assert.equal(avtryck(las(till)), rad.efter, `${till} är ändrad för hand. Ändra i games, eller skriv en regel i regler.ts.`);
+    assert.ok(las(till).replaceAll('\r\n', '\n').startsWith(`# ${gor}\n# Speglad ur games (${ur}) av ta-in.ts.`), till);
+  }
+  // Spegelns riggfiler är inte egna kopior: de läser innehall/rigg, och filerna finns där.
+  const riggen = join(import.meta.dirname, '../../../../innehall/rigg');
+  for (const { till } of INTAG.filer) {
+    assert.ok(!/gemensamt\/|motor\//.test(rensa(las(till))), `${till} namnger en mapp i games`);
+    for (const text of texterna(las(till))) for (const [, fil = ''] of text.matchAll(/innehall\/rigg\/([\w.]*)/g)) if (fil.endsWith('.json')) assert.ok(existsSync(join(riggen, fil)), fil);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Kommandot mot ett litet påhittat games
+
+const COMMIT = 'a'.repeat(40);
+const LISTA = '# påhittade namn\n\\bprov\\s*personsson\\b\nåkerö\n';
+const KALLA = {
+  'motor/a.py': '"""Vad filen gör."""\nimport json\nimport b  # syskonet\n\n\ndef f():\n    """Bara text."""\n\n\nSVAR = {"b.py": b.TAL, "x": json.dumps(1)}  # Prov Personsson\n',
+  'motor/b.py': 'TAL = 1\n',
+  'motor/c.py': 'TAL = 2\n',
+};
+const fil = (namn: string): Kallfil => ({ ur: `motor/${namn}.py`, till: `bygge/${namn}.py`, gor: `Filen ${namn}.` });
+const INTAGET: Intag = { filer: [fil('a'), fil('b')], regler: [], moduler: ['json'] };
+const regel = (sok: RegExp, mot: string, mer: Partial<Regel> = {}): Regel => ({ namn: 'provregeln', fil: 'bygge/a.py', traffar: 1, sok, mot, ...mer });
+
+function ordna(t: TestContext, kalla: Record<string, string> = {}): { games: string; mal: string } {
+  const rot = mkdtempSync(join(tmpdir(), 'scout-ta-in-'));
+  t.after(() => rmSync(rot, { recursive: true, force: true, maxRetries: 5 }));
+  for (const [namn, text] of Object.entries({ ...KALLA, ...kalla })) {
+    mkdirSync(dirname(join(rot, 'games', namn)), { recursive: true });
+    writeFileSync(join(rot, 'games', namn), text);
+  }
+  mkdirSync(join(rot, 'mal'));
+  return { games: join(rot, 'games'), mal: join(rot, 'mal') };
+}
+const nekas = (gor: () => unknown, vad: RegExp): void => {
+  assert.throws(gor, (fel: unknown) => fel instanceof Kallfel && vad.test(fel.message) && !/personsson|åkerö/i.test(fel.message), String(vad));
+};
+
+test('kommandot skriver filerna utan kommentarer, och säger sedan att inget skiljer', (t) => {
+  const { games, mal } = ordna(t);
+  const visat = taIn(games, COMMIT, { mal, intag: INTAGET });
+  assert.ok(visat.skiljer && visat.rader.includes('bygge/a.py är ny.'));
+  assert.deepEqual(readdirSync(mal), []);
+
+  assert.equal(taIn(games, COMMIT, { mal, intag: INTAGET, skriv: true, namnlista: LISTA }).skiljer, false);
+  assert.equal(readFileSync(join(mal, 'bygge/a.py'), 'utf8'), [
+    '# Filen a.', '# Speglad ur games (motor/a.py) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.', '',
+    'import json', 'import b', '', '', 'def f():', '    pass', '', '', 'SVAR = {"b.py": b.TAL, "x": json.dumps(1)}', '',
+  ].join('\n'));
+  assert.deepEqual(taIn(games, COMMIT, { mal, intag: INTAGET }), { rader: ['Inget skiljer.'], skiljer: false });
+
+  // En ändring för hand, en ändring i games och en annan commit syns var för sig.
+  writeFileSync(join(mal, 'bygge/b.py'), readFileSync(join(mal, 'bygge/b.py'), 'utf8').replace('TAL = 1', 'TAL = 3'));
+  assert.ok(taIn(games, COMMIT, { mal, intag: INTAGET }).rader.includes('bygge/b.py: 1 rader är nya och 1 är borta.'));
+  assert.ok(taIn(games, 'b'.repeat(40), { mal, intag: INTAGET }).rader.some((rad) => rad.startsWith('Kvittot säger aaaa')));
+  // En del till är bara en rad till i listan.
+  const merDel = taIn(games, COMMIT, { mal, intag: { ...INTAGET, filer: [...INTAGET.filer, fil('c')] }, skriv: true, namnlista: LISTA });
+  assert.ok(merDel.rader.includes('bygge/c.py är ny.') && readFileSync(join(mal, KVITTOFIL), 'utf8').includes("'bygge/c.py'"));
+  assert.ok(taIn(games, COMMIT, { mal, intag: INTAGET }).rader.includes('bygge/c.py speglas inte längre. Ta bort filen.'));
+});
+
+test('det som inte går ihop nekas, och då skrivs inget alls', (t) => {
+  const fall: [vad: RegExp, kalla: Record<string, string>, intag?: Partial<Intag>][] = [
+    [/träffa 1 gånger i bygge\/a\.py men träffar 0/, {}, { regler: [regel(/finns inte/g, '')] }],
+    [/träffa 1 gånger i bygge\/a\.py men träffar 2/, {}, { regler: [regel(/import/g, 'import')] }],
+    [/gäller bygge\/c\.py, som inte speglas/, {}, { regler: [regel(/TAL/g, 'TAL', { fil: 'bygge/c.py' })] }],
+    [/lämnade en kommentar/, {}, { regler: [regel(/^import b$/gm, 'import b  # ny')] }],
+    [/motor\/d\.py saknas/, {}, { filer: [...INTAGET.filer, fil('d')] }],
+    // Ett syskon som inte står i listan, på varje sätt det kan läsas, och en modul som når nätet.
+    [/läser c, som inte står/, { 'motor/b.py': 'import c\n' }],
+    [/läser c, som inte står/, { 'motor/b.py': 'def f():\n    from c import TAL\n' }],
+    [/namnger c\.py/, { 'motor/b.py': 'STIG = "c.py"\n' }],
+    [/läser socket/, { 'motor/b.py': 'import json, socket\n' }],
+    [/läser urllib\.request/, { 'motor/b.py': 'import urllib.request as u\n' }],
+    [/import som inte går att läsa/, { 'motor/b.py': 'import json; import socket\n' }],
+    [/namn som räknas fram/, { 'motor/b.py': 'import json\njson.m = __import__("so" + "cket")\n' }],
+    [/Rad 2: texten slutar aldrig/, { 'motor/b.py': 'TAL = 1\nB = "öppen\n' }],
+    // Namnen: i en fil, i en variabel med understreck, utan prickar och i filens eget namn. Listans ord visas aldrig.
+    [/Namnlistan träffar bygge\/b\.py rad 4/, { 'motor/b.py': 'NAMN = "Prov Personsson"\n' }],
+    [/Namnlistan träffar bygge\/b\.py rad 5/, { 'motor/b.py': 'TAL = 1\nprov_personsson = 2\n' }],
+    [/Namnlistan träffar bygge\/b\.py rad 4/, { 'motor/b.py': 'akero = 2\n' }],
+    [/Namnlistan träffar namnet på fil 3/, { 'motor/akero.py': 'TAL = 1\n' }, { filer: [...INTAGET.filer, fil('akero')] }],
+  ];
+  for (const [vad, kalla, intag] of fall) {
+    const { games, mal } = ordna(t, kalla);
+    nekas(() => taIn(games, COMMIT, { mal, intag: { ...INTAGET, ...intag }, skriv: true, namnlista: LISTA }), vad);
+    assert.deepEqual(readdirSync(mal), [], String(vad));
+  }
+});
+
+test('utan en namnlista som går att använda, eller utan hela commiten, skrivs inget', (t) => {
+  const { games, mal } = ordna(t);
+  for (const [namnlista, vad] of [[undefined, /Ange --namnlista/], ['', /tom/], ['# bara en kommentar\n', /tom/], ['prov personsson(\n', /Rad 1/], ['x*\n', /Rad 1/]] as const) {
+    nekas(() => taIn(games, COMMIT, { mal, intag: INTAGET, skriv: true, namnlista }), vad);
+  }
+  for (const fran of ['', 'main', 'a'.repeat(7), 'A'.repeat(40), 'a'.repeat(41)]) nekas(() => taIn(games, fran, { mal, intag: INTAGET }), /hela avtrycket/);
+  // En trasig git-kopia duger inte: då går commiten inte att pröva.
+  mkdirSync(join(games, '.git'));
+  nekas(() => taIn(games, COMMIT, { mal, intag: INTAGET }), /Git svarar inte|en annan commit/);
+  assert.deepEqual(readdirSync(mal), []);
+});
+
+test('en git-kopia läses bara när den står på den sagda commiten och saknar egna ändringar', (t) => {
+  const { games, mal } = ordna(t, { 'tester/prov.py': 'TAL = 1\n' });
+  const git = (...argument: string[]): string => {
+    const svar = spawnSync('git', ['-c', 'user.name=prov', '-c', 'user.email=prov@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...argument], { cwd: games, encoding: 'utf8', windowsHide: true });
+    assert.equal(svar.status, 0, `git ${argument.join(' ')}: ${svar.stderr}`);
+    return svar.stdout.trim();
+  };
+  const committa = (): string => {
+    git('add', '-A');
+    git('commit', '--quiet', '-m', 'prov');
+    return git('rev-parse', 'HEAD');
+  };
+  const skriv = (fran: string): unknown => taIn(games, fran, { mal, intag: INTAGET, skriv: true, namnlista: LISTA });
+  git('init', '--quiet');
+  const taggen = committa();
+
+  nekas(() => skriv(COMMIT), /en annan commit/);
+  // Ändrad, ny och borttagen, i båda mapparna som läses.
+  for (const [namn, text] of [['motor/a.py', `${KALLA['motor/a.py']}MER = 1\n`], ['motor/ny.py', 'TAL = 1\n'], ['tester/prov.py', 'TAL = 2\n'], ['motor/c.py', null]] as const) {
+    if (text === null) rmSync(join(games, namn));
+    else writeFileSync(join(games, namn), text);
+    nekas(() => skriv(taggen), /egna ändringar/);
+    git('add', '-A');
+    git('reset', '--quiet', '--hard');
+  }
+  assert.deepEqual(readdirSync(mal), []);
+
+  // Rätt commit och en ren kopia går igenom. En fil utanför de två mapparna spelar ingen roll.
+  writeFileSync(join(games, 'anteckning.txt'), 'x\n');
+  skriv(taggen);
+  assert.ok(readFileSync(join(mal, KVITTOFIL), 'utf8').includes(`fran: '${taggen}'`));
+  // Går kopian vidare duger den gamla commiten inte längre.
+  const nasta = committa();
+  nekas(() => skriv(taggen), /en annan commit/);
+  assert.equal(taIn(games, nasta, { mal, intag: INTAGET }).skiljer, true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rensningen
+
+test('bara kommentarer och fria texter försvinner', () => {
+  const fall: [fore: string, efter: string][] = [
+    ['x = 1  # ett\n# två\ny = 2\n', 'x = 1\ny = 2\n'],
+    ['x = "# inte en kommentar"  # men det här\n', 'x = "# inte en kommentar"\n'],
+    ["x = '''a # b\n# c'''\n", "x = '''a # b\n# c'''\n"],
+    ['x = r"\\"  # slut"\n', 'x = r"\\"  # slut"\n'],
+    ['x = "a\\"b"  # c\n', 'x = "a\\"b"\n'],
+    // Samma citattecken inne i en f-text, {{ och en form efter kolon.
+    ['x = f"{a["b"]:#x} {{#}} {c!r:>{d}}"  # e\n', 'x = f"{a["b"]:#x} {{#}} {c!r:>{d}}"\n'],
+    ['x = f"{\'#\' + y}"  # e\n', 'x = f"{\'#\' + y}"\n'],
+    ['x = rb"#"  # e\nfor"a"in y: pass\n', 'x = rb"#"\nfor"a"in y: pass\n'],
+    // En fri text mitt i ett block, sist i ett block och ensam i ett block.
+    ['def f():\n    """Text."""\n    return 1\n', 'def f():\n    return 1\n'],
+    ['def f():\n    x = 1\n    """Text."""\n\n\nf()\n', 'def f():\n    x = 1\n\n\nf()\n'],
+    ['class A:\n    """Text."""  # och mer\n\n    # en rad till\n\n\nA()\n', 'class A:\n    pass\n\n\n\nA()\n'],
+    ['def f():\n    """Ensam, sist i filen."""', 'def f():\n    pass\n'],
+    // En text på en egen rad som hör till satsen ovanför eller under står kvar.
+    ['x = (\n    "a"\n    "b"\n)\n', 'x = (\n    "a"\n    "b"\n)\n'],
+    ['x = \\\n"a"\n', 'x = \\\n"a"\n'],
+    ['"a".join(y)\n', '"a".join(y)\n'],
+    ['x = 1\r\n# y\r\nz = 2\r\n', 'x = 1\nz = 2\n'],
+  ];
+  for (const [fore, efter] of fall) {
+    assert.equal(rensa(fore), efter);
+    assert.equal(rensa(efter), efter);
+  }
+  for (const trasig of ['x = "a\n', 'x = """a', 'x = (1\n', 'x = 1)\n', 'x = f"{a"\n', 'x = f"""{a # b\n}"""\n']) assert.throws(() => rensa(trasig), trasig);
+});
+
+test('delarna har varje fil en gång, och alla regler gäller en fil som speglas', () => {
+  const alla = Object.values(DELAR).flat();
+  assert.equal(new Set(alla.map(({ ur }) => ur)).size, alla.length);
+  assert.equal(new Set(alla.map(({ till }) => till)).size, alla.length);
+  for (const { fil: namn } of INTAG.regler) assert.ok(alla.some(({ till }) => till === namn), namn);
+  // Inget i kedjan får läsa en modul som når nätet.
+  for (const modul of ['socket', 'ssl', 'http', 'urllib', 'requests', 'asyncio', 'ftplib', 'smtplib']) assert.ok(!INTAG.moduler.includes(modul), modul);
+});
