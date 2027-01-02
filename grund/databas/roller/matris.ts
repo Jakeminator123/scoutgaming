@@ -497,6 +497,12 @@ export const FUNKTIONER: Funktionsratter = {
   // ==== Etapp 6: klippval (064) ====
 
   'publish.older_versions_in_use': ['studio'],
+
+  // ==== Etapp 6: bibliotekets namn (074) ====
+
+  // Spärrarna på studio.backgrounds räknar om raderingens tvätt med dem, med anroparens rätt. Bara studion ändrar en bakgrund.
+  'studio.person_name_patterns': ['studio'],
+  'studio.library_row_without': ['studio'],
 };
 
 /**

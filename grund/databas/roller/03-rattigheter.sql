@@ -320,6 +320,12 @@ BEGIN
   -- Studion fyller i en licens som saknas. Spärren låter bara ett tomt värde fyllas.
   GRANT UPDATE (licence) ON studio.backgrounds TO studio;
 
+  -- ==== Etapp 6: bibliotekets namn (074) =======================================================================
+
+  -- Spärrarna på bakgrunden kör med anroparens rätt och räknar om raderingens tvätt med de två. Studion är den enda rollen som
+  -- ändrar en bakgrund. Raderingen själv kör med ägarens rätt.
+  GRANT EXECUTE ON FUNCTION studio.person_name_patterns(uuid), studio.library_row_without(jsonb, text[], text) TO studio;
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;

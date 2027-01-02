@@ -123,7 +123,7 @@ Inget nytt beroende. `granser.json`, `package.json` och låsfilen rörs inte: `i
 4. Ändrade filer i `innehall/bord`, där *Prova eget bord* kan skriva samtidigt: `kontroll.ts`, `lagring.ts`, `LAS-MIG.md` och proven. Nya rader läggs sist.
 5. `BORDSPUNKTER` och `provaBordsmatt` finns inte i basen. Måtten på ett eget bords 3D-fil prövas därför först i nästa leverans.
 6. Två som sparar olika rader med samma namn i samma stund får båda in den. Det ger bara två lika namn i listan.
-7. **Öppet, och ska vara löst före skärmen:** en rad som sparades innan personen lades till bär kvar namnet efter en full radering. `studio.erase_person` ska byta namnet och ta bort det ur källan och licensen på rader i `studio.backgrounds` och `studio.table_designs`, och `append_only` och `set_once` ska släppa just det. Det kräver en egen databasfil med ett nummer av ledaren. I dag finns ingen väg att spara en sådan rad.
+7. **Löst med databasfil `074`:** en rad som sparades innan personen lades till bar kvar namnet efter en full radering. `studio.erase_person` byter nu namnet och tar bort det ur källan och licensen på bibliotekets rader i `studio.backgrounds` och `studio.table_designs`, också på bordsraden som Lägg ut räknade fram. Spärrarna `append_only` och `background_licence_is_final` släpper just den ändringen och ingen annan. Kör `074` och rättigheterna i molnets databas efter mergen. Reglerna står i `grund/databas/LAS-MIG.md`, och provet genom dörrarna i `innehall/scener/prov/raderingen-biblioteket.test.ts`.
 
 ## 6. Delar
 

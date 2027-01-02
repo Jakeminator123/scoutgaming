@@ -39,6 +39,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, raderingens utkast | 071 |
 | Etapp 6, scenens senaste sparning | 072 |
 | Etapp 6, biblioteket | 073 |
+| Etapp 6, bibliotekets namn | 074 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -105,6 +106,10 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - En bakgrund som är en bild får sparas utan licens (`073`), men aldrig utan källa. Licensen fylls i en gång och byts eller töms aldrig (`background_licence_is_final`). Allt annat i raden är fast, och bara `studio` har rätten.
 - En scenversion med en bild utan licens nekas (`scene_background_has_licence`), också för en film och en stillbild. En färg och studion behöver ingen.
 - `created_by` på `studio.backgrounds` och `studio.table_designs` (`073`) säger vems raden är. Ifylld är en rad i biblioteket, tom är startinnehållet eller en rad som Lägg ut har räknat fram. Webben får läsa kolumnen, som resten av raden: skicka den aldrig till en webbläsare.
+- **`erase_person` tvättar personens namn ur biblioteket** (`074`). Står personens eller en av dess dealrars hela namn i radens namn blir det `Raderad bakgrund` eller `Raderat bord`. Ur källan och licensen tas bara namnet bort och resten står kvar. Blir texten tom blir den `Raderad källa` eller `Raderad licens`. En licens som saknas är fortfarande tom.
+- Tvätten når raderna med `created_by`, och en bordsrad utan `created_by` som är en kopia av ett eget bord: samma namn, form och färger. Den raden räknade Lägg ut fram. Startinnehållet rörs aldrig, och ingen rad tas bort.
+- Spärrarna på `studio.backgrounds` och `studio.table_designs` släpper bara precis den ändringen, och bara medan en person har läget `erasing`: de räknar själva om tvätten med `studio.person_name_patterns` och `studio.library_row_without` och jämför hela raden. Allt annat nekas som förut, med samma namn (`append_only`, `background_licence_is_final`). Därför tvättar `erase_person` biblioteket innan dealrarna byter namn.
+- `studio.person_name_patterns` är den enda platsen där ordgränserna för ett namn står. `erase_person` och spärrarna läser den. `studio` får köra de två funktionerna, eftersom en spärr kör med anroparens rätt och studion fyller i licensen.
 - `publish.older_versions_in_use` säger vilka äldre spelversioner som ett bord eller en oavgjord runda använder. Bara `studio` kör den, och svaret är bara spel och version. Ett stilla bord räknas så länge det står kvar i sin gamla version. Det byter först när ett nytt insatsfönster öppnas.
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.

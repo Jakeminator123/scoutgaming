@@ -62,8 +62,8 @@ export const namnhinder = (personer: readonly Personkort[], namn: string): Saker
 const orden = (text: string): readonly string[] => text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter((ord) => ord !== '');
 
 /**
- * Står hela namnet i texten? Samma ordgränser som person_names i databasfil 071: orden i följd, vad som än skiljer dem åt, och det
- * sista med eller utan genitivens s. Ett namn på ett enda tecken söks inte.
+ * Står hela namnet i texten? Samma ordgränser som studio.person_name_patterns i databasfil 074: orden i följd, vad som än skiljer
+ * dem åt, och det sista med eller utan genitivens s. Ett namn på ett enda tecken söks inte.
  */
 function barNamnet(text: string, namn: string): boolean {
   const [alla, sokta] = [orden(text), orden(namn)];
@@ -75,8 +75,8 @@ function barNamnet(text: string, namn: string): boolean {
 }
 
 /**
- * Nämner någon av texterna en person i listan? För raderna i biblioteket, som är strängare än scenens namn: de ändras aldrig, och
- * raderingen når dem inte. Ett namn bland andra ord hade därför stått kvar när personen är raderad.
+ * Nämner någon av texterna en person i listan? För raderna i biblioteket, som är strängare än scenens namn: ingen i studion kan
+ * ändra dem. Ett namn bland andra ord hade därför stått kvar tills personen raderas, då databasfil 074 tvättar raden.
  */
 export const personhinder = (personer: readonly Personkort[], texter: readonly string[]): SakertFel | null =>
   texter.some((text) => finnsNamnet(personer, text) || personer.some(({ namn }) => namn !== null && barNamnet(text, namn))) ? personensNamn() : null;

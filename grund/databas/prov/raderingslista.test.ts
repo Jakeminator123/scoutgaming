@@ -6,7 +6,7 @@ import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { installera, lasSchemafiler, planera } from '../installera.ts';
 import { versionsnamn } from '../schemafiler.ts';
 import type { Fragare, Rad, Schemafil } from '../typer.ts';
-import { laggIn, scenversion } from './hjalp-film.ts';
+import { kopiera, laggIn, scenversion } from './hjalp-film.ts';
 import { laggInKlippval } from './hjalp-klippval.ts';
 import { A, B, borjaRadera, laggInPersoner, type Person, radera, spelhandelse, taBortFilerna } from './hjalp-person.ts';
 import { type Raderingspost, type Satt, TILL_DEALER, TILL_FIL, TILL_PERSON } from './raderingslista.ts';
@@ -113,13 +113,20 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
   // Två som bytte till grannens dealer före raderingen. Bara namnet är kvar av personen.
   await nyScen(admin, 904, 'Morgonscenen', [B], { dealerId: B.filmdealer, namn: `${A.namn} i morgon` });
   await nyScen(admin, 905, `Sent med ${A.namn}`, [], { dealerId: B.filmdealer });
+  // Bibliotekets rader sparades innan personerna fanns: namnet står i radens namn, källan och licensen, och på ett eget bord.
+  for (const p of [A, B]) {
+    const texter = { label: `Rummet hos ${p.namn}`, source: `Foto: ${p.namn}`, licence: `Ja från ${p.namn}` };
+    await kopiera(admin, 'studio.backgrounds', "r.label = 'Bakgrund 1'", { id: p.id(931), ...texter, created_by: ID.konton.scout });
+    await kopiera(admin, 'studio.table_designs', "r.label = 'Bord 1'", { id: p.id(932), label: `Bordet hos ${p.namn}`, created_by: ID.konton.scout });
+  }
 
   const overallt = [
-    'identity.journal.detail', 'publish.game_addresses.address', 'publish.games.name', 'studio.clip_cards.description',
-    'studio.clip_cards.mood', 'studio.clip_choices.description', 'studio.clip_choices.mood', 'studio.clip_choices.suffix',
+    'identity.journal.detail', 'publish.game_addresses.address', 'publish.games.name', 'studio.backgrounds.label', 'studio.backgrounds.licence',
+    'studio.backgrounds.source', 'studio.clip_cards.description', 'studio.clip_cards.mood', 'studio.clip_choices.description', 'studio.clip_choices.mood', 'studio.clip_choices.suffix',
     'studio.dealers.label', 'studio.film_clips.remarks', 'studio.film_dealer_clips.description', 'studio.film_dealer_clips.mood',
     'studio.film_dealer_clips.suffix', 'studio.motion_schedule_items.description', 'studio.motion_schedule_items.mood', 'studio.motion_schedule_items.suffix',
     'studio.motion_versions.remarks', 'studio.motions.label', 'studio.orders.note', 'studio.persons.label', 'studio.scenes.draft', 'studio.scenes.label',
+    'studio.table_designs.label',
   ];
   assert.deepEqual(await medNamnet(admin, A), overallt, 'Fixturen har namnet i varje fält som människor skriver.');
   assert.deepEqual(await medIdn(admin, A), [A.scen.docka, A.scen.utkast, ...iUtkastet].sort());

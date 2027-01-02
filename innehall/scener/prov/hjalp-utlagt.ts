@@ -19,15 +19,23 @@ export const VALEN: Scenutkast = { dealer: 'docka', bakgrund: 'gron', bord: 'gra
 export const nyDocka = async (pool: Databaspool, nr: number, version: number, bakade?: readonly string[]): Promise<void> =>
   publikDocka(pool, nr, DEALERN, version, { fran: await fixturdocka(pool, 1), ...(bakade && { bakade }) });
 
-/** Standarddealern i version 2 med publika filer, standardlistan med fixturens två rörelser, och en sparad scen. */
-export async function medUtkast(t: TestContext, utkast: Scenutkast = VALEN) {
-  const { pool, webb, studio } = await medScener(t);
+/**
+ * Standarddealern i version 2 med publika filer, standardlistan med fixturens två rörelser, och en sparad scen. Databasen har
+ * fixturen. `pool` ordnar data och `studio` sparar scenen.
+ */
+export async function laggInUtkast(pool: Databaspool, studio: Databaspool, utkast: Scenutkast = VALEN): Promise<void> {
   await laggIn(pool, 'studio.dealers', { id: DEALERN, kind: 'docka', slug: 'standard', label: 'Standarddealern', status: 'ready' });
   await nyDocka(pool, 2000, 2);
   const { id } = await raden(pool, 'studio.motion_schedules', 'version = 1');
   await kopiera(pool, 'studio.motion_schedules', `r.id = '${String(id)}'`, { id: LISTAN });
   await kopiera(pool, 'studio.motion_schedule_items', `r.schedule_id = '${String(id)}'`, { schedule_id: LISTAN });
   await transaktion(studio, (tx) => skapaUtkast(tx, { sceneId: SCEN, namn: 'Provscen', utkast, skapadAv: ID.konton.scout, nu: NU }));
+}
+
+/** Det som laggInUtkast ger, i PGlite. */
+export async function medUtkast(t: TestContext, utkast: Scenutkast = VALEN) {
+  const { pool, webb, studio } = await medScener(t);
+  await laggInUtkast(pool, studio, utkast);
   return { pool, webb, studio };
 }
 
