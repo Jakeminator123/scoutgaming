@@ -375,6 +375,109 @@ test('stannar servern efter kvittensen skickar en annan server, som redan var ig
   assert.deepEqual(andra.glomskor, []);
 });
 
+/** Det Sprites har kvar av spelaren: den senaste bilden från alla servrar, om den inte är så tidig att Sprites tog bort spelaren ur den. */
+function tillbaka(gjord: number, ...servrar: readonly Bildbord[]): boolean {
+  const sist = servrar.flatMap(({ bilder }) => bilder).filter(({ bord }) => bord === A_BORDET).reduce((a, b) => (b.version >= a.version ? b : a));
+  return sist.skickad > gjord + KLOCKTOLERANS_MS && rundor(sist) !== null;
+}
+/** Inget händer vid bordet. Spelaren är i bilden, och ingen server skickar den om och om igen. */
+async function stillaMedSpelaren(gjord: number, ...servrar: readonly Bildbord[]): Promise<void> {
+  assert.ok(tillbaka(gjord, ...servrar), 'spelaren är tillbaka i bilden');
+  const antal = servrar.map(({ bilder }) => bilder.length);
+  await gar(servrar[0]!, 60_000);
+  assert.deepEqual(servrar.map(({ bilder }) => bilder.length), antal, 'sedan är det tyst');
+}
+
+test('svarar Sprites på en för tidig bild först när den nya ska gå, går den nya ändå', async (t) => {
+  let hall: Promise<void> | null = null;
+  const b = await satt(t, { svara: async () => (await hall, klart()) });
+  await b.glom(ETT, 'helt');
+  const gjord = b.glomskor[0]!.vid;
+  await gar(b, KLOCKTOLERANS_MS - 100);
+  const slappt = Promise.withResolvers<void>();
+  hall = slappt.promise;
+  await b.satsa(ETT, 3, 1_000);
+  const fore = b.bilder.length;
+  assert.ok(senast(b)!.skickad <= gjord + KLOCKTOLERANS_MS, 'Sprites tar bort spelaren ur bilden som är på väg');
+  await gar(b, NY_BILD_EFTER_MS - KLOCKTOLERANS_MS + 200);
+  assert.equal(b.bilder.length, fore, 'den nya bilden väntar på svaret');
+  hall = null;
+  slappt.resolve();
+  await varv();
+  assert.equal(b.bilder.length, fore + 1);
+  await stillaMedSpelaren(gjord, b);
+});
+
+test('hänger databasen mitt i en läsning tills den nya bilden ska gå, läses bordet om', async (t) => {
+  let hall: Promise<void> | null = null;
+  const b = await satt(t, {
+    medKo: (ko) => ({
+      ...ko,
+      async nya() {
+        const vanta = hall;
+        hall = null;
+        await vanta;
+        return ko.nya();
+      },
+    }),
+  });
+  await b.glom(ETT, 'helt');
+  const gjord = b.glomskor[0]!.vid;
+  await gar(b, 1_000);
+  const slappt = Promise.withResolvers<void>();
+  hall = slappt.promise;
+  await b.satsa(ETT, 3, 1_000);
+  const fore = b.bilder.length;
+  assert.equal(hall, null, 'bilden har läst bordet och väntar på kön');
+  await gar(b, NY_BILD_EFTER_MS - 900);
+  assert.equal(b.bilder.length, fore);
+  slappt.resolve();
+  await varv(20);
+  await stillaMedSpelaren(gjord, b);
+});
+
+test('hänger den första läsningen efter en omstart tills den nya bilden ska gå, läses bordet om', async (t) => {
+  const forra = await satt(t);
+  await forra.glom(ETT, 'helt');
+  const gjord = forra.glomskor[0]!.vid;
+  await forra.tjanst.stang();
+  await gar(forra, 500);
+  // Dealern läses efter bordet. Innan den första bilden har gått vet servern inte vilka som sitter där.
+  const slappt = Promise.withResolvers<void>();
+  const b = await bildbord(t, { bredvid: forra, lasVersionensDealer: async () => (await slappt.promise, DEALERN) });
+  await gar(b, NY_BILD_EFTER_MS + 100);
+  assert.deepEqual(b.bilder, []);
+  slappt.resolve();
+  await varv(20);
+  await stillaMedSpelaren(gjord, b);
+});
+
+test('två servrar mot samma bord: den sista bilden har spelaren, också när den andra servern får sena svar', async (t) => {
+  const svaren: (() => void)[] = [];
+  let hall = false;
+  const andra = await satt(t, { svara: () => (hall ? new Promise((klar) => svaren.push(() => klar(klart()))) : klart()) });
+  const ena = await bildbord(t, { bredvid: andra });
+  // Den andra serverns nästa varv kommer 1,7 sekunder efter glömskan, och då beställer den sin egen nya bild.
+  await gar(ena, SANDARTIDER.varvMs - 1_700);
+  await ena.glom(ETT, 'helt');
+  const gjord = ena.glomskor[0]!.vid;
+  hall = true;
+  await gar(ena, 1_700);
+  await andra.satsa(ETT, 3, 1_000);
+  assert.equal(svaren.length, 1, 'en bild är på väg, och nästa väntar');
+  await gar(ena, 2_900);
+  assert.ok(tillbaka(gjord, ena), 'den första serverns nya bild har gått');
+  svaren[0]!();
+  await varv();
+  assert.ok(!tillbaka(gjord, ena, andra), 'den andra serverns bild är senare men läst för tidigt');
+  await gar(ena, 2_000);
+  assert.equal(svaren.length, 2, 'dess nya bild väntar på svaret');
+  hall = false;
+  svaren[1]!();
+  await varv();
+  await stillaMedSpelaren(gjord, ena, andra);
+});
+
 test('en glömska som en annan server har skrivit börjar om historiken också här, utan att något händer vid bordet', async (t) => {
   const b = await satt(t);
   const gammal = await spelaHand(b);

@@ -29,6 +29,8 @@ type Lage = {
   vantar: { bordet: Bordet; innehall: Innehall; skickad: number } | null;
   /** Det Sprites senast tog emot, utan versionen och tiderna. null: nästa bild skickas vad den än visar. */
   mottaget: string | null;
+  /** Bilden som är på väg, på samma sätt. null efter kasta: svaret på den räknas inte. */
+  paVag: string | null;
   skickar: boolean;
 };
 
@@ -66,10 +68,11 @@ export function skapaSandning({ sprites, klocka, vidUtfall, hamta, anropMs = LAN
       vidUtfall(bordet, { orsak: 'bilden_nekad', falt: faltet(bilden.fel) }, 0);
       return;
     }
+    lage.paVag = avtryck;
     const borjan = performance.now();
     const utfall = await anropa('/bordsbild', JSON.stringify(bilden.varde));
     if (livet.signal.aborted) return;
-    lage.mottaget = utfall.orsak === 'klart' ? avtryck : null;
+    lage.mottaget = utfall.orsak === 'klart' ? lage.paVag : null;
     if (utfall.orsak === 'gammal_version') lage.version += HOPP_MS * 2 ** Math.min(lage.hopp++, FLEST_DUBBLINGAR);
     else lage.hopp = 0;
     vidUtfall(bordet, utfall, performance.now() - borjan);
@@ -83,7 +86,7 @@ export function skapaSandning({ sprites, klocka, vidUtfall, hamta, anropMs = LAN
     skicka(bordet: Bordet, innehall: Innehall, skickad: number): void {
       if (livet.signal.aborted) return;
       const nyckel = `${bordet.bolag}:${bordet.bord}`;
-      const lage: Lage = borden.get(nyckel) ?? { version: 0, hopp: 0, vantar: null, mottaget: null, skickar: false };
+      const lage: Lage = borden.get(nyckel) ?? { version: 0, hopp: 0, vantar: null, mottaget: null, paVag: null, skickar: false };
       borden.set(nyckel, lage);
       lage.vantar = { bordet, innehall, skickad };
       if (lage.skickar) return;
@@ -91,9 +94,9 @@ export function skapaSandning({ sprites, klocka, vidUtfall, hamta, anropMs = LAN
       pagar.add(arbete);
     },
 
-    /** Bilden som väntar skickas inte, och nästa skickas vad den än visar. */
+    /** Bilden som väntar skickas inte, och nästa skickas vad den än visar, också när en bild är på väg och får sitt svar efteråt. */
     kasta(bord: string): void {
-      for (const [nyckel, lage] of borden) if (nyckel.endsWith(`:${bord}`)) Object.assign(lage, { vantar: null, mottaget: null });
+      for (const [nyckel, lage] of borden) if (nyckel.endsWith(`:${bord}`)) Object.assign(lage, { vantar: null, mottaget: null, paVag: null });
     },
 
     /** Bryter det som är på väg. Det som väntar skickas aldrig. */

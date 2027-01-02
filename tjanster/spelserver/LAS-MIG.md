@@ -223,6 +223,8 @@ Tabellen är `play.forget_requests` (`076`), och dess SQL står i [grund/spelbor
 
 **Bilden läser kön sist,** efter bordet. Står där något nytt läses bordet om, för annars kunde en hand från före glömskan räknas in efter den. Går kön inte att läsa skickas ingen bild.
 
+**Den nya bilden går alltid,** också när den visar samma sak som den förra. Pågår en läsning när den ska gå läses bordet om, för den läsningen kan vara från de första 2 sekunderna. Är en bild på väg räknas inte svaret på den. Varje server beställer den en gång per glömska. Faller anropet görs inget nytt försök, och spelaren är då borta ur bilden hos Sprites tills något ändras vid bordet.
+
 ## Stängningskoderna
 
 | Kod | Skäl | När |

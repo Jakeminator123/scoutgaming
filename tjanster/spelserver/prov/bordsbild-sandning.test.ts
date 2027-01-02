@@ -86,6 +86,21 @@ test('skickad är tiden då bordet lästes, också för en bild som har väntat 
   assert.equal(r.bilder.length, 2);
 });
 
+test('ett svar på en bild från före kasta räknas inte: nästa skickas fast den visar samma sak, och bara en gång', async (t) => {
+  const svaren: (() => void)[] = [];
+  const r = rigg(t, () => new Promise((klar) => svaren.push(() => klar(klart()))));
+  r.skicka(innehall());
+  r.sandning.kasta(BORDET.bord);
+  r.skicka(innehall());
+  for (const antal of [2, 2]) {
+    svaren.shift()!();
+    await varv();
+    r.skicka(innehall());
+    await varv();
+    assert.equal(r.bilder.length, antal);
+  }
+});
+
 test('en bild i taget per bord: den nyaste väntar, och bilderna däremellan skickas aldrig', async (t) => {
   const svaren: (() => void)[] = [];
   const r = rigg(t, () => new Promise((klar) => svaren.push(() => klar(klart()))));

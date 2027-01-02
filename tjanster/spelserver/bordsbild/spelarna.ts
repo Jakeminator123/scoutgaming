@@ -120,8 +120,9 @@ export function skapaSpelarna(hemlighet: string, flest = FLEST_SPELARE) {
       sittningar.clear();
       revision += 1;
     },
-    /** Ökar för varje glömska. Det som lästes före en ökning kan vara äldre än glömskan, och räknas aldrig. */
+    /** Ökar för varje glömska, och när dess nya bild ska gå. Det som lästes före en ökning kan vara för gammalt, och räknas aldrig. */
     revision: (): number => revision,
+    hojRevisionen: (): void => void (revision += 1),
     /** Borden där spelaren sitter hos dem som glömskan gäller. */
     bordenFor: (glomska: Glomska): string[] =>
       [...vidBorden].filter(([, spelare]) => [...spelare.values()].some(galler(glomska))).map(([bord]) => bord),

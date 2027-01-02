@@ -174,7 +174,8 @@ export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> =
     // Sist, så att varje glömska från före den här bilden är gjord. Går kön inte att läsa skickas ingen bild.
     await synka();
     if (spelarna.revision() !== revision) {
-      // Lägena kan vara äldre än glömskan, och ett gammalt kvitto hade gjort nästa till en ny hand. Bordet läses om.
+      // Lägena kan vara äldre än glömskan, och ett gammalt kvitto hade gjort nästa till en ny hand. Eller så är tiden för gammal, så
+      // att Sprites tar bort spelaren ur bilden. Bordet läses om, en gång per ökning.
       bord.smutsigt = true;
       return true;
     }
@@ -235,6 +236,8 @@ export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> =
     glomd(glomska) {
       const timer = setTimeout(() => {
         nyaBilder.delete(timer);
+        // En läsning som pågår kan ha läst bordet för tidigt, också vid ett bord där ingen bild har gått än. Den görs om.
+        spelarna.hojRevisionen();
         nyBild(glomska);
       }, NY_BILD_EFTER_MS);
       timer.unref();

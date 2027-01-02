@@ -24,7 +24,8 @@ type Glomskerad = Glomska & Readonly<{ skriven: number }>;
 type TagenGlomska = Glomskerad & Readonly<{ forsok: number }>;
 skapaGlomskeko(pool: Databaspool): Readonly<{
   lagg(glomska: Glomska): Promise<Glomskerad>; ta(): Promise<TagenGlomska | null>; klar(tagen: TagenGlomska): Promise<void>;
-  vanta(tagen: TagenGlomska, ms: number): Promise<void>; nya(): Promise<readonly Glomskerad[]>; stada(): Promise<void>;
+  vanta(tagen: TagenGlomska, ms: number): Promise<void>; nya(): Promise<readonly Glomskerad[]>;
+  gjorda(): Promise<readonly Glomskerad[]>; stada(): Promise<void>;
 }>;
 // POST /api/shared-room/<bord>/command
 { op: 'glom', vad: 'dealern' | 'helt' }
@@ -41,6 +42,7 @@ skapaGlomskeko(pool: Databaspool): Readonly<{
 | En klar rad ligger kvar i tio minuter | En annan server ser den då och börjar om sin egen historik |
 | Bilden läser kön sist, och läses om när något nytt stod där | Annars kan en hand från före glömskan räknas in efter den |
 | När Sprites har glömt skickas bordets bild en gång till, 4,5 s senare | Sprites tar bort spelaren ur varje bild som inte är skickad mer än 2 s efter glömskan |
+| Varje server beställer den nya bilden själv, en gång per klar rad som `gjorda()` visar. En bild som läses eller är på väg när den ska gå räknas inte | Beställningen ligger bara i minnet, och Sprites kan ha tagit bort spelaren ur den tidigare bilden |
 | `076` krävs vid starten bara när `SPRITES_ADRESS` är satt | Produktionen startar också innan filen är körd |
 
 ## 4. Proven
