@@ -26,6 +26,7 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `filrutter.ts`, `grind.ts`, `lager.ts`, `app/api/` | Filerna: kontraktet med webbläsaren, grinden för filer med en person, fillagret och rutterna. Se *Ladda upp en fil* |
 | `lagerval.ts` | Läser miljön och väljer fillager: det lokala, molnets eller inget. Ren kod, så att `proxy.ts` och `lager.ts` gör samma val. Se *Lagret* |
 | `klippvalsrutter.ts`, `app/api/klippval/`, `app/api/klipp/` | Klippvalen: kontraktet med webbläsaren, rutten och granskningen av ett filmklipp. Se *Klippvalen* |
+| `bestallningsrutter.ts`, `bestall-klipp.ts`, `app/api/bestallningar/` | Beställ ett klipp från kartan: kontraktet med webbläsaren, det som servern räknar och sparar, och de två rutterna. `bestall-klipp.ts` är bara för servern. Se *Beställ ett klipp* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
 | `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
 | `senaste.ts` | Vilka scener som står under *Senaste arbetet*. Ren kod |
@@ -234,12 +235,12 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 
 ## Steg 3, Rörelser
 
-Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En rörelse går att justera och titta på, och inget av det sparas. Kartan är en dealers: överst väljer man dockan eller en filmdealer, och kortets klipp får *Förval*, *Variant* eller *Välj bort*, se *Klippvalen*. På varje kort, också på ett hål, skriver man hur dealern ska göra. Utan inlagd dealer visas listan som alla delar, utan val och utan fält.
+Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet och klippkortet för rutan man väljer. Det valda klippet går att spela med dockan, för sig eller med klippet före och efter. En rörelse går att justera och titta på, och inget av det sparas. Kartan är en dealers: överst väljer man Scouts docka, en egen docka eller en filmdealer, och kortets klipp får *Förval*, *Variant* eller *Välj bort*, se *Klippvalen*. För en docka går ett klipp att beställa från kortet, se *Beställ ett klipp*. På varje kort, också på ett hål, skriver man hur dealern ska göra. Utan inlagd dealer visas listan som alla delar, utan val och utan fält.
 
 | Fil i `app/(studion)/3-rorelser/` | Innehåll |
 |---|---|
 | `karta.ts` | Reglerna, som ren kod: rutorna, läget, skälet till ett hål, summorna, rutnätet och den läsbara raden |
-| `underlag.ts` | Kartan ur standard-1, dealrarna att välja bland, och en dealers klipp med valen (`lasDealerkarta`). Bara servern, och bara `page.tsx` i steg 3 och 4 läser den |
+| `underlag.ts` | Kartan ur standard-1, dealrarna att välja bland, och en dealers klipp med valen (`lasDealerkarta`). För en egen docka också filen till varje färdig rörelse, och jobbet till den som inte är det. Bara servern, och bara `page.tsx` i steg 3 och 4 läser den |
 | `tangenter.ts` | Vart en piltangent går i rutnätet |
 | `kartan.tsx` | Håller valen (stadium, hand, filter, ruta) och sätter ihop delarna |
 | `rundan.tsx`, `filtren.tsx` | Summan och en knapp per stadium. *Det som krävs* eller *Allt*, nivån, och *Bara det som saknas* |
@@ -252,6 +253,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `hogerruta.tsx` | Klippkortet. Bara ordningen: `namnet`, `halet`, `vagarna`, `klippen`, `direktiv` och `tagningen` har var sin fil |
 | `direktiv.tsx`, `texter/direktiv.ts` | *Direktiv*: fälten på kortet, och fälten på ett klipp som är variant. Det som är skrivet men inte sparat ligger i `delar/klippforsok.ts` |
 | `halets-kort.ts` | Vilket kort ett hål är. Körs på servern av `underlag.ts` |
+| `bestall.tsx`, `bestallning.ts`, `texter/bestall.ts` | Rutan *Beställ ett klipp*, och raden för ett klipp som inte är färdigt. `bestallning.ts` frågar servern och håller nyckeln, utan React. Se *Beställ ett klipp* |
 | `direktivkort.ts` | Vilka kort som får fält i rutan: det som visas, och det som är skrivet på rutans andra kort |
 | `justera.tsx`, `justerlinje.tsx`, `texter/justera.ts` | Läget *Justera*: knappen, valet *Hand* eller *Blick*, handtagen på bilden och raden med det som blev. Tidslinjen och knapparna under den |
 | `justering.ts` | Reglerna för läget, som ren kod: vilka klipp som får det, dragen, *Ångra* och när ett drag stoppas |
@@ -276,7 +278,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Ett låst handtag säger varför,** med en knapp till närmaste tid där det är fritt. Ett klipp under omkring en halv sekund är låst hela vägen, och då säger läget att det är för kort.
 - **Under 768 px** finns bara *Spela*, *Jämför med förut* och *Klar*. Det styrs i klasserna, inte i koden.
 - **Klickprovet av läget läser** `data-justera`, som är lägets slag, och `data-handtag`: `R`, `L` eller `blick`.
-- **En ny knapp i klippkortet** får sin plats i `hogerruta.ts`, med ett prov: högst en är fylld. Har kortet ett nytt klipp är det *Godkänn*, annars *Spela*, och ett hål har ingen förrän *Beställ* finns (6.4-2). Direktivet står sist bredvid, också på ett hål, men inte i *Justera*. Under *Mer* ligger *Justera*, *Tagningen*, *Underkänn* för ett filmklipp som redan är godkänt, och *Andra vägar*. Regeln säger också vilket klipp *Spela* gäller: det nya som har en egen fil, annars kortets första. Har kortet flera klipp står namnet på knappen.
+- **En ny knapp i klippkortet** får sin plats i `hogerruta.ts`, med ett prov: högst en är fylld. Har kortet ett nytt klipp är det *Godkänn*, annars *Spela*. Ett hål har *Beställ* när dealern är en docka, och annars ingen. *Gör klar* finns när ett klipp inte är färdigt för dockan: fylld bara när inget går att spela, och aldrig före *Godkänn*. Direktivet står sist bredvid, också på ett hål, men inte i *Justera*. Under *Mer* ligger *Justera*, *Tagningen*, *Underkänn* för ett filmklipp som redan är godkänt, och *Andra vägar*. Regeln säger också vilket klipp *Spela* gäller: det nya som har en egen fil, annars kortets första. Har kortet flera klipp står namnet på knappen.
 - **Vägarna heter som i steg 4,** med `vagtext`, aldrig som en kod. Dealerns egna vägar står överst, och bara när det finns något att välja. De hon inte har klipp till ligger under *Mer*.
 - **Direktivet hör till kortet, inte till klippet.** Ett hål har inget klipp, så servern ger rutan ett fast kort: första raden som tagningsplanen räknar med, annars listans. Därför står samma text i *Tagningsplanen*. Ankarna kommer alltid från servern.
 - **Det skrivna försvinner aldrig från rutan.** Fyller ett klipp hålet och börjar på ett annat ställe står texten under, som *Skrivet på rutan*. På *Försäkring* och *Marker* säger listan inte var handen börjar, så där finns inget fält, och rutan säger att det inte går än.
@@ -284,6 +286,42 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Hur ofta och det under *Fler val* finns bara på en variant.** Tom text och stämning är kortets. Utan eget värde är *Hur ofta* *Ibland*. Blir varianten förval tas dess egen text, stämning och *Får styras* bort, för annars vinner de osynligt över kortets. Blir den variant igen i samma flik kommer fälten tillbaka.
 - **Stämningarna** är spelets, ur `kontrakt/onskan`, och deras ord står bara i `texter/stamningar.ts`. En sparad stämning som spelet inte har visas som den är.
 - **En ny del i klippkortet** är en egen fil och en rad i `hogerruta.tsx`. Orden står i `texter/kartan.ts`.
+- **En egen docka** väljs överst som de andra. `page.tsx` läser dem för sig med `lasDockor`: `lasKartdealrar` är också steg 4:s, och där går en egen docka inte att välja än. Hon har samma lista som Scouts docka, med sina egna rörelser över. Varje klipp spelas ur filen som är gjord för hennes senaste version, genom `/api/fil/[id]`, och hon står i sin egen vila. Utan docka eller utan färdiga rörelser säger sidan det, med en länk till steg 2. *Justera* finns inte för henne.
+
+## Beställ ett klipp
+
+På ett hål i kartan står *Beställ*, och på ett klipp som inte är färdigt för dockan står *Gör klar*. Båda öppnar samma ruta, `bestall.tsx`, ifylld med dealern, kortet och kortets direktiv. Rutan frågar servern vad som går att göra just nu och visar bara de sätten. De andra står under *Går inte här* med sitt skäl. Ger inget något säger rutan att rörelsen saknas.
+
+| Rutt under `/studio` | Rätt | Gör |
+|---|---|---|
+| `POST /api/bestallningar/plan`, med `Planfraga` | `innehall.skriva` | Svarar med sätten som ger något för kortet hos dealern, och de andra med sitt skäl. Skriver inget |
+| `POST /api/bestallningar`, med `Bestallfraga` | `innehall.skriva` | Beställer klippet med ett av planens sätt. Två tryck med samma `nyckel` ger en beställning och ett jobb |
+
+| Svar | När |
+|---|---|
+| 200 `Plansvar` | Planen. `gors` är sant medan ett annat klipp görs för dockan |
+| 200 `bestalld`, med `nummer` och `jobb.id` | Beställningen finns, och jobbet gör rörelsen färdig. Samma nyckel igen ger samma svar medan jobbet pågår |
+| 200 `klar` | Rörelsen var redan färdig. Inget köades |
+| 409 `pagar_redan`, `avbryts` | Ett annat jobb gör rörelser för dockans version. Inget av beställningen är sparat, så samma ruta går att skicka igen efteråt |
+| 409 `inaktuell` | Det som rutan visade gäller inte längre: en annan version av dockan, en annan källa, eller så har kortet redan en rörelse. Också för en nyckel vars jobb är slut utan att rörelsen blev färdig: en beställning får aldrig ett andra jobb |
+| 409 `annan_bestallning` | Nyckeln hör till en annan beställning, eller ett annat konto |
+| 404 `saknas` | Dealern finns inte, är ingen docka, är tagen ur bruk, kortet finns inte i spelet, eller så ligger rörelsen inte på kortet hos henne. Alltid samma svar |
+| 403 `nekad`, 409 `samtycke_saknas`, `person_raderas` | Dockan visar en person, och grinden är stängd eller personens ja saknas |
+| 503 `lagring` | Filen gick inte att spara |
+| 422 `ogiltigt`, 400 `felformad` | Ett fält har fel form, saknas eller är okänt |
+
+- **Sätten** är `gor-klar` och `rakna-fram`, och kommer ur `vagarna` i [rörelserna](../../innehall/rorelser/LAS-MIG.md). **Ett nytt sätt** är en rad i `Bestallsatt` i `bestallningsrutter.ts`, en i `SATTEN` i `bestall-klipp.ts` och `bestallning.ts`, och ord i `texter/bestall.ts`. Typkontrollen fäller ordet som saknas. Rutan ritar listan som den är.
+- **Servern litar aldrig på skärmens plan.** Den läser kortets läge igen under låsen: personens först, sedan dealerns, som när alla rörelser görs klara i steg 2. Grinden och personens ja prövas där.
+- **En rörelse som räknas fram** sparas i tre steg. Först filens rad, med personens märke, i en egen kort transaktion. Sedan filen i det privata lagret, utanför varje transaktion. Sist beställningen, rörelsen och jobbet tillsammans. Ett avbrott mellan stegen går att köra om med samma nyckel. Blir en annan flik först får den andra `pagar_redan`, och av den finns bara filens rad kvar.
+- **Nyckeln** skapas vid första trycket och ligger i flikens minne tills servern har svarat ja eller nej, också om svaret tappas eller sidan laddas om. Där står bara nyckeln, sättet och id:n. Får en nyckel som fliken mindes svaret `inaktuell` skickas samma tryck en gång till med en ny: beställningen kan ha gått fram och sedan inte gått att göra.
+- **Kortet ska finnas i spelet.** `lasKortlage` prövar det med `tasEmot` i `underlag.ts`, samma regel som valen och direktiven. Ett klipp som är tillbakadraget eller raderat hos dealern räknas inte som kortets rörelse: kortet är då ett hål igen.
+- **Direktivet skickas aldrig av skärmen.** Servern läser det ur kortet och sparar det bara som beställningens notering, högst 500 tecken. Receptet och jobbet bär id:n, tal och koder. Receptet har rörelsens id, så kartan hittar jobbet till ett klipp. Rutan visar det som står på kortet just nu, det som skrivs före det sparade, och det som just skrevs sparas klart innan beställningen skickas. Går texten inte att spara beställs inget.
+- **Ett jobb för hela listan** gör aldrig dealerns egna klipp. Kartan visar det bara vid listans rörelser, och ett eget klipp behåller jobbet från sin senaste beställning.
+- **Ett hål utan rörelse startar aldrig något,** inte heller när rutten anropas direkt. Scouts docka får aldrig nya rörelser: hennes ligger som färdiga filer, och rutan säger det i ord utan att fråga servern.
+- **Köpt film** står i rutan som *Kommer senare*, utan pris och utan knapp. Ingen kod här når en leverantör.
+- **Ett klipp som inte är färdigt** bär `ofardig` i `Klipprad`, med jobbet som gör det. Raden visar förloppet, *Avbryt* och *Försök igen* med `Jobbrad`. Ett eget klipp går då varken att granska eller välja, och `PUT /api/klippval` nekar det för en egen docka. När jobbet är klart står klippet som nytt.
+- **Rutan går med bara tangentbordet.** Den lämnar tillbaka fokus till knappen som öppnade den. Är knappen borta när sidan har lästs om får kortet fokus.
+- **Klickprovet läser** `data-bestall-knapp`, `data-bestall` (rutans läge), `data-skal`, `data-stangd`, `data-ofardig` och `data-gor-klar`.
 
 ## Tagningsplanen
 
@@ -663,7 +701,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 |---|---|
 | 200 `sparat`, `oforandrat` | Raden är som begärt. `oforandrat` skrev inget |
 | 422 `passar_inte`, med `besked` | Klippet passar inte på kortet. `besked` säger varför, se `passar` i [rörelsescheman](../../innehall/rorelsescheman/LAS-MIG.md) |
-| 409 `inaktuell` | Raden har ändrats sedan den visades, eller så är kortets förval ett annat än `visatForval`. Vid `aterstall` räcker det med en av raderna |
+| 409 `inaktuell` | Raden har ändrats sedan den visades, eller så är kortets förval ett annat än `visatForval`. Vid `aterstall` räcker det med en av raderna. Också när en egen dockas egen rörelse ska bli förval eller variant innan den är färdig för henne |
 | 409 `person_raderas`, `raderad` | Dealerns person är på väg bort eller borta |
 | 404 `saknas` | Dealern, klippet eller kortet finns inte, eller klippet är en annan dealers |
 | 422 `ogiltigt`, 400 `felformad` | Ett fält har fel form, saknas eller är okänt. Kroppen är inte ett JSON-objekt |
@@ -677,7 +715,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 - **En text ligger i försöket tills servern har den,** på sitt eget kort. Byter man ruta, dealer eller sida skickas den dit den hör. Försöken går i kö, så ett val väntar på texten före.
 - **Laddas sidan om innan servern har svarat** lägger fliken undan det som är kvar, text och val på kort och varianter, i `sessionStorage`. Nästa sida visar texten direkt och skickar allt igen. Har allt eller en del redan gått fram är det ingen krock.
 - **Krock i en text:** det skrivna ligger kvar och det sparade står bredvid, med *Behåll min text* och *Ta den sparade*. Ett tappat svar prövas en gång till. Sedan säger rutan att det är oklart, med *Spara texten igen*.
-- **Ett klipp utan färdig rörelse** får vara förval eller variant, och raden säger att scenen då inte går att lägga ut förrän klippet är bortvalt.
+- **Ett klipp utan färdig rörelse** får vara förval eller variant, och raden säger att scenen då inte går att lägga ut förrän klippet är bortvalt. Undantaget är en egen dockas egen rörelse som inte är färdig för hennes senaste version, alltså ett klipp som är beställt: den går inte att välja, bara att välja bort. Annars hade ett klipp som görs kunnat låsas i en scen. Scouts docka prövas inte: hon får aldrig en beställd rörelse.
 - **Reglerna står i lagringen,** `sparaKlippval`, `aterstallKlippval` och `sparaDirektiv`. `indata.ts` prövar bara formen, längderna och att stämningen är en av spelets (`kontrakt/onskan`), för den når spelaren.
 - **Ingen rad i journalen:** valen är utkast tills de läggs ut.
 

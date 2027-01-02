@@ -1,5 +1,5 @@
 // Studion i Chrome, genom den startade webben: de fem stegen, personerna och en ny filmdealer på steg 1, valen på dockans klipp i steg 3
-// och 4, utloggningen, och webben när studion saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
+// och 4, ett klipp som beställs från kartan, utloggningen, och webben när studion saknas: node verktyg/prov.ts prov/klick/startat/studion/studion.test.ts
 // Dockan, rörelserna och filmen står i dealern.test.ts, och den grå studion i gra-studion.test.ts. Var ett nytt fall läggs står i
 // prov/klick/LAS-MIG.md. Chefen och bolaget står i start.test.ts och spelaren i spelaren.test.ts, i ../sidan. Varje fil startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
@@ -8,6 +8,7 @@ import { oppnaWebben } from '../../start.ts';
 import { STUDION } from '../../startprogram/matris.ts';
 import { laggInProvklipp } from '../../startprogram/provklipp.ts';
 import { extra, fyllOchSkicka, kaknamn, riktiga, sidrubrik, startaProvet } from '../sidan/allt.ts';
+import { provaBestallPaKartan } from './bestall-pa-kartan.ts';
 import { provaFilmdealern } from './filmdealern.ts';
 import { GRA_STUDION } from '../sidan/gra-studio.ts';
 import { KARTSTEGET } from './kartan.ts';
@@ -200,6 +201,16 @@ test('steg 4: Rundan har samma val som kartan, och ett val där börjar inte om 
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaRundansVal(sida, adress, () => riktiga(fel));
+});
+
+// Efter de två ovan: dockan här får rörelserna ur startinnehållets lista, som det första av dem lägger in.
+test('steg 3: Gör klar från kartan med bara tangentbordet, två Enter ger ett jobb, och ett hål utan väg säger varför', async (t) => {
+  const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+  t.after(stangFonster);
+  await fyllOchSkicka(sida, scout.namn, scout.losenord);
+  await framme(sida, '/logga-in/roll');
+  await provaBestallPaKartan(sida, adress, pool);
+  assert.deepEqual(riktiga(fel), []);
 });
 
 test('utan studions adress säger Utvecklare Kommer och är ingen länk, och /studio ger 404', async () => {

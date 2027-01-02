@@ -134,8 +134,12 @@ export function byggKarta(rader: readonly Kartrad[], { bilderPerSekund, metod }:
 /** Nivån stryker aldrig en ruta. Den gör den till ett hål. */
 export const iUrvalet = (rutor: readonly Ruta[], { bara }: Urval): readonly Ruta[] => (bara === 'allt' ? rutor : rutor.filter(({ kravs }) => kravs));
 
-/** Har ingen tagit ställning till klippet? */
-export const arNytt = ({ rad }: Klipp): boolean => rad?.granskning === 'ny';
+/** Är rörelsen inte färdig för dealerns egen docka? Då går klippet inte att spela. */
+export const arOgjort = ({ rad }: Klipp): boolean => rad?.ofardig !== undefined;
+/** Ett eget klipp som inte är färdigt går varken att granska eller att välja. Listans går att välja som förut. */
+export const arEgetOgjort = (klipp: Klipp): boolean => arOgjort(klipp) && klipp.rad?.listans === null;
+/** Har ingen tagit ställning till klippet? Ett eget som inte är färdigt finns inget att ta ställning till än. */
+export const arNytt = (klipp: Klipp): boolean => klipp.rad?.granskning === 'ny' && !arEgetOgjort(klipp);
 /** Går klippet att spela och justera som det är? Listans klipp spelas ur vägens fil, och ett eget måste ha en egen. */
 export const harFil = ({ rad }: Klipp): boolean => !rad || rad.fil !== null;
 /** Har klippet en rörelse att visa, och är det inte bortvalt? Ett som inte är inlagt är listans, och räknas bara som förval. */

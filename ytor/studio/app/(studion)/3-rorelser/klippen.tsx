@@ -6,10 +6,11 @@ import type { Klipprad } from '../../../klippvalsrutter.ts';
 import { studioadress } from '../../../steg.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import { klippval } from '../../../texter/klippval.ts';
+import { Ogjort } from './bestall.tsx';
 import { KlippetsEfterat, Variantfalten } from './direktiv.tsx';
 import { GranskaKlipp } from './granska-klipp.tsx';
 import type { Knapp, Ordning } from './hogerruta.ts';
-import { harFil, type Klipp, raden, type Ruta, type Vag } from './karta.ts';
+import { arEgetOgjort, arOgjort, harFil, type Klipp, raden, type Ruta, type Vag } from './karta.ts';
 
 /** Nivån för klipp som är undanlagda. */
 const PARKERAD = 4;
@@ -34,15 +35,21 @@ type Val = {
   ordning: Ordning;
   /** Null när ingen dealer är inlagd. Då visas klippen utan något att välja. */
   dealerId: string | null;
+  /** Öppnar rutan Beställ ett klipp för ett klipp som inte är färdigt. Utan den visas bara läget. */
+  onGorKlar?: (rad: Klipprad) => void;
 };
 
 /** Vägens klipp. Hos en dealer står det som gäller i ord, och under det valen eller Godkänn och Underkänn. Då ligger allt i Klippforsoket. */
-export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId }: Val) {
+export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId, onGorKlar }: Val) {
   const klippen = iOrdning(vag.klipp);
   const rader = klippen.flatMap(({ rad }) => rad ?? []);
   const forstaNya = rader.find(({ granskning }) => granskning === 'ny');
   const finns = (knapp: Knapp): boolean => fylld === knapp || bredvid.includes(knapp);
+  const forstaOgjorda = klippen.find(arOgjort);
+  const gorKlar = (rad: Klipprad): (() => void) | null => (finns('gor-klar') && onGorKlar ? () => onGorKlar(rad) : null);
   const knapparna = (rad: Klipprad): ReactNode => {
+    // Ett eget klipp som inte är färdigt finns inget att granska eller välja än.
+    if (rad.ofardig && rad.listans === null) return null;
     if (farValjas(rad)) return finns('valen') ? <Valknapparna rad={rad} /> : null;
     return finns('godkann') ? <GranskaKlipp rad={rad} pa={rader} fylld={fylld === 'godkann' && rad === forstaNya} /> : null;
   };
@@ -59,14 +66,15 @@ export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId }: Va
                   <p className="text-md font-medium">{klipp.rad.namn}</p>
                   <Marken klipp={klipp} />
                 </div>
-                <Klipplaget rad={klipp.rad} />
+                {arEgetOgjort(klipp) ? null : <Klipplaget rad={klipp.rad} />}
                 <p className="text-base text-svag">{ord.sortOchLangd(klipp.metod, klipp.ms)}</p>
               </div>
               <Radtext ruta={ruta} vag={vag} klipp={klipp} />
               <Ofardigt rad={klipp.rad} />
-              {harFil(klipp) || klipp.metod === 'film' || arOfardigt(klipp.rad) ? null : <p className="text-base text-pretty text-svag">{ord.spelasInteHar}</p>}
+              {arOgjort(klipp) ? <Ogjort rad={klipp.rad} fylld={fylld === 'gor-klar' && klipp === forstaOgjorda} onGorKlar={gorKlar(klipp.rad)} /> : null}
+              {harFil(klipp) || klipp.metod === 'film' || arOfardigt(klipp.rad) || arOgjort(klipp) ? null : <p className="text-base text-pretty text-svag">{ord.spelasInteHar}</p>}
               {knapparna(klipp.rad)}
-              {finns('valen') && farValjas(klipp.rad) ? <Variantfalten rad={klipp.rad} /> : null}
+              {finns('valen') && farValjas(klipp.rad) && !arEgetOgjort(klipp) ? <Variantfalten rad={klipp.rad} /> : null}
               <KlippetsEfterat rad={klipp.rad} />
             </Klippraden>
           ) : (

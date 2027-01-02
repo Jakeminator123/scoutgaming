@@ -7,7 +7,7 @@ import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Kartklipp, Klippkort, Klippref, Kortrad, Schemarad, Valrad } from '@scout/innehall-rorelsescheman/format';
 import { forstaVagen, grannarna } from '../grannar.ts';
-import { halskal, type Klipp, laget, type Ruta, STADIER, type Urval } from '../karta.ts';
+import { arEgetOgjort, arNytt, arOgjort, halskal, harFil, type Klipp, laget, type Ruta, STADIER, type Urval } from '../karta.ts';
 import { filnamn, planera } from '../leden.ts';
 import { kartanFor, kartunderlag, somKarta } from '../underlag.ts';
 
@@ -236,6 +236,55 @@ test('ett kort med ankare som listan inte har är låst tills dealern har en rad
   assert.deepEqual(last({ kort: [], val: [sparad(klipp)] }), [undefined]);
   assert.deepEqual(last(undefined, eget(GIVEN)), [undefined]);
   assert.ok(kartanFor(somKarta(DOCKAN, INLAGDA)).rutor.every(({ vagar }) => vagar.every((vag) => !vag.last)));
+});
+
+// En egen docka ----------------------------------------------------------------------------------------------------------------
+
+const EGEN_DOCKA = { id: '00000000-0000-4000-8000-000000000003', namn: 'Provdocka 1', slag: 'docka' } as const;
+const filnyckel = ({ klipp }: Kartklipp): string => `${klipp.id} ${klipp.slag === 'rorelse' ? klipp.version : ''}`;
+const JOBBET = { id: nyttId(), typ: 'baka-rorelser', lage: 'queued', framsteg: null, fel: null, avbryts: false, skapad: '2027-01-02T10:00:00.000Z', slut: null } as const;
+
+test('en egen docka spelar varje klipp ur filen som är gjord för henne, och det som inte är färdigt har ingen fil men sitt jobb', () => {
+  const vilan = INLAGDA[FORSTA_RADERNA.findIndex(({ handling, fran, till }) => handling === 'vila' && fran.namn === 'A1' && till.namn === 'A1')]!;
+  const ofardigt = INLAGDA[FORSTA_RADERNA.indexOf(GIVEN)]!;
+  const [gors, orort] = [eget(GIVEN), eget(GIVEN)];
+  const filer = new Map(INLAGDA.filter((ett) => ett !== ofardigt).map((ett) => [filnyckel(ett), nyttId()]));
+  const telefon = nyttId();
+  const hennes = { filer, jobb: new Map([[gors.klipp.id, JOBBET]]), telefon, harDocka: true };
+  const karta = somKarta(EGEN_DOCKA, [...INLAGDA, gors, orort], undefined, hennes);
+
+  const raden = (ett: Kartklipp) => karta.rader.find(({ klipp }) => klipp.id === ett.klipp.id)!;
+  // Det som är färdigt har sin egen fil, aldrig vägens namn som hos Scouts docka.
+  for (const ett of INLAGDA.filter((den) => den !== ofardigt)) assert.deepEqual([raden(ett).fil, raden(ett).ofardig], [filer.get(filnyckel(ett)), undefined]);
+  assert.deepEqual([raden(ofardigt).fil, raden(ofardigt).ofardig, raden(ofardigt).listans], [null, { jobb: null }, 'forval']);
+  assert.deepEqual([raden(gors).fil, raden(gors).ofardig, raden(gors).listans], [null, { jobb: JOBBET }, null]);
+  assert.deepEqual(raden(orort).ofardig, { jobb: null });
+  assert.deepEqual(karta.egen, { harDocka: true, telefon, vila: filer.get(filnyckel(vilan)), fardiga: filer.size });
+
+  // På kartan: listans klipp går att välja som förut, men det egna går varken att granska eller välja förrän det är färdigt.
+  const { rutor } = kartanFor(karta);
+  const givens = klippen([rutan(rutor, GIVENS_RUTA)]).filter(({ rad }) => rad);
+  assert.deepEqual(givens.map(arOgjort), [true, true, true]);
+  assert.deepEqual(givens.map(arEgetOgjort), [false, true, true]);
+  assert.deepEqual(givens.map(arNytt), [false, false, false]);
+  assert.ok(klippen(rutor).filter(({ rad }) => rad && !rad.ofardig).every(harFil));
+  // Inget annat än det som rutten för ett jobb svarar följer med, och inget av serverns underlag.
+  const { falt } = samla([karta.rader, kartanFor(karta)]);
+  assert.deepEqual(Object.keys(raden(gors).ofardig!.jobb!).toSorted(), ['avbryts', 'fel', 'framsteg', 'id', 'lage', 'skapad', 'slut', 'typ']);
+  assert.deepEqual(['personId', 'skapadAv', 'payload', 'bestallningId', 'recept', 'notering', 'filer', 'telefon', 'egen', 'kallor'].filter((namn) => falt.includes(namn)), []);
+
+  // Scouts docka har aldrig något som inte är färdigt, och ingen egen fil.
+  const scouts = somKarta(DOCKAN, [...INLAGDA, eget(GIVEN)]);
+  assert.deepEqual(['egen' in scouts, scouts.rader.filter(({ ofardig }) => ofardig)], [false, []]);
+});
+
+test('en egen docka utan version, eller utan färdig vila, går inte att spela, och då sägs inget klipp vara ofärdigt i onödan', () => {
+  const utan = somKarta(EGEN_DOCKA, INLAGDA, undefined, { filer: new Map(), jobb: new Map(), telefon: null, harDocka: false });
+  assert.deepEqual(utan.egen, { harDocka: false, telefon: null, vila: null, fardiga: 0 });
+  assert.deepEqual(utan.rader.filter(({ fil, ofardig }) => fil !== null || ofardig), []);
+  // Med en docka men ingen färdig rörelse är varje klipp ofärdigt, och vilan saknas.
+  const ingen = somKarta(EGEN_DOCKA, INLAGDA, undefined, { filer: new Map(), jobb: new Map(), telefon: nyttId(), harDocka: true });
+  assert.deepEqual([ingen.egen!.vila, ingen.egen!.fardiga, ingen.rader.every(({ ofardig }) => ofardig?.jobb === null)], [null, 0, true]);
 });
 
 test('bara page.tsx läser underlaget, och ingen annan fil i studion läser listan eller standard-1', () => {

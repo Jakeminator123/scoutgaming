@@ -4,6 +4,7 @@ import type { Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { Segment, Sektion, Tomt } from '@scout/visning-utseende';
 import { useRef, useState } from 'react';
 import { useOsparat } from '../../../delar/klippval.tsx';
+import type { Kartdocka } from '../../../klippvalsrutter.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import type { Spelunderlag } from './dockscen.ts';
 import { Filtren } from './filtren.tsx';
@@ -23,10 +24,12 @@ type Val = Kartunderlag & {
   spelas: Spelunderlag | null; medSpar: readonly string[];
   /** Dealern vars klipp kartan visar. Null är standardlistan, utan något att välja. */
   dealerId: string | null;
+  /** Dealern som en docka att beställa klipp för. Null för en filmdealer och utan dealer. */
+  docka?: (Kartdocka & { readonly namn: string }) | null;
 };
 
 /** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara valen på ett klipp och det man skriver sparas. */
-export function Kartan({ rutor, utanRuta, skrivna, spelas, medSpar, dealerId }: Val) {
+export function Kartan({ rutor, utanRuta, skrivna, spelas, medSpar, dealerId, docka = null }: Val) {
   const [stadium, setStadium] = useState<Stadium>('giv');
   const [urval, setUrval] = useState<Urval>({ bara: 'kravs', hogstaNiva: null });
   const [baraSaknas, setBaraSaknas] = useState(false);
@@ -103,7 +106,7 @@ export function Kartan({ rutor, utanRuta, skrivna, spelas, medSpar, dealerId }: 
         </div>
         <Hogerruta
           ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} medSpar={medSpar} dealerId={dealerId} skrivna={skrivna}
-          onTillKartan={tillKartan} onRor={() => setRord(valdId)}
+          onTillKartan={tillKartan} onRor={() => setRord(valdId)} docka={docka}
         />
       </div>
       <UtanRuta filmer={utanRuta} />

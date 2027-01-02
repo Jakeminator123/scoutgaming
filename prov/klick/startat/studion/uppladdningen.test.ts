@@ -14,10 +14,11 @@ import process from 'node:process';
 import { after, test } from 'node:test';
 import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
-import { type Databaspool, type Las, skapaPool, transaktion } from '@scout/grund-databas';
+import { type Databaspool, type Las, skapaPool, STUDIOGRANSER, transaktion, type Tx } from '@scout/grund-databas';
 import { begarRadering, filsokvag, registreraFil, type Slag } from '@scout/grund-filer';
 import { koa } from '@scout/grund-jobb';
 import { type App, provaSida, type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
+import { lasDockor } from '@scout/innehall-dockor/lagring';
 import { valbaraFilmer } from '@scout/innehall-filmklipp/foljdval';
 import { sparaSnitt, sparaStillbilder, sparaTagning } from '@scout/innehall-filmklipp/lagring';
 import { ledkanter } from '@scout/innehall-filmklipp/strecken';
@@ -29,6 +30,7 @@ import { provhand, PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
+import { type Bestallstudion, provaBestallarkonton, provaBestallarperson, provaGorKlar, provaRaknaFram } from './bestallningen.ts';
 import { type Dealerstudion, provaDealerkontona, provaDealerlaget, provaDealerraderingen } from './dealrarutterna.ts';
 import { provaDetSomInteGar, provaGorklarsKonton, provaGorklarsPerson, provaGorklarsTryck, type Rorelsestudion } from './gor-klara.ts';
 import { type Granskningen, provaBockarna, provaBockensFiler, provaGranskarna, provaGranskningensGrind } from './granskningen.ts';
@@ -1432,3 +1434,42 @@ test('bara Scouts utvecklare ändrar en dealers läge och raderar den, och ett n
 test('två tryck och två flikar ger en dealer ett läge och en rad i journalen, och spelen som har den är orörda', async () => provaDealerlaget(await biblioteket()));
 test('en dealer i ett spel raderas aldrig, en ledig raderas en gång, och namnet står varken i svaren, loggen eller journalen', async () =>
   provaDealerraderingen(await biblioteket()));
+
+// Beställ ett klipp från kartan -----------------------------------------------------------------------------------
+//
+// Fallen går i vilken ordning som helst efter att listan är inlagd. Räkna fram lägger en giv till plats 4 i listan och spår i
+// lagret, och lämnar dem kvar: inget annat fall får räkna med hur många rörelser listan har, eller med plats 4.
+
+/** Rutterna, och det som de anropar för avbrottet mellan filen och transaktionen. Filerna laddas av det första fallet. */
+async function bestallningen(): Promise<Bestallstudion> {
+  const { POST: PLAN } = await studionsFil<{ POST: Rutt }>('app/api/bestallningar/plan/route.ts');
+  const { POST: BESTALL } = await studionsFil<{ POST: Rutt }>('app/api/bestallningar/route.ts');
+  const { PUT: VALJ } = await studionsFil<{ PUT: Rutt }>('app/api/klippval/route.ts');
+  type Underlag = { pool: Databaspool; lager: unknown };
+  const { forbered, bestallKlipp } = await studionsFil<{
+    forbered(underlag: Underlag, fraga: unknown, nu: Date): Promise<unknown>; bestallKlipp: Bestallstudion['bestall'];
+  }>('bestall-klipp.ts');
+  const { pool } = await studionsFil<{ pool(): Databaspool }>('miljo.ts');
+  const { lagret } = await studionsFil<{
+    lagret(): { privat: { spara(fil: unknown, innehall: Uint8Array): Promise<void>; taBort(fil: unknown): Promise<void> } } | null;
+  }>('lager.ts');
+  type Docka = { id: string; namn: string; version: number | null; telefon: string | null };
+  const { lasDealerkarta } = await studionsFil<{
+    lasDealerkarta(tx: Tx, dealer: { id: string; namn: string; slag: 'docka' }, egen: Docka): ReturnType<Bestallstudion['karta']>;
+  }>('app/(studion)/3-rorelser/underlag.ts');
+  return {
+    ...studion, rutter: { PLAN, BESTALL, VALJ }, bestall: bestallKlipp,
+    karta: (dealerId) => transaktion(pool(), async (tx) => {
+      const docka = (await lasDockor(tx)).find(({ id }) => id === dealerId)!;
+      return lasDealerkarta(tx, { id: dealerId, namn: docka.namn, slag: 'docka' }, docka);
+    }, { lage: 'las', granser: STUDIOGRANSER }),
+    forbered: (fraga, nu) => forbered({ pool: pool(), lager: lagret()!.privat }, fraga, nu),
+    laggUpp: (fil, innehall) => lagret()!.privat.spara(fil, innehall),
+    taBort: (fil) => lagret()!.privat.taBort(fil),
+  };
+}
+
+test('bara Scouts utvecklare planerar och beställer ett klipp, och ett nej säger aldrig vad som finns', async () => provaBestallarkonton(await bestallningen()));
+test('Gör klar: två tryck ger en beställning och ett jobb, samma nyckel med annat innehåll nekas, och ett hål startar aldrig något', async () => provaGorKlar(await bestallningen()));
+test('en beställning för en docka som visar en person kräver grinden och personens ja, och bär personen men aldrig namnet', async () => provaBestallarperson(await bestallningen()));
+test('Räkna fram: ett avbrott går att köra om, två flikar ger ett jobb, och rörelsen går inte att välja förrän den är färdig', async () => provaRaknaFram(await bestallningen()));

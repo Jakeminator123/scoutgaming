@@ -1,13 +1,18 @@
 'use client';
 
-import type { Kortrad } from '@scout/innehall-rorelsescheman/format';
+import type { Klippkort, Kortrad } from '@scout/innehall-rorelsescheman/format';
 import { Knapp, Kort } from '@scout/visning-utseende';
 import { PilNer } from '@scout/visning-utseende/ikoner';
-import { type ReactNode, type Ref, useState } from 'react';
-import { farUnderkannas, farValjas } from '../../../delar/klippforsok.ts';
-import { Klippforsoket } from '../../../delar/klippval.tsx';
+import { useRouter } from 'next/navigation';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { farUnderkannas, farValjas, klippforsokFor, kortnyckeln } from '../../../delar/klippforsok.ts';
+import { Klippforsoket, useKlippforsok } from '../../../delar/klippval.tsx';
+import type { Kartdocka } from '../../../klippvalsrutter.ts';
+import { bestall as bestallord } from '../../../texter/bestall.ts';
 import { direktiv } from '../../../texter/direktiv.ts';
-import { kartan as ord } from '../../../texter/kartan.ts';
+import { kartan as ord, rutnamn } from '../../../texter/kartan.ts';
+import { type Bestallkort, Bestallruta } from './bestall.tsx';
+import { direktivetNu, sparaDirektivet } from './bestallning.ts';
 import { Direktivet } from './direktiv.tsx';
 import { direktivkorten } from './direktivkort.ts';
 import type { Spelunderlag } from './dockscen.ts';
@@ -16,7 +21,7 @@ import { Halet } from './halet.tsx';
 import { hogerruta, type Knapp as Knappnamn, vagenAttVisa } from './hogerruta.ts';
 import { Justera, Justerknapp } from './justera.tsx';
 import { farJusteras } from './justering.ts';
-import { dealernsVagar, halskal, type Ruta, type Urval } from './karta.ts';
+import { dealernsVagar, halskal, kortnyckel, type Ruta, type Urval } from './karta.ts';
 import { Klippen } from './klippen.tsx';
 import { klippfil } from './leden.ts';
 import { Namnet } from './namnet.tsx';
@@ -34,6 +39,8 @@ type Val = {
   skrivna: readonly Kortrad[];
   /** Någon ändrar något i rutan, så kartan får inte dölja den. */
   onRor: () => void;
+  /** Dealern som en docka att beställa klipp för, och namnet som rutan visar. Null för en filmdealer och utan dealer. */
+  docka?: (Kartdocka & { readonly namn: string }) | null;
 };
 
 /**
@@ -55,10 +62,16 @@ export function Hogerruta({ ruta, onTillKartan, ref, ...resten }: Val): ReactNod
   );
 }
 
+const kortlika = (a: Klippkort, b: Klippkort): boolean => kortnyckel(a) === kortnyckel(b);
+
 /** Delarna som regelns knappar står i. Knapparna på ett klipp hör till klippens rader, så de ger en enda del. */
 const DELEN: Partial<Record<Knappnamn, 'klippen' | 'spela'>> = { godkann: 'klippen', underkann: 'klippen', valen: 'klippen', spela: 'spela' };
 
-function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
+function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor, docka = null }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
+  const router = useRouter();
+  const kortet_ = useRef<HTMLDivElement>(null);
+  /** Rutan Beställ ett klipp är öppen för det här kortet. */
+  const [bestaller, setBestaller] = useState<(Bestallkort & { ruta: string }) | null>(null);
   const [val, setVal] = useState<{ ruta: string; vag: string | null; justera?: 'oppen' | 'stangd' }>({ ruta: ruta.id, vag: null });
   // En ny ruta börjar alltid på sin första väg, också när man kommer tillbaka till den.
   if (val.ruta !== ruta.id) setVal({ ruta: ruta.id, vag: null });
@@ -68,7 +81,17 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
   const harSpar = spelas !== null && justeras !== null && medSpar.includes(justeras.fil);
   const korten = direktivkorten({ ruta, vag, skrivna });
   const harDirektiv = dealerId !== null && (korten.kortets !== null || korten.rutans.length > 0);
-  const ordning = hogerruta({ ruta, vag, justerar: val.justera === 'oppen', harSpar, harDirektiv });
+  const kanBestalla = dealerId !== null && docka !== null && korten.kortets !== null;
+  const ordning = hogerruta({ ruta, vag, justerar: val.justera === 'oppen', harSpar, harDirektiv, bestall: kanBestalla });
+  const oppna = (kort: Klippkort): void => setBestaller({ ruta: ruta.id, kort, rutnamn: rutnamn(ruta) });
+  // Rutan lämnar tillbaka fokus till knappen som öppnade den. Efter en beställning läses sidan om, och då kan knappen vara borta:
+  // då får kortet fokus, så att tangentbordet står kvar här.
+  const tillKortet = useRef(false);
+  useEffect(() => {
+    if (!tillKortet.current || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    tillKortet.current = false;
+    kortet_.current?.focus({ preventScroll: true });
+  });
   const tillJustera = (justera: 'oppen' | 'stangd') => () => setVal({ ruta: ruta.id, vag: vag?.id ?? null, justera });
   // Ett läge i stället för resten av kortet, så att bara en scen finns.
   if (ordning.lage === 'justera' && justeras && spelas) {
@@ -93,7 +116,7 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
   const hennes = dealernsVagar(ruta.vagar);
   const bytVag = (id: string): void => setVal({ ruta: ruta.id, vag: id });
   const delar: Readonly<Record<'klippen' | 'spela', ReactNode>> = {
-    klippen: vag && <Klippen key="klippen" ruta={ruta} vag={vag} ordning={ordning} dealerId={dealerId} />,
+    klippen: vag && <Klippen key="klippen" ruta={ruta} vag={vag} ordning={ordning} dealerId={dealerId} {...(kanBestalla && { onGorKlar: (rad) => oppna(rad.kort) })} />,
     // Nyckeln är alltid densamma, så att scenen är kvar när man byter ruta.
     spela: (
       <Spelruta
@@ -115,9 +138,24 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
     ),
   };
   const kortet = (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div ref={kortet_} tabIndex={-1} className="flex min-w-0 flex-col gap-5 rounded-md">
       <Namnet ruta={ruta} vag={vag} />
       {skal ? <Halet skal={skal} kanValjas={inlagda.length > 0} skaGodkannas={inlagda.some((rad) => !farValjas(rad))} kravs={ruta.kravs} /> : null}
+      {fylld === 'bestall' && korten.kortets ? (
+        <Knapp slag="primar" className="self-start" data-bestall-knapp onClick={() => oppna(korten.kortets!.kort)}>{bestallord.knapp}</Knapp>
+      ) : null}
+      {bestaller?.ruta === ruta.id && dealerId !== null && docka !== null ? (
+        <Bestallningen
+          dealerId={dealerId} docka={docka} kort={bestaller.kort} rutnamn={bestaller.rutnamn} skrivna={skrivna}
+          onStang={() => setBestaller(null)}
+          onBestalld={() => {
+            tillKortet.current = true;
+            setBestaller(null);
+            onRor();
+            router.refresh();
+          }}
+        />
+      ) : null}
       {/* Har hon en enda väg finns inget att välja, utom när en av listans andra visas: då går det att komma tillbaka. */}
       {vag && (hennes.length > 1 || !hennes.includes(vag)) ? (
         <Vagarna key={ruta.id} ruta={ruta} vagar={hennes} rubrik={ord.vagar(hennes.length)} rad={ord.vagarRad} vald={vag.id} onByt={bytVag} />
@@ -139,6 +177,24 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
     <Klippforsoket dealerId={dealerId} onRor={ror}>
       {kortet}
     </Klippforsoket>
+  );
+}
+
+/**
+ * Rutan Beställ ett klipp, med det som står på kortet just nu. Det som skrivs i fältet går före det sparade, också innan sidan är
+ * omläst, och sparas klart innan beställningen skickas. Ligger alltid inne i Klippforsoket.
+ */
+function Bestallningen({ dealerId, docka, kort, rutnamn, skrivna, onStang, onBestalld }: Bestallkort & {
+  dealerId: string; docka: NonNullable<Val['docka']>; skrivna: readonly Kortrad[]; onStang: () => void; onBestalld: () => void;
+}) {
+  const { lage: { utkast }, kortetNu } = useKlippforsok();
+  const sparat = skrivna.find((rad) => kortlika(rad.kort, kort)) ?? { kort, beskrivning: null, stamning: null, lugn: false, revision: null };
+  return (
+    <Bestallruta
+      dealerId={dealerId} dealernamn={docka.namn} docka={docka} kort={kort} rutnamn={rutnamn}
+      direktiv={direktivetNu(utkast.get(kortnyckeln(kort))?.text, kortetNu(sparat).beskrivning)}
+      fore={() => sparaDirektivet(klippforsokFor(dealerId), kort)} onStang={onStang} onBestalld={onBestalld}
+    />
   );
 }
 
