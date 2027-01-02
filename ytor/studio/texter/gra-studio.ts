@@ -1,8 +1,15 @@
 // Orden på sidan för steg 4. Stegets namn och ingress står i studio.ts. Raden om det som spelas, och rutornas namn, står i kartan.ts.
+import { BORDSBREDD, type Bordsbrist, type Bordsprov } from '@scout/innehall-bord/kontroll';
+import { MATT } from '@scout/innehall-bord/matt';
+import type { Egenbesked, Egenbrist } from '@scout/innehall-dockor/format';
 import type { Vald } from '../app/(studion)/3-rorelser/grannar.ts';
 import type { Handled, Handrad } from '../app/(studion)/4-gra-studio/handtyper.ts';
+import type { Nej } from '../app/(studion)/4-gra-studio/egen-fil.ts';
+import type { Bordssvar } from '../app/(studion)/4-gra-studio/eget-bord.ts';
+import type { Egetsvar } from '../app/(studion)/4-gra-studio/egen-docka.ts';
 import { type Tryck, vagnamn, type Vagnamn } from '../app/(studion)/4-gra-studio/kortval.ts';
 import { gruppera, type Saknadgrupp } from '../app/(studion)/4-gra-studio/saknas.ts';
+import { dockbesked } from './dockbesked.ts';
 import { kartan, rutnamn } from './kartan.ts';
 
 const uppraknat = (namn: readonly string[]): string => new Intl.ListFormat('sv').format(namn);
@@ -24,6 +31,7 @@ export const graStudio = {
     const slut = kravs.length === 0 ? 'Inget som en runda kräver saknas.' : `En runda kräver något som saknas: ${deForsta(kravs)}.`;
     return `${harDocka ? 'Dockan kommer fram när du spelar en hel hand eller trycker på ett kort under Visa mer.' : DOCKAN_INTE_HAR} ${slut}`;
   },
+  egenFramme: 'Din egen docka står vid bordet.',
   okant: 'Något i länken finns inte. Du ser det vanliga i stället.',
 
   bakgrund: 'Bakgrund',
@@ -64,10 +72,11 @@ export const graStudio = {
   spela: 'Spela en hel hand',
   borjaOm: 'Börja om',
   stoppa: 'Stoppa',
-  // Raden under knappen. De fem första säger varför den är avstängd. Den andra gäller när en filmdealer i listan har klipp.
+  // Raden under knappen. De sex första säger varför den är avstängd. Den andra gäller när en filmdealer i listan har klipp.
   handenFilm: 'Välj Docka för att spela en hand.',
   handenValjFilmdealer: 'Välj en filmdealer för att spela en hand.',
   handenUtanKlipp: 'Dealern har inga klipp än, så det går inte att spela en hand.',
+  handenEgenDocka: 'Din egen docka kan inte dela kort här. Ta bort den, eller välj en annan.',
   handenUtanBord: 'Bordet går inte att visa här än, så det går inte att spela.',
   handenBordetHamtas: 'Det går att spela när bordet syns.',
   handenVald: (namn: string) => `Vald hand: ${namn}.`,
@@ -119,8 +128,6 @@ export const graStudio = {
   spelarListans: 'Förvalet går inte att spela här än. Så länge spelas listans klipp.',
   utfallet: 'Så gick det',
   platsensUtfall: (plats: number, utfall: 'vinst' | 'lika' | 'forlust') => `Plats ${plats}: ${{ vinst: 'vinst', lika: 'lika', forlust: 'förlust' }[utfall]}`,
-  provaDocka: { rubrik: 'Prova en egen docka', rad: 'Här ska du se om en egen docka passar vid bordet.' },
-  kommer: 'Kommer senare i bygget.',
 } as const;
 
 /** Ankarna i ord. Ett nytt ankare som saknas här visas med sitt eget namn. */
@@ -204,3 +211,133 @@ export function ledtext({ handling, satt }: Pick<Handled, 'handling' | 'satt'>, 
   if (satt === 'kast' && !medFilm) return 'Kortet gled själv';
   return LAGGER.includes(handling) ? 'Kortet lades direkt' : 'Utan rörelse';
 }
+
+/** Ordagrant ur planen. */
+const BESKED: Readonly<Record<Egenbesked, string>> = {
+  delar: 'Klar att dela kort',
+  handprofil: 'Handprofil saknas',
+  'ror-sig': 'Kan röra sig, men inte dela kort',
+  star: 'Kan bara stå här',
+  'oppnas-inte': 'Filen går inte att öppna',
+};
+
+/** Vad dockan gör vid bordet. En fil som inte går att öppna har ett skäl i stället. */
+const GOR: Readonly<Record<Exclude<Egenbesked, 'oppnas-inte'>, string>> = {
+  delar: 'Dockan delar handen du har valt.',
+  handprofil: 'Dockan står stilla. Storleken på händerna väljs i steg 2. Innan dess går scenen inte att låsa med den här dockan.',
+  'ror-sig': 'Dockan spelar sina egna rörelser.',
+  star: 'Dockan står stilla.',
+};
+
+const STILL: Readonly<Record<NonNullable<Egetsvar['still']>, string>> = {
+  'passar-inte': 'Dockan står stilla, för rörelserna här passar inte just den. De görs klara i steg 2.',
+  'finns-inte': 'Dockan står stilla, för rörelserna går inte att hämta här. De görs klara i steg 2.',
+};
+
+const STORST = 96;
+
+const SKAL: Readonly<Record<Nej, string>> = {
+  trasig: 'Filen är trasig, för tung eller av fel sort. Spara dockan på nytt som en 3D-fil och välj den igen.',
+  packad: 'Filen är en förminskad kopia. Välj dockans ursprungliga fil.',
+  'annan-adress': 'Filen hämtar delar från en annan adress. Spara allt i en enda fil och välj den igen.',
+  'for-stor': `Filen är större än ${STORST} MB. Gör den mindre och välj den igen.`,
+  'for-lange': 'Det tog för lång tid att läsa filen. Gör den mindre och välj den igen.',
+  'ingen-kontroll': 'Det gick inte att kontrollera filen. Ladda om sidan och välj den igen.',
+  'gar-inte-att-visa': 'Dockan går inte att visa vid bordet. Spara den på nytt och välj den igen.',
+};
+
+const DELAR: Readonly<Record<Egenbrist, string>> = {
+  skelett: 'Dockan saknar ett helt skelett att röra sig med.',
+  overkropp: 'Det saknas leder i höften, ryggen, halsen eller huvudet.',
+  armar: 'Det saknas leder i armarna.',
+  hander: 'Det saknas leder i händerna eller fingrarna.',
+  ben: 'Det saknas leder i benen.',
+  hud: 'Kroppen sitter inte fast i skelettet.',
+  hojd: 'Dockans höjd är inte rimlig.',
+  'ogon-mun': dockbesked['ogon-mun'],
+  handstorlek: 'Händernas storlek känns inte igen.',
+};
+
+const tal = (varde: number, decimaler = 0): string =>
+  new Intl.NumberFormat('sv-SE', { minimumFractionDigits: decimaler, maximumFractionDigits: decimaler }).format(varde);
+
+/** Rutan Prova egen docka, under Dealer. */
+export const egenDocka = {
+  rubrik: 'Egen docka',
+  rad: `Välj en 3D-fil på datorn, högst ${STORST} MB, och se dockan vid bordet.`,
+  stannar: 'Filen stannar på din dator. Den laddas inte upp, och den följer inte med när du sparar.',
+  valj: 'Prova egen docka',
+  vantar: 'Bordet behöver visas innan du kan prova en docka.',
+  laser: 'Läser filen …',
+  avbryt: 'Avbryt',
+  taBort: 'Ta bort',
+  besked: BESKED,
+  gor: GOR,
+  still: STILL,
+  skal: SKAL,
+  saknas: 'Det här saknas eller stämmer inte:',
+  delar: DELAR,
+  // Efter en fil som inte gick att öppna.
+  kvar: 'Den förra dealern står kvar.',
+  vanligKvar: 'Den vanliga dockan gäller som förut.',
+  mer: 'Mer om filen',
+  matten: {
+    storlek: 'Storlek',
+    trianglar: 'Trianglar',
+    hojd: 'Höjd i filen',
+    leder: 'Leder',
+    rorelser: 'Egna rörelser',
+    takt: 'Bilder per sekund',
+  },
+  mb: (byte: number): string => `${tal(byte / 1024 / 1024, 1)} MB`,
+  meter: (hojd: number): string => `${tal(hojd, 2)} m`,
+  antal: (antal: number): string => tal(antal),
+  ingenTakt: 'Mäts medan något rör sig',
+  tung: 'Om dockan är för tung för en telefon visar sig först i steg 2.',
+} as const;
+
+const BORDSBESKED: Readonly<Record<Bordssvar['besked'], string>> = {
+  passar: 'Korten ligger rätt på bordet',
+  'korten-fel': 'Korten hamnar fel på bordet',
+  'oppnas-inte': BESKED['oppnas-inte'],
+};
+
+const meter = (langd: number): string => `${tal(langd, langd < 0.1 ? 3 : 2)} m`;
+const mm = (langd: number): string => `${tal(langd * 1000, langd < 0.01 ? 1 : 0)} mm`;
+
+/** Varför korten hamnar fel, med måttet ur filen och det som det ska vara. */
+export function bordsbristen(brist: Bordsbrist, { bredd, hojd }: Bordsprov): string {
+  const SKA: Readonly<Record<Bordsbrist, string>> = {
+    storlek: `Bordet är ${meter(bredd)} brett i filen. Det ska vara omkring ${tal(BORDSBREDD, 1)} m.`,
+    plats: `Bordet står på fel ställe i filen. Den raka kanten mot dealern ska ligga ${meter(-MATT.filt.bakkant)} bakom filens mittpunkt.`,
+    hojd: `Ytan ligger ${mm(Math.abs(hojd ?? 0))} för ${(hojd ?? 0) < 0 ? 'lågt' : 'högt'} i filen. Den ska ligga på höjden 0.`,
+    'for-litet': 'Bordet når inte ut till alla platser för kort, sko och slask.',
+    ojamnt: 'Ytan är inte plan under kort, sko och slask. Ta bort kort och annat som ligger löst på bordet i filen.',
+  };
+  return SKA[brist];
+}
+
+/** Rutan Prova eget bord, under Bord. */
+export const egetBord = {
+  rubrik: 'Eget bord',
+  rad: `Välj en 3D-fil på datorn, högst ${STORST} MB, och se korten på det bordet.`,
+  stannar: 'Bordet stannar på din dator. Det laddas inte upp, och det följer inte med när du sparar.',
+  valj: 'Prova eget bord',
+  vantar: 'Det vanliga bordet behöver visas innan du kan prova ett eget.',
+  laser: 'Läser bordet …',
+  avbryt: 'Avbryt',
+  taBort: 'Ta bort bordet',
+  besked: BORDSBESKED,
+  skal: {
+    ...SKAL,
+    trasig: 'Filen är trasig, för tung eller av fel sort. Spara bordet på nytt som en 3D-fil och välj den igen.',
+    packad: 'Filen är en förminskad kopia. Välj bordets ursprungliga fil.',
+    'gar-inte-att-visa': 'Bordet går inte att visa här. Spara det på nytt och välj det igen.',
+  } satisfies Readonly<Record<Nej, string>>,
+  darfor: 'Det här behöver ändras i filen:',
+  flyttat: 'I bilden är bordet flyttat eller ändrat i storlek, så att det syns. Filen är inte ändrad.',
+  fargas: 'Färgen på bordet du väljer ovanför gäller också ditt eget.',
+  egnaFarger: 'Bordet har sina egna färger. Valet ovanför ändrar dem inte.',
+  kvar: 'Det förra bordet står kvar.',
+  vanligKvar: 'Det vanliga bordet står kvar.',
+} as const;

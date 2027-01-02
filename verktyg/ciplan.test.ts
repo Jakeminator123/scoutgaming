@@ -188,7 +188,7 @@ test('en fil som läser sin egen mapp utan att namnge den räknar hela mappen', 
 test('ett prov räknas bara av jobbet som kör det', (t) => {
   const plan = planen(t);
   assert.deepEqual(plan(['prov/klick/startat/bordet/bord.test.ts']).jobb, ['kod', 'klick-bordet-1']);
-  for (const [namn, jobbet] of [['studion', 'klick-studion-1'], ['gra-studion', 'klick-studion-2'], ['uppladdningen', 'klick-studion-2'], ['dealern', 'klick-studion-3']] as const) {
+  for (const [namn, jobbet] of [['studion', 'klick-studion-1'], ['gra-studion', 'klick-studion-2'], ['uppladdningen', 'klick-studion-2'], ['dealern', 'klick-studion-3'], ['egna-filer', 'klick-studion-4']] as const) {
     assert.deepEqual(plan([`prov/klick/startat/studion/${namn}.test.ts`]).jobb, ['kod', jobbet], namn);
   }
   // Webben och servern läser bokningen, men aldrig dess prov.

@@ -5,7 +5,7 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 | Dörr | Gör | Får läsas av webbläsaren |
 |---|---|---|
 | `./format` | Typerna, och ledlistan, mimiken och handprofilerna med typ | Ja |
-| `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel | Ja |
+| `./kontroll` | Prövar en dockas 3D-fil: leder och hudvikter. Kastar ett fel med en mening om vad som är fel. `forScen` ger också en kopia där prefixet framför ledernas namn är struket | Ja |
 | `./figur` | Laddar en docka, ställer den i en pose och läser av hur den står | Nej. Spelarens sidor och bordets klient når den aldrig |
 | `./baka` | Bakar rörelser för en docka. Ställer också en ruta i taget och mäter en justering på samma docka. `medDokument` ger en kopia av en GLB med ett ändrat dokument | Nej. Samma regel som för `./figur` |
 | `./matjustering` | Mäter en justering på dockan: hur mycket som blev av det begärda, och om en hand eller handled blev sämre | Nej. Samma regel som för `./figur` |
@@ -45,7 +45,7 @@ Varje dockversion pekar på en rad i `studio.rigs`. `sparaRigg` skriver den, och
 
 ## Baka en rörelse
 
-1. Hämta rörelsen ur paketet med `lasSpar` i `@scout/innehall-rorelser/paket/spar`, eller räkna fram den med `flyttaKort`. Pröva den med `provaRorelse`. Byt sedan `id` till `baknyckel(filmens avtryck, rörelsen)`: `bakad` nekar annat. Gör det i den ordningen, eftersom `provaRorelse` inte godtar nyckeln som id.
+1. Hämta rörelsen ur paketet med `lasSpar` i `@scout/innehall-rorelser/paket/spar`, eller räkna fram den med `flyttaKort`. `rorelsenUr` i `@scout/innehall-rorelser/rakna-fram` gör en rad ur listan till en rörelse. Pröva den med `provaRorelse`. Byt sedan `id` till `baknyckel(filmens avtryck, rörelsen)`: `bakad` nekar annat. Gör det i den ordningen, eftersom `provaRorelse` inte godtar nyckeln som id.
 2. `skapaBakare(docka)` laddar basdockan en gång. Den nekar en docka med ett annat avtryck än det du skickar in, och det ska vara `basdocka` i paketets kvitto. Med `handprofil` väljer du händernas mått själv, med versionen ur `HANDPROFILER`. Då gäller det valet och inte det som filen säger, både i posen och i raden. `bakare.rad` är raden som varje bakning på dockan får, utan att något bakas.
 3. `bakad(rorelse)` ger bakningen, raden till `studio.motion_bakes` och måtten.
 4. `packaBakning(bakning)` ger filen. Den ligger aldrig i Git.
@@ -72,7 +72,7 @@ Studion visar en rörelse medan den ändras, innan den är bakad. `skapaBakare(d
 - **`ruta(rorelse, nr)`** svarar med rutans ställning, ställd som `bakad` ställer den: med personens tillägg och med händerna lyfta över filten. Ställningen går att skicka direkt till uppspelaren. Ett vanligt id räcker.
 - **`mat(fore, efter)`** är `matJustering` på bakarens docka, med samma tillägg.
 - **Ordningen spelar ingen roll.** Dockan nollställs före varje ruta. Vrids en hand förbi ett halvt varv inom ett klipp kan bakningens rutor ändå vara ställda på ett annat sätt, för bakningen minns rutan före.
-- **Saker på bordet nekas**, som i `bakad`. En rörelse med marker går alltså inte att visa så här än.
+- **Saker på bordet nekas**, som i `bakad`. En rörelse med marker går alltså inte att visa så här än. Regeln är `harSaker` i `@scout/innehall-rorelser/kontroll`, och Räkna fram använder samma. Kan bakningen en dag visa saker ändras den där.
 - **Id:t byts sist.** `justera` och `provaRorelse` vill ha ett vanligt id, och `bakad` vill ha `baknyckel(...)`. Räkna och mät först, och byt id på rörelsen som ska bakas.
 - **Tillägget sparas per rörelse.** Ändra aldrig en rörelse som har visats, gör en ny.
 

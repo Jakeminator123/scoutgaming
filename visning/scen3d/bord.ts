@@ -2,10 +2,10 @@
 // innehall/bord/format.ts. Bara filten krävs, så att provsidans enkla bord också går att visa.
 import type { Bord, Bordsmaterial } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
-import { type Group, type Material, Mesh, MeshStandardMaterial, Texture } from 'three';
+import { type Group, type Material, Mesh, MeshStandardMaterial, type Scene, Texture } from 'three';
 import { lasModell } from './modell.ts';
 import { skapaTryck } from './tryck.ts';
-import type { LaddaBord } from './typer.ts';
+import type { Bordsdel, LaddaBord } from './typer.ts';
 
 function provaForm({ namn, form }: Bord): void {
   if (form !== MATT.form) throw new Error(`Bordet ${namn} har en annan form än måtten och går inte att visa.`);
@@ -35,38 +35,55 @@ function slappModell(modell: Group): void {
   }
 }
 
+/**
+ * Gör en läst modell till bordet i scenen. Filten och träet får bordets färger, och trycket läggs på. Finns ingen filt behåller filen
+ * sina egna färger och får inget tryck: bara ett eget bord får sakna den.
+ */
+export function laggBord(scen: Scene, modell: Group, bord: Bord): Bordsdel & { readonly fargas: boolean } {
+  const { nat, material } = delarnaI(modell);
+  const medNamn = (namn: Bordsmaterial): MeshStandardMaterial[] =>
+    material.filter((m): m is MeshStandardMaterial => m instanceof MeshStandardMaterial && m.name === namn);
+  const filt = medNamn('filt');
+  const tra = medNamn('tra');
+  const fargas = filt.length > 0;
+  // Tyget speglar nästan inget av rummet.
+  for (const m of filt) m.envMapIntensity = 0.35;
+  for (const del of nat) del.castShadow = del.receiveShadow = true;
+
+  const tryck = fargas ? skapaTryck(bord.tryck) : null;
+  const farga = (nytt: Bord): void => {
+    if (!fargas) return;
+    for (const m of filt) m.color.set(nytt.filt);
+    for (const m of tra) m.color.set(nytt.tra);
+    tryck?.farga(nytt.tryck);
+  };
+  farga(bord);
+  scen.add(modell);
+  if (tryck) scen.add(tryck.nat);
+  return {
+    fargas,
+    byt(nytt) {
+      provaForm(nytt);
+      farga(nytt);
+    },
+    visa(pa) {
+      modell.visible = pa;
+      if (tryck) tryck.nat.visible = pa;
+    },
+    slapp() {
+      tryck?.slapp();
+      slappModell(modell);
+    },
+  };
+}
+
 export const laddaBord: LaddaBord = async (scen, adress, bord, avbryt) => {
   provaForm(bord);
   const modell = await lasModell('Bordets 3D-fil', adress, avbryt);
   try {
-    const { nat, material } = delarnaI(modell);
-    const medNamn = (namn: Bordsmaterial): MeshStandardMaterial[] =>
-      material.filter((m): m is MeshStandardMaterial => m instanceof MeshStandardMaterial && m.name === namn);
-    const filt = medNamn('filt');
-    const tra = medNamn('tra');
-    if (filt.length === 0) throw new Error('Bordets 3D-fil saknar filten.');
-    // Tyget speglar nästan inget av rummet.
-    for (const m of filt) m.envMapIntensity = 0.35;
-    for (const del of nat) del.castShadow = del.receiveShadow = true;
-
-    const tryck = skapaTryck(bord.tryck);
-    const farga = (nytt: Bord): void => {
-      for (const m of filt) m.color.set(nytt.filt);
-      for (const m of tra) m.color.set(nytt.tra);
-      tryck.farga(nytt.tryck);
-    };
-    farga(bord);
-    scen.add(modell, tryck.nat);
-    return {
-      byt(nytt) {
-        provaForm(nytt);
-        farga(nytt);
-      },
-      slapp() {
-        tryck.slapp();
-        slappModell(modell);
-      },
-    };
+    const lagt = laggBord(scen, modell, bord);
+    if (!lagt.fargas) throw new Error('Bordets 3D-fil saknar filten.');
+    return lagt;
   } catch (fel) {
     slappModell(modell);
     throw fel;

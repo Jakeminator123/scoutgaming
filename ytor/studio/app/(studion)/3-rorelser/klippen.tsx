@@ -1,11 +1,12 @@
 import { Lankknapp, Marke } from '@scout/visning-utseende';
 import type { ReactNode } from 'react';
 import { arOfardigt, farValjas, klippnyckeln } from '../../../delar/klippforsok.ts';
-import { Efterat, Klipplaget, Klippraden, Ofardigt, Valknapparna } from '../../../delar/klippval.tsx';
+import { Klipplaget, Klippraden, Ofardigt, Valknapparna } from '../../../delar/klippval.tsx';
 import type { Klipprad } from '../../../klippvalsrutter.ts';
 import { studioadress } from '../../../steg.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import { klippval } from '../../../texter/klippval.ts';
+import { KlippetsEfterat, Variantfalten } from './direktiv.tsx';
 import { GranskaKlipp } from './granska-klipp.tsx';
 import type { Knapp, Ordning } from './hogerruta.ts';
 import { harFil, type Klipp, raden, type Ruta, type Vag } from './karta.ts';
@@ -65,7 +66,8 @@ export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId }: Va
               <Ofardigt rad={klipp.rad} />
               {harFil(klipp) || klipp.metod === 'film' || arOfardigt(klipp.rad) ? null : <p className="text-base text-pretty text-svag">{ord.spelasInteHar}</p>}
               {knapparna(klipp.rad)}
-              <Efterat rad={klipp.rad} />
+              {finns('valen') && farValjas(klipp.rad) ? <Variantfalten rad={klipp.rad} /> : null}
+              <KlippetsEfterat rad={klipp.rad} />
             </Klippraden>
           ) : (
             <li key={klipp.id} className={RADEN}>
@@ -102,7 +104,8 @@ export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId }: Va
 function Marken({ klipp: { hurOfta, niva, rad } }: { klipp: Klipp }) {
   return (
     <>
-      {hurOfta ? <Marke>{ord.hurOfta[hurOfta]}</Marke> : null}
+      {/* En variant hos en dealer har Hur ofta som knappar på raden. */}
+      {hurOfta && !rad?.variant ? <Marke>{ord.hurOfta[hurOfta]}</Marke> : null}
       {/* Ett eget klipp har ingen nivå. Den hör till listan. */}
       {rad && rad.listans === null ? null : <Marke>{niva === PARKERAD ? ord.parkerad : ord.nivan(niva)}</Marke>}
     </>

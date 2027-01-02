@@ -3,22 +3,18 @@
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import { type Databaspool, transaktion, type Tx } from '@scout/grund-databas';
-import { MATT } from '@scout/innehall-bord/matt';
-import { BORDETS_TIDER, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
-import type { Klippkort, Klippval, Kortbrist, Schemarad, Uppgift } from '@scout/innehall-rorelsescheman/format';
-import { frysSchema, lasDealernsRorelser, sparaKlippval } from '@scout/innehall-rorelsescheman/lagring';
+import { BORDETS_TIDER } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Kortbrist, Uppgift } from '@scout/innehall-rorelsescheman/format';
+import { lasDealernsRorelser } from '@scout/innehall-rorelsescheman/lagring';
 import { ID, NU } from '@scout/prov-fixtur';
 import type { Scenutkast } from '../format.ts';
 import { kortbrister, provaScen, tommaKort } from '../kontroll.ts';
 import { frysDocka, lasDockansLista, lasPublikScen, skapaScen, skapaUtkast, sparaScenversion, sparaUtkast } from '../lagring.ts';
-import { fastId } from '../rader.ts';
-import { nyBild } from './hjalp-utlagt.ts';
-import { baraPublikt, fixturdocka, kopiera, laggIn, laggInDelar, medScener, nyFil, nyttId, publikDocka } from './hjalp.ts';
+import { EGEN, laggInSpelbar, LISTAN, listraden, nyLista, OBAKAD, RORELSER, valj } from './hjalp-klippval.ts';
+import { DEALERN, nyBild, VALEN } from './hjalp-utlagt.ts';
+import { baraPublikt, laggInDelar, medScener, nyttId } from './hjalp.ts';
 
 const [SCEN, UTAN_UTKAST] = [nyttId(2301), nyttId(2302)];
-const DEALERN = fastId('dealer', 'standard');
-const LISTAN = { id: fastId('schema', 'standard-1'), version: 1 };
-const VALEN: Scenutkast = { dealer: 'docka', bakgrund: 'gron', bord: 'grafit', sko: 'klar', slask: 'klar' };
 /** Listan nedan har ett enda kort, så given krävs inte till varje plats här. */
 const KRAV = { handlingar: ['vila', 'till-skon'], tider: { insatsMs: 20_000, beslutMs: 15_000, ...BORDETS_TIDER } };
 const skapadAv = ID.konton.scout;
@@ -26,57 +22,13 @@ const TOMT = 'Inget klipp är valt på kortet';
 
 // Världen ------------------------------------------------------------------------------------------------------------------
 
-/** Den minsta listan som går att spela: vilan, vägen till skon och hem, och ett kort. Titta är frivillig. */
-const KORTEN = { vila: 'A1 A1', titta: 'A1 A1', 'till-skon': 'A1 A2.3', 'fran-skon': 'A2.3 A1', 'ge-kort': 'A2.3 A2.3' } as const;
-type Kortet = keyof typeof KORTEN;
-const raden = (kortet: Kortet): Schemarad => STANDARD_1.find(({ val, handling, mal: { plats = 1, hand = 1, kort = 1 }, fran, till }) =>
-  val === 'forval' && handling === kortet && `${fran.namn} ${till.namn}` === KORTEN[kortet] && plats === 1 && hand === 1 && kort === 1)!;
-const RORELSER = Object.fromEntries((Object.keys(KORTEN) as Kortet[]).map((kortet, nr) => [kortet, { id: nyttId(3000 + nr * 10), version: 1 }])) as Record<Kortet, { id: string; version: number }>;
-/** Dealerns egna rörelser för vilan. Den andra är inte gjord för dockan. */
-const [EGEN, OBAKAD] = [{ id: nyttId(3100), version: 1 }, { id: nyttId(3110), version: 1 }];
-
-/** En rörelse gjord för radens kort. Är den bakad är filen hos spelaren `prov/<sista fyra i id:t>.glb`. */
-async function nyRorelse(pool: Databaspool, { id }: { id: string }, rad: Schemarad, val: { dealer?: string; rutor?: number; bakad?: boolean } = {}): Promise<void> {
-  const { dealer = null, rutor = rad.rutor, bakad = true } = val;
-  const nr = Number(id.slice(-4));
-  await nyFil(pool, nyttId(nr + 1), 'rorelser', `prov/${nr}.json`);
-  await laggIn(pool, 'studio.motions', {
-    id, slug: `rorelse-${nr}`, label: 'Provrörelse', action: rad.handling, seat: rad.mal.plats ?? null, hand: rad.mal.hand ?? null, card: rad.mal.kort ?? null,
-    dealer_id: dealer,
-  });
-  await laggIn(pool, 'studio.motion_versions', {
-    motion_id: id, version: 1, asset_id: nyttId(nr + 1), fps: 30, frames: rutor, start_anchor: rad.fran.namn, start_anchor_version: rad.fran.version,
-    end_anchor: rad.till.namn, end_anchor_version: rad.till.version, table_shape: MATT.form, source: 'drawn', rights: 'cleared',
-  });
-  if (!bakad) return;
-  await nyFil(pool, nyttId(nr + 2), 'rorelser', `prov/${nr}.glb`, 'public');
-  await kopiera(pool, 'studio.motion_bakes', `r.dealer_id = '${DEALERN}' AND r.dealer_version = 2 AND r.asset_id = '${nyttId(2002)}'`, { motion_id: id, asset_id: nyttId(nr + 2) });
-}
-
-/** En version av standardlistan, utan korten i `utan`. */
-async function nyLista(studio: Databaspool, version: number, utan: readonly Kortet[] = []): Promise<void> {
-  const rader = (Object.keys(KORTEN) as Kortet[]).filter((kortet) => !utan.includes(kortet)).map((kortet) => ({ rad: raden(kortet), rorelse: RORELSER[kortet] }));
-  await transaktion(studio, (tx) => frysSchema(tx, { id: LISTAN.id, version, namn: 'Standard 1', bordsform: MATT.form, tider: BORDETS_TIDER, rader }));
-}
-
 /** Standarddealern med en spelbar lista och två egna rörelser, och en sparad scen som inte är låst än. */
 async function medVal(t: TestContext, utkast: Scenutkast = VALEN) {
   const { pool, webb, studio } = await medScener(t);
-  await laggIn(pool, 'studio.dealers', { id: DEALERN, kind: 'docka', slug: 'standard', label: 'Standarddealern', status: 'ready' });
-  await publikDocka(pool, 2000, DEALERN, 2, { fran: await fixturdocka(pool, 1), bakade: ['vila'] });
-  for (const kortet of Object.keys(KORTEN) as Kortet[]) await nyRorelse(pool, RORELSER[kortet], raden(kortet));
-  await nyRorelse(pool, EGEN, raden('vila'), { dealer: DEALERN, rutor: 40 });
-  await nyRorelse(pool, OBAKAD, raden('vila'), { dealer: DEALERN, rutor: 50, bakad: false });
-  assert.equal(await lasDockansLista(studio), null, 'ingen lista är inlagd');
-  await nyLista(studio, LISTAN.version);
+  await laggInSpelbar(pool, studio);
   await transaktion(studio, (tx) => skapaUtkast(tx, { sceneId: SCEN, namn: 'Provscen', utkast, skapadAv, nu: NU }));
   return { pool, webb, studio };
 }
-
-const valj = async (
-  studio: Databaspool, klipp: { id: string; version: number }, val: Klippval | null, revision: number | null = null, mer: { kort?: Klippkort } = {},
-): Promise<string> =>
-  (await transaktion(studio, (tx) => sparaKlippval(tx, { dealerId: DEALERN, klipp: { slag: 'rorelse', ...klipp }, val, revision, ...mer }, async () => null))).utfall;
 
 /** Som Lägg ut: låser och prövar i en transaktion, och en brist rullar tillbaka allt. */
 async function lagg(pool: Databaspool, scen = SCEN, revision = 1) {
@@ -200,7 +152,7 @@ test('ett frivilligt kort utan klipp är en anmärkning och stoppar inte', async
 
 test('ett flyttat klipp lämnar sitt kort tomt, och meningen säger inte att något är bortvalt', async (t) => {
   const { studio } = await medVal(t);
-  const { handling, mal, fran, till } = raden('vila');
+  const { handling, mal, fran, till } = listraden('vila');
   await valj(studio, RORELSER.titta, 'variant', null, { kort: { handling, mal, fran: fran.namn, till: till.namn } });
   assert.deepEqual(await lagg(studio), { utfall: 'ny', version: 1, anmarkningar: [`${TOMT} titta. Välj ett förval på kartan.`] });
 });

@@ -141,3 +141,41 @@ export async function samtidigt<T>(
   grind.resolve();
   return Promise.allSettled([forsta, andra]);
 }
+
+// Det som pekar på en tagnings eller ett klipps filer.
+
+export const KLIPPFILM = nyttId(719);
+/** Ett klipp gjort ur ett led i tagningen. */
+export const nyttKlipp = (admin: Las, nr: number, andrat: Rad): Promise<void> =>
+  laggIn(admin, 'studio.film_clips', {
+    id: nyttId(nr), dealer_id: DEALER, action: KLIPP.handling, seat: KLIPP.plats, hand: KLIPP.hand, card: KLIPP.kort, direction: KLIPP.riktning,
+    start_anchor: KLIPP.fran.namn, start_anchor_version: KLIPP.fran.version, end_anchor: KLIPP.till.namn, end_anchor_version: KLIPP.till.version,
+    method: KLIPP.metod, frames: KLIPP.rutor, fps: KLIPP.bilderPerSekund, camera: KLIPP.kamera, table_shape: KLIPP.bordsform, crop: '{}',
+    transparency: KLIPP.genomskinlighet, generation: KLIPP.generation, film_asset_id: KLIPPFILM, ...andrat,
+  });
+/** Dealerns rad om klippet. */
+export const valet = (admin: Las, nr: number, andrat: Rad): Promise<void> =>
+  laggIn(admin, 'studio.clip_choices', {
+    dealer_id: DEALER, clip_id: nyttId(nr), sha256: 'ab'.repeat(32), action: KLIPP.handling, start_anchor: KLIPP.fran.namn, end_anchor: KLIPP.till.namn,
+    choice: 'bortvald', ...andrat,
+  });
+/** En ankarbild med de två filerna. Alla kommer ur samma jobb. */
+export async function nyAnkarbild(admin: Las, dockruta: string, bild: string): Promise<void> {
+  const jobb = nyttId(780);
+  await admin.query(
+    `INSERT INTO studio.jobs (id, kind, payload, max_attempts, lease_seconds, created_by) VALUES ($1, 'prov-steg', '{}', 1, 60, $2) ON CONFLICT DO NOTHING`,
+    [jobb, av],
+  );
+  await admin.query(
+    `INSERT INTO studio.film_anchor_images (dealer_id, anchor, anchor_version, camera, table_shape, light, motion_id, motion_version, motion_frame,
+      dock_asset_id, image_asset_id, job_id)
+    SELECT $1, 'A1', 'v1', 'kamera-1', 'halvcirkel', 'ljus-1', motion_id, version, 0, $2, $3, $4 FROM studio.motion_versions ORDER BY motion_id LIMIT 1`,
+    [DEALER, dockruta, bild, jobb],
+  );
+}
+/** En ny version av en av paketets rörelser. */
+export const nyRorelse = (admin: Las, version: number, fil: Rad): Promise<unknown> =>
+  admin.query(
+    `INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(m, $1::jsonb)).* FROM studio.motion_versions m ORDER BY motion_id LIMIT 1`,
+    [JSON.stringify({ version, ...fil })],
+  );

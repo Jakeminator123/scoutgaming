@@ -14,9 +14,12 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 - **`lagg`** tar alla kort som ska ligga på bordet och ersätter den förra bilden. Se Korten.
 - **`film`** spelar filmer över bordet. Se Filmen.
 - **`docka`** ställer dealern vid bordet. Se Dockan.
+- **`modell`** ställer en okänd 3D-fil bakom bordet. Se Den egna modellen.
+- **`egetBord`** byter bordet mot en okänd 3D-fil. Se Det egna bordet.
 - **`skapaFilmdealer`** spelar en hand med film i stället för dockan. Se Filmdealern.
 - **`visaPose`** och **`punkt`** visar en färdig pose på dealern och säger var handen syns på ytan. Se Posen.
 - **`stillbild`** ger scenen som JPEG i ett eget mått, eller null. Se Stillbilden.
+- **`narbilder`** ritar scenen i flera rutor med egna kameror. Se Närbilderna.
 - **`ritning`** ger trianglar och ritanrop i en bild, med skuggan.
 - **`vidPlatser`** ger de sju ringarna i CSS-punkter, så att sidan kan lägga knappar över dem.
 - **`fel`** körs när grafiken tappas. Visa stillbilden, kör `stang()` och börja om.
@@ -95,6 +98,28 @@ Ett rum är en bild som är dubbelt så bred som hög, på ett klot runt kameran
 - **Ett bortfall stoppar aldrig bordet.** Ett led utan bakning tar ingen tid: kortet läggs direkt och hon står kvar. Avbryts en rörelse av `spela` eller `stang` läggs alla dess kort direkt, och de som skulle tas är borta. Går hennes 3D-fil inte att läsa, eller har den inte kommit på 30 s, nekas `docka`, och sidan lägger korten med `lagg`.
 - **Medan hon spelar äger hon korten.** Kör inte `lagg` eller `film` då. Hennes nästa bild ersätter din.
 - **Utan `vila`** är vilan den första rörelsens början. Fram till dess syns hon inte: i sin 3D-fil står hon mellan kameran och bordet. Skicka den alltid när den finns, och säg till när den saknas.
+- **`avbryt`** i valet är en signal. Avbryts den innan hon står framme nekas löftet, och den förra dealern står kvar.
+
+## Den egna modellen
+
+`modell({ fil, spela, avbryt })` visar en 3D-fil som någon provar i studion. Den kräver inget skelett och delar inga kort. Ska filen dela kort används `docka`.
+
+- **`fil` är en blob-adress.** Allt annat nekas, och filens egna adresser ut hämtas aldrig. Pröva filen med `provaEgenDocka` i `@scout/innehall-dockor/kontroll` först: scenen prövar inte om den är för tung.
+- **Den förra dealern står kvar** tills modellen är ritad en gång. Vid ett fel, ett avbrott eller ett nyare val är scenen orörd. En senare `docka` stänger modellen, och tvärtom.
+- **Platsen** är bakom bordet, med fötterna på golvet och vänd mot spelarna. Lägre än 1,0 m eller högre än 2,3 m visas som 1,73 m. `hojd` säger alltid måttet i filen.
+- **Egna rörelser** spelas bara med `spela: true`, efter varandra, om och om igen. Annars står modellen stilla i filens grundläge, och inga nya bilder ritas.
+- **Filens lampor tas bort,** och genomsläppligt glas ritas som vanlig yta.
+- **Koden hämtas först när `modell` körs,** så att spelaren aldrig laddar den. Läs `egen-modell.ts` bara med `import()`.
+
+## Det egna bordet
+
+`egetBord({ fil, plats, avbryt })` byter bordet mot en 3D-fil som någon provar i studion. `fil`, lamporna, glaset och hämtningen av koden följer samma regler som den egna modellen.
+
+- **Mät filen först** med `matBord(fil)` ur `@scout/visning-scen3d/bordsmatning`, i en webbarbetare: en tung fil tar flera sekunder. Den läser bara formen, aldrig bilderna, och når inte resten av scenen. Filen ska vara prövad innan, som med `provaEgenDocka` i [dockor](../../innehall/dockor/LAS-MIG.md#prova-egen-docka).
+- **`prov`** säger om korten hamnar rätt med filen som den är gjord, se [Ett eget bord](../../innehall/bord/LAS-MIG.md#ett-eget-bord). **`plats`** är var scenen ska ställa bordet. Passar det ligger det som i filen. Annars är det flyttat (`flyttat`), så att det syns: kanten mot spelarna dit sargen ska vara, ytan på höjden 0, och i fel enhet i bordets vanliga bredd. Ligger något löst bredvid bordet i filen mäts den bredaste ytan i stället för allt.
+- **Korten, skon, slasken och dealern rörs aldrig.** De ligger där `MATT` och kortplatserna säger, vilket bord som än syns.
+- **Det förra bordet står kvar** tills det nya är ritat en gång, och vid ett fel, ett avbrott eller ett nyare val. `stang` ger tillbaka det vanliga, som hela tiden ligger dolt i scenen.
+- **Färgerna** följer `bytBord` när filen har materialet `filt`, och då ritas trycket. Utan `filt` (`fargas` är falskt) behåller filen sina färger och får inget tryck.
 
 ## Filmdealern
 
@@ -141,6 +166,16 @@ För studions finlir. Spelarens sidor behöver den inte.
 - **Ytan lånas** för en ritning, och har sedan sin storlek och sin bild igen, också när något går fel. Allt sker i samma anrop, för webbläsaren sparar inte bilden på ytan.
 - **Null** är svaret före `klar`, efter `stang()`, när bilden inte gick att ta och när `arTom` säger att den är helt svart eller helt genomskinlig. Löftet nekas aldrig.
 - **Den vet inte om allt är framme.** Vänta själv på `bytBakgrund` och `docka` först.
+## Närbilderna
+
+För studions rörelseprov. Utan anropet ritas allt som vanligt.
+
+- **`narbilder(las)`** ritar samma scen en gång per ruta på samma yta, var och en med sin kamera. En docka i minnet räcker till alla.
+- **`las`** körs före varje bild, så rutorna får flytta sig med sidan och kamerorna följa dockan. Den ska vara snabb. En ruta utan storlek hoppas över, och en tom lista ger en tom yta.
+- **Ytan mellan rutorna är genomskinlig.** Lägg ytan bakom sidans egna rubriker och knappar.
+- **Kameran står alltid upprätt.** Ingenting närmare den än 0,1 m syns.
+- **`null`** ger bordets kamera och hela ytan tillbaka. Flyttas en ruta utan att ytan ändrar storlek: kör `rita()`.
+- **`vidPlatser` och `punkt`** räknar alltid med bordets kamera, aldrig med närbildernas.
 
 ## Filerna
 
@@ -148,7 +183,7 @@ För studions finlir. Spelarens sidor behöver den inte.
 |---|---|
 | `index.ts` | Sätter ihop delarna |
 | `typer.ts` | Dörrens typer, delarnas signaturer och de få av webbläsarens typer som koden behöver |
-| `scen.ts` | Ritaren, kameran, nivåerna, tappad grafik och städningen |
+| `scen.ts` | Ritaren, kameran, närbildernas rutor, nivåerna, tappad grafik och städningen |
 | `platser.ts` | Ren räkning: hur mycket av kamerans bild som ryms på ytan, var en punkt på bordet syns, och hur lång en CSS-punkt är där |
 | `modell.ts` | Hämtar en fil med en tidsgräns, och läser en 3D-fil, bordets eller dockans |
 | `bord.ts`, `tryck.ts` | Färgar bordets 3D-fil och lägger trycket på filten |
@@ -161,6 +196,9 @@ För studions finlir. Spelarens sidor behöver den inte.
 | `filmyta.ts` | Filmens yta i kamerans siktlinjer. Tar bort det gröna, eller läser masken, i grafikkortet |
 | `dockspelare.ts` | Ren räkning: förloppet av leden, ankarregeln, kortet i handen, paus, steg och en pose mitt i. Tiden skickas in |
 | `docka.ts` | Tar dockans 3D-fil, ställer leder och ansikte och mäter händernas höjd |
+| `egen-modell.ts` | Ställer en okänd 3D-fil bakom bordet och kan spela dess rörelser. Hämtas när den behövs |
+| `bordsmatning.ts` | Mäter en okänd 3D-fil som ett bord. Egen dörr, utan resten av scenen |
+| `eget-bord.ts` | Ställer en okänd 3D-fil som bordet. Hämtas när den behövs |
 | `inspelning.ts` | Ritar dockan med mask, för den som filmar henne. Egen dörr |
 | `overgang.ts` | Övergången mellan två ställningar, med armen lyft så att handen går över filten |
 | `stillbild.ts` | Scenen som JPEG, och `arTom`: om bilden är tom |
@@ -199,4 +237,4 @@ För studions finlir. Spelarens sidor behöver den inte.
 
 ## Prov
 
-`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. På tid kräver det samma tider för varje kort med en hel, sen, snabb, trasig och hängande film. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Stillbilden prövas med en påhittad ritare och ritade bilder, och på riktigt när studion lägger ut en scen. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
+`node verktyg/prov.ts visning/scen3d` prövar räkningen och delarna utan webbläsare. Filmens kö prövas med påhittade huvuden och egen klocka, och dockans förlopp med små bakningar och en påhittad figur. `pose.test.ts` ställer en ruta genom figurmodellen och jämför händer och armbågar. Dörren prövas med en påhittad ritare när en hämtning hänger. Den står i `prov/grafik.ts`, och `narbilder.test.ts` prövar med den vilken ruta, gräns och kamera varje bild får. `egen-modell.test.ts` prövar modellens plats, rörelser och städning på samma sätt, och `eget-bord.test.ts` mätningen, bytet av bord och att korten ligger kvar. `filmdealer.test.ts` prövar korten, släpprutan, steg utan film och en film som aldrig kommer, med en påhittad scen och egen klocka. På tid kräver det samma tider för varje kort med en hel, sen, snabb, trasig och hängande film. Bilden, bytena och minnet prövas i Chrome av `prov/klick/startat`. Stillbilden prövas med en påhittad ritare och ritade bilder, och på riktigt när studion lägger ut en scen. Hämtningen i `videohuvud` prövas med ett påhittat videoelement. Att filmen syns går bara att pröva i en webbläsare med en riktig film.
