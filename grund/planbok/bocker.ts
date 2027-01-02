@@ -16,8 +16,13 @@ export type Bokforingsfel = {
 // En runda som pågår får ha dragna insatser utan avräkning. Ett bord har en runda i taget och avräknar alla spelare på en
 // gång. En runda är därför över när bordet har dragit en insats i en senare runda, eller när någon i den är avräknad.
 // Efter ett dygn räknas den också som över. Frågan om bordets senaste insats ser alla spelare, också när en enda prövas.
-// Den ställs bara för rundorna i oavraknad, och läser ledgern bakifrån, högst till spelarens egen insats. Med en spelare
-// läses därför bara den spelarens rader och de nyaste, aldrig hela ledgern.
+// Den ställs bara för rundorna i oavraknad och läser en enda rad: den sista vid bordet i indexet ledger_table_debits,
+// ur databasfil 075. Med en spelare läses därför bara den spelarens rader och en rad till per runda utan avräkning.
+//
+// Bordet står som ett intervall och först i ordningen, med flit. Då är det indexet det enda som ger ordningen. Med en
+// likhet och bara id i ordningen väljer planeraren gärna att gå bakifrån genom hela ledgern tills en rad vid bordet
+// dyker upp, och läser då alla nyare rader när bordet har stått stilla. Spelarens egen insats är en dragning vid
+// bordet, så den senaste är aldrig äldre än den.
 const FRAGA = `
   WITH bok AS (
     SELECT l.id, l.player_id, l.round_id, l.kind, l.amount_minor, l.balance_after_minor,
@@ -62,7 +67,8 @@ const FRAGA = `
       SELECT FROM play.ledger egen
       CROSS JOIN LATERAL (
         SELECT l.round_id, l.at FROM play.ledger l
-        WHERE l.table_id = egen.table_id AND l.id >= egen.id AND l.amount_minor < 0 ORDER BY l.id DESC LIMIT 1
+        WHERE l.table_id BETWEEN egen.table_id AND egen.table_id AND l.amount_minor < 0
+        ORDER BY l.table_id DESC, l.id DESC LIMIT 1
       ) senaste
       WHERE egen.id = o.sista_insats AND senaste.round_id = o.round_id AND senaste.at > now() - interval '1 day'
         AND NOT EXISTS (SELECT FROM play.settlements a WHERE a.round_id = o.round_id)

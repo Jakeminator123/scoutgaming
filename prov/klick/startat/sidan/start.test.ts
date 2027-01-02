@@ -3,7 +3,9 @@
 // eget. Startar en fil till allt: läs avsnittet Provet av hela webben i LAS-MIG.md. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { readdir } from 'node:fs/promises';
+import { type AddressInfo, createServer } from 'node:net';
 import { test } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
 import { taPort } from '../../provsida.ts';
@@ -332,6 +334,8 @@ test('utan databasens adress lever webben: startsidan och hälsan svarar, och in
     const { adress: tom } = await oppnaWebben({ webb: '', ca: databas.ca }, attStanga);
     const halsan = await fetch(`${tom}/api/halsa`);
     assert.deepEqual([halsan.status, ((await halsan.json()) as { klar: unknown }).klar], [200, false]);
+    // Stängd är inget fel.
+    assert.equal((await fetch(`${tom}/lobby`)).status, 200);
 
     const { sida, fel, stang: stangFonster } = await nyttFonster(tom, { sprak: 'sv-SE' });
     assert.match(await sidrubrik(sida), /Live\s+blackjack/);
@@ -395,17 +399,33 @@ test('tar ett annat program porten medan spelservern startar provas nästa, och 
   }
 }));
 
-test('svarar inte databasen visar registreringen ett lugnt besked, inte felsidan', async () => {
-  const attStanga: (() => Promise<void>)[] = [];
+test('svarar inte databasen visar registreringen ett lugnt besked, inte felsidan, och lobbyn svarar 500 efter en enda fråga', async () => {
+  // En databas som bryter varje anslutning. Ingen fråga kommer fram, så varje försök är en ny anslutning.
+  let forsok = 0;
+  const databasen = createServer((uttag) => {
+    forsok++;
+    uttag.on('error', () => {}).destroy();
+  });
+  await once(databasen.listen(0, '127.0.0.1'), 'listening');
+  const attStanga: (() => Promise<void>)[] = [async () => void databasen.close()];
   try {
     const borta = new URL(databas.webb);
-    borta.hostname = 'db.exempel.invalid';
+    borta.host = `127.0.0.1:${(databasen.address() as AddressInfo).port}`;
     const { adress: utan } = await oppnaWebben({ webb: borta.href, ca: databas.ca }, attStanga);
     for (const sok of ['', `?bolag=${PROVBOLAG.slug}`]) {
       const { utfall, html } = await oppna(`/logga-in/registrera${sok}`, '', utan);
       assert.equal(utfall, '200', sok);
       assert.match(html, /Nya konton(?:<[^>]*>|\s)+är stängda/, sok);
-      assert.doesNotMatch(html, /<form|<input|exempel\.invalid|ENOTFOUND/, sok);
+      assert.doesNotMatch(html, /<form|<input|ECONN|terminated/, sok);
+      assert.ok(!html.includes(borta.host), sok);
+    }
+    // Next ritar en trasig sida två gånger. Läsningen ska ändå vara en.
+    for (const vag of ['/lobby', `/${PROVBOLAG.slug}`]) {
+      forsok = 0;
+      const { utfall, html } = await oppna(vag, '', utan);
+      assert.deepEqual([utfall, forsok], ['500', 1], vag);
+      assert.match(html, /Det gick inte att hämta spelborden/, vag);
+      assert.ok(!html.includes(borta.host), vag);
     }
   } finally {
     for (const ett of attStanga.toReversed()) await ett();

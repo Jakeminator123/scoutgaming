@@ -130,6 +130,14 @@ const flytten = (klipp: object, kort: object, revision: number | null = null) =>
 const direktivet = (kort: object, stamning: string | null = 'lugn', revision: number | null = null) =>
   ({ slag: 'direktiv', dealerId: DEALER, revision, kort, beskrivning: 'Dealern väntar', stamning, lugn: true });
 
+const TOMMA = { hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null };
+const aterstallningen = (...rader: object[]) => ({ slag: 'aterstall', dealerId: DEALER, rader });
+/** Raden som den var före trycket, med revisionen som den fick av det. */
+const somForut = ({ fore, efter }: Andrad): object => {
+  const { klipp, kort, val, hurOfta, slutord, styrs, beskrivning, stamning } = fore!;
+  return { klipp, revision: efter.revision, kort, val, hurOfta, slutord, styrs, beskrivning, stamning };
+};
+
 /** Tabellerna som rutten skriver i, och journalen, som den aldrig skriver i. */
 const allt = async (): Promise<unknown> => (await admin.query(['studio.clip_cards', 'studio.clip_choices', 'identity.journal'].map((tabell) =>
   `SELECT '${tabell}' AS tabell, count(*)::int AS rader, md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS avtryck FROM ${tabell} t`).join(' UNION ALL '))).rows;
@@ -137,8 +145,13 @@ const allt = async (): Promise<unknown> => (await admin.query(['studio.clip_card
 // Proven ---------------------------------------------------------------------------------------------------------
 
 test('bara Scouts utvecklare sparar, och ett nej lämnar tabellerna orörda', async () => {
-  const klipp = await nyttKlipp();
-  const kropparna = [valet(klipp), flytten(klipp, TITTA), direktivet({ ...VILA, handling: 'svep', till: 'A2.3' }), valet({ ...klipp, id: randomUUID() }), {}];
+  const [klipp, bytt] = [await nyttKlipp(), await nyttKlipp()];
+  await sparat(valet(bytt, 'variant'));
+  const trycket = await sparat(valet(bytt, 'bortvald', 1));
+  const kropparna = [
+    valet(klipp), flytten(klipp, TITTA), aterstallningen(...trycket.map(somForut)), direktivet({ ...VILA, handling: 'svep', till: 'A2.3' }),
+    valet({ ...klipp, id: randomUUID() }), {},
+  ];
   const fall: [Vem | null, Utfall][] = [
     [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', [403, 'nekad']],
   ];
@@ -150,7 +163,7 @@ test('bara Scouts utvecklare sparar, och ett nej lämnar tabellerna orörda', as
   // Samma frågor från den som har rätten. Annars hade nejen ovan kunnat bero på något annat.
   const svaren = [];
   for (const kropp of kropparna) svaren.push((await spara('utvecklare', kropp))[0]);
-  assert.deepEqual(svaren, [200, 409, 200, 404, 422]);
+  assert.deepEqual(svaren, [200, 409, 200, 200, 404, 422]);
 });
 
 test('ett val, en flytt och ett direktiv sparas, och svaret bär raden som den var och som den blev', async () => {
@@ -172,13 +185,19 @@ test('ett val, en flytt och ett direktiv sparas, och svaret bär raden som den v
   assert.deepEqual(await sparat(direktivet(TITTA, null, 1)), [{ fore: skrivet!.efter, efter: { ...skrivet!.efter, stamning: null, revision: 2 } }]);
 });
 
-test('en flytt som bytte förval går att ångra med en begäran per rad i svaret', async () => {
+test('en flytt som bytte förval går att ångra i ett steg, och med en begäran per rad i svaret', async () => {
   const [klipp, gammalt] = [await nyttKlipp(), await nyttKlipp()];
   await sparat({ ...valet(klipp, 'variant'), hurOfta: 'ofta', slutord: 'nick', styrs: true, beskrivning: 'Nickar', stamning: 'glad' });
   await sparat({ ...flytten(gammalt, TITTA), val: 'forval' });
   const svaret = await sparat({ ...flytten(klipp, TITTA, 1), val: 'forval' });
   assert.deepEqual(svaret.map(({ fore, efter }) => [efter.klipp, fore!.val, efter.val]), [[klipp, 'variant', 'forval'], [gammalt, 'forval', 'variant']]);
-  for (const { fore, efter } of svaret) {
+  const allaPaEnGang = aterstallningen(...svaret.map(somForut));
+  const tillbaka = await sparat(allaPaEnGang);
+  assert.deepEqual(tillbaka, svaret.map(({ fore, efter }) => ({ fore: efter, efter: { ...fore!, revision: (efter.revision as number) + 1 } })));
+  // Samma tryck igen skriver inget, fast revisionerna är gamla.
+  assert.partialDeepStrictEqual(await spara('scout', allaPaEnGang), [200, { utfall: 'oforandrat' }]);
+
+  for (const { fore, efter } of await sparat({ ...flytten(klipp, TITTA, 3), val: 'forval' })) {
     const { klipp: dess, kort, val, hurOfta, slutord, styrs, beskrivning, stamning } = fore!;
     const [angrat] = await sparat({ slag: 'flytt', dealerId: DEALER, revision: efter.revision, klipp: dess, kort, val, hurOfta, slutord, styrs, beskrivning, stamning });
     assert.deepEqual({ ...angrat!.efter, revision: fore!.revision }, fore);
@@ -202,7 +221,10 @@ test('ett filmklipp väljs genom samma rutt, och bara hos sin egen dealer', asyn
 test('samma begäran två gånger skriver en gång, också samtidigt', async () => {
   const klipp = await nyttKlipp();
   // Rutten växlar aldrig: valet står kvar när samma tryck kommer en gång till.
-  for (const kropp of [valet(klipp, 'bortvald'), flytten(klipp, TITTA, 1), direktivet({ ...VILA, handling: 'erbjud-forsakring' })]) {
+  for (const kropp of [
+    valet(klipp, 'bortvald'), flytten(klipp, TITTA, 1), aterstallningen({ ...TOMMA, klipp, revision: 2, kort: VILA, val: 'bortvald' }),
+    direktivet({ ...VILA, handling: 'erbjud-forsakring' }),
+  ]) {
     const svaren = await Promise.all([spara('scout', kropp), spara('scout', kropp)]);
     assert.deepEqual(svaren.map(([status, svaret]) => [status, (svaret as { utfall: string }).utfall]).sort(), [[200, 'oforandrat'], [200, 'sparat']], kropp.slag);
     const fore = await allt();
@@ -215,6 +237,7 @@ test('samma begäran två gånger skriver en gång, också samtidigt', async () 
 test('okänt klipp eller kort, fel revision och ett klipp som inte passar ger var sitt nej, och inget sparas', async () => {
   const [klipp, orort] = [await nyttKlipp(), await nyttKlipp()];
   await sparat(valet(klipp, 'bortvald'));
+  const rad = { ...TOMMA, klipp, revision: 1, kort: VILA, val: 'variant' };
   const fore = await allt();
   const fall: [string, object, Utfall][] = [
     ['okänt klipp', valet({ ...klipp, id: randomUUID() }), [404, 'saknas']],
@@ -226,6 +249,10 @@ test('okänt klipp eller kort, fel revision och ett klipp som inte passar ger va
     ['fel revision', valet(klipp, 'variant', 2), [409, 'inaktuell']],
     ['raden finns inte', valet(orort, 'variant', 1), [409, 'inaktuell']],
     ['fel kort', flytten(orort, { ...VILA, handling: 'till-skon', till: 'A2.3' }), [422, ['passar_inte', ['fel_ankare']]]],
+    ['återställ en rad som inte finns', aterstallningen({ ...rad, klipp: orort }), [409, 'inaktuell']],
+    ['återställ, och den andra raden har fel revision', aterstallningen(rad, { ...rad, klipp: orort, revision: 2 }), [409, 'inaktuell']],
+    ['återställ, och den andra raden är ett okänt klipp', aterstallningen(rad, { ...rad, klipp: { ...klipp, id: randomUUID() } }), [404, 'saknas']],
+    ['återställ till fel kort', aterstallningen({ ...rad, kort: { ...VILA, handling: 'till-skon', till: 'A2.3' } }), [422, ['passar_inte', ['fel_ankare']]]],
   ];
   for (const [vad, kropp, nej] of fall) assert.deepEqual(await spara('scout', kropp), nej, vad);
   assert.deepEqual(await allt(), fore);
@@ -239,9 +266,12 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   const { revision: _revision, ...utanRevision } = val;
   const { lugn: _lugn, ...utanLugn } = direktiv;
   const dealerId = DEALER.replace('8', 'A');
+  const rad = { ...TOMMA, klipp, revision: 1, kort: TITTA, val: 'variant' };
+  const aterstall = aterstallningen(rad);
+  const visat = { klipp, revision: 1 };
   const trasiga: object[] = [
     {}, { ...val, slag: 'annat' }, { ...val, slag: 'toString' }, { ...val, slag: ['val'] }, utanVal, utanRevision, { ...val, kontoId: ID.konton.scout }, { ...val, vilande: true },
-    { ...val, kort: TITTA }, { ...val, baraLedigt: null }, { ...val, baraLedigt: 1 }, { ...flytt, baraLedigt: true }, { ...direktiv, baraLedigt: true }, { ...val, dealerId }, { ...val, dealerId: [DEALER] }, { ...val, val: 'kanske' }, { ...val, val: '' },
+    { ...val, kort: TITTA }, { ...val, dealerId }, { ...val, dealerId: [DEALER] }, { ...val, val: 'kanske' }, { ...val, val: '' },
     ...[0, 1.5, '1', -1, 2 ** 53].map((revision) => ({ ...val, revision })),
     // Klippet.
     ...[null, {}, { ...klipp, slag: 'film' }, { ...film, version: 1 }, { ...film, slag: 'rorelse' }, { ...klipp, version: 0 }, { ...klipp, version: 2 ** 31 }, { ...klipp, id: 'x' }]
@@ -258,7 +288,19 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
       { mal: { hand: 1 } }, { mal: { plats: 1, hand: 5 } }, { mal: { kort: 0 } }, { mal: { plats: null } }, { mal: { riktning: 'bort' } }, { mal: { stol: 1 } }]
       .flatMap((fel) => [flytt, direktiv].map((kropp) => ({ ...kropp, kort: { ...TITTA, ...fel } }))),
     // Direktivet.
-    utanLugn, { ...direktiv, lugn: null }, { ...direktiv, klipp }, { ...direktiv, beskrivning: ' ' },
+    utanLugn, { ...direktiv, lugn: null }, { ...direktiv, klipp }, { ...direktiv, beskrivning: ' ' }, { ...direktiv, visatForval: null },
+    // Förvalet som skärmen visade: inget, eller exakt klippet och dess revision.
+    ...[false, 1, 'x', [], {}, { klipp }, { revision: 1 }, { ...visat, klipp: null }, { ...visat, revision: 0 }, { ...visat, revision: '1' }, { ...visat, val: 'forval' }]
+      .flatMap((visatForval) => [val, flytt].map((kropp) => ({ ...kropp, visatForval }))),
+    // Återställningen: en eller två rader, med varje fält utskrivet och inga andra.
+    ...[undefined, null, {}, rad, [], [null], [[]], [rad, rad, rad]].map((rader) => ({ ...aterstall, rader })),
+    { ...aterstall, revision: 1 }, { ...aterstall, klipp }, { ...aterstall, visatForval: null }, { ...aterstall, dealerId },
+    ...[
+      ...Object.keys(rad).map((falt) => ({ [falt]: undefined })),
+      { vilande: false }, { lage: 'kvar' }, { avtryck: 'a'.repeat(64) }, { kontoId: ID.konton.scout }, { visatForval: null }, { revision: null }, { revision: 0 }, { revision: 1.5 },
+      { revision: '1' }, { val: null }, { kort: null }, { kort: { ...TITTA, namn: 'x' } }, { klipp: { ...klipp, slag: 'film' } }, { styrs: null }, { slutord: 'Slutord' },
+      { beskrivning: 'a'.repeat(501) }, { stamning: 'som Provperson A' }, { val: 'forval', hurOfta: 'ofta' }, { val: 'bortvald', slutord: 'ord' },
+    ].flatMap((fel) => [[{ ...rad, ...fel }], [rad, { ...rad, ...fel }]].map((rader) => ({ ...aterstall, rader }))),
   ];
   const fore = await allt();
   for (const kropp of trasiga) assert.deepEqual(await spara('scout', kropp), [422, 'ogiltigt'], JSON.stringify(kropp));
@@ -268,18 +310,23 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   await sparat({ ...val, hurOfta: 'sallan', slutord: 'a'.repeat(40), styrs: true, beskrivning: '\u{1f600}'.repeat(500), stamning: 'allvarlig' });
 });
 
-test('ett val som bara tar en ledig plats nekas när ett annat förval spelas på kortet, och då sparas inget', async () => {
+test('är kortets förval ett annat än det som skärmen visade nekas valet och flytten, och då sparas inget', async () => {
   const [klipp, forval] = [await nyttKlipp(), await nyttKlipp()];
   await sparat(valet(forval));
-  const ledigt = { ...valet(klipp), baraLedigt: true };
+  const ledigt = { ...valet(klipp), visatForval: null };
   const fore = await allt();
-  assert.deepEqual(await spara('scout', ledigt), [409, 'inaktuell']);
+  for (const visatForval of [null, { klipp: forval, revision: 2 }, { klipp: forval, revision: null }, { klipp: await nyttKlipp(), revision: 1 }]) {
+    for (const kropp of [valet(klipp), { ...flytten(klipp, VILA), val: 'forval' }]) {
+      assert.deepEqual(await spara('scout', { ...kropp, visatForval }), [409, 'inaktuell'], `${kropp.slag} ${JSON.stringify(visatForval)}`);
+    }
+  }
   assert.deepEqual(await allt(), fore);
   await sparat(valet(forval, 'bortvald', 1));
   assert.equal((await sparat(ledigt)).length, 1);
-  // Samma begäran igen gäller klippet självt. Falskt och utelämnat byter förval.
+  // Samma begäran igen gäller klippet självt. Rätt förval och utelämnat byter förval.
   assert.partialDeepStrictEqual(await spara('scout', ledigt), [200, { utfall: 'oforandrat' }]);
-  assert.equal((await sparat({ ...valet(forval, 'forval', 2), baraLedigt: false })).length, 2);
+  assert.equal((await sparat({ ...valet(forval, 'forval', 2), visatForval: { klipp, revision: 1 } })).length, 2);
+  assert.equal((await sparat(valet(klipp, 'forval', 2))).length, 2);
 
   // Ett underkänt klipp spelas aldrig, så dess plats är ledig.
   const dealerId = await nyFilmdealer();

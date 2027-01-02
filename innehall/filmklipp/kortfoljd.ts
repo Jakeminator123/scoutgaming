@@ -6,11 +6,12 @@ import type { Bordsmatt, Fyrhorning, Punkt } from '@scout/innehall-bord/format';
 import { tillBild } from '@scout/innehall-bord/geometri';
 import type { Rorelse, Ruta } from '@scout/innehall-rorelser/format';
 import { flyttaKort, type Kortmal } from '@scout/innehall-rorelser/harled';
+import { filmpunkt, type Bildpunkt } from './filmpunkt.ts';
 import type { Filmklipp, Kortspar } from './format.ts';
 import { kortsparUrKnutar, type Knutled } from './kortspar.ts';
 import { rorelserutaVid } from './tagning.ts';
 
-export type Bildpunkt = readonly [x: number, y: number];
+export type { Bildpunkt };
 
 /** Högra handen i en ruta av klippet, i filmens punkter: där den är i källan, och hur långt den ska flyttas. */
 export type Handlage = {
@@ -70,11 +71,7 @@ export function kortUrFilm(
     if (!punkt) throw new Error(`${mal.namn} hamnar bakom kameran.`);
     return [punkt.x, punkt.y];
   };
-  // Punkterna räknas från mitten av den första, så bildens kant ligger en halv punkt utanför. Samma räkning som i filmytan.
-  const filmpunkt = ([x, y]: Bildpunkt): Bildpunkt => [
-    ((x - (utsnitt.x - 0.5)) * bild.bredd) / utsnitt.bredd - 0.5,
-    ((y - (utsnitt.y - 0.5)) * bild.hojd) / utsnitt.hojd - 0.5,
-  ];
+  const iFilmen = (p: Bildpunkt): Bildpunkt => filmpunkt(p, klipp);
   const iBilden = ([x, y]: Bildpunkt): boolean => x >= -0.5 && x <= bild.bredd - 0.5 && y >= -0.5 && y <= bild.hojd - 0.5;
 
   const topp = narmastKortet(kalla.spar.frames[landning]!);
@@ -91,8 +88,8 @@ export function kortUrFilm(
     const [dx, dy] = [till[0] - fran[0], till[1] - fran[1]];
     langst = Math.max(langst, Math.hypot(dx, dy));
     return {
-      hand: kalla.spar.frames[fore]!.R.p.map((_punkt, i) => filmpunkt(armpunkt(kalla, ({ p }) => p[i]!))),
-      armbage: filmpunkt(armpunkt(kalla, ({ e }) => e)),
+      hand: kalla.spar.frames[fore]!.R.p.map((_punkt, i) => iFilmen(armpunkt(kalla, ({ p }) => p[i]!))),
+      armbage: iFilmen(armpunkt(kalla, ({ e }) => e)),
       flytt: [(dx * bild.bredd) / utsnitt.bredd, (dy * bild.hojd) / utsnitt.hojd],
     };
   });
@@ -104,7 +101,7 @@ export function kortUrFilm(
     // Det som ligger där källan har det syns redan i filmen, till exempel nästa kort i skon.
     const [horn, fore] = [kortet(spar, n), kortet(kallspar, n)];
     const flyttat = horn?.some((h, i) => h.some((x, j) => x !== fore?.[i]?.[j]));
-    if (flyttat && !horn!.every((h) => iBilden(filmpunkt(kamerapunkt(h))))) throw new Error(`${mal.namn}: kortet hamnar utanför filmens bild.`);
+    if (flyttat && !horn!.every((h) => iBilden(iFilmen(kamerapunkt(h))))) throw new Error(`${mal.namn}: kortet hamnar utanför filmens bild.`);
     if (flytt[0] === 0 && flytt[1] === 0) continue;
     // En hand som källan inte har hel i bilden går inte heller att flytta in.
     if (!punkter.every((p) => iBilden(p) && iBilden([p[0] + flytt[0], p[1] + flytt[1]]))) {

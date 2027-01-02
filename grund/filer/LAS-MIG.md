@@ -75,7 +75,7 @@ Det går inte att ångra. Varje steg är sparat innan nästa börjar, och vart o
 
 ```ts
 // 0. Pröva först att kontot får ta bort varje fil i ids. Det gör ingen annan.
-// 1. Rollen studio, sist i transaktionen. Nekar om någon låst scen pekar på filen.
+// 1. Rollen studio, sist i transaktionen. Nekar om någon låst scen pekar på filen, utom versionerna i friaVersioner.
 await transaktion(pool, (tx) => begarRadering(tx, { ids }));
 
 // Städningen, som rollen studio eller dealerworker. nu är klockslaget då rundan började.
@@ -90,6 +90,8 @@ for (const fil of await kvarAttRadera(pool)) {
 
 - **Steg 2 och 3 görs av städningen i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#städningen),** en gång per dygn, tillsammans med de föräldralösa filerna. Den som begär bort en fil gör inget mer.
 - **Används** betyder att en låst scenversion pekar på filen, hos vilket bolag som helst, också i en gammal version och i en återkallad eller pensionerad scen. Svaret kommer ur vyn `studio.locked_scene_assets` (databasfil `066`), som bara rollen `studio` läser.
+- **Fria versioner.** `begarRadering(tx, { ids, friaVersioner })` tar emot låsta scenversioner som får mista filen, som `{ sceneId, sceneVersion }`. Pekar en enda låst version utanför listan på någon av filerna blir svaret `anvands`. Utan listan nekar varje låst version, och så gör raderingen av en dealer. Fel form ger `ogiltigt`.
+- **Listan prövas inte här.** Den som anropar har i samma transaktion läst med `lasAnvandning` i [grund/publicering](../publicering/LAS-MIG.md) att inget spel och inget bord har versionerna, och sett att inget bolag kan välja dem. En låst version ändras aldrig: den pekar kvar på filen, som är borta.
 - Ett utkast räknas inte, inte heller en bakgrund som ingen låst scen har eller en rörelse eller ett klipp som är bortvalt. Underlag, som dockans original, räknas inte för sin egen skull.
 - **En fil som är både underlag och del av en låst scen används.** Sök aldrig i `studio.scene_files` efter det: den säger vad en spelare får se, och döljer en sådan fil. Återanvänd ändå aldrig en scens fil som underlag, för då försvinner den ur scenen. Behövs den läggs den in som en egen fil.
 - Är en fil i anropet använd nekas hela anropet med `anvands`, och ingen fil får en tid. En okänd fil ger `saknas` och en fil i repot `ogiltigt`.
@@ -130,6 +132,7 @@ Raden hör till låstabellen i [nystart/etapp-4/dorrar.md](../../nystart/etapp-4
 |---|---|---|
 | Filernas rader i `studio.assets`, i id-ordning. Efter bolag, person och dealer | Radlås: `FOR SHARE` av den som sparar en pekare eller låser en scen, `FOR UPDATE` av den som begär bort | `lasFilerForPekare`, `lasScenensFiler`, `begarRadering`, `begarPersonensRadering`, `markeraDealerfiler` |
 
+- **Hela ordningen när ett klipp raderas:** bolagen i id-ordning, personen, dealern, filernas rader i id-ordning och sist kontot, som `lasAnvandning` låser. `begarRadering` kommer efter det och låser bara rader som anroparen redan håller.
 - Den som begär bort gör det sist i sin transaktion. `markeraRaderad` tar `FOR UPDATE` på en enda rad.
 - `lasScenensFiler` kommer efter `lasFilerForPekare`, så den som låser en scen tar sina rader i två omgångar. Möter den en begäran om flera av scenens filer kan de fastna i varandra. Databasen avbryter då en av dem (`40P01`, som blir `konflikt`), inget blir halvt gjort, och anropet går att göra om.
 
@@ -181,7 +184,7 @@ const publikt = skapaPubliktLager({ klient: async () => skapaPublikKlient(), nyc
 
 - Lägger aldrig en persons fil i det publika lagret. Det stoppas före anropet till leverantören, i `registreraFil` och av spärren `assets_person_private`.
 - Anropar aldrig leverantören inne i en transaktion.
-- Tar aldrig bort en fil som en låst scen pekar på, inte heller när filen också är underlag. Undantaget är raderingen av en person.
+- Tar aldrig bort en fil som en låst scen pekar på, inte heller när filen också är underlag. Undantagen är raderingen av en person, och versionerna i `friaVersioner`.
 - Tar aldrig emot eller lämnar ut SVG.
 - Prövar aldrig behörighet vid radering. Den som anropar `begarRadering` gör det först, för varje fil.
 - Prövar aldrig behörighet vid utlämning. Den som anropar gör det först och läser posten ur registret, aldrig ur adressen.

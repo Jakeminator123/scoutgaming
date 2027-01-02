@@ -5,11 +5,11 @@ import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { useRouter } from 'next/navigation';
 import {
-  type ComponentPropsWithoutRef, createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition,
+  type ComponentPropsWithoutRef, createContext, type ReactNode, startTransition, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition,
 } from 'react';
 import type { Granskningsbegaran, Klipprad, Klippvalsprops } from '../klippvalsrutter.ts';
 import { klippval as ord } from '../texter/klippval.ts';
-import { arOfardigt, farValjas, klippforsokFor, klipplaget, klippnyckeln, VILAR } from './klippforsok.ts';
+import { arOfardigt, farValjas, type Klippforsok, klippforsokFor, klipplaget, klippnyckeln, kortnyckeln, type Valhandelse, VILAR } from './klippforsok.ts';
 
 const VALEN = ['forval', 'variant', 'bortvald'] as const;
 
@@ -26,7 +26,7 @@ export function Klippval({ dealerId, rader }: Klippvalsprops): ReactNode {
               <Ofardigt rad={rad} />
             </div>
             {farValjas(rad) ? <Valknapparna rad={rad} /> : <p className="text-base text-pretty text-svag">{ord.iStegTre}</p>}
-            <Efterat rad={rad} />
+            <Efterat nyckel={klippnyckeln(rad)} />
           </Klippraden>
         ))}
       </ul>
@@ -38,11 +38,18 @@ type Forsoket = {
   /** Sant från trycket tills sidan är omläst. Innan dess vet ingen vad som gäller. */
   sparar: (rad: Klipprad) => boolean;
   upptagen: boolean;
-  lage: ReturnType<ReturnType<typeof klippforsokFor>['lage']>;
+  lage: ReturnType<Klippforsok['lage']>;
   valj: (rad: Klipprad, val: (typeof VALEN)[number]) => void;
   granska: (rad: Klipprad, svar: Granskningsbegaran['svar'], pa: readonly Klipprad[]) => void;
-  angra: (rad: Klipprad) => void;
-};
+  /** Nyckeln är `lage.angras`. */
+  angra: (nyckel: string) => void;
+  /** Det som skrivs på ett kort eller en variant. Det dämpar aldrig knapparna för valen på klippen. */
+  skriv: Klippforsok['skriv'];
+  lamna: (nyckel: string) => void;
+  andraKort: (...val: Parameters<Klippforsok['andraKort']>) => void;
+  andraVariant: (...val: Parameters<Klippforsok['andraVariant']>) => void;
+  losKrock: (...val: Parameters<Klippforsok['losKrock']>) => void;
+} & Pick<Klippforsok, 'kortetNu' | 'variantenNu' | 'foreStangning'>;
 const Forsok = createContext<Forsoket | null>(null);
 
 /** Försöket som raden ligger i. */
@@ -50,6 +57,17 @@ export function useKlippforsok(): Forsoket {
   const forsok = useContext(Forsok);
   if (!forsok) throw new Error('Raden ligger utanför Klippforsoket.');
   return forsok;
+}
+
+/** Skickar det som sidan inte hann spara innan den stängdes eller laddades om. */
+export function useOsparat(dealerId: string | null): void {
+  const router = useRouter();
+  useEffect(() => {
+    if (dealerId === null) return;
+    void klippforsokFor(dealerId).ateruppta().then((svar) => {
+      if (svar) startTransition(() => router.refresh());
+    });
+  }, [dealerId, router]);
 }
 
 /**
@@ -63,24 +81,29 @@ export function Klippforsoket({ dealerId, onRor, children }: { dealerId: string;
   const [laserOm, lasOm] = useTransition();
   /** Från trycket tills omläsningen har börjat. Svaret syns strax innan, och då står det gamla valet kvar på raden. */
   const [skickar, setSkickar] = useState(false);
-  /** Klippet som trycket gällde senast. */
-  const [rord, setRord] = useState<string | null>(null);
+  /** Klippet eller kortet som trycket gällde senast. Nytt för varje tryck, så att fokus hålls också andra gången på samma. */
+  const [rord, setRord] = useState<{ readonly nyckel: string; readonly iFaltet?: true } | null>(null);
   const yta = useRef<HTMLDivElement>(null);
   const upptagen = lage.pagar !== null || skickar || laserOm;
 
   // Godkänn och Ångra försvinner när de har gjort sitt, och då tappar sidan fokus. Raden tar det när den är omläst, på valet som gäller.
   useEffect(() => {
     if (upptagen || rord === null || document.activeElement !== document.body) return;
-    const raden = [...(yta.current?.querySelectorAll<HTMLElement>('[data-klippnyckel]') ?? [])].find((en) => en.dataset.klippnyckel === rord);
+    const raden = [...(yta.current?.querySelectorAll<HTMLElement>('[data-klippnyckel]') ?? [])].find((en) => en.dataset.klippnyckel === rord.nyckel);
+    if (rord.iFaltet) return (raden?.querySelector<HTMLElement>('textarea') ?? raden)?.focus();
     (raden?.querySelector<HTMLElement>('button[aria-pressed=true]') ?? raden?.querySelector<HTMLElement>('button') ?? raden)?.focus();
   }, [upptagen, rord]);
 
-  const gor = async (rad: Klipprad, forsoket: () => Promise<boolean>): Promise<void> => {
+  // Det skrivna sparas på sitt eget kort också när en annan dealer öppnas. Stängs hela sidan gör försöket det självt.
+  useEffect(() => () => forsok.lamnaAlla(), [forsok]);
+  useOsparat(dealerId);
+
+  const gor = async (nyckel: string, forsoket: () => Promise<boolean>): Promise<void> => {
     if (upptagen) return;
     const svaret = forsoket();
     // Ett val som redan gäller skickar inget, och då händer inget på raden.
     if (forsok.lage().pagar === null) return;
-    setRord(klippnyckeln(rad));
+    setRord({ nyckel });
     setSkickar(true);
     onRor?.();
     // Utan svar läses sidan inte om: Next hade då lämnat den för webbläsarens egen felsida.
@@ -90,13 +113,35 @@ export function Klippforsoket({ dealerId, onRor, children }: { dealerId: string;
       setSkickar(false);
     });
   };
+  /** Sidan läses om utan att något dämpas: ett val som trycks under tiden ska gå fram. */
+  const sparaFalt = async (forsoket: Promise<boolean>): Promise<void> => {
+    if (await forsoket) startTransition(() => router.refresh());
+  };
   const varde: Forsoket = {
     lage,
     upptagen,
-    sparar: (rad) => lage.pagar === klippnyckeln(rad) || ((skickar || laserOm) && rord === klippnyckeln(rad)),
-    valj: (rad, val) => void gor(rad, () => forsok.valj(rad, val)),
-    granska: (rad, svar, pa) => void gor(rad, () => forsok.granska(rad, svar, pa)),
-    angra: (rad) => void gor(rad, () => forsok.angra()),
+    sparar: (rad) => lage.pagar === klippnyckeln(rad) || ((skickar || laserOm) && rord?.nyckel === klippnyckeln(rad)),
+    valj: (rad, val) => void gor(klippnyckeln(rad), () => forsok.valj(rad, val)),
+    granska: (rad, svar, pa) => void gor(klippnyckeln(rad), () => forsok.granska(rad, svar, pa)),
+    angra: (nyckel) => void gor(nyckel, () => forsok.angra()),
+    skriv: forsok.skriv,
+    lamna: (nyckel) => void sparaFalt(forsok.lamna(nyckel)),
+    andraKort: (kort, andring) => {
+      onRor?.();
+      void sparaFalt(forsok.andraKort(kort, andring));
+    },
+    andraVariant: (rad, andring) => {
+      onRor?.();
+      void sparaFalt(forsok.andraVariant(rad, andring));
+    },
+    losKrock: (mal, val) => {
+      onRor?.();
+      // Knapparna försvinner, och då tar fältet fokus.
+      void sparaFalt(forsok.losKrock(mal, val)).then(() => setRord({ nyckel: 'klipp' in mal ? klippnyckeln(mal) : kortnyckeln(mal.kort), iFaltet: true }));
+    },
+    kortetNu: forsok.kortetNu,
+    variantenNu: forsok.variantenNu,
+    foreStangning: forsok.foreStangning,
   };
   return (
     <Forsok value={varde}>
@@ -140,10 +185,12 @@ export function Valknapparna({ rad }: { rad: Klipprad }): ReactNode {
   );
 }
 
-/** Ångra för det senaste valet, och en mening när raden inte själv säger vad som hände. */
-export function Efterat({ rad }: { rad: Klipprad }): ReactNode {
+/**
+ * Ångra för det senaste, och en mening när raden inte själv säger vad som hände. `nyckel` är klippets eller kortets. `hande` är orden,
+ * och utan den är de valens.
+ */
+export function Efterat({ nyckel, hande: orden = ord.hande }: { nyckel: string; hande?: (hande: Valhandelse) => string }): ReactNode {
   const { lage: { sist, angras }, upptagen, angra } = useKlippforsok();
-  const nyckel = klippnyckeln(rad);
   const hande = sist?.klipp === nyckel ? sist.hande : null;
   const fel = hande !== null && hande.slag !== 'angrat';
   return (
@@ -151,10 +198,10 @@ export function Efterat({ rad }: { rad: Klipprad }): ReactNode {
       {/* Finns från början, så att skärmläsaren läser det som kommer. Tom tar den ingen plats. */}
       <output className={klassnamn('flex items-start gap-2 text-base text-pretty empty:absolute', fel ? 'text-fel' : 'text-svag')}>
         {fel ? <Varningsikon aria-hidden className="mt-0.5 size-4 shrink-0" /> : null}
-        {hande ? <span className="min-w-0">{ord.hande(hande)}</span> : null}
+        {hande ? <span className="min-w-0">{orden(hande)}</span> : null}
       </output>
       {angras === nyckel ? (
-        <Knapp className="self-start" aria-busy={upptagen || undefined} onClick={() => angra(rad)}>
+        <Knapp className="self-start" aria-busy={upptagen || undefined} onClick={() => angra(nyckel)}>
           {ord.angra}
         </Knapp>
       ) : null}

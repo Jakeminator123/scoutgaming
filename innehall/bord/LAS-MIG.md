@@ -8,7 +8,7 @@ Måtten för spelbordet, var korten ligger, och formatet för bordets utseende o
 | `matt.ts` | Bordets och kamerans tal, i meter och grader |
 | `geometri.ts` | Kortets hörn, om två kort krockar, det som står i vägen, skons mynning, slaskens mitt, mittlinjen, och en punkt på bordet till bild och tillbaka |
 | `platser.ts` | Var varje kort ligger, till exempel `P2H1C1` |
-| `kontroll.ts` | Prövar ett bord och ett tillbehör. En tom lista betyder godkänt |
+| `kontroll.ts` | Prövar ett bord och ett tillbehör. En tom lista betyder godkänt. `provaBordsmatt` säger om korten hamnar rätt på ett eget bord, se [Ett eget bord](#ett-eget-bord) |
 | `filtar.ts` | De fyra borden som alltid finns: Grafit, Casinogrön, Vinröd och Nattblå. Grafit är förvalet |
 | `lagring.ts` | Sparar ett bord och ett tillbehör i databasen. Bara för servern |
 | `ta-in.ts` | Läser talen ur en kopia av games och visar vad som skiljer |
@@ -17,6 +17,20 @@ Måtten för spelbordet, var korten ligger, och formatet för bordets utseende o
 ## Måtten beror inte på någon docka
 
 De hör till bordet och kameran. Dockans mått, händer och längd ligger i riggens eget format med egen version. En ny docka eller rigg ändrar därför ingenting här. Lägg aldrig in en persons eller en dockas mått i `matt.ts`.
+
+## Ett eget bord
+
+I studions steg 4 provar utvecklaren en egen 3D-fil för bordet. `matBord` i [scenen](../../visning/scen3d/LAS-MIG.md#det-egna-bordet) mäter ytans höjd i `BORDSPUNKTER`, där kort, ringar, sko och slask ligger, och `provaBordsmatt` säger varför korten hamnar fel. Kortens platser står i `platser.ts` och ändras aldrig av en fil: det är bordet som flyttas dit korten är.
+
+| Brist | När |
+|---|---|
+| `storlek` | Smalare än 1 m eller bredare än 3 m. Då är filen nog i centimeter, och inget annat prövas |
+| `plats` | Bordet täcker fler punkter när det flyttas dit korten är |
+| `hojd` | Ytan ligger mer än 0,2 mm över höjden 0, där den täcker korten, eller mer än 3 mm under |
+| `for-litet` | Någon punkt saknar bord, också när det är flyttat |
+| `ojamnt` | En punkt ligger så mycket över eller under de andra, till exempel när kort, sko eller slask redan ligger på bordet i filen |
+
+Gränserna 1 m, 3 m och 3 mm är skattade. Vad filen ska uppfylla för att sparas står vid `Bordsmaterial` i `format.ts`, och det prövas inte här.
 
 ## Lagringen
 

@@ -41,6 +41,7 @@ Webben får bara läsa. Den skapar och spärrar spelare genom databasens två fu
 - Valutor läggs aldrig ihop.
 - `kontrolleraBocker` räknar en dragen insats utan avräkning som ett fel när rundan är över. Rundans läge ägs av `grund/spelbord`, så i bordets senaste runda syns felet först när någon annan i rundan är avräknad, när nästa runda drar sin första insats eller efter ett dygn.
 - Driften kontrollerar en spelare i taget, var och en i sin egen transaktion. `kontrolleraBocker` utan spelare läser hela bokföringen i en sats, och den når till slut databasens gräns på 15 sekunder. En ny prövning i `bocker.ts` får därför inte läsa de andras rader när en spelare är vald. Ett prov räknar raderna.
+- Bordets senaste insats läser `kontrolleraBocker` med en rad ur indexet `ledger_table_debits`, databasfil `075`. I frågan står bordet som ett intervall och först i ordningen. Skrivs det som en likhet väljer planeraren gärna att gå bakifrån genom hela ledgern, och läser då alla nyare rader när bordet har stått stilla.
 
 ## Lägga till en rörelse
 

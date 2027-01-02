@@ -1,6 +1,6 @@
 // Kartan över klippen, räknad ur kontraktet och en lista med lägen. Ren kod som når webbläsaren, så här läses aldrig
 // paketets lista eller standard-1.
-import type { Klippmal, Klippval, Schemarad } from '@scout/innehall-rorelsescheman/format';
+import type { Klippkort, Klippmal, Klippval, Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { vagen } from '@scout/innehall-rorelsescheman/kontroll';
 import { lasbarRad } from '@scout/innehall-rorelsescheman/lasbar-rad';
 import { HANDLINGAR, type Handling, type Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
@@ -18,11 +18,17 @@ export type Klipp = {
 /** Det som kartan byggs av. Ett klipp som är inlagt hos en dealer bär hennes rad, och har sin egen takt. */
 export type Kartrad = Schemarad & { readonly rad?: Klipprad; readonly bilderPerSekund?: number };
 /** En väg är ett klippkort. Förvalet först, sedan varianterna, sist de bortvalda. */
-export type Vag = { readonly id: string; readonly fran: string; readonly till: string; readonly klipp: readonly Klipp[] };
+export type Vag = {
+  readonly id: string; readonly fran: string; readonly till: string; readonly klipp: readonly Klipp[];
+  /** Servern tar inte emot något skrivet på kortet: listan har inte ankarna, och dealern har inget sparat där. */
+  readonly last?: true;
+};
 /** En ruta är ett mål. */
 export type Ruta = {
   readonly id: string; readonly stadium: Stadium; readonly handling: Handling; readonly mal: Klippmal;
   readonly kravs: boolean; readonly vagar: readonly Vag[];
+  /** Ankarna på rutans fasta kort, där ett hål får sitt direktiv. Saknas när listan inte säger var handlingen börjar och slutar. */
+  readonly fast?: Pick<Klippkort, 'fran' | 'till'>;
 };
 /** `hogstaNiva` betyder upp till och med. Null är alla, också det som är parkerat. */
 export type Urval = { readonly bara: 'kravs' | 'allt'; readonly hogstaNiva: number | null };
@@ -81,6 +87,8 @@ const rutans = (handling: string, { plats, hand, kort, riktning }: Klippmal): st
 const ordna = (a: Klippmal, b: Klippmal): number =>
   (a.plats ?? 0) - (b.plats ?? 0) || (a.hand ?? 0) - (b.hand ?? 0) || (a.kort ?? 0) - (b.kort ?? 0);
 
+/** Kortets nyckel, densamma som vägens id. */
+export const kortnyckel = (kort: Klippkort): string => vagen({ ...kort, fran: { namn: kort.fran, version: '' }, till: { namn: kort.till, version: '' } });
 export const arHandling = (namn: string): namn is Handling => Object.hasOwn(HANDLINGAR, namn);
 const ORDNING: Readonly<Record<Klippval, number>> = { forval: 0, variant: 1, bortvald: 2 };
 

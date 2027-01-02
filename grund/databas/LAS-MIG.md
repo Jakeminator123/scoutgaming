@@ -38,6 +38,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, dockbyggen | 070 |
 | Etapp 6, raderingens utkast | 071 |
 | Etapp 6, scenens senaste sparning | 072 |
+| Etapp 7, bordets senaste insats | 075 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -105,9 +106,11 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
+- `ledger_table_debits` (`075`) har ledgerns dragningar per bord, i ordning. Bokföringskontrollen läser bordets senaste insats ur det, med en rad.
+- Ett index på en tabell i drift byggs i installationens transaktion, alltså utan `CONCURRENTLY`. Tabellen går att läsa men inte att skriva i medan det byggs. Filen sätter därför en kort `lock_timeout` före bygget, som `075`, så att den ger upp i stället för att hålla dem som skriver bakom sig i kön.
 - En fil lämnar ingen trigger avstängd, ingen regel oprövad och inget index trasigt, annars sparas den inte. Byter den ut en spärr för pengar byts raden i `PENGASPARRAR` i `installera.ts`.
-- Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Krockar två PR:er på en rad räknas summan om, provet säger vilken den är.
-- Baslinjen, version 1, får skrivas om tills den fryses i etapp 7. Därefter ändras en körd fil aldrig.
+- Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Provet faller om en fil ändras, och säger vilken summa en ny fil ska ha.
+- En körd fil ändras aldrig. Baslinjen, version 1, är fryst sedan etapp 7 och följer samma regel. En ändring blir en ny fil, och den som ändå skriver om en körd fil stoppas av installationen (`Ändrad fil`) och av tjänsterna (`kravSchema`).
 
 ## Lägga till en tabell
 
@@ -133,6 +136,41 @@ Adressen står i miljövariabeln `SCOUT_MIGRATOR_ADRESS`. Den är migrators dire
 - Slutkod 0 är klart, 1 är att något återstår och 2 är ett nej.
 - Faller en fil är filerna före den sparade. Rätta filen och kör igen, så fortsätter körningen där.
 - Kör från en ren utcheckning. `--kor` säger nej om något i mappen inte är committat.
+
+## Ögonblicksbilden
+
+Säger vad som finns i databasen, så att den går att jämföra med en annan eller med sig själv senare. Adressen är `SCOUT_MIGRATOR_ADRESS`, som för installationen.
+
+| Kommando | Gör |
+|---|---|
+| `node grund/databas/ogonblicksbild.ts` | Visar bilden |
+| `... --ut <fil>` | Sparar den också som JSON, i en ny fil. En fil som finns skrivs aldrig över |
+| `... --jamfor <bilden före> <bilden efter>` | Skriver en rad per skillnad mellan två sparade bilder. Ansluter inte till någon databas |
+
+- Bilden har de körda databasfilerna med summor, vilka av de sex rollerna som finns och får logga in, antalet rader och ett avtryck per tabell, och nummerserierna. Den har aldrig en rad ur en tabell.
+- Avtrycket är sha256 över tabellens innehåll. Det visar att något är ändrat när antalet är detsamma, men aldrig vad.
+- Allt läses i en skrivskyddad transaktion. En skrivning nekas av databasen (`25006`). Bara nummerserierna kan hinna vidare medan bilden tas.
+- Pågår en installation, eller skrivs en tabell om medan bilden tas, blir svaret ett nej. PostgreSQL hade annars visat tabellen som tom. Ta bilden igen. En installation som startar under tiden väntar i högst 60 sekunder.
+- Alla tabeller i de fem schemana är med, också en ny. Kör som `migrator`: en roll som inte får läsa allt får ett nej.
+- Slutkod 0 är klart eller lika, 1 är att bilderna skiljer sig och 2 är ett nej.
+- Spara filen utanför repot. Den säger hur många konton och spelare som finns.
+
+## Säkerhetskopia och återställning
+
+- Leverantören sparar 24 timmars historik, så en återställning når ett dygn bakåt. Driftregistret har ingen annan säkerhetskopia.
+- En återställning görs som en gren ur databasen vid en tidpunkt. Databasen själv är orörd tills någon byter.
+- Den provades 1 januari 2027. En gren vid en tidpunkt 13 minuter tidigare hade 65 tabeller, 23 körda databasfiler, fem roller och 16 avräkningar. Nuet hade 17, för en hand spelades emellan. Mer står i [driftregistret](../../nystart/drift.md), Neon.
+- Längre historik är en inställning som kan kosta. Den är inte ändrad, och ägaren avgör den före riktiga spelare.
+
+Så används ögonblicksbilden:
+
+1. **Före:** ta en bild av databasen som den är, `--ut fore.json`.
+2. Gör grenen vid den valda tidpunkten, sätt `SCOUT_MIGRATOR_ADRESS` till grenens direkta adress och ta en bild av den, `--ut gren.json`. Första raden på skärmen säger vilken värd det var. Filen säger det inte.
+3. `--jamfor fore.json gren.json` säger vad som skiljer: det som har hänt efter tidpunkten och som återställningen tar bort. Tabeller som inte borde ha ändrats sedan dess ska inte stå där. Filerna och rollerna ska vara lika, om ingen databasfil kördes emellan.
+4. Kör `node grund/databas/installera.ts` mot grenen. Den ska svara `Klar: ja`, annars stämmer inte filerna, spärrarna eller rättigheterna.
+5. **Efter** bytet, innan tjänsterna skriver igen: ta en bild till och jämför med `gren.json`. Den ska svara `Bilderna är lika.`
+
+Togs en bild vid själva tidpunkten ska grenen vara lik den. Annars finns inget att jämföra exakt med, så ta en bild före varje större ingrepp.
 
 ## Ny databas
 

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { cache } from 'react';
+import { perBegaran } from '../../delar/per-begaran.ts';
 import { lasVem } from '../../delar/spelare.ts';
 import { oppenSida } from '../../sida.ts';
 import { lobby } from '../../texter/spelare/lobby.ts';
@@ -17,7 +17,7 @@ type Fraga = string | string[] | undefined;
 const ett = (varde: Fraga): string | null => (typeof varde === 'string' ? varde : null);
 
 /** Flikens namn och sidan delar en läsning. */
-const las = cache((bolag: string | null, bord: string | null) =>
+const las = perBegaran((_, bolag: string | null, bord: string | null) =>
   lasScoutlobby(new URLSearchParams(Object.entries({ bolag, bord }).flatMap(([namn, varde]) => (varde === null ? [] : [[namn, varde]])))));
 
 /** Fliken säger samma sak som rubriken. */
