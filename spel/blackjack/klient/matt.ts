@@ -55,6 +55,14 @@ function scenlage(punkt: Punkt): Lage {
   return { x: 50 + ((bild.x - kamera.mitt.x) * skala * 100) / YTA.b, y: 50 + ((bild.y - kamera.mitt.y) * skala * 100) / YTA.h };
 }
 export const ringlage = (ruta: number): Lage => scenlage(MATT.ringar.mitt[scenplats(ruta) - 1]!);
+/**
+ * Hur många pixlar en procent av bordets bredd är i scenen, ur var den säger att de två yttersta ringarna syns. Ytan på skärmen kan
+ * ha vilken form som helst, så lägena i procent räknas om med det här talet. null innan scenen har sagt något.
+ */
+export function scensteg(ringar: readonly Readonly<{ plats: Plats; x: number }>[]): number | null {
+  const [hoger, vanster] = [6, 0].map((ruta) => ringar.find(({ plats }) => plats === scenplats(ruta))?.x);
+  return hoger === undefined || vanster === undefined ? null : (hoger - vanster) / (ringlage(6).x - ringlage(0).x);
+}
 /** Handens korts bortre kant, på dealerns sida. Där är det fritt från ringen och grannens kort. */
 function bortreKanten(ruta: number, handNr: HandNr, antal: number): Lage {
   const horn = Array.from({ length: Math.max(1, antal) }, (_, i) => kortHorn(kortplats(`P${scenplats(ruta)}H${handNr}C${i + 1}` as KortId))).flat().map(scenlage);
@@ -81,10 +89,13 @@ export function summalagen(ruta: number, hander: readonly Readonly<{ handNr: Han
   return lagen;
 }
 /**
- * Scenens ruta på telefon, och luften under bordet på dator, i pixlar. Insatserna under den mittersta ringen når lite nedanför
- * scenen. Båda gäller från början när bordet har en scen, så att konsolen inte flyttar sig när den kommer eller faller.
+ * Bordets yta. På dator är den skärmens höjd utom `skivan`, raden med läget och knapparna, och aldrig lägre än `minst`. Det platta
+ * bordet ligger under raden med saldot, som är `huvud` hög. På telefon är dealerns del lika hög med scen som utan: skärmens höjd
+ * utom `resten`, mellan `lagst` och `hogst`. Inget av det beror på vad som visas, så knapparna ligger still när scenen kommer eller
+ * faller. skivan och resten är rem, så att de växer med läsarens text. De andra är pixlar. `under` är luften mellan ytan och skivan på
+ * dator: dit når insatserna under den mittersta ringen.
  */
-export const SCENRUTA = { telefon: 208, under: 32 } as const;
+export const YTAN = { minst: 479, huvud: 64, skivan: 12.25, under: 32, resten: 35, lagst: 164, hogst: 320 } as const;
 
 /** Kortets höjd, det nästa kort skjuts åt sidan och luften mellan två händer, i kortbredder. */
 export const KORTHOJD = 1.41, KORTSTEG = 0.46, HANDLUFT = 0.25;
@@ -112,3 +123,10 @@ export function handmatt(antal: readonly number[]): { kolumner: number; granser:
   if (rader > 1) granser.push({ cqw: avrundat(HANDYTA.h / (rader * KORTHOJD)), px: -avrundat((RADLUFT + SUMMA_UNDER) / (rader * KORTHOJD)) });
   return { kolumner, granser };
 }
+
+/** Markernas färger efter värdet i hela kronor, som i dealerns ställ. Den vita texten på dem når 4,5:1. */
+const MARKFARGER: readonly (readonly [fran: number, farg: string])[] = [
+  [1000, '#8a6412'], [500, '#6a4aa8'], [100, '#17191c'], [50, '#a04f17'], [25, '#2a7355'], [10, '#2a5caa'], [5, '#b3202c'], [0, '#5a6165'],
+];
+/** Färgen på en mark i hela ören. Ett värde mellan två får den lägres. */
+export const markfarg = (oren: number): string => MARKFARGER.find(([fran]) => oren >= fran * 100)![1];

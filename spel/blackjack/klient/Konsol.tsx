@@ -2,7 +2,7 @@ import { Knapp } from '@scout/visning-utseende';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { byttaPlats, dialogEfter, type Dialoglage, fokusEfter, knappnyckel, type Knappyta, nyDialog, oppnaKnappar, tarEmot } from './fokus.ts';
-import { Forsakring, RAD, RAD_UNDER } from './Forsakring.tsx';
+import { Forsakring, LUGN, RAD, RAD_UNDER } from './Forsakring.tsx';
 import { dragForTangent } from './genvagar.ts';
 import { Flerval, type Konsoldel, Markrad, Mer } from './Mer.tsx';
 import type { Drag, Tryck } from './tryck.ts';
@@ -125,14 +125,25 @@ export function Konsol({ rutfokus, vidDialogbyte, ...del }: Konsoldel & {
 
   const knapp = (val: Val, slag: 'primar' | 'sekundar' = 'sekundar'): ReactElement => (
     <Knapp
-      key={val} slag={slag} storlek="stor" sprak={sprak} data-knapp={val} laddar={iVag === val} aria-disabled={vantar || undefined}
+      key={val} slag={slag} storlek="stor" rund={false} sprak={sprak} data-knapp={val} laddar={iVag === val} aria-disabled={vantar || undefined}
       onClick={() => vidTryck(val === 'hit' || val === 'stand' || val === 'double' || val === 'split' ? { slag: 'drag', drag: val } : { slag: val })}
-      className={klassnamn('min-w-0 gap-1 px-1 wrap-anywhere max-[376px]:text-md', PLATS[val], kommando.lage === 'osakert' && 'opacity-60')}
+      className={klassnamn('min-w-0 gap-1 px-1 wrap-anywhere max-[376px]:text-md', slag === 'sekundar' && LUGN, PLATS[val], kommando.lage === 'osakert' && 'opacity-60')}
     >
       {ord.konsol[val]}
     </Knapp>
   );
   const dragen = (val: Drag): boolean => konsol.drag.includes(val);
+  /**
+   * En knapp som inte går att trycka på just nu syns svagt på sin plats, så att raden ser likadan ut hela tiden. Den är ingen
+   * knapp, och skärmläsaren hör bara dem som går att använda.
+   */
+  const svag = (val: Val): ReactElement => (
+    <span key={`${val} svag`} aria-hidden className={klassnamn('grid min-h-13 min-w-0 place-items-center rounded-md border border-skrift/8 px-1 text-center font-semibold wrap-anywhere text-skrift/30 select-none max-[376px]:text-md', PLATS[val])}>
+      {ord.konsol[val]}
+    </span>
+  );
+  const sitter = bild.rutor.some(({ agare }) => agare === 'jag') && !lamnar;
+  const spelas = sitter && !konsol.forsakra && (bild.fas === 'given' || bild.fas === 'min_tur' || bild.fas === 'annans_tur'), satsas = sitter && bild.fas === 'insats' && konsol.marker.length > 0;
   const delen = { ...del, vidTryck }, dialogen = { ...delen, dialog, vidDialog: (val: Dialoglage['val'] | null) => setDialog(val && nyDialog(val, bild.fas)) };
 
   return (
@@ -154,17 +165,17 @@ export function Konsol({ rutfokus, vidDialogbyte, ...del }: Konsoldel & {
             ) : null}
             <Forsakring {...delen} />
             <div className={RAD}>
-              {dragen('hit') ? knapp('hit', fylld) : null}
-              {dragen('stand') ? knapp('stand') : null}
-              {konsol.angra ? knapp('angra') : null}
-              {konsol.upprepa ? knapp('upprepa') : null}
-              {konsol.redo ? knapp('redo', fylld) : null}
+              {dragen('hit') ? knapp('hit', fylld) : spelas ? svag('hit') : null}
+              {dragen('stand') ? knapp('stand') : spelas ? svag('stand') : null}
+              {konsol.angra ? knapp('angra') : satsas ? svag('angra') : null}
+              {konsol.upprepa ? knapp('upprepa') : satsas ? svag('upprepa') : null}
+              {konsol.redo ? knapp('redo', fylld) : satsas ? svag('redo') : null}
               {konsol.nasta ? knapp('nasta', fylld) : null}
               {lamnar ? <p className="col-span-full self-center text-center text-sm text-svag">{ord.konsol.lamnar}</p> : null}
             </div>
             <div className={RAD_UNDER}>
-              {dragen('double') ? knapp('double') : null}
-              {dragen('split') ? knapp('split') : null}
+              {dragen('double') ? knapp('double') : spelas ? svag('double') : null}
+              {dragen('split') ? knapp('split') : spelas ? svag('split') : null}
             </div>
             <div className="mt-auto flex w-full flex-wrap gap-2 empty:hidden min-[861px]:gap-1 min-[861px]:col-start-3 min-[861px]:row-start-1 min-[861px]:mt-0 min-[861px]:justify-end">
               <Flerval {...dialogen} />

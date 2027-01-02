@@ -17,6 +17,8 @@ export type Bordstexter = Readonly<{
   dealern: string;
   saldo: string;
   insats: string;
+  /** Trycket på det platta bordets filt. Det följer reglerna i karna/runda.ts, som trycket i visning/scen3d/tryck.ts. */
+  filten: Readonly<Record<'betalar' | 'stannar', string>>;
   /** Handens utfall. */
   utfall: Readonly<Record<Utfall, string>>;
   /** Rundans resultat på raden. Beloppet läggs till efter vinst och förlust. */
@@ -74,6 +76,7 @@ const sv: Bordstexter = {
     min_tur: 'Din tur', annans_tur: 'Vänta på din tur', forsakring: 'Vill du försäkra handen?', forsakring_andra: 'Vänta på de andra', avgjord: 'Rundan är klar',
   },
   tittar: 'Du tittar på', vantar: 'Vänta på de andra', dealern: 'Dealern', saldo: 'Saldo', insats: 'Insats',
+  filten: { betalar: 'Blackjack betalar 3 till 2', stannar: 'Dealern stannar på 17' },
   utfall: { vinst: 'Vinst', lika: 'Lika', forlust: 'Förlust' },
   resultat: { vinst: 'Du vann', lika: 'Lika. Du får tillbaka insatsen', forlust: 'Du förlorade' },
   jamntUpp: 'Rundan gick jämnt upp',
@@ -177,6 +180,7 @@ const en: Bordstexter = {
     min_tur: 'Your turn', annans_tur: 'Wait for your turn', forsakring: 'Do you want to insure your hand?', forsakring_andra: 'Wait for the others', avgjord: 'The round is over',
   },
   tittar: 'You are watching', vantar: 'Wait for the others', dealern: 'Dealer', saldo: 'Balance', insats: 'Bet',
+  filten: { betalar: 'Blackjack pays 3 to 2', stannar: 'Dealer stands on 17' },
   utfall: { vinst: 'Win', lika: 'Push', forlust: 'Loss' },
   resultat: { vinst: 'You won', lika: 'Push. You get your bet back', forlust: 'You lost' },
   jamntUpp: 'The round broke even',
