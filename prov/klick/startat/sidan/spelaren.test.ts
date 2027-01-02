@@ -47,6 +47,38 @@ test('utan utlagda spel är lobbyn tom på båda adresserna, och ett okänt bola
   assert.match(hosBolaget.html, /Inga spel än</);
 });
 
+test('går lobbyn inte att läsa svarar sidan 500 och visar ändå beskedet, med spelaren kvar i huvudet, och tomt är inget fel', async (t) => {
+  const egen = `/${PROVBOLAG.slug}`;
+  const svaren = async (): Promise<number[]> => Promise.all(['/lobby', egen, '/api/halsa'].map(async (vag) => (await fetch(`${adress}${vag}`)).status));
+  const { sida, fel } = await iChrome(t);
+  await sida.goto(`${adress}/logga-in?${new URLSearchParams({ till: egen })}`);
+  await fyllOchSkicka(sida, extra('spelare'), scout.losenord);
+  await framme(sida, egen);
+  const rubriken = (namn: string): Locator => sida.getByRole('heading', { level: 1, name: namn });
+  await rubriken('Här finns inga öppna spelbord just nu').waitFor();
+  assert.deepEqual(await svaren(), [200, 200, 200]);
+  assert.deepEqual(utanSidbytet(fel), []);
+
+  await pool.query('REVOKE SELECT ON publish.games FROM webb');
+  try {
+    assert.deepEqual(await svaren(), [500, 500, 503]);
+    for (const vag of ['/lobby', egen]) {
+      assert.equal((await sida.goto(`${adress}${vag}`))?.status(), 500, vag);
+      await rubriken('Det gick inte att hämta spelborden').waitFor();
+      assert.match(await enRad(sida.getByRole('banner')), /Spelare prov .*1 000,00 kr .*Logga ut/, vag);
+      assert.deepEqual(await brister(sida), [], vag);
+    }
+  } finally {
+    await pool.query('GRANT SELECT ON publish.games TO webb');
+  }
+  await sida.getByRole('link', { name: 'Försök igen' }).click();
+  await rubriken('Här finns inga öppna spelbord just nu').waitFor();
+  assert.deepEqual(await svaren(), [200, 200, 200]);
+  // Bara de två svaren med 500 står i konsolen, var och ett som en hämtning och en rad.
+  assert.equal(utanSidbytet(fel).length, 4, utanSidbytet(fel).join('\n'));
+  for (const rad of utanSidbytet(fel)) assert.match(rad, /\b500\b/);
+});
+
 test('Logga in beter sig likadant på startsidan och i båda lobbyerna', async () => {
   const lankar = async (vag: string): Promise<number> =>
     (await (await fetch(`${adress}${vag}`)).text()).match(/<a [^>]*href="\/logga-in(?!\/registrera)/g)?.length ?? 0;
