@@ -35,6 +35,7 @@ export const REGLER: Readonly<Record<Jobbtyp, Jobbregel>> = {
   // Väntar själva på tjänsten, för ett betalt jobb går inte att lämna tillbaka. Köpen är avstängda, se Öppna spärren i LAS-MIG.md.
   'kopa-vyer': { ...KOP, tidsgransS: 30 * MINUT },
   'kopa-yta': { ...KOP, tidsgransS: 60 * MINUT },
+  'kapa-tagning': { ...BYGGE, tidsgransS: 30 * MINUT },
 };
 
 /** null för en typ som koden inte känner. En sådan räknas som betald. */

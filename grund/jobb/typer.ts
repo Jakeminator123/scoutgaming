@@ -3,6 +3,7 @@
 /** En ny typ är ett ord här och en rad i jobbtyper.ts. Där står också vilka som är betalda. */
 export const JOBBTYPER = [
   'radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning', 'kopa-vyer', 'kopa-yta',
+  'kapa-tagning',
 ] as const;
 export type Jobbtyp = (typeof JOBBTYPER)[number];
 
