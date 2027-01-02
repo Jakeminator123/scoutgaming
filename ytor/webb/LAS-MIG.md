@@ -132,7 +132,8 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 ## Chefens översikt
 
 - `app/chef/oversikten.ts` läser pengarna och `vantar.ts` det som väntar, var för sig med `lasKalla`. Går den ena inte att läsa står den andra kvar.
-- **Driftraden** överst säger *Spelet svarar* eller *Spelet svarar inte*. Den frågar bara spelserverns hälsa, i högst 1,5 sekunder, och säger inget om realtidskanalen.
+- **Driftraden** överst säger *Spelet svarar* eller *Spelet svarar inte*, och om bokföringen stämmer. Den frågar bara spelservern, i högst 1,5 sekunder, och säger inget om realtidskanalen. Orden väljs i `app/chef/driften.ts`.
+- **Bokföringen** kontrolleras av spelservern, se [dess LAS-MIG](../../tjanster/spelserver/LAS-MIG.md#bokföringen). Webben läser aldrig plånbokens tabeller för den, och visar bara antalet avvikelser. En hittad avvikelse står kvar tills en senare kontroll stämmer. Svarar en äldre spelserver står det att det inte går att se.
 - Aktiva spelare kommer ur `aktivaSpelare`, aldrig som en summa av bolagen: en spelare kan ha spelat hos två.
 - Ett borttaget bolag behåller sitt namn och sina pengar, men är ingen länk: dess sida finns inte. *Borttaget bolag* står bara när bolaget inte gick att läsa.
 - *Inget väntar* sägs bara när allt är läst. Ett avstängt bolag väntar inte på något.
@@ -197,7 +198,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
   | `inaktuell` | Någon hann skicka en ny länk sedan sidan lästes | Visas inte |
 
 - **`igen` är inget ja eller nej,** utan numret på journalens nyaste rad när sidan läste teamet, `sedd` ur `lasTeamet`. Har personen fått en länk efter det blir svaret `inaktuell`. Annars ger två flikar två brev, och länken i det första är död.
-- **Mejlet är kopplat först när `MEJL_NYCKEL` och `MEJL_AVSANDARE` är satta,** se *Inställningar*. Dessförinnan ger `mejl()` i `miljo.ts` `null`. Då sparas inbjudan, och svaret säger `skickat: false`. Sidorna läser samma `mejl()` och skickar `mejlPa` till vyn: är det falskt säger sidan det, och *Skicka igen* visas aldrig.
+- **Mejlet är kopplat först när nyckeln och `MEJL_AVSANDARE` är satta,** se *Inställningar*. Dessförinnan ger `mejl()` i `miljo.ts` `null`. Då sparas inbjudan, och svaret säger `skickat: false`. Sidorna läser samma `mejl()` och skickar `mejlPa` till vyn: är det falskt säger sidan det, och *Skicka igen* visas aldrig.
 - **En knapp som ändrar något** använder `skapaAndring` i `delar/andring.ts`: ett anrop per klick, och låst efter ett oklart svar tills sidan har lästs om.
 - **Teamet** är samma vy i båda ytorna, `delar/teamvy.tsx`. Raderna, knapparna och beskeden räknas i `delar/team.ts`, ur det som `far` tillåter, och orden står i `texter/team.ts`. `forvald: null` ger inget rollval, som hos bolaget. Den som saknar ett eget namn visas med sin maskerade adress, `a***@bolaget.example`. Den kommer ur `Medlem` i `grund/bolag`. Heter två likadant står också dagen de kom till och slutet av kontots id, i listan och i frågan före en ändring. En läsare får inte läsa journalen, och ser *Utan namn*.
 - `route.ts` och det den läser är bara `.ts`, aldrig `.tsx` eller `next/*`. Annars går rutten inte att köra i [bolagsskrivning.test.ts](../../prov/klick/startat/sidan/bolagsskrivning.test.ts).
@@ -282,7 +283,7 @@ Länken står vid varje spel som har lagts ut, hos chefen och hos bolaget, ocks�
 |---|---|
 | `app/chef/bolag/[bolag]/spel/[spel]/kortleken/`, `app/spelbolag/[bolag]/spel/[spel]/kortleken/` | De två sidorna. Bolagets går genom `medBolag('skobevis.lasa', …)` |
 | `delar/kortleken.ts` | Spelet och bordet ur databasen, `?sko=` ur adressen, raderna och svarets ord per yta |
-| `delar/spelservern.ts` | Anropen till spelservern: `spelservernSvarar` och `hamtaKortlekar` |
+| `delar/spelservern.ts` | Anropen till spelservern: `spelservernSvarar`, `hamtaBokkontroll` och `hamtaKortlekar` |
 | `delar/kortleksvy.tsx`, `texter/kortleken.ts` | Vyn och orden, lika för båda. Bara när en kortlek inte stämmer skiljer de: chefen hör av sig till utvecklaren, bolaget till Scout |
 
 - **Anropa spelservern i `rita`,** aldrig i det tredje argumentet: där är databasens transaktion öppen medan den svarar. Anropa den aldrig från webbläsaren: varje nej hade blivit ett fel i konsolen.
@@ -401,9 +402,11 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 | `FILVAG` | En väg på den egna adressen i stället för lagret, till exempel `/lokala-filer/publikt`. Gäller bara när `INGRESS_LAGE` är `lokalt`, och bara utan `FILVARD` | Som ovan |
 | `STUDIO_ADRESS` | Studions egen adress, med `https://` och utan snedstreck sist. Sätts sist, när studion svarar | Studion är inte öppen. Resten fungerar |
 | `MEJL_NYCKEL`, `MEJL_AVSANDARE` | Mejlen med länkar: nyckeln till mejltjänsten och adressen de kommer från, en ren adress på en domän som är godkänd där. Bara i produktionen | Inget mejl går iväg, och resten fungerar. Detsamma gäller när en av dem är trasig. *Glömt lösenordet?* svarar som vanligt, och loggen får en rad utan namn, adress och kod |
+| `RESEND_API_KEY` | Nyckelns gamla namn. Läses bara när `MEJL_NYCKEL` saknas eller är tom | Som ovan, om `MEJL_NYCKEL` också saknas |
 
 - **Inloggningen kräver de två första, i webbens miljö på servern.** `PUBLIK_ADRESS` ska vara exakt den adress som besökaren använder, med `https://` och utan snedstreck sist. Är den en annan svarar inloggningen nej fast hälsan är grön. Databasen ska ha schemat och Scouts första konto.
-- **På den egna datorn skickas aldrig något mejl.** Startprogrammet tömmer de två inställningarna och tar emot breven i stället: `lokalBrevlada` i `mejl.ts` skickar länken till den process som startade webben, och den skriver ut den. Den finns bara när `INGRESS_LAGE` är `lokalt`, adressen är `http://localhost` och `VERCEL` saknas. `mejl()` är ändå `null` där, så en inbjudan säger att inget mejl gick iväg.
+- **Nyckeln har två namn, avsändaren ett.** I produktionen står nyckeln kvar under sitt gamla namn: plattformen lämnar inte ut värdet och låter inte namnet bytas. `lasMejl` i `mejl.ts` läser `MEJL_NYCKEL` först, och den går alltid före, också när den är trasig. Avsändaren läses bara ur `MEJL_AVSANDARE`. Utan den skickas inget, vilket namn nyckeln än har.
+- **På den egna datorn skickas aldrig något mejl.** Startprogrammet tömmer mejlets tre inställningar och tar emot breven i stället: `lokalBrevlada` i `mejl.ts` skickar länken till den process som startade webben, och den skriver ut den. Den finns bara när `INGRESS_LAGE` är `lokalt`, adressen är `http://localhost` och `VERCEL` saknas. `mejl()` är ändå `null` där, så en inbjudan säger att inget mejl gick iväg.
 - **Det lokala läget** väljs i `ingress.ts`, inte i `miljo.ts`, för proxyn läser inte den filen. Next kör varje bygge som `production`, också på den egna datorn. Därför tar proxyn bort just `NODE_ENV` innan den frågar ingressen. Alla andra tecken på molnet gäller: med ett enda av dem är spelet stängt, och loggen säger `ingress_ogiltig INGRESS_LAGE`.
 - På Vercel ska `VERCEL` vara synlig för programmet. Annars är besökarens adress okänd, och alla delar samma tak för antalet försök.
 - **Byggspärren:** med `VERCEL_ENV=production` stannar bygget när en av de två till spelservern saknas eller är tom, och den förra utläggningen ligger kvar. Felet säger bara namnet. `byggkrav.ts` prövar det, och `next.config.ts` anropar den bara när Next bygger.

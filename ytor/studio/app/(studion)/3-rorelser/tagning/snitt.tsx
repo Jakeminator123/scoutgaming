@@ -3,7 +3,7 @@
 import type { Filmval } from '@scout/innehall-filmklipp/foljdval';
 import { flyttat, hoppfarg, strecken, type Streck } from '@scout/innehall-filmklipp/strecken';
 import { valjStillbilder } from '@scout/innehall-filmklipp/stillbilder';
-import { Knapp, type Knappval, Marke, type Ton } from '@scout/visning-utseende';
+import { Knapp, Marke, type Ton } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import Image from 'next/image';
@@ -13,9 +13,11 @@ import type { Oppnad } from '../../../../tagningen.ts';
 import { tagning as ord } from '../../../../texter/tagning.ts';
 import type { Foljdrad } from './foljden.ts';
 import { Foljden } from './foljden-val.tsx';
-import { filadress } from './inlasning.ts';
+import { filadress, STRECKEN } from './inlasning.ts';
+import { Klippen } from './klippen.tsx';
 import { type Film, type Kallor, lasParet, lasStillbild, type Par, type Parbild, skapaFilmlasare } from './rutorna.ts';
 import { Skarv } from './skarv.tsx';
+import { Stegknapp } from './stegknapp.tsx';
 import { sparaStrecken, type Streckfel } from './strecksvar.ts';
 
 const TON: Readonly<Record<ReturnType<typeof hoppfarg>, Ton>> = { gront: 'godkant', gult: 'varning', rott: 'fel' };
@@ -36,7 +38,8 @@ function visaStrecket(allt: HTMLElement | null, vart: 'mitten' | 'kanten'): void
 
 /**
  * Remsan med bilderna ur filmen och ett streck där den delas. Här väljs, flyttas och sparas strecken. Filmen ändras aldrig: det som
- * sparas är en ny lista med tider. Strecken räknas alltid ur den sparade, så ingen avrundning växer när ett streck flyttas.
+ * sparas är en ny lista med tider. Strecken räknas alltid ur den sparade, så ingen avrundning växer när ett streck flyttas. Sist
+ * kommer klippen, som görs efter de sparade strecken.
  */
 export function Remsan({ dealer, tagning, filmer }: { dealer: string; tagning: Oppnad; filmer: readonly Filmval[] }) {
   const { id, version, kanter, rutor, bilderPerSekund: takt, bild, film: filId, stillbilder, snitt } = tagning;
@@ -138,8 +141,8 @@ export function Remsan({ dealer, tagning, filmer }: { dealer: string; tagning: O
     </div>
   );
 
-  return (
-    <section ref={allt} className="min-w-0">
+  const remsan = (
+    <section ref={allt} id={STRECKEN} className="min-w-0 scroll-mt-6">
       <h3 className="text-lg">{ord.remsan.rubrik}</h3>
       {nu ? (
         <div className="mt-1 max-w-3xl text-base text-pretty text-svag">
@@ -210,6 +213,13 @@ export function Remsan({ dealer, tagning, filmer }: { dealer: string; tagning: O
       )}
     </section>
   );
+  // Här, för bara den som flyttar strecken vet om något är osparat.
+  return (
+    <>
+      {remsan}
+      <Klippen dealer={dealer} tagning={tagning} osparat={antal > 0} upptagen={upptagen} />
+    </>
+  );
 }
 
 /** Webbläsaren frågar innan sidan lämnas. Studions länkar laddar alla en ny sida, så frågan gäller också dem. */
@@ -224,18 +234,6 @@ function useFragaForeSidbyte(osparat: boolean): void {
     window.addEventListener('beforeunload', fraga);
     return () => window.removeEventListener('beforeunload', fraga);
   }, [osparat]);
-}
-
-/** En knapp som inte alltid går att använda, men som behåller fokus. Med disabled tappar den det, mitt i en rad av tryck. */
-function Stegknapp({ avstangd, onTryck, ...resten }: { avstangd: boolean; onTryck(): void; slag?: Knappval['slag']; laddar?: boolean; children: ReactNode }) {
-  return (
-    <Knapp
-      {...resten} aria-disabled={avstangd || undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-      onClick={() => {
-        if (!avstangd) onTryck();
-      }}
-    />
-  );
 }
 
 /** Ett streck i remsan: rutan före, rutan efter och hoppet mellan dem. Hela kortet är en radioknapp, så piltangenterna byter streck. */

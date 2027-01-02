@@ -64,5 +64,7 @@ export const tagningsadress = (sok: { dealer?: string; jobb?: string; tagning?: 
 /** Dit sidan går när filmen är köad eller redan läst. */
 export const lasningsadress = (dealer: string, { jobb, tagning }: Extract<Inlasningsutfall, { lage: 'klar' }>): `/${string}` =>
   tagningsadress({ dealer, ...(jobb !== null && { jobb }), ...(tagning !== null && { tagning }) });
+/** Delen på tagningens sida där strecken flyttas, för en länk dit. */
+export const STRECKEN = 'strecken';
 /** Till en vanlig länk. Nexts egen navigering lägger själv till /studio. */
 export const tagningslank = (sok?: Parameters<typeof tagningsadress>[0]): string => studioadress(tagningsadress(sok));

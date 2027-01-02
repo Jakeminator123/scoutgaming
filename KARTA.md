@@ -29,7 +29,7 @@ Studion är en egen app som nås under `/studio` på webbens adress. Bara Scouts
 |---|---|---|
 | 1 Input | Lägga till en person och ta emot personens samtycke. Ta emot en färdig docka som fil. Skapa en ny filmdealer | Bygga en docka av bilder eller film |
 | 2 Docka | Se dockan i ett rörelseprov, sätta tre bockar (ansikte, ögon, händer) och trycka *Godkänn dealern*. Då görs resten av dockans rörelser klara | Prova fler miner och jämföra med den förra dockan |
-| 3 Rörelser | Se kartan över allt dealern gör i en runda, med ett kort för varje ruta. Välja *Förval*, *Variant* eller *Välj bort* för ett klipp, skriva ett direktiv (hur dealern ska göra) och ladda upp en tagning (en inspelad film) | Kapa en tagning till klipp, och beställa ett klipp som saknas |
+| 3 Rörelser | Se kartan över allt dealern gör i en runda, med ett kort för varje ruta. Välja *Förval*, *Variant* eller *Välj bort* för ett klipp, skriva ett direktiv (hur dealern ska göra) ladda upp en tagning (en inspelad film) och kapa den till klipp | Beställa ett klipp som saknas |
 | 4 Grå studio | Välja dealer, bakgrund, bord, sko och slask, se resultatet direkt och spela en hel provhand | Välja en egen docka som är godkänd i steg 2. I dag är dockan den som följer med produkten |
 | 5 Lägg ut | Välja bolag och trycka en gång. Scout får ett spel som öppnas direkt. Andra bolag får dealern, bakgrunden och bordet bland sina val | Lägga ut en filmad dealer. Det nekas tills klippens täckning prövas |
 
@@ -317,9 +317,9 @@ flowchart LR
 ```
 
 - **Tanken** är att ett kort per plats filmas och att de andra korten till samma plats räknas fram ur det. Dealerns egna kort filmas alla.
-- **Byggt:** att ladda upp en tagning och få den läst, att flytta strecken där filmen ska delas, att godkänna eller underkänna ett filmklipp i steg 3, och att prova egna filmklipp direkt från datorn i steg 4.
+- **Byggt:** att ladda upp en tagning och få den läst, att flytta strecken där filmen ska delas, att kapa tagningen till klipp, att godkänna eller underkänna ett filmklipp i steg 3, och att prova egna filmklipp direkt från datorn i steg 4.
 - **Byggt i det utlagda spelets kod:** en filmad dealer spelas med samma plan och samma tider som dockan.
-- **Inte byggt:** att kapa tagningen till klipp, och att lägga ut en filmad dealer.
+- **Inte byggt:** att lägga ut en filmad dealer.
 
 ### Efterarbetet: vad som är inne
 
@@ -329,7 +329,7 @@ Med *räkningen* menas den rena koden under `innehall/`. Med *jobbet* menas att 
 |---|---|---|---|
 | Baka dockans rörelser | Inne | Inne, `baka-rorelser` | Inne, steg 2 |
 | Läsa en tagning | Inne | Inne, `las-tagning` | Inne, steg 3 |
-| Kapa tagningen till klipp | Delvis: friläggningen mot grön bakgrund | Saknas | Saknas |
+| Kapa tagningen till klipp | Inne | Inne, `kapa-tagning` | Inne, steg 3 |
 | Flytta landningen, och filmens eget kort | Inne | Saknas | Saknas |
 | Fler kort ur en filmad giv | Inne | Saknas | Saknas |
 | Mjuk skarv mellan två klipp | Inne | Saknas | Saknas |

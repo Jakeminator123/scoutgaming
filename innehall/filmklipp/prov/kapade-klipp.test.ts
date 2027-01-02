@@ -212,7 +212,9 @@ test('läsningarna ger klippen i ordning, också underkända och raderade, och i
   });
 
   const sokt = { tagningId: id, dealerId: DEALER, version: 1, generation: 'prov-1' };
-  assert.deepEqual(await lasGjordaKlipp(arbetare, sokt), [{ id: idFor(id, 1), led: 1 }, { id: idFor(id, 3), led: 3 }]);
+  assert.deepEqual(await lasGjordaKlipp(arbetare, sokt), [
+    { id: idFor(id, 1), led: 1, film: KAPAT.film1, spar: KAPAT.spar1 }, { id: idFor(id, 3), led: 3, film: KAPAT.film3, spar: null },
+  ]);
   for (const andrat of [{ generation: 'prov-2' }, { version: 3 }, { dealerId: ANNAN }, { tagningId: OKAND }, { tagningId: 'x' }, { version: 0 }]) {
     assert.deepEqual(await lasGjordaKlipp(arbetare, { ...sokt, ...andrat }), [], JSON.stringify(andrat));
   }

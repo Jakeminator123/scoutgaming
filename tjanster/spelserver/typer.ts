@@ -2,6 +2,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { BolagsAktor, Kanal, SpelarAktor, Verk } from '@scout/grund-konton/kanal';
+import type { Bokkontroll } from '@scout/grund-planbok/bokkontroll';
 import type { synligPresentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { FELKODER, INTERNA_KODER, Kommandosvar, synligtSvar, tolkaKommando } from '@scout/spel-blackjack/kontrakt/kommandon';
 import type { synligtLage } from '@scout/spel-blackjack/kontrakt/lage';
@@ -21,7 +22,7 @@ export type Bindning = Readonly<{ aktor: SpelarAktor; bolagId: string; bordId: s
 export type Huvuden = Readonly<Record<string, string>>;
 
 /** verk är skapat med skyddad() eller oppen(). */
-export type Rutt = Readonly<{ slag: 'halsa' | 'version' | 'kommando' | 'skobevis' | 'bolagsbevis'; verk: Verk }>;
+export type Rutt = Readonly<{ slag: 'halsa' | 'version' | 'kommando' | 'skobevis' | 'bolagsbevis' | 'bocker'; verk: Verk }>;
 
 /** Bordens kanal: det processen och rutterna behöver av kanal/. */
 export type Kanaltjanst = Readonly<{
@@ -38,6 +39,8 @@ export type Kanaltjanst = Readonly<{
   skobevis(bordId: string, skoId: string | null): Promise<Skobevissvar | null>;
   /** null: bordet eller den valda skon finns inte hos ett bolag där aktören är aktiv medlem. */
   bolagsbevis(aktor: BolagsAktor, bordId: string, skoId: string | null): Promise<Skobevissvar | null>;
+  /** Den senaste kontrollen av bokföringen. Frågar aldrig databasen. */
+  bokforing(): Bokkontroll;
 }>;
 
 /** Allt som kanalen behöver av en speltyp. spellista.ts har en post per speltyp. */

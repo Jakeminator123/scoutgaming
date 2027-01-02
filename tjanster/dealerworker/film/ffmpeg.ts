@@ -25,11 +25,13 @@ const RUTRADER_HOGST = 32 * 1024 * 1024;
 /** Bara riktiga filmfiler, och bara från disken: en uppladdad spellista får annars programmet att hämta något annat. */
 const indatafil = (fil: string): string[] => ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska', '-i', `file:${fil}`];
 
-/** Flaggan med antalet trådar, eller ingenting när programmet får välja själv. */
-const tradar = (flagga: string): string[] => {
-  const antal = antalTradar();
+/** Flaggan med antalet trådar, eller ingenting när programmet får välja själv. Ett fast antal gäller före datorns. */
+export const tradar = (flagga: string, fast?: number): string[] => {
+  const antal = fast ?? antalTradar();
   return antal === null ? [] : [flagga, String(antal)];
 };
+/** Utelämnat väljs antalet efter datorn. Samma rutor ger samma byte på en annan dator bara när det är fast. */
+type Fasttradar = { readonly tradar?: number };
 
 const lasTakt = (text = ''): Takt | null => {
   const [taljare = 0, namnare = 0] = text.split('/').map(Number);
@@ -126,18 +128,18 @@ async function* delaIRutor(ut: AsyncIterable<Uint8Array>, storlek: number, antal
  */
 export async function medRutor<T>(
   fil: string,
-  val: { readonly bredd: number; readonly hojd: number; readonly fran: number; readonly till: number; readonly form: Bildform },
+  val: { readonly bredd: number; readonly hojd: number; readonly fran: number; readonly till: number; readonly form: Bildform } & Fasttradar,
   korning: Korning,
   gor: (rutor: AsyncIterable<Uint8Array>) => Promise<T>,
 ): Promise<T> {
-  const { bredd, hojd, fran, till, form } = val;
+  const { bredd, hojd, fran, till, form, tradar: fast } = val;
   if (!(Number.isInteger(fran) && Number.isInteger(till) && fran >= 0 && fran <= till)) throw new Error(`Rutorna ${fran} till ${till} går inte att läsa.`);
   const filter = [`trim=start_frame=${fran}:end_frame=${till + 1}`, 'setpts=PTS-STARTPTS', `scale=${bredd}:${hojd}:out_range=pc`, `format=${form}`];
   return korProgram({
     ...korning,
     program: 'ffmpeg',
     argument: [
-      '-hide_banner', '-v', 'error', '-nostdin', ...tradar('-filter_threads'), ...tradar('-threads'), ...indatafil(fil),
+      '-hide_banner', '-v', 'error', '-nostdin', ...tradar('-filter_threads', fast), ...tradar('-threads', fast), ...indatafil(fil),
       '-map', '0:V:0', '-vf', filter.join(','), '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1',
     ],
     las: (ut) => gor(delaIRutor(ut, bredd * hojd * BYTE[form], till - fran + 1)),
@@ -147,11 +149,11 @@ export async function medRutor<T>(
 /** Skriver en H.264-film utan ljud och ger antalet rutor. En ruta med fel storlek stoppar filmen. Filen får sitt namn först när den är hel. */
 export async function skrivFilm(
   fil: string,
-  val: { readonly bredd: number; readonly hojd: number; readonly takt: Takt; readonly form: Bildform; readonly crf: number },
+  val: { readonly bredd: number; readonly hojd: number; readonly takt: Takt; readonly form: Bildform; readonly crf: number } & Fasttradar,
   rutor: AsyncIterable<Uint8Array>,
   korning: Korning,
 ): Promise<number> {
-  const { bredd, hojd, takt, form, crf } = val;
+  const { bredd, hojd, takt, form, crf, tradar: fast } = val;
   const storlek = bredd * hojd * BYTE[form];
   let antal = 0;
   async function* indata(): AsyncGenerator<Uint8Array> {
@@ -174,9 +176,9 @@ export async function skrivFilm(
       ...korning,
       program: 'ffmpeg',
       argument: [
-        '-hide_banner', '-v', 'error', ...tradar('-filter_threads'),
+        '-hide_banner', '-v', 'error', ...tradar('-filter_threads', fast),
         '-f', 'rawvideo', '-pixel_format', form, '-video_size', `${bredd}x${hojd}`, '-framerate', `${takt.taljare}/${takt.namnare}`, '-i', 'pipe:0',
-        '-vf', filter.join(','), '-fps_mode', 'passthrough', '-c:v', 'libx264', '-crf', String(crf), ...tradar('-threads'),
+        '-vf', filter.join(','), '-fps_mode', 'passthrough', '-c:v', 'libx264', '-crf', String(crf), ...tradar('-threads', fast),
         '-an', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact', '-movflags', '+faststart', '-f', 'mp4', `file:${halv}`,
       ],
       indata: indata(),

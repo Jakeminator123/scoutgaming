@@ -34,6 +34,17 @@ export type Snittfraga = { dealer: string; sedd: number; strecken: readonly numb
  */
 export type Snittsvar = { version: number };
 
+/** Kroppen till POST /studio/api/tagningar/[id]/klipp. `sedd` är snittets version på skärmen. */
+export type Klippfraga = { dealer: string; sedd: number };
+
+/**
+ * `jobb` när klippen görs, och `klart` när de redan är gjorda ur den versionen och inget led väntar på sitt spår. Samma fråga igen
+ * ger samma svar. Är `sedd` inte den senaste versionen blir det 409 `inaktuell`, och 409 `pagar_redan` när klippen görs ur en äldre
+ * just nu. Går tagningen inte att göra klipp av blir det 422 `ogiltig_data`. En okänd eller borttagen tagning och en annan dealers
+ * ger samma 404 `saknas`.
+ */
+export type Klippsvar = { jobb: string } | { klart: true };
+
 /** Kroppen till POST /studio/api/tagningar/[id]/radera. */
 export type Raderingsfraga = { dealer: string };
 

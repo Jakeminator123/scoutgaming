@@ -8,5 +8,5 @@ export function databasadress(roll: string, tls = 'verify-full'): string {
 
 /** Datorn som kör provet kan ha egna värden. */
 export function tomMiljo(): void {
-  for (const namn of ['PUBLIK_ADRESS', 'WEBB_DATABAS_URL', 'VERCEL', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_GIT_COMMIT_SHA', 'PORT', 'MEJL_NYCKEL', 'MEJL_AVSANDARE']) delete process.env[namn];
+  for (const namn of ['PUBLIK_ADRESS', 'WEBB_DATABAS_URL', 'VERCEL', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_GIT_COMMIT_SHA', 'PORT', 'MEJL_NYCKEL', 'RESEND_API_KEY', 'MEJL_AVSANDARE']) delete process.env[namn];
 }
