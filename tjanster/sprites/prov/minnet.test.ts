@@ -299,17 +299,22 @@ test('efter den hela glömskan är spelaren borta också ur bilden, och en äldr
   assert.deepEqual(readdirSync(join(disk.mapp('minne'), 'spelare')), [ANNAN]);
 });
 
-test('efter en omstart vet ingen vem som har glömts, så en bild från före starten blir inget minne', TID, async (t) => {
+test('efter en omstart vet ingen vem som har glömts, så en bild från före starten blir inget minne och bär ingen historik', TID, async (t) => {
   const { samtalet, disk, tid, omstart } = prova(t);
   samtalet.taBild(BILD);
   samtalet.glom(VEM);
   const ny = omstart(undefined, 0);
+  const fraga = async (id: string): Promise<string> => text(await ny.fraga({ ...SAMTAL, id: uuid(id), text: 'Hur har det gått?' }, OPPEN));
   tid.nu += KLOCKTOLERANS_MS + 1;
+  // Bilden skickades före glömskan och kommer fram efter omstarten. Spelaren sitter kvar, men den glömda historiken följer inte med.
   const pavag = nasta(BILD, NU + KLOCKTOLERANS_MS);
   assert.deepEqual(ny.taBild(pavag), { klart: true });
   assert.equal(existsSync(filen(disk)), false);
+  assert.match(await fraga('1'), /minns ingen avgjord hand/);
+  // En bild som säkert är nyare än starten bär sin historik, och blir ett minne.
   ny.taBild(nasta(pavag, tid.nu));
   assert.equal(existsSync(filen(disk)), true);
+  assert.match(await fraga('2'), /2 senaste händer/);
 });
 
 test('när disken säger nej är glömskan inte klar, resten är ändå glömt, och nästa försök gör den klar', TID, async (t) => {

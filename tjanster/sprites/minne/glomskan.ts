@@ -27,10 +27,13 @@ export function skapaGlomskan(nu: () => number) {
     },
     /** Höjs av båda glömskorna. Ett svar som byggdes på en äldre revision kastas. */
     revision: (vem: GlomHosDealer): number => Math.max(glomda.get(nyckelAv(vem))?.revision ?? 0, glomda.get(vem.spelare)?.revision ?? 0),
-    /** Platsen utan det som har glömts: utan historik efter den ena glömskan, och borta efter den andra. */
+    /**
+     * Platsen utan det som har glömts: utan historik efter den ena glömskan, och borta efter den andra. En bild som inte säkert
+     * är nyare än processens start bär ingen historik, för efter en omstart vet ingen längre vilka som har glömts.
+     */
     rensa(vem: GlomHosDealer, plats: Plats, skickad: number): Plats[] {
       if (aldre(skickad, tiden(vem.spelare))) return [];
-      return [aldre(skickad, tiden(nyckelAv(vem))) ? utanHistorik(plats) : plats];
+      return [aldre(skickad, Math.max(startad, tiden(nyckelAv(vem)))) ? utanHistorik(plats) : plats];
     },
     /**
      * Sant när bilden får bli ett minne: den är nyare än varje glömska och än processens start. Starten räknas, för efter en
