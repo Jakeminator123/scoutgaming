@@ -402,7 +402,7 @@ jobs:
       - run: npm ci
       - run: node tjanster/dealerworker/prov/avbild.ts
 
-  # Byggkedjan i Python, i samma avbild: nätet är stängt för varje steg, förlagans egna prov, och kropp och skelett på en docka
+  # Byggkedjan i Python, i samma avbild: nätet är stängt för varje steg, förlagans egna prov, och hela dockan ur en yta och förval
   # som provet gör själv, med minnet och kärnan som tjänsten har. Körs bara när tjanster/dealerworker/python, containern eller
   # det som kedjan läser ändras. Jobbet har inga miljövariabler och läser inga hemligheter.
   pythonkedjan:

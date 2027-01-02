@@ -5,6 +5,7 @@ import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
 import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKvalitet, RUTOR, tomt } from './falt.ts';
 import type { Filmklipp } from './format.ts';
 import type { RentGront } from './frilagg.ts';
+import { klipprad } from './klipprad.ts';
 import type { Stodpunkt } from './kortspar.ts';
 
 /** Vilken film i listan ledet följer, och rutorna i den. Avtrycket är filmens SHA-256 med små bokstäver. */
@@ -206,10 +207,11 @@ export function foreslaSnitt(
 ): { readonly snitt: Snitt | null; readonly brister: readonly string[] } {
   if (foljd.length === 0) return { snitt: null, brister: ['Följden är tom.'] };
   const { poser } = lista;
-  const filmer = new Map(lista.rader.map((rad) => [rad.avtryck, rad]));
+  const rader = lista.rader.map(klipprad);
+  const filmer = new Map(rader.map((rad) => [rad.avtryck, rad]));
   /** Filmen som visar precis ett segment och har en handling. Har flera det går en med nivå före en parkerad, och sedan den första i listan. */
   const visar = new Map<string, Rad>();
-  for (const rad of lista.rader) {
+  for (const rad of rader) {
     const [segment] = rad.segment;
     if (rad.handling === undefined || rad.segment.length !== 1) continue;
     const vald = visar.get(segment!);
@@ -279,7 +281,7 @@ export function lageMotListan(
     const { handling, plats, hand, kort, riktning } = maletUr(rad);
     return handling === led.handling && plats === led.plats && hand === led.hand && kort === led.kort && riktning === led.riktning;
   };
-  const platser = rader.filter((rad) => rad.niva !== undefined && rad.handling !== undefined && sammaMal(rad));
+  const platser = rader.map(klipprad).filter((rad) => rad.niva !== undefined && rad.handling !== undefined && sammaMal(rad));
   if (platser.length === 0) return 'utan-plats';
   const motande = platser.filter((rad) => {
     const [fran, till] = [ankaretUr(poser, rad.fran), ankaretUr(poser, rad.till)];

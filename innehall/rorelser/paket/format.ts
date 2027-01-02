@@ -5,10 +5,17 @@
 // webbläsaren hämtar bara typerna härifrån.
 import { createHash } from 'node:crypto';
 import type { HandNr, KortId, Plats } from '@scout/innehall-bord/format';
-import type { Arm, Ruta, Sak, Spelkort } from '../format.ts';
+import type { Arm, Kallhand, Ruta, Sak, Spelkort } from '../format.ts';
 
 /** Vad en film eller en ställning gäller. Dealerns kort har bara `kort`. */
-export type Mal = { readonly plats?: Plats; readonly hand?: HandNr; readonly kort?: number; readonly riktning?: 'ut' | 'in' };
+export type Mal = {
+  readonly plats?: Plats;
+  readonly hand?: HandNr;
+  readonly kort?: number;
+  readonly riktning?: 'ut' | 'in';
+  /** Bara på en delning som tar kortet från en annan hand än den närmast före `hand`. Läs den med `kallhand` i delning.ts. */
+  readonly franHand?: Kallhand;
+};
 
 /** En ställning som filmer möts i. `version` är `ankarversion` av rutan. */
 export type Pos = { readonly ankare: string; readonly mal?: Mal; readonly version: string };
@@ -72,6 +79,12 @@ export type Kvitto = {
    * riggen och listan ur samma version av games. Ett paket utan mappen ger ett kvitto utan fältet, och det går inte in i main.
    */
   readonly styrkod: readonly string[];
+  /** Commiten i games som paketet är gjort ur, 40 tecken. Den och de två nästa skrivs bara när manifestet säger dem. */
+  readonly gamesCommit?: string;
+  /** Höjden i centimeter som dockan har i scenen i paketets filmer. */
+  readonly scenCm?: number;
+  /** Versionen av hållningen som rörelserna är gjorda med, från 1. */
+  readonly hallningsversion?: number;
   readonly bilderPerSekund: number;
   readonly bild: { readonly bredd: number; readonly hojd: number };
   readonly kodning: { readonly profil: number; readonly niva: number };
@@ -155,6 +168,7 @@ const post = <T>(tabell: Tabell<T>): Lasare<T> => (v, vag, sedda) => {
   return vald as T;
 };
 const tal: Lasare<number> = (v, vag) => (Number.isFinite(v) ? (v as number) : nej(vag));
+const jaNej: Lasare<boolean> = (v, vag) => (typeof v === 'boolean' ? v : nej(vag));
 const text: Lasare<string> = (v, vag) => (typeof v === 'string' ? v : nej(vag));
 const lista = <T>(las: Lasare<T>, langd?: number): Lasare<T[]> => (v, vag, sedda) =>
   Array.isArray(v) && (langd === undefined || v.length === langd) ? Array.from(v, (x) => las(x, vag, sedda)) : nej(vag);
@@ -183,6 +197,7 @@ const RUTA: Tabell<Ruta> = {
   a: [ellerNull(ansikte), false],
   card: [ellerNull(post(KORT)), false],
   bord: [lista(post(SAK)), false],
+  mjukOppning: [jaNej, false],
 };
 
 /** En ny ruta med bara formatets fält. Kastar när ett fält som krävs saknas eller har fel form. */

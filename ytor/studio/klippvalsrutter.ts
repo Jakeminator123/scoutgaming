@@ -1,7 +1,7 @@
 // Kontraktet mellan webbläsaren och rutterna för klippval och granskning, och raden som går till webbläsaren. Bara typer.
 import type { Dealerklipp } from '@scout/innehall-filmklipp/lagring';
 import type {
-  Aterstalld, Besked, Direktivsvar, Granskning, Klippkort, Klippref, Klippval, Kortrad, Valfalt, Valsvar, Visatforval,
+  Aterstalld, Besked, Direktivsvar, Granskning, Klippkort, Klippref, Klippval, Kortrad, Overflytt, Overflyttsvar, Valfalt, Valsvar, Visatforval,
 } from '@scout/innehall-rorelsescheman/format';
 import type { Jobbsvar } from './jobbrutter.ts';
 
@@ -35,8 +35,18 @@ export type Klippvalsbegaran = { readonly dealerId: string } & (
   | ({ readonly slag: 'direktiv'; readonly revision: number | null } & Omit<Kortrad, 'revision'>)
 );
 
-/** 200. `andrade` och `andrad` bär raderna som de var och som de blev, till *Ångra*. */
-export type Klippvalssvar = Exclude<Valsvar, { utfall: 'passar_inte' }> | Direktivsvar;
+/**
+ * *Flytta över valen*, också till PUT /studio/api/klippval. `forslag` är varje förslag som `lasVilande` gav skärmen, med revisionerna.
+ * Alla flyttas, eller inget. Har något ändrats sedan dess är svaret `inaktuell`, och då läser skärmen om. Den står för sig, för försöket
+ * bakom valen på ett klipp skickar den aldrig.
+ */
+export type Overflyttsbegaran = { readonly slag: 'flytta-over'; readonly dealerId: string; readonly forslag: readonly Overflytt[] };
+
+/**
+ * 200. `andrade` och `andrad` bär raderna som de var och som de blev, till *Ångra*. Efter *Flytta över valen* är `nya` klippen som dealern
+ * aldrig har haft ett val på. Skärmen säger det då, för efteråt minns ingen att de är nya.
+ */
+export type Klippvalssvar = Exclude<Valsvar, { utfall: 'passar_inte' }> | Direktivsvar | Overflyttsvar;
 
 /** 422 när klippet inte passar på kortet. Då är inget sparat. Varje annat nej bär bara `kod` och `begaran`, begärans id. */
 export type Passarinte = { readonly kod: 'passar_inte'; readonly besked: readonly Besked[]; readonly begaran: string };

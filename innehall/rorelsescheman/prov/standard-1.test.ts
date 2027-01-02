@@ -1,8 +1,9 @@
 // standard-1 på en påhittad lista, och på paketets lista i repot. Inget prov nämner ett antal ur paketet.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
+import { grafUr, SKON, spela, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
+import type { Rad } from '@scout/innehall-rorelser/paket/format';
 import { BORDETS_TIDER, FORSTA_RADERNA, KRAVDA, listansRad, STANDARD_1, standardUr } from '../blackjack/standard-1.ts';
 import type { Schemarad } from '../format.ts';
 import { forLanga, ospelbara, provaSchema, saknas, uppgifter, vagen } from '../kontroll.ts';
@@ -59,6 +60,20 @@ test('två filmer på samma väg: den första spelbara blir förval och den andr
   const rader = standardUr(lista([parkerad, film('ett', 'vila', VILAN, 30, VILAN), film('tva', 'vila', VILAN, 20, VILAN)]));
   assert.deepEqual(rader.map(({ kedja: [bit], val }) => [bit?.avtryck, val]), [['noll', 'bortvald'], ['ett', 'forval'], ['tva', 'bortvald']]);
   assert.deepEqual(provaSchema(rader), []);
+});
+
+test('en delning från en annan hand tar aldrig den vanligas plats: den har ingen rad, men finns i grafen', () => {
+  const [ett, tva] = [
+    film('ur-ett', 'dela', VILAN, 6, SKON, { mal: { plats: 1, hand: 3, franHand: 1 } }), film('ur-tva', 'dela', VILAN, 9, SKON, { mal: { plats: 1, hand: 3 } }),
+  ];
+  for (const rader of [[ett, tva], [tva, ett]]) {
+    const schemat = standardUr(lista([...FILMER, ...rader])).filter(({ handling }) => handling === 'dela');
+    assert.deepEqual(schemat.map(({ kedja: [bit], mal, val }) => [bit?.avtryck, mal, val]), [['ur-tva', { plats: 1, hand: 3 }, 'forval']]);
+    const spelas = (mal: Rad['mal'] & object) => spela(grafUr(lista([...FILMER, ...rader])), [{ handling: 'dela', mal }]).led.map(({ film: { avtryck } }) => avtryck);
+    assert.deepEqual([spelas({ plats: 1, hand: 3 }), spelas({ plats: 1, hand: 3, franHand: 1 })], [['ur-tva'], ['ur-ett']]);
+  }
+  // Ensam blir den en lucka i schemat, aldrig ett förval som tar kortet från fel hand.
+  assert.deepEqual(standardUr(lista([...FILMER, ett])), standardUr(lista()));
 });
 
 test('paketets lista: varje tolkad väg finns en gång, och inget annat', () => {

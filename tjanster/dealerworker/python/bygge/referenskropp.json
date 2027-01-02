@@ -1,0 +1,25 @@
+{
+  "id": "Games M1",
+  "typ": "syntetisk referenskropp",
+  "enhet": "mm",
+  "mpfb": {"gender": 0.96, "age": 0.56, "muscle": 0.61, "weight": 0.46, "proportions": 0.64, "height": 0.54, "hand": 0.42},
+  "toleransMm": 1,
+  "backenMm": {"hoftbredd":220.46,"rotOverHoft":49.304},
+  "snittMm": {"brost": 1240, "midja": 1065, "sate": 935},
+  "malMm": {
+    "hojd": 1753.3, "bredd": 982.2, "axlar": 387.5, "axelhojd": 1400.9,
+    "hofthojd": 935.2, "bal": 465.7, "fotbredd": 392.5, "hals": 94.9, "nacke": 66,
+    "brost": 878.2, "midja": 775.4, "sate": 948.7,
+    "LeftHand.langd": 189.5, "LeftHand.handrygg": 103.3, "LeftHand.bredd": 96,
+    "LeftHand.tjocklek": 29.5, "LeftHand.fingerbredd": 16.2,
+    "LeftOverarm": 254.2, "LeftUnderarm": 263.5, "LeftLar": 425, "LeftUnderben": 443.9,
+    "LeftFot": 207.5, "LeftHandThumb": 90.6, "LeftHandIndex": 69.7, "LeftHandMiddle": 81.5,
+    "LeftHandRing": 76.4, "LeftHandPinky": 52.9,
+    "RightHand.langd": 189.5, "RightHand.handrygg": 103.3, "RightHand.bredd": 96,
+    "RightHand.tjocklek": 29.5, "RightHand.fingerbredd": 16.2,
+    "RightOverarm": 254.2, "RightUnderarm": 263.5, "RightLar": 425, "RightUnderben": 443.9,
+    "RightFot": 207.5, "RightHandThumb": 90.6, "RightHandIndex": 69.7, "RightHandMiddle": 81.5,
+    "RightHandRing": 76.4, "RightHandPinky": 52.9,
+    "arm": 517.7, "under": 263.5, "hand": 184.8
+  }
+}

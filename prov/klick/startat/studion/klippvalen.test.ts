@@ -15,7 +15,9 @@ import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { MATT } from '@scout/innehall-bord/matt';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { HOGST_FORSLAG, lasVilande } from '@scout/innehall-rorelsescheman/lagring';
 import { rorelseId } from '@scout/innehall-rorelsescheman/rorelse-id';
+import { fastId } from '@scout/innehall-scener/rader';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
@@ -132,6 +134,9 @@ const flytten = (klipp: object, kort: object, revision: number | null = null) =>
 const direktivet = (kort: object, stamning: string | null = 'lugn', revision: number | null = null) =>
   ({ slag: 'direktiv', dealerId: DEALER, revision, kort, beskrivning: 'Dealern väntar', stamning, lugn: true });
 
+/** *Flytta över valen* med ett enda förslag: valet på `klipp` läggs på `till`, som dealern inte har någon rad för. */
+const overflytten = (klipp: object, till: object, revision = 1) => ({ slag: 'flytta-over', dealerId: DEALER, forslag: [{ klipp, revision, till: { klipp: till, revision: null } }] });
+
 const TOMMA = { hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null };
 const aterstallningen = (...rader: object[]) => ({ slag: 'aterstall', dealerId: DEALER, rader });
 /** Raden som den var före trycket, med revisionen som den fick av det. */
@@ -152,7 +157,7 @@ test('bara Scouts utvecklare sparar, och ett nej lämnar tabellerna orörda', as
   const trycket = await sparat(valet(bytt, 'bortvald', 1));
   const kropparna = [
     valet(klipp), flytten(klipp, TITTA), aterstallningen(...trycket.map(somForut)), direktivet({ ...VILA, handling: 'svep', till: 'A2.3' }),
-    valet({ ...klipp, id: randomUUID() }), {},
+    valet({ ...klipp, id: randomUUID() }), {}, overflytten(klipp, bytt),
   ];
   const fall: [Vem | null, Utfall][] = [
     [null, [401, 'ej_inloggad']], ['a1', [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['bLasare', [401, 'ej_inloggad']], ['chef', [403, 'nekad']],
@@ -165,7 +170,7 @@ test('bara Scouts utvecklare sparar, och ett nej lämnar tabellerna orörda', as
   // Samma frågor från den som har rätten. Annars hade nejen ovan kunnat bero på något annat.
   const svaren = [];
   for (const kropp of kropparna) svaren.push((await spara('utvecklare', kropp))[0]);
-  assert.deepEqual(svaren, [200, 409, 200, 200, 404, 422]);
+  assert.deepEqual(svaren, [200, 409, 200, 200, 404, 422, 409]);
 });
 
 test('ett val, en flytt och ett direktiv sparas, och svaret bär raden som den var och som den blev', async () => {
@@ -272,6 +277,8 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
   const rad = { ...TOMMA, klipp, revision: 1, kort: TITTA, val: 'variant' };
   const aterstall = aterstallningen(rad);
   const visat = { klipp, revision: 1 };
+  const over = overflytten(klipp, klipp);
+  const [ett] = over.forslag;
   const trasiga: object[] = [
     {}, { ...val, slag: 'annat' }, { ...val, slag: 'toString' }, { ...val, slag: ['val'] }, utanVal, utanRevision, { ...val, kontoId: ID.konton.scout }, { ...val, vilande: true },
     { ...val, kort: TITTA }, { ...val, dealerId }, { ...val, dealerId: [DEALER] }, { ...val, val: 'kanske' }, { ...val, val: '' },
@@ -304,6 +311,13 @@ test('en kropp med fel form eller ett okänt fält nekas, och inget sparas', asy
       { revision: '1' }, { val: null }, { kort: null }, { kort: { ...TITTA, namn: 'x' } }, { klipp: { ...klipp, slag: 'film' } }, { styrs: null }, { slutord: 'Slutord' },
       { beskrivning: 'a'.repeat(501) }, { stamning: 'som Provperson A' }, { val: 'forval', hurOfta: 'ofta' }, { val: 'bortvald', slutord: 'ord' },
     ].flatMap((fel) => [[{ ...rad, ...fel }], [rad, { ...rad, ...fel }]].map((rader) => ({ ...aterstall, rader }))),
+    // Flytta över valen: minst ett förslag, och bara rörelser.
+    ...[undefined, null, {}, ett, [], [null], [[]]].map((forslag) => ({ ...over, forslag })), { ...over, dealerId }, { ...over, revision: 1 }, { ...over, klipp }, { ...over, lista: klipp },
+    ...[
+      { klipp: undefined }, { revision: undefined }, { till: undefined }, { revision: null }, { revision: 0 }, { revision: '1' }, { klipp: film }, { klipp: null }, { val: 'forval' },
+      { avtryck: 'a'.repeat(64) }, { till: null }, { till: klipp }, { till: { klipp } }, { till: { klipp: film, revision: null } }, { till: { klipp, revision: 0 } },
+      { till: { klipp, revision: null, val: 'forval' } },
+    ].flatMap((fel) => [[{ ...ett, ...fel }], [ett, { ...ett, ...fel }]].map((forslag) => ({ ...over, forslag }))),
   ];
   const fore = await allt();
   for (const kropp of trasiga) assert.deepEqual(await spara('scout', kropp), [422, 'ogiltigt'], JSON.stringify(kropp));
@@ -571,4 +585,74 @@ test('ett okänt fält, ett som saknas och ett okänt ord i granskningen ger 400
   for (const kropp of trasiga) assert.deepEqual(await granska('scout', klipp, kropp), [400, 'felformad'], JSON.stringify(kropp));
   assert.deepEqual(await granskat(klipp), OGRANSKAT);
   assert.deepEqual(await granska('scout', klipp, ratt), [200, { utfall: 'sparat', granskning: 'godkand' }]);
+});
+
+// Flytta över valen ---------------------------------------------------------------------------------------------------
+
+// Sist i filen: härifrån har databasen en låst lista, och då ska en egen dockas egna rörelse vara färdig för att gå att välja.
+test('Flytta över valen lägger dealerns val på listans nya klipp, hos den dealern och en enda gång', async () => {
+  const lista = { id: fastId('schema', 'standard-1'), version: 2 };
+  // Ett förval ur listan i dag, och före det en annan film på samma kort.
+  const rad = STANDARD_1.find(({ val, kedja }) => val === 'forval' && kedja.length === 1)!;
+  const { handling: action, mal, fran, till } = rad;
+  const plats = { action, seat: mal.plats ?? null, hand: mal.hand ?? null, card: mal.kort ?? null, direction: mal.riktning ?? null };
+  const [gammalt, nytt] = [randomUUID(), rorelseId(rad)].map((id) => ({ slag: 'rorelse', id, version: 1 })) as unknown as [Ett, Ett];
+  const { rows: [fil] } = await admin.query("SELECT id FROM studio.assets WHERE path = 'prov/vila.json'");
+  for (const [nr, { id }] of [gammalt, nytt].entries()) {
+    await admin.query(
+      `INSERT INTO studio.motions (id, slug, label, action, seat, hand, card, direction)
+      VALUES ($1, $2, 'Provklipp', $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING`, [id, `provlistan-${nr}`, ...Object.values(plats)],
+    );
+    await admin.query(
+      `INSERT INTO studio.motion_versions (motion_id, version, asset_id, fps, frames, start_anchor, start_anchor_version, end_anchor, end_anchor_version, table_shape, source, rights)
+      VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8, $9, 'drawn', 'cleared') ON CONFLICT DO NOTHING`,
+      [id, fil!.id, LISTA.bilderPerSekund, rad.rutor, fran.namn, fran.version, till.namn, till.version, MATT.form],
+    );
+    await laggIn('studio.motion_schedules', { id: lista.id, version: nr + 1, game_kind: 'blackjack', label: 'Provlistan', table_shape: MATT.form });
+    await laggIn('studio.motion_schedule_items', {
+      schedule_id: lista.id, schedule_version: nr + 1, position: 0, level: rad.niva, required: rad.kravs, motion_id: id, motion_version: 1, choice: 'forval', ...plats,
+    });
+  }
+  const [dealerId, grannen, utan] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const id of [dealerId, grannen, utan]) await laggIn('studio.dealers', { id, kind: 'docka', slug: `docka-${id.slice(0, 8)}`, label: 'Docka prov' });
+  for (const id of [dealerId, grannen]) {
+    await laggIn('studio.clip_choices', {
+      dealer_id: id, motion_id: gammalt.id, motion_version: 1, sha256: 'd'.repeat(64), ...plats, start_anchor: fran.namn, end_anchor: till.namn, choice: 'forval',
+      steerable: true, description: 'Följer med', revision: 3,
+    });
+  }
+
+  const forslag = (await lasVilande(studionsPool(), { dealerId, lista })).map(({ rad: { klipp, revision }, forslag: det }) => ({ klipp, revision, till: det!.till }));
+  assert.deepEqual(forslag, [{ klipp: gammalt, revision: 3, till: { klipp: nytt, revision: null } }]);
+  const kropp = { slag: 'flytta-over', dealerId, forslag };
+  const fore = await allt();
+  for (const [vad, fel, nej] of [
+    ['en annan dealer', { ...kropp, dealerId: utan }, [409, 'inaktuell']], ['en okänd dealer', { ...kropp, dealerId: randomUUID() }, [404, 'saknas']],
+    ['en gammal revision', { ...kropp, forslag: [{ ...forslag[0], revision: 2 }] }, [409, 'inaktuell']],
+    ['ett annat klipp', { ...kropp, forslag: [{ ...forslag[0], till: { klipp: gammalt, revision: null } }] }, [409, 'inaktuell']],
+  ] as const) assert.deepEqual(await spara('scout', fel), nej, vad);
+  for (const [vem, nej] of [[null, [401, 'ej_inloggad']], ['aAdmin', [401, 'ej_inloggad']], ['chef', [403, 'nekad']]] as const) assert.deepEqual(await spara(vem, kropp), nej, `${vem}`);
+  // Efter ett nytt paket kan varje val vara utbytt, och alla ska gå i samma begäran, med de längsta talen också.
+  const stort = { slag: 'rorelse', version: 2_147_483_647 };
+  const manga = Array.from({ length: HOGST_FORSLAG }, () => ({
+    klipp: { ...stort, id: randomUUID() }, revision: Number.MAX_SAFE_INTEGER, till: { klipp: { ...stort, id: randomUUID() }, revision: Number.MAX_SAFE_INTEGER },
+  }));
+  assert.ok(HOGST_FORSLAG >= STANDARD_1.length);
+  assert.deepEqual(await spara('scout', { ...kropp, forslag: manga }), [409, 'inaktuell']);
+  assert.deepEqual(await spara('scout', { ...kropp, forslag: [...manga.slice(1), ...forslag, ...forslag] }), [422, 'ogiltigt'], 'ett för mycket');
+  assert.deepEqual(await allt(), fore);
+
+  const svaren = await Promise.all([spara('utvecklare', kropp), spara('utvecklare', kropp)]);
+  assert.deepEqual(svaren.map(([status, svaret]) => [status, (svaret as { utfall: string }).utfall]).sort(), [[200, 'oforandrat'], [200, 'sparat']]);
+  for (const [, svaret] of svaren) assert.deepEqual((svaret as { nya: unknown }).nya, [nytt]);
+  const efter = (await admin.query(
+    'SELECT dealer_id, motion_id, choice, steerable, description, resting, revision::int FROM studio.clip_choices WHERE dealer_id = ANY ($1) ORDER BY motion_id = $2, dealer_id = $3',
+    [[dealerId, grannen], nytt.id, dealerId],
+  )).rows;
+  const somForr = { motion_id: gammalt.id, steerable: true, description: 'Följer med' };
+  assert.deepEqual(efter, [
+    { ...somForr, dealer_id: grannen, choice: 'forval', resting: false, revision: 3 }, { ...somForr, dealer_id: dealerId, choice: 'variant', resting: true, revision: 4 },
+    { ...somForr, dealer_id: dealerId, motion_id: nytt.id, choice: 'forval', resting: false, revision: 1 },
+  ]);
+  assert.deepEqual(await lasVilande(studionsPool(), { dealerId, lista }), []);
 });

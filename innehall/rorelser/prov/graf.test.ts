@@ -228,6 +228,35 @@ test('ett steg prövar handlingen, målet, kortet och ställningarna', () => {
   assert.equal(spela(graf(), [{ handling: 'samla-in', till: VILAN }]).stopp, 0, 'början av insamlingen är inte slutet');
 });
 
+/** En delning på plats 1. Utan `franHand` tar den kortet från handen närmast före. */
+const delning = (avtryck: string, hand: 2 | 3, rutor: number, franHand?: 1): Rad => film(avtryck, 'dela', [VILAN, rutor, SKON], {
+  mal: { plats: 1, hand, ...(franHand && { franHand }) },
+  kort: [{ rutor: [1, 3], tar: `P1H${franHand ?? hand - 1}C2` as KortId, lagger: `P1H${hand}C1` }],
+});
+const delar = (g: Graf, mal: Steg['mal']): Spelning => spela(g, [{ handling: 'dela', ...(mal && { mal }) }]);
+
+test('två delningar till samma hand från olika händer är två vägar, och utan källhand gäller handen närmast före', () => {
+  // Den från hand 1 är kortare, så den hade vunnit om källan inte räknades.
+  const rader = [delning('ur-ett', 3, 6, 1), delning('ur-tva', 3, 9), delning('till-tva', 2, 7)];
+  for (const g of [graf(rader), graf(rader.toReversed())]) {
+    assert.deepEqual(filmerna(delar(g, { plats: 1, hand: 3 })), ['ur-tva:0']);
+    assert.deepEqual(filmerna(delar(g, { plats: 1, hand: 3, franHand: 2 })), ['ur-tva:0']);
+    assert.deepEqual(filmerna(delar(g, { plats: 1, hand: 3, franHand: 1 })), ['ur-ett:0']);
+    assert.deepEqual(filmerna(delar(g, { plats: 1, hand: 2 })), ['till-tva:0']);
+    // Kanten bär källan, och den vanliga är skriven som förut.
+    assert.deepEqual([6, 9].map((rutor) => kanten(g, `${VILAN}-${rutor}-${SKON}`)).map(({ mal, tar }) => [mal, tar]), [
+      [{ plats: 1, hand: 3, franHand: 1 }, 'P1H1C2'], [{ plats: 1, hand: 3 }, 'P1H2C2'],
+    ]);
+    assert.equal(alla(g).length, rader.length);
+  }
+});
+
+test('finns bara delningen från en annan hand är steget utan källhand en lucka, och aldrig den', () => {
+  const g = graf([delning('ur-ett', 3, 6, 1)]);
+  assert.deepEqual([delar(g, { plats: 1, hand: 3 }).luckor, delar(g, { plats: 1, hand: 3, franHand: 1 }).luckor], [[0], []]);
+  assert.deepEqual(delar(graf([delning('ur-tva', 3, 9)]), { plats: 1, hand: 3, franHand: 1 }).luckor, [0]);
+});
+
 test('sedan styr vägen hem', () => {
   const hem = (sedan: string) => vagen(spela(graf(), [kort(1, { sedan })], BYTET));
   assert.deepEqual(hem(SKON), [`${BYTET}-9-K1`, `K1-6-${SKON}`]);

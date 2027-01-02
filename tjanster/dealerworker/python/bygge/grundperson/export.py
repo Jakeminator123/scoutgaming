@@ -16,6 +16,7 @@ import hals as halsrigg
 SIDOR = ("Left", "Right")
 LEDSTANDARD = read(HAR.parents[4] / "innehall/rigg/leder.json")
 STANDARD = read(HAR.parents[4] / "innehall/rigg/standard.json")
+BACKEN = read(HAR.parent / "referenskropp.json")["backenMm"]
 FINGRAR = tuple(LEDSTANDARD["hand"]["fingrar"])
 
 
@@ -118,7 +119,8 @@ def backenpunkt(vanster, hoger, ryggrad):
     bredd = float(vanster[0] - hoger[0])
     upp = float(ryggrad[1] - mitt[1])
     krav(bredd > 0 and upp > 0, "Kontrollera höftleders och ryggens orientering")
-    return mitt + np.array([0, min(.23 * bredd, .35 * upp), 0])
+    andel = BACKEN["rotOverHoft"] / BACKEN["hoftbredd"]
+    return mitt + np.array([0, min(andel * bredd, .35 * upp), 0])
 
 
 def kalibrera_backen(g):

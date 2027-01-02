@@ -3,11 +3,11 @@ import { KontoFel, lasOmAktor, skyddad, svar } from '@scout/grund-konton';
 import { lasBakade, lasDockor } from '@scout/innehall-dockor/lagring';
 import { lasFilmuppgift } from '@scout/innehall-filmklipp/lagring';
 import { lasEgna } from '@scout/innehall-rorelser/lagring';
-import { aterstallKlippval, sparaDirektiv, sparaKlippval } from '@scout/innehall-rorelsescheman/lagring';
+import { aterstallKlippval, flyttaOverValen, sparaDirektiv, sparaKlippval } from '@scout/innehall-rorelsescheman/lagring';
 import { lasDockansLista } from '@scout/innehall-scener/lagring';
-import type { Klippvalsbegaran, Klippvalssvar, Passarinte } from '../../../klippvalsrutter.ts';
+import type { Klippvalsbegaran, Klippvalssvar, Overflyttsbegaran, Passarinte } from '../../../klippvalsrutter.ts';
 import { ruttapp } from '../../../miljo.ts';
-import { lasKlippvalsbegaran } from './indata.ts';
+import { lasKlippvalsbegaran, STORSTA_VALKROPP } from './indata.ts';
 
 /**
  * En egen dockas egen rörelse går bara att välja som förval eller variant när den är färdig för dockans senaste version. Annars hade
@@ -31,16 +31,25 @@ async function kravFardiga(tx: Tx, begaran: Klippvalsbegaran): Promise<void> {
   if (valda.some((klipp) => egna.some(({ id }) => id === klipp.id) && !arFardig(klipp))) throw new KontoFel('inaktuell');
 }
 
-// Ägarens val, flytt, återställning eller direktiv hos en dealer. Ingen rad i journalen: valen är utkast tills de läggs ut.
+/** Dealerns val läggs över samma lista som på kartan. Utan en inlagd lista finns inget förslag att visa. */
+async function flyttaOver(tx: Tx, { dealerId, forslag }: Overflyttsbegaran): ReturnType<typeof flyttaOverValen> {
+  const dockans = await lasDockansLista(tx);
+  if (!dockans) throw new KontoFel('inaktuell');
+  return flyttaOverValen(tx, { dealerId, lista: dockans.lista, forslag });
+}
+
+// Ägarens val, flytt, återställning eller direktiv hos en dealer, eller alla val som ska till ett nytt klipp. Ingen rad i journalen: valen är utkast tills de läggs ut.
 export const PUT = skyddad(
   ruttapp(),
-  { slag: 'skriv', yta: 'scout', vy: 'utvecklare', ratt: 'innehall.skriva', indata: lasKlippvalsbegaran },
+  { slag: 'skriv', yta: 'scout', vy: 'utvecklare', ratt: 'innehall.skriva', indata: lasKlippvalsbegaran, storst: STORSTA_VALKROPP },
   async ({ tx, aktor, indata, begaran }) => {
     // Lagringen låser personen och dealern. Kontots lås kommer efter dem, som i de andra rutterna.
-    const utfall = indata.slag === 'direktiv' ? await sparaDirektiv(tx, indata)
+    // Listans rörelser prövas inte i kravFardiga, och en flytt till ett nytt klipp går bara till dem.
+    const utfall = indata.slag === 'flytta-over' ? await flyttaOver(tx, indata)
+      : indata.slag === 'direktiv' ? await sparaDirektiv(tx, indata)
       : indata.slag === 'aterstall' ? await aterstallKlippval(tx, indata, lasFilmuppgift)
       : await sparaKlippval(tx, indata, lasFilmuppgift);
-    if (utfall.utfall !== 'passar_inte') await kravFardiga(tx, indata);
+    if (utfall.utfall !== 'passar_inte' && indata.slag !== 'flytta-over') await kravFardiga(tx, indata);
     await lasOmAktor(tx, aktor);
     // Ett svar från 400 och uppåt rullar tillbaka.
     if (utfall.utfall === 'passar_inte') return svar(422, { kod: utfall.utfall, besked: utfall.besked, begaran } satisfies Passarinte);

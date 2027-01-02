@@ -8,11 +8,15 @@ import { schemarad } from './hjalp.ts';
 
 const bit = (tecken: string): Kedjebit => ({ ...schemarad('ge-kort', 'A2.3', 'A2.3', 9).kedja[0]!, avtryck: tecken.repeat(64) });
 const GIVEN = schemarad('ge-kort', 'A2.3', 'A2.3', 17, { mal: { plats: 2, hand: 1, kort: 1 }, kedja: [bit('a'), bit('b')] });
+const DELNINGEN = schemarad('dela', 'A1', 'A2.3', 9, { mal: { plats: 2, hand: 2 }, kedja: [bit('d')] });
 const VILAN = schemarad('vila', 'A1', 'A1', 9, { kedja: [bit('c')] });
 
 test('id:t är detsamma som alltid, för en kedja och för en hel film', () => {
   assert.equal(rorelseId(GIVEN), '03686b77-be61-89ea-8351-9265535098bd');
   assert.equal(rorelseId(VILAN), 'a986ed7b-f091-8f0f-8b7d-1fb9d37f3ba8');
+  // En delning utan källhand, räknade innan källhanden fanns.
+  assert.equal(rorelseId(DELNINGEN), '291d875a-d01f-8969-9bd4-90733764b949');
+  assert.equal(rorelseId({ ...DELNINGEN, mal: { plats: 2, hand: 3 } }), '7a6ee8e6-34f6-884a-b85b-fd60b3e2dd58');
 });
 
 test('en annan film, en annan ordning och en annan väg är en annan rörelse, och inget annat i raden räknas', () => {

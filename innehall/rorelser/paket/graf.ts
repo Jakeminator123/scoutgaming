@@ -33,8 +33,9 @@ export type Kant = {
 export type Graf = { readonly poser: Lista['poser']; readonly ut: ReadonlyMap<string, readonly Kant[]> };
 
 /**
- * Det som ska hända. Målet ska vara exakt filmens: saknas `mal` duger bara en film utan mål. `lagger`, `fran` och `till` prövas
- * bara när de står här, mot bitarna som gör handlingen.
+ * Det som ska hända. Målet ska vara exakt filmens: saknas `mal` duger bara en film utan mål. En delning utan `franHand` är den
+ * från handen närmast före, och finns bara en från en annan hand är steget en lucka. `lagger`, `fran` och `till` prövas bara när
+ * de står här, mot bitarna som gör handlingen.
  */
 export type Steg = {
   readonly handling: string;
@@ -72,8 +73,10 @@ const FORBINDELSER: ReadonlySet<string> = new Set(['till-skon', 'fran-skon', 'dr
 const arForbindelse = ({ hemvag, handling, mal, tar, lagger }: Kant): boolean =>
   hemvag || (!tar && !lagger && (handling === 'hand-hem' || (!mal && FORBINDELSER.has(handling))));
 
+/** Handen som kortet tas från, som `kallhand` i delning.ts. Saknas den är det handen närmast före, också i steget. */
+const kallan = ({ hand, franHand }: Mal): number => franHand ?? (hand ?? 0) - 1;
 const sammaMal = (a: Mal = {}, b: Mal = {}): boolean =>
-  a.plats === b.plats && a.hand === b.hand && a.kort === b.kort && a.riktning === b.riktning;
+  a.plats === b.plats && a.hand === b.hand && a.kort === b.kort && a.riktning === b.riktning && kallan(a) === kallan(b);
 
 const gor = (bitar: readonly Kant[], { handling, mal, lagger, fran, till }: Steg): boolean => {
   const sist = bitar.at(-1)!;

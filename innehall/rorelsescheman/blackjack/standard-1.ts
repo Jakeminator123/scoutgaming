@@ -1,6 +1,7 @@
 // Standardschemat för blackjack, räknat ur rörelsepaketets lista. Först varje korts hela giv från skon till skon, sedan en
 // rad per tolkad film, också delarna. Inget skrivs för hand, så ett nytt paket ger ett nytt schema.
 import type { KortId } from '@scout/innehall-bord/format';
+import { arAlternativ } from '@scout/innehall-rorelser/paket/delning';
 import type { Lista, Mal, Rad } from '@scout/innehall-rorelser/paket/format';
 import { grafUr, kedja, SKON } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
@@ -52,6 +53,9 @@ function filmrad(film: Film, ankaret: Ankaret): Utkast {
 /**
  * Den första spelbara raden på en väg blir förval, och de andra bortvalda tills studion väljer. En parkerad film är alltid
  * bortvald. En film utan handling får ingen rad.
+ *
+ * En delning från en annan hand än den närmast före får inte heller någon. Vägen och databasen säger bara plats och målhand, så
+ * raden hade stått i den vanliga delningens ställe och tagit kortet från fel hand. I grafen finns den.
  */
 export function standardUr(lista: Lista): readonly Schemarad[] {
   const ankaret: Ankaret = (pos) => {
@@ -61,7 +65,7 @@ export function standardUr(lista: Lista): readonly Schemarad[] {
   const givar = helaGivar(lista, ankaret);
   // Är hela given en enda film är filmens egen rad densamma.
   const redan = new Set(givar.map((giv) => `${[...new Set(giv.kedja.map(({ avtryck }) => avtryck))].join(' ')} ${vagen(giv)}`));
-  const filmer = lista.rader.filter(arTolkad).map((film) => filmrad(film, ankaret))
+  const filmer = lista.rader.filter(arTolkad).filter((film) => !arAlternativ(film)).map((film) => filmrad(film, ankaret))
     .filter((rad) => !redan.has(`${rad.kedja[0]!.avtryck} ${vagen(rad)}`));
   const tagna = new Set<string>();
   return [...givar, ...filmer].map((rad): Schemarad => {
