@@ -8,10 +8,10 @@ import { skapaKanaltjanst } from './kanal/tjanst.ts';
 import { skapaKanal } from './kanal/ursprung.ts';
 import { rutter } from './rutter.ts';
 import { speltyp } from './spellista.ts';
-import type { Klocka, Logga } from './typer.ts';
+import type { Klocka, Logga, Spritesval } from './typer.ts';
 import { kopplaServer, type Spelserver } from './uppgradering.ts';
 
-export type { Bindning, Halsa } from './typer.ts';
+export type { Bindning, Halsa, Spritesval } from './typer.ts';
 export type { Spelserver } from './uppgradering.ts';
 
 /** Det som inte har rätt form blir null, så att en trasig inställning aldrig står i ett svar. */
@@ -27,11 +27,13 @@ export function skapaSpelserver(beroenden: {
   commit: string | null;
   karnsumma: string | null;
   logga?: Logga;
+  /** Utan den skickas inga bordsbilder. */
+  sprites?: Spritesval | null;
 }): Spelserver {
-  const { ingress, pool, slump, klocka, logga = () => {} } = beroenden;
+  const { ingress, pool, slump, klocka, logga = () => {}, sprites = null } = beroenden;
   const tjanst = skapaKanaltjanst({
     kanal: skapaKanal({ ingress, pool, klocka, logga }),
-    pool, typ: speltyp('blackjack'), slump, klocka, logga,
+    pool, typ: speltyp('blackjack'), slump, klocka, logga, sprites,
     commit: hex(beroenden.commit, 40), karnsumma: hex(beroenden.karnsumma, 64),
   });
   return kopplaServer(http.createServer(), ingress, tjanst, rutter(tjanst));

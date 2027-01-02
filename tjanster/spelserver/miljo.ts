@@ -1,6 +1,7 @@
 // Prövar varje variabel i miljön och stoppar med dess namn, aldrig värdet.
 import { provaAdress } from '@scout/grund-databas';
 import { type Ingress, IngressFel, lasIngress, lasLokalIngress } from '@scout/grund-ingress';
+import type { Spritesval } from './typer.ts';
 
 /** variabel är namnet på det som saknas eller är fel. orsak är en fast kod eller text som går att skriva ut. */
 export class StartFel extends Error {
@@ -29,6 +30,8 @@ export type Startmiljo = Readonly<{
     vantatNamn: string | null;
   }>;
   commit: string | null;
+  /** Saknas när inga bordsbilder ska skickas. */
+  sprites?: Spritesval;
 }>;
 
 type Miljo = Readonly<Record<string, string | undefined>>;
@@ -42,6 +45,8 @@ const EGEN_DATOR = new Set(['localhost', '127.0.0.1', '::1']);
 /** Samma former som i verktyg/utrullning.ts, som skriver de två variablerna. */
 const VARD = /^[a-z\d][a-z\d.-]{0,252}$/;
 const NAMN = /^[a-z_][\w-]{0,62}$/i;
+/** Synliga tecken utan blanksteg, så att värdet ryms i ett huvud. Minst 32, som Sprites kräver av nyckeln. */
+const HEMLIGHET = /^[\x21-\x7e]{32,}$/;
 
 /** null när variabeln saknas. En tom text räknas som osatt, för värdens inställningar kan ge en sådan. */
 function las(miljo: Miljo, variabel: string, monster: RegExp, kravs = false): string | null {
@@ -91,6 +96,24 @@ function lasDatabasen(miljo: Miljo, produktion: boolean, lokalt: boolean): Start
   });
 }
 
+/**
+ * Utan adress är bordsbilden avstängd, och de andra två läses inte. Med den krävs båda. Adressen är https, utom på den egna
+ * datorn utanför production: nyckeln, namn och saldon går aldrig i klartext över nätet.
+ */
+function lasSprites(miljo: Miljo, produktion: boolean): Pick<Startmiljo, 'sprites'> {
+  const variabel = 'SPRITES_ADRESS';
+  const text = las(miljo, variabel, /^https?:\/\/[^/?#@\\\s]+\/?$/);
+  if (text === null) return {};
+  const adress = URL.parse(text);
+  const egen = !produktion && EGEN_DATOR.has(adress?.hostname.replace(/^\[|\]$/g, '') ?? '');
+  if (!adress || (adress.protocol !== 'https:' && !egen)) throw new StartFel('miljo_ogiltig', variabel);
+  const nyckel = las(miljo, 'SPRITES_NYCKEL', HEMLIGHET, true)!;
+  const referenshemlighet = las(miljo, 'SPRITES_REFERENSHEMLIGHET', HEMLIGHET, true)!;
+  // Den som har nyckeln, eller ingressens hemlighet, ska inte kunna räkna fram vilket konto en referens hör till.
+  if ([nyckel, miljo['INGRESS_HEMLIGHET']].includes(referenshemlighet)) throw new StartFel('miljo_ogiltig', 'SPRITES_REFERENSHEMLIGHET');
+  return { sprites: Object.freeze({ adress: adress.origin, nyckel, referenshemlighet }) };
+}
+
 /** Kastar StartFel. Rollen, värden och namnet jämförs i startkontroll.ts. */
 export function lasMiljo(miljo: Miljo): Startmiljo {
   const produktion = las(miljo, 'NODE_ENV', /^production$/) !== null;
@@ -103,5 +126,6 @@ export function lasMiljo(miljo: Miljo): Startmiljo {
     ingress: lasIngressen(miljo, lokalt),
     databas: lasDatabasen(miljo, produktion, lokalt),
     commit: commit?.toLowerCase() ?? null,
+    ...lasSprites(miljo, produktion),
   });
 }

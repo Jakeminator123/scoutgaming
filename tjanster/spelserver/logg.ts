@@ -21,6 +21,7 @@ const antal = heltal(0, Number.MAX_SAFE_INTEGER);
 const tid: Falt = (varde) => (typeof varde === 'number' ? heltal(0, 31_536_000_000)(Math.round(varde), {}) : undefined);
 const ord = text(ORD);
 const anslutning = text(ANSLUTNING);
+const bolagId = text(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const bordId: Falt = (varde) => (arBordsId(varde) ? varde : undefined);
 const sant: Falt = (varde) => (typeof varde === 'boolean' ? varde : undefined);
 /** Motpartens skäl är skrivet av en webbläsare, så det kan vara vad som helst. Koden räcker då. */
@@ -54,6 +55,10 @@ const RADER: Readonly<Record<string, Rad>> = {
   konto_fel: { tak: 200, kraver: 'rad', falt: { rad: kontorad } },
   // Bara antalet avvikelser: vilken spelare, runda och summa det gäller skrivs aldrig.
   bokforing: { tak: 50, kraver: 'utfall', falt: { utfall: ord, avvikelser: antal, kod: ord, tidMs: tid } },
+  // Varför en bild av bordet inte kom fram till Sprites. antal är de som har samlats sedan den förra raden med samma orsak.
+  bordsbild: {
+    tak: 500, kraver: 'orsak', falt: { orsak: ord, kod: ord, falt: ord, status: heltal(100, 599), bordId, bolagId, tidMs: tid, antal },
+  },
   karnsumma_saknas: { tak: 50, kraver: 'kod', falt: { kod: ord } },
   start: { tak: 50, kraver: 'steg', falt: { steg: ord, utfall: ord, tidMs: tid } },
   stopp: { tak: 50, kraver: 'steg', falt: { steg: ord, utfall: ord, tidMs: tid } },
