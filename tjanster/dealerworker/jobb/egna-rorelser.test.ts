@@ -39,6 +39,7 @@ import { borjaRaderingen, INGET_OFFENTLIGT, jobbraden, laggInUnderlag, nyPerson 
 import { grinden } from '../prov/hjalp-leverantor.ts';
 import { skapaBakaRorelser } from './baka-rorelser.ts';
 import { JOBBKODER } from './index.ts';
+import { rorelseId } from './provets-rorelser.ts';
 import type { Sparkalla } from './sparkalla.ts';
 import { laggInDealern, RIGG } from './startinnehall/dealern.ts';
 
@@ -52,7 +53,8 @@ const sha = (innehall: Uint8Array): string => createHash('sha256').update(inneha
 /** Tre korta rader ur den riktiga listan, som i baka-rorelser.test.ts: vilan, till skon och hem igen. */
 const RADER = (['vila', 'till-skon', 'fran-skon'] as const).map((handling) =>
   FORSTA_RADERNA.find((rad) => rad.handling === handling && ['A1', 'A2.3'].includes(rad.fran.namn) && ['A1', 'A2.3'].includes(rad.till.namn))!);
-const LISTANS = RADER.map((_, nr) => nyttId(741 + nr)) as [string, string, string];
+/** Listans rörelser har det id som deras film ger. */
+const LISTANS = RADER.map((rad) => rorelseId(rad)) as [string, string, string];
 const RUTORNA = helGiv(kallkort('P2H1C1')).spar;
 const spar: Sparkalla = async () => ({
   klipp: (avtryck) => ({ hip: [...RUTORNA.hip], frames: RUTORNA.frames.slice(0, LISTA.rader.find((rad) => rad.avtryck === avtryck)!.rutor).map((ruta) => ({ ...ruta, card: null })) }),

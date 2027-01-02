@@ -7,6 +7,7 @@ import type { Kartfilm } from '@scout/innehall-filmklipp/lagring';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Kartklipp, Klippkort, Klippref, Kortrad, Schemarad, Valrad } from '@scout/innehall-rorelsescheman/format';
+import { rorelseId } from '@scout/innehall-rorelsescheman/rorelse-id';
 import { klippnyckeln } from '../../../../delar/klippforsok.ts';
 import { forstaVagen, grannarna } from '../grannar.ts';
 import { arEgetOgjort, arNytt, arOgjort, halskal, harFil, type Klipp, laget, type Ruta, STADIER, type Urval } from '../karta.ts';
@@ -48,9 +49,10 @@ let antal = 0;
 const nyttId = (): string => `00000000-0000-4000-8000-${String(++antal).padStart(12, '0')}`;
 const AVTRYCK = 'ab'.repeat(32);
 
-/** Raden ur listan som ett klipp i databasen. */
-function inlagt({ handling, mal, fran, till, rutor }: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp {
-  const klipp: Klippref = { slag: 'rorelse', id: nyttId(), version: 1 };
+/** Raden ur listan som ett klipp i databasen, med rörelsens eget id. */
+function inlagt(raden: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp {
+  const { handling, mal, fran, till, rutor } = raden;
+  const klipp: Klippref = { slag: 'rorelse', id: rorelseId(raden), version: 1 };
   return {
     klipp, kort: { handling, mal, fran: fran.namn, till: till.namn }, granskning: 'godkand', val: 'forval', listans: 'forval', viker: false, rad: null, foljerMed: true,
     garAttValja: true,
@@ -59,7 +61,7 @@ function inlagt({ handling, mal, fran, till, rutor }: Schemarad, falt: Partial<K
 }
 /** En egen rörelse, som en exakt kopia av listans. */
 const eget = (rad: Schemarad, falt: Partial<Kartklipp> = {}): Kartklipp =>
-  inlagt(rad, { granskning: 'ny', val: 'bortvald', listans: null, foljerMed: false, ...falt });
+  inlagt(rad, { klipp: { slag: 'rorelse', id: nyttId(), version: 1 }, granskning: 'ny', val: 'bortvald', listans: null, foljerMed: false, ...falt });
 const sparad = ({ klipp, kort }: Kartklipp, falt: Partial<Valrad> = {}): Valrad => ({
   klipp, kort, avtryck: AVTRYCK, val: 'variant', hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null, vilande: false, lage: 'kvar', revision: 1, ...falt,
 });
@@ -95,6 +97,22 @@ test('ett eget klipp står på sitt kort bredvid listans, också när det är en
   assert.deepEqual([varianten!.valt, varianten!.fil], [true, null]);
   // Ingen har valt bort det nya. Det har bara inte fått något val.
   assert.deepEqual([nytt!.granskning, nytt!.val, nytt!.valt, nytt!.fil, nytt!.revision], ['ny', 'bortvald', false, null, null]);
+});
+
+test('en rörelse ur den låsta listan vars film är utbytt står på kartan som en rörelse listan inte har, och får aldrig den nya filmens fil', () => {
+  // Samma väg, ankarversioner och rutor. Bara filmen är en annan, och därför id:t.
+  const gammal = inlagt(GIVEN, { klipp: { slag: 'rorelse', id: rorelseId({ ...GIVEN, kedja: GIVEN.kedja.map((bit) => ({ ...bit, avtryck: AVTRYCK })) }), version: 1 }, garAttValja: false });
+  const karta = somKarta(DOCKAN, INLAGDA.map((ett, nr) => (FORSTA_RADERNA[nr] === GIVEN ? gammal : ett)));
+  const nr = karta.rader.findIndex(({ klipp }) => klipp.id === gammal.klipp.id);
+  assert.deepEqual([karta.kallor[nr]!.listrad, karta.rader[nr]!.fil], [null, null]);
+  assert.ok(karta.kallor.every(({ listrad }, i) => i === nr || listrad !== null), 'de andra har sina rader');
+
+  // Den står bredvid listans nya rad, som inte är inlagd än, och lånar inget av den.
+  const { rutor } = kartanFor(karta);
+  assert.equal(klippen(rutor).length, STANDARD_1.length + 1);
+  const pa = rutan(rutor, GIVENS_RUTA).vagar.find(({ klipp }) => klipp.some(({ rad }) => rad))!.klipp;
+  assert.deepEqual(pa.map(({ rad, val }) => [rad?.klipp.id, val]).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? '')), [[undefined, 'bortvald'], [gammal.klipp.id, 'forval']]);
+  assert.ok(!flyttmal(karta, rutor).some(({ klipp }) => klipp === klippnyckeln(gammal)), 'servern nekar den på varje kort');
 });
 
 test('väljer dealern bort allt på ett kort är det ett hål, fast listan har fler vägar dit som inte är inlagda', () => {

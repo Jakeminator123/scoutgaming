@@ -38,6 +38,7 @@ import { begarAvbrottFor, borjaRaderingen, INGET_OFFENTLIGT, jobbraden, laggInUn
 import { grinden } from '../prov/hjalp-leverantor.ts';
 import { skapaBakaRorelser } from './baka-rorelser.ts';
 import { JOBBKODER } from './index.ts';
+import { rorelseId } from './provets-rorelser.ts';
 import type { Sparkalla } from './sparkalla.ts';
 import { laggInDealern, RIGG } from './startinnehall/dealern.ts';
 
@@ -51,7 +52,9 @@ const sha = (innehall: Uint8Array): string => createHash('sha256').update(inneha
 /** Tre korta rader ur den riktiga listan, i schemats ordning: vilan, till skon och hem igen. */
 const RADER = (['vila', 'till-skon', 'fran-skon'] as const).map((handling) =>
   FORSTA_RADERNA.find((rad) => rad.handling === handling && ['A1', 'A2.3'].includes(rad.fran.namn) && ['A1', 'A2.3'].includes(rad.till.namn))!);
-const RORELSER = RADER.map((_, nr) => nyttId(741 + nr)) as [string, string, string];
+/** Listans rörelser har det id som deras film ger. */
+const RORELSER = RADER.map((rad) => rorelseId(rad)) as [string, string, string];
+const iListan = (a: string, b: string): number => RORELSER.indexOf(a) - RORELSER.indexOf(b);
 const FILMEN = RADER.map(({ kedja }) => kedja[0]!.avtryck);
 
 /** Påhittade rutor, lika många som listan säger. */
@@ -184,13 +187,14 @@ async function varld(t: TestContext) {
       const { lage, fel, framsteg } = await jobbraden(admin, jobbId);
       return [lage, fel, framsteg];
     },
-    /** Numret och rörelserna som går att läsa, i id-ordning. */
+    /** Numret och rörelserna som går att läsa, i listans ordning. */
     async bakade(dealerId: string): Promise<[number | null, string[]]> {
       const { bakning, rader } = await lasBakade(studio, { dealerId, version: 1 });
-      return [bakning, rader.map(({ id }) => id)];
+      return [bakning, rader.map(({ id }) => id).toSorted(iListan)];
     },
-    /** Måtten på raderna som går att läsa, i id-ordning. */
-    matten: async (dealerId: string): Promise<unknown[]> => (await lasBakade(studio, { dealerId, version: 1 })).rader.map(({ rad }) => rad),
+    /** Måtten på raderna som går att läsa, i listans ordning. */
+    matten: async (dealerId: string): Promise<unknown[]> =>
+      (await lasBakade(studio, { dealerId, version: 1 })).rader.toSorted((a, b) => iListan(a.id, b.id)).map(({ rad }) => rad),
     /** Lägger in dockan utan persons tre rörelser som bakning 1, ur en äldre kod. */
     async laggGamla(): Promise<void> {
       const gamla = await Promise.all(RORELSER.map(async (id, nr) => ({ id, version: 1, filId: await laggUpp(751 + nr, 'rorelser', Buffer.from(`gammal ${nr}`), 'application/gzip', null), rad: GAMLA })));
@@ -199,7 +203,7 @@ async function varld(t: TestContext) {
     /** Alla rader, också i äldre bakningar, med tiden då de skrevs. */
     allaRader: async (): Promise<{ bakning: number; rorelse: string; kod: string }[]> => (await admin.query<{ bakning: number; rorelse: string; kod: string }>(
       `SELECT bake_version AS bakning, motion_id AS rorelse, code_version AS kod, asset_id AS fil, xmin::text AS skriven FROM studio.motion_bakes
-       WHERE dealer_id IN ($1, $2) ORDER BY dealer_id, bake_version, motion_id`, [MED, UTAN])).rows,
+       WHERE dealer_id IN ($1, $2) ORDER BY dealer_id, bake_version, array_position($3::uuid[], motion_id)`, [MED, UTAN, RORELSER])).rows,
     /** Filerna som jobbet har lagt till. */
     nyaFiler: async (): Promise<{ id: string; store: string; slag: string; person: string | null; path: string }[]> => (await admin.query<{
       id: string; store: string; slag: string; person: string | null; path: string;
@@ -231,6 +235,30 @@ test('hela listan ger en privat fil och en rad per rörelse, och en gång till g
   v.krokar.foreSpar = async () => assert.fail('det som är klart görs inte om');
   assert.deepEqual(await v.varv(await v.koa(MED)), klar(3, 3));
   assert.deepEqual([await v.nyaFiler(), await v.allaRader()], [filer, rader]);
+});
+
+test('en rörelse vars film är utbytt görs aldrig med den nya filmens spår, fast den ligger på samma väg och är lika lång', async (t) => {
+  const v = await varld(t);
+  // Listan är från före bytet: vilan har samma ankare och rutor som dagens rad, men en annan film.
+  const [vilan, ...resten] = RADER;
+  const rad = { ...vilan!, kedja: vilan!.kedja.map((bit) => ({ ...bit, avtryck: sha(Buffer.from('en äldre film')) })) };
+  const gammal = rorelseId(rad);
+  await v.iStudion(async (tx) => {
+    const { handling, mal, fran, till, rutor } = rad;
+    await sparaRorelse(tx, {
+      id: gammal, slug: 'provrorelse-gammal', namn: 'Provrörelse', version: 1, filId: nyttId(740), handling, mal, fran, till,
+      bilderPerSekund: LISTA.bilderPerSekund, rutor, handbyte: null, bordsform: MATT.form, kalla: 'film', rattighet: 'unclear',
+    });
+    await frysSchema(tx, {
+      id: fastId('schema', 'standard-1'), version: 2, namn: 'Provlistan', bordsform: MATT.form, tider: BORDETS_TIDER,
+      rader: [{ rad, rorelse: { id: gammal, version: 1 } }, ...resten.map((en, nr) => ({ rad: en, rorelse: { id: RORELSER[nr + 1]!, version: 1 } }))],
+    });
+  });
+  assert.deepEqual((await v.varv(await v.koa(UTAN, [gammal]))).slice(0, 2), ['failed', 'underlag']);
+  assert.deepEqual([await v.allaRader(), await v.nyaFiler()], [[], []]);
+  // De andra blir klara, och den gamla räknas som en som inte gick.
+  assert.deepEqual(await v.varv(await v.koa(UTAN)), klar(2, 3, 1));
+  assert.deepEqual(await v.bakade(UTAN), [1, RORELSER.slice(1)]);
 });
 
 test('en vald rörelse görs om i ett nytt nummer och behåller de andra, och de gamla bakningarna är orörda', async (t) => {
@@ -421,7 +449,7 @@ test('spåren läses ur lagret utan mapp, och utan spår eller tung fil blir det
   await slutar(v.koa(UTAN), 'underlag', null, 'mappen');
   await slutar(v.koa(UTAN, [], 2), 'underlag', spar, 'utan tung fil');
   await slutar(v.koa(UTAN, [], 3), 'underlag', spar, 'okänd version');
-  await slutar(v.koa(UTAN, [RORELSER[0], nyttId(799)]), 'okant', spar, 'utanför listan');
+  await slutar(v.koa(UTAN, [RORELSER[0], nyttId(799)].sort()), 'okant', spar, 'utanför listan');
   assert.deepEqual([await v.allaRader(), await v.nyaFiler()], [[], []]);
 
   // Med bara vilans klipp i lagret blir vilan klar, och de två andra räknas som sådana som inte gick.

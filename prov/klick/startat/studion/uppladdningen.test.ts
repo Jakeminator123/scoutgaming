@@ -578,7 +578,7 @@ test('ett ja på sidan i dag räcker inte till något, och namnet står varken i
 
   // Med en godkänd text saknas beviset i stället. Inget av dem öppnar vägen för en fil.
   const lage = SAMTYCKESTEXT.version.startsWith(UTKAST) ? 'samtycke-saknas' : 'bevis-saknas';
-  assert.deepEqual((await lasPersoner(studions, new Date())).find(({ id }) => id === person.id), { ...person, lage });
+  assert.deepEqual((await lasPersoner(studions, new Date())).find(({ id }) => id === person.id), { ...person, lage, leverantor: 'inte-lamnat' });
   const fore = await sparat();
   await medOppenGrind(async () => {
     for (const slag of ['dockor', 'filmklipp', 'personer']) assert.deepEqual(await begar('scout', fragan(slag, person.id)), [409, 'samtycke_saknas'], slag);

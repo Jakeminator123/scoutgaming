@@ -79,6 +79,26 @@ export async function lasKop(db: Las, urval: { readonly id: string } | { readonl
 }
 
 /**
+ * Hur många köp leverantören kan ha kvar något ur, för personen och dealrarna. Samma villkor som purchases_left i
+ * studio.erase_person, och de ändras tillsammans: allt som inte är raderat där, utom ett misslyckat köp utan nummer, för det nådde
+ * aldrig leverantören. Ett godkänt köp räknas fast det inte är skickat än. dealerIds behövs för ett köp från tiden innan dealern
+ * fick sin person. Den som frågar har dem: här är en person bara ett id.
+ */
+export async function raknaKvarHosLeverantor(
+  db: Las, { personId, dealerIds }: { readonly personId: string; readonly dealerIds: readonly string[] },
+): Promise<number> {
+  kravId(personId, 'personId');
+  for (const dealerId of dealerIds) kravId(dealerId, 'dealerIds');
+  const { rows } = await db.query<{ antal: number }>(
+    `SELECT count(*)::int AS antal FROM studio.purchases p
+     WHERE (p.person_id = $1 OR p.dealer_id = ANY ($2::uuid[])) AND p.provider_erased_at IS NULL
+       AND NOT (p.state = 'failed' AND p.provider_task_id IS NULL)`,
+    [personId, dealerIds],
+  );
+  return rows[0]!.antal;
+}
+
+/**
  * Det som red-ut-kop letar efter hos leverantören. Null när köpet inte finns, inte är öppet eller redan har ett nummer: då finns
  * inget att leta efter. Tiden då köpet skickades sparas inte, men ett betalt jobb startas en enda gång och köpet skickas av det.
  */
