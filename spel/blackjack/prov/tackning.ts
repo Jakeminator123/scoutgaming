@@ -1,6 +1,5 @@
 // Räknar provrundorna mot paketets lista: hur mycket som har film, vad som saknas, vilka handlingar som behövs och hur få
 // filmer som räcker.
-import { arAlternativ } from '@scout/innehall-rorelser/paket/delning';
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
 import { grafUr, spela } from '@scout/innehall-rorelser/paket/graf';
 import type { Graf, Spelning, Steg } from '@scout/innehall-rorelser/paket/graf';
@@ -49,8 +48,8 @@ export const medOrd = ({ handling, mal = {} }: Steg): string => [
   ...(mal.riktning ? [mal.riktning] : []), ...(mal.franHand ? [`ur hand ${mal.franHand}`] : []),
 ].join(', ');
 
-/** Det enda som reservtrappan tar: marker, försäkringsmarker, och en delning från en annan hand än den närmast före. */
-export const tarReserven = (steg: Steg): boolean => steg.handling === 'marker' || steg.handling === 'forsakring' || arAlternativ(steg);
+/** Det enda som reservtrappan tar: marker och försäkringsmarker. Varje delning ska ha en film, vilken hand kortet än tas från. */
+export const tarReserven = ({ handling }: Steg): boolean => handling === 'marker' || handling === 'forsakring';
 
 /** Varför rundan inte går att spela, med rundan och steget. Tomt betyder att den går. */
 export function brister({ namn, steg: alla, spelning: { luckor, stopp }, stoppskal: skal }: Tackning, godtas: (lucka: Steg) => boolean = () => false): string[] {

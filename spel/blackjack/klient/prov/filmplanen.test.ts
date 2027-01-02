@@ -41,6 +41,9 @@ test('varje kort får sitt eget klipp, och släpprutan infaller när kortet ska 
   const [kortet] = filmrader([{ ...KLIPPEN.find(({ film }) => film === 'film-ge-kort-1')!, rutor: 48, bilderPerSekund: 24, handling: 'ge-kort' }]);
   assert.deepEqual([kortet!.rutor, kortet!.mal, kortet!.kravs, kortet!.fil], [60, { kort: 1 }, true, 'film-ge-kort-1']);
   assert.deepEqual(filmrader([{ ...KLIPPEN[0]!, handling: 'jonglera' }]), []);
+  // En delning från en annan hand säger vilken, så att valet aldrig tar den för den vanliga.
+  const delningen: Scenklipp = { ...KLIPPEN[0]!, handling: 'dela', plats: 4, hand: 3 };
+  assert.deepEqual(filmrader([delningen, { ...delningen, franHand: 1 }]).map(({ mal }) => mal), [{ plats: 4, hand: 3 }, { plats: 4, hand: 3, franHand: 1 }]);
 });
 
 test('saknas klippet, eller hinner det inte, läggs kortet utan film på sin tid och aldrig före', () => {

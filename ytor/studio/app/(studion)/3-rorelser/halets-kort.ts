@@ -6,7 +6,8 @@ import { arUppgift } from '@scout/innehall-rorelsescheman/kontroll';
 /** `forsta` är raderna som tagningsplanen räknar med, och `listan` hela standardlistan. */
 export type Listor = { readonly forsta: readonly Schemarad[]; readonly listan: readonly Schemarad[] };
 
-const sammaMal = (a: Klippmal, b: Klippmal): boolean => a.plats === b.plats && a.hand === b.hand && a.kort === b.kort && a.riktning === b.riktning;
+const sammaMal = (a: Klippmal, b: Klippmal): boolean =>
+  a.plats === b.plats && a.hand === b.hand && a.kort === b.kort && a.riktning === b.riktning && a.franHand === b.franHand;
 
 /**
  * Samma ruta ger alltid samma kort, vilken dealer det än gäller. Ankarna är alltid listans. Null när rutan inte är något dealern kan

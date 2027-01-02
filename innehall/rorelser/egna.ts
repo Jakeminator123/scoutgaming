@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { type Fil, filsokvag } from '@scout/grund-filer';
 import type { Rorelse } from './format.ts';
 import { provaRorelse } from './kontroll.ts';
+import { arRattKallhand, sparadKallhand } from './paket/delning.ts';
 import { Paketfel } from './paket/las.ts';
 
 const FORM = 1;
@@ -18,7 +19,7 @@ export const EGET_NAMN = 'Egen rörelse';
 
 export type Egenrorelse = { readonly id: string; readonly version: 1; readonly dealerId: string; readonly filId: string; readonly rorelse: Rorelse };
 /** Det som databasen vet om den senaste versionen. */
-export type Egenrad = Pick<Rorelse, 'id' | 'version' | 'handling' | 'plats' | 'hand' | 'kort' | 'riktning' | 'fran' | 'till' | 'bilderPerSekund' | 'handbyte'>
+export type Egenrad = Pick<Rorelse, 'id' | 'version' | 'handling' | 'plats' | 'hand' | 'franHand' | 'kort' | 'riktning' | 'fran' | 'till' | 'bilderPerSekund' | 'handbyte'>
   & { readonly rutor: number; readonly filId: string };
 
 const avtryck = (innehall: string | Uint8Array): string => createHash('sha256').update(innehall).digest('hex');
@@ -30,10 +31,16 @@ function idUr(...delar: readonly string[]): string {
   return [hash.slice(0, 8), hash.slice(8, 12), `8${hash.slice(13, 16)}`, `${variant}${hash.slice(17, 20)}`, hash.slice(20, 32)].join('-');
 }
 
-/** Rörelsen med sitt eget id, som räknas bara ur nyckeln: då möter ett omförsök med annat innehåll samma rad och nekas. */
+/**
+ * Rörelsen med sitt eget id, som räknas bara ur nyckeln: då möter ett omförsök med annat innehåll samma rad och nekas. Källhanden
+ * står bara kvar när den inte är handen närmast före, i filen som i raden.
+ */
 export function egenUr(nyckel: string, dealerId: string, rorelse: Rorelse): Egenrorelse {
   const id = idUr('rorelse', nyckel);
-  return { id, version: 1, dealerId, filId: idUr('fil', id), rorelse: { ...rorelse, id, version: 1, namn: EGET_NAMN } };
+  const { franHand, ...resten } = rorelse;
+  // En felaktig källhand följer med, så att kontrollen nekar den.
+  const ur = arRattKallhand({ handling: rorelse.handling, mal: rorelse }) ? sparadKallhand(rorelse) : franHand;
+  return { id, version: 1, dealerId, filId: idUr('fil', id), rorelse: { ...resten, ...(typeof ur === 'number' && { franHand: ur }), id, version: 1, namn: EGET_NAMN } };
 }
 
 /** Fälten i bokstavsordning, så att samma rörelse alltid ger samma fil. */
@@ -54,9 +61,11 @@ export function egenfil({ filId: id, rorelse }: Egenrorelse, personId: string | 
 
 const arPost = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Det av rörelsen som också står i raden. */
-const radensDel = (r: Omit<Egenrad, 'rutor' | 'filId'>, rutor: number): unknown =>
-  [r.id, r.version, r.handling, r.plats, r.hand, r.kort, r.riktning, r.fran.namn, r.fran.version, r.till.namn, r.till.version, r.bilderPerSekund, r.handbyte, rutor];
+/** Det av rörelsen som också står i raden. Källhanden står sist, och bara när den finns. */
+const radensDel = (r: Omit<Egenrad, 'rutor' | 'filId'>, rutor: number): unknown => [
+  r.id, r.version, r.handling, r.plats, r.hand, r.kort, r.riktning, r.fran.namn, r.fran.version, r.till.namn, r.till.version, r.bilderPerSekund, r.handbyte, rutor,
+  ...(r.franHand === undefined ? [] : [r.franHand]),
+];
 
 /**
  * Filens rörelse, prövad mot formen och mot raden som `lasEgna` gav. Ett nej är ett Paketfel och bär aldrig text ur filen, inte

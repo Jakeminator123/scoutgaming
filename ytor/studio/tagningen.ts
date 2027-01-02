@@ -39,7 +39,7 @@ export type Tagningsrad = Pick<Tagning, 'id' | 'metod' | 'rutor' | 'bilderPerSek
 };
 
 /** Ett led i snittet: rutorna, båda med, och vad dealern gör. Rörelsens avtryck stannar på servern. `fran` och `till` är ankarnas namn. */
-export type Ledrad = Pick<Snittled, 'forsta' | 'sista' | 'handling' | 'plats' | 'hand' | 'kort' | 'riktning'> & { readonly fran: string; readonly till: string };
+export type Ledrad = Pick<Snittled, 'forsta' | 'sista' | 'handling' | 'plats' | 'hand' | 'franHand' | 'kort' | 'riktning'> & { readonly fran: string; readonly till: string };
 
 /** Klippen ur den senaste versionen av snittet, och arbetet som gör dem. */
 export type Kapning = {
@@ -152,8 +152,8 @@ async function oppna(db: Las, id: string | null, dealerId: string): Promise<Tagn
   const tagning = await lasTagning(db, { id, dealerId });
   if (tagning === null || tagning.borttagen !== null) return 'saknas';
   const version = await lasSnitt(db, { tagningId: id });
-  const snitt = version && version.snitt.led.map(({ forsta, sista, handling, plats, hand, kort, riktning, fran, till }): Ledrad =>
-    ({ forsta, sista, handling, plats, hand, kort, riktning, fran: fran.namn, till: till.namn }));
+  const snitt = version && version.snitt.led.map(({ forsta, sista, handling, plats, hand, franHand = null, kort, riktning, fran, till }): Ledrad =>
+    ({ forsta, sista, handling, plats, hand, ...(franHand !== null && { franHand }), kort, riktning, fran: fran.namn, till: till.namn }));
   return {
     ...raden(tagning), film: tagning.original, stillbilder: await lasStillbilder(db, id), snitt,
     version: version?.version ?? 0, kanter: version && ledkanter(version.snitt), klipp: await lasTagningensKlipp(db, { id, dealerId }),

@@ -464,6 +464,18 @@ test('utkastet går till sitt eget kort när ett annat har öppnats', async () =
   assert.deepEqual(kropparna(anrop).map(({ kort, beskrivning }) => [kort, beskrivning]), [[KORTET, 'Första.'], [ANDRA, 'Andra.']]);
 });
 
+test('en delning från en annan hand är ett eget kort: dess text blandas aldrig ihop med den vanligas', async () => {
+  const vanlig = { handling: 'dela', mal: { plats: 2, hand: 3 }, fran: 'A1', till: 'A1' } as const;
+  const ettan = { ...vanlig, mal: { ...vanlig.mal, franHand: 1 } };
+  const { anrop, forsok } = riggad(skrivet(null, kortrad({ kort: vanlig, beskrivning: 'Från tvåan.' })));
+  forsok.skriv(direktivet({ kort: vanlig }), 'Från tvåan.');
+  forsok.skriv(direktivet({ kort: ettan }), 'Från ettan.');
+  assert.deepEqual([...forsok.lage().utkast.values()].map(({ text }) => text), ['Från tvåan.', 'Från ettan.']);
+  await forsok.lamna(kortnyckeln(vanlig));
+  assert.deepEqual(kropparna(anrop).map(({ kort, beskrivning }) => [kort, beskrivning]), [[vanlig, 'Från tvåan.']]);
+  assert.equal(forsok.lage().utkast.get(kortnyckeln(ettan))?.text, 'Från ettan.');
+});
+
 test('en krock behåller texten, också när sidan har lästs om. Min text skickas ovanpå den sparade, eller så gäller den sparade', async () => {
   for (const val of ['min', 'sparad'] as const) {
     const annans = direktivet({ beskrivning: 'Någon annans.', stamning: 'allvarlig', revision: 2 });

@@ -22,11 +22,12 @@ const arHandling = (handling: string): handling is Handling => Object.hasOwn(HAN
 
 /** En rad per klipp, i samma form som dockans. `fil` är filmens väg i lagret. Ett klipp med en okänd handling är inte med. */
 export const filmrader = (klippen: readonly Dealerklipp[]): readonly Handrad[] =>
-  klippen.flatMap(({ handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, film }): Handrad[] => {
+  klippen.flatMap(({ handling, plats, hand, franHand, kort, riktning, fran, till, rutor, bilderPerSekund, film }): Handrad[] => {
     if (!arHandling(handling)) return [];
     // Ett mål som saknas är inte samma sak som null för valet.
     const mal = {
       ...(plats === null ? {} : { plats }), ...(hand === null ? {} : { hand }), ...(kort === null ? {} : { kort }), ...(riktning === null ? {} : { riktning }),
+      ...(franHand && { franHand }),
     };
     return [{
       handling, mal, fran, till, kravs: HANDLINGAR[handling].kravs, rutor: Math.round((rutor * VALETS_TAKT) / bilderPerSekund),

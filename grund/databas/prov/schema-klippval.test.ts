@@ -120,7 +120,7 @@ test('ett raderat val går inte att väcka eller ändra i någon kolumn, och avt
 
   const annat: Rad = {
     id: A.id(902), dealer_id: A.filmdealer, motion_id: B.rorelse, motion_version: 2, clip_id: A.klipp, sha256: 'd'.repeat(64), ...VILA, seat: 2, hand: 2,
-    card: 2, direction: 'ut', start_anchor: 'A1', end_anchor: 'A1', choice: 'bortvald', frequency: 'ofta', steerable: true, suffix: 'x', description: 'x',
+    card: 2, direction: 'ut', source_hand: 1, start_anchor: 'A1', end_anchor: 'A1', choice: 'bortvald', frequency: 'ofta', steerable: true, suffix: 'x', description: 'x',
     mood: 'x', resting: true, withdrawn_at: '2026-01-01', withdrawn_by: av, removed_at: null, removed_by: null, revision: 2,
   };
   assert.deepEqual(Object.keys(annat).sort(), Object.keys(raderat).sort(), 'Varje kolumn i tabellen prövas.');
@@ -143,7 +143,7 @@ test('nivåerna är öppna uppåt, och bara de tre texterna går att tömma i sc
   assert.equal(fore['calm'], false, 'En rad utan calm är inte lugn.');
   const annat: Rad = {
     schedule_id: A.schema, schedule_version: 2, position: 9, level: 2, action: 'vila', required: true, motion_id: B.rorelse, motion_version: 2, seat: 1,
-    hand: 1, card: 1, direction: 'ut', choice: 'bortvald', frequency: 'ofta', description: 'Något annat', mood: 'glad', steerable: true, suffix: 'x', calm: true,
+    hand: 1, card: 1, direction: 'ut', source_hand: 1, choice: 'bortvald', frequency: 'ofta', description: 'Något annat', mood: 'glad', steerable: true, suffix: 'x', calm: true,
   };
   assert.deepEqual(Object.keys(annat).sort(), Object.keys(fore).sort(), 'Varje kolumn i tabellen prövas.');
   const migrator = som('migrator');
@@ -167,15 +167,16 @@ test('filen går in i en databas som har rader sedan tidigare: de är inte lugna
   const migrator = som('migrator');
   const filer = await lasSchemafiler();
   const kor = async (dessa: readonly Schemafil[]) => installera(migrator, { mal: (await planera(migrator)).mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // Som i molnet, där 067 redan är körd. Rättigheterna i dag nämner det som filen skapar, så de läggs först i nästa körning.
-  await assert.rejects(kor(filer.filter(({ version }) => version !== 64)), /Rättigheterna/);
+  // Som i molnet, där 067 redan är körd. Rättigheterna i dag nämner det som filen skapar, så de läggs först i nästa körning. 077 ändrar
+  // filens tabeller, så den kommer alltid efter.
+  await assert.rejects(kor(filer.filter(({ version }) => version !== 64 && version !== 77)), /Rättigheterna/);
   await laggInFixtur(pool);
   await laggInPersoner(pool);
   const rader = (): Promise<Rad[]> => las(pool, 'SELECT * FROM studio.motion_schedule_items ORDER BY schedule_id, schedule_version, position');
   const fore = await rader();
   assert.ok(fore.length >= 5 && !('calm' in fore[0]!));
   assert.equal((await kor(filer)).klar, true);
-  assert.deepEqual(await rader(), fore.map((rad) => ({ ...rad, calm: false })));
+  assert.deepEqual(await rader(), fore.map((rad) => ({ ...rad, calm: false, source_hand: null })));
 });
 
 // Raderingen av en person -----------------------------------------------------------------------------------------

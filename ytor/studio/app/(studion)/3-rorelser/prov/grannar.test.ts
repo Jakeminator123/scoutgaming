@@ -62,7 +62,8 @@ test('varje ruta i rundan nås en gång, och bara den första och den sista har 
   for (const urval of [KRAVS, ALLT]) {
     const foljden = rundan(STANDARD, urval);
     const utom = new Set(['dra-kort', 'hand-hem']);
-    const finns = iUrvalet(STANDARD, urval).filter((ruta) => !utom.has(ruta.handling) && laget(ruta, urval) === 'finns').map(({ id }) => id);
+    const finns = iUrvalet(STANDARD, urval)
+      .filter((ruta) => !utom.has(ruta.handling) && ruta.mal.franHand === undefined && laget(ruta, urval) === 'finns').map(({ id }) => id);
     const idn = foljden.map(({ ruta }) => ruta.id);
     assert.deepEqual([...new Set(idn)].sort(), finns.sort());
     // Bara insamlingen utan plats är med två gånger: från vilan och till vilan.
@@ -71,6 +72,30 @@ test('varje ruta i rundan nås en gång, och bara den första och den sista har 
     const antal = foljden.map((vald) => bada(STANDARD, vald, urval).filter((en) => en !== null).length);
     assert.deepEqual([antal[0], antal.at(-1), new Set(antal.slice(1, -1))], [1, 1, new Set([2])]);
     assert.deepEqual(foljden.slice(1).map((vald) => grannarna(STANDARD, vald, urval).fore?.ruta.id), idn.slice(0, -1));
+  }
+});
+
+test('en delning från en annan hand är ett alternativ: den har den vanligas grannar, och är aldrig själv en granne', () => {
+  const [forra, vanlig, ettan, nasta] = ['ge-kort.p3.h2.k2', 'dela.p3.h3', 'dela.p3.h3.f1', 'ge-kort.p3.h3.k2'];
+  const [delad, kortet] = [{ plats: 3, hand: 3 }, 'A2.3-A2.3'];
+  const korten = [rad('ge-kort', { plats: 3, hand: 2, kort: 2 }), rad('ge-kort', { ...delad, kort: 2 })];
+  const [fran2, fran1] = [rad('dela', delad, 'A1-A1'), rad('dela', { ...delad, franHand: 1 }, kortet)];
+  // Den andra möter korten och den vanliga gör det inte, men grannen är ändå den vanliga. Listans ordning avgör inget.
+  for (const rutor of [byggKarta([...korten, fran2, fran1], TAKT), byggKarta([fran1, ...korten, fran2], TAKT)]) {
+    for (const id of [vanlig, ettan]) assert.deepEqual(bada(rutor, valj(rutor, id!)), [`${forra} ${kortet}`, `${nasta} ${kortet}`], id);
+    assert.deepEqual([bada(rutor, valj(rutor, forra!))[1], bada(rutor, valj(rutor, nasta!))[0]], [`${vanlig} A1-A1`, `${vanlig} A1-A1`]);
+  }
+  // Är den vanliga bortvald hoppas den över, för spelet tar aldrig den andra i stället.
+  const utan = byggKarta([...korten, { ...fran2, val: 'bortvald' }, fran1], TAKT);
+  assert.deepEqual([bada(utan, valj(utan, forra!))[1], bada(utan, valj(utan, nasta!))[0]], [`${nasta} ${kortet}`, `${forra} ${kortet}`]);
+
+  // I den riktiga listan delas ingen hand två gånger när klippet spelas med sina grannar.
+  const andra = STANDARD.filter(({ handling, mal }) => handling === 'dela' && mal.franHand !== undefined);
+  assert.ok(andra.length > 0);
+  for (const ruta of andra) {
+    const { fore, efter } = grannarna(STANDARD, valj(STANDARD, ruta.id), ALLT);
+    assert.ok([fore, efter].every((granne) => granne?.ruta.handling === 'ge-kort'), ruta.id);
+    assert.deepEqual(bada(STANDARD, valj(STANDARD, ruta.id)), bada(STANDARD, valj(STANDARD, ruta.id.replace(/\.f\d$/, ''))), ruta.id);
   }
 });
 

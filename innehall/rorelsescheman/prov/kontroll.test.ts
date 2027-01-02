@@ -25,6 +25,7 @@ test('ett helt schema har inga brister', () => {
 test('varje brist har sin mening', () => {
   const [drag, kort] = GIV.kedja as [Schemarad['kedja'][number], Schemarad['kedja'][number]];
   const nyVersion = { ...kort.fran, version: 'en annan' };
+  const KALLAN = 'bara en delning tar kortet från en annan hand, och den ska vara lägre än handen som får det';
   const fall: readonly (readonly [Schemarad, string])[] = [
     [{ ...VILA, niva: 0 }, 'nivån ska vara ett heltal från 1'],
     [{ ...VILA, niva: 1.5 }, 'nivån ska vara ett heltal från 1'],
@@ -33,7 +34,8 @@ test('varje brist har sin mening', () => {
     [{ ...VILA, mal: { plats: 1, hand: 5 } }, 'handen ska vara 1 till 4'],
     [{ ...VILA, mal: { hand: 1 } }, 'en hand kräver en plats'],
     [{ ...VILA, mal: { kort: 0 } }, 'kortets nummer ska vara ett heltal från 1'],
-    [{ ...VILA, handling: 'dela', kravs: false, mal: { plats: 1, hand: 3, franHand: 1 } }, 'handen som en delning tar kortet från går inte att spara än'],
+    [{ ...VILA, mal: { plats: 1, hand: 3, franHand: 1 } }, KALLAN],
+    [{ ...VILA, handling: 'dela', kravs: false, mal: { plats: 1, hand: 3, franHand: 3 } }, KALLAN],
     [{ ...VILA, kedja: [] }, 'kedjan är tom'],
     [{ ...GIV, kedja: [{ ...drag, start: -1 }, kort] }, 'en bit i kedjan saknar film eller rutor'],
     [{ ...GIV, kedja: [drag, { ...kort, fran: nyVersion }] }, 'bit 2 i kedjan börjar inte där förra biten slutade'],

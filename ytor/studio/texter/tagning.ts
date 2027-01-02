@@ -23,8 +23,8 @@ const sekunder = (rutor: number, takt: number): string => `${tiondelar.format(ru
 
 type Gjort = Pick<Filmval, 'handling' | 'mal'>;
 /** I rutorna på kartan är det kortet som skiljer två vägar hem. Här står det alltid, så att två rader aldrig heter lika. */
-const vad = ({ handling, mal: { plats, hand, kort, riktning } }: Gjort): string =>
-  film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null, riktning: riktning ?? null }) +
+const vad = ({ handling, mal: { plats, hand, kort, riktning, franHand } }: Gjort): string =>
+  film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null, riktning: riktning ?? null, franHand: franHand ?? null }) +
   (handling === 'ge-kort' || kort === undefined ? '' : `, kort ${kort}`);
 
 /** Rörelsen utan plats och kort. Den här hade annars hetat som dealerns eget kort. */
@@ -35,8 +35,8 @@ const delar: Readonly<Record<Del, { readonly etikett: string; readonly svar: (fi
   rorelse: { etikett: 'Vad dealern gör', svar: ({ handling }) => rorelsen(handling) },
   plats: {
     etikett: 'Var',
-    svar: ({ mal: { plats, hand = 1, riktning } }) =>
-      `${plats === undefined ? kartan.dealern : kartan.plats(plats)}${hand === 1 ? '' : `, hand ${hand}`}${riktning === undefined ? '' : `, ${riktning}`}`,
+    svar: ({ mal: { plats, hand = 1, riktning, franHand } }) =>
+      `${plats === undefined ? kartan.dealern : kartan.plats(plats)}${hand === 1 ? '' : `, hand ${hand}`}${riktning === undefined ? '' : `, ${riktning}`}${franHand === undefined ? '' : `, från hand ${franHand}`}`,
   },
   kort: { etikett: 'Kort', svar: ({ mal: { kort } }) => (kort === undefined ? 'Inget kort' : kartan.kort(kort)) },
   vag: { etikett: 'Börjar och slutar', svar: ({ fran, till }) => vagtext({ slag: 'mellan', fran, till }) },
@@ -94,14 +94,14 @@ const klippfel: Readonly<Record<Exclude<Klippfel, 'inaktuell'>, string>> = {
 const HOPPEN: Readonly<Record<ReturnType<typeof hoppfarg>, string>> = { gront: 'Litet hopp', gult: 'Märkbart hopp', rott: 'Stort hopp' };
 type Led = {
   readonly handling: string | null; readonly plats?: number | null; readonly hand?: number | null; readonly kort?: number | null;
-  readonly riktning?: 'ut' | 'in' | null;
+  readonly riktning?: 'ut' | 'in' | null; readonly franHand?: number | null;
 };
 const ledet = (led: Led): string =>
   led.handling === null ? 'Okänd rörelse' : vad({
     handling: led.handling,
     mal: {
       ...(led.plats != null && { plats: led.plats }), ...(led.hand != null && { hand: led.hand }), ...(led.kort != null && { kort: led.kort }),
-      ...(led.riktning != null && { riktning: led.riktning }),
+      ...(led.riktning != null && { riktning: led.riktning }), ...(led.franHand != null && { franHand: led.franHand }),
     },
   });
 

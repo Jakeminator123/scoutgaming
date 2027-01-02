@@ -24,11 +24,12 @@ const arHandling = (handling: string): handling is Handling => Object.hasOwn(HAN
 
 /** En rad per klipp, som dockans rader. `fil` är filmens adress. Ett klipp med en handling som spelet inte känner till är inte med. */
 export const filmrader = (klippen: readonly Scenklipp[]): readonly Scenrorelse[] =>
-  klippen.flatMap(({ handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, val, hurOfta, slutord, stamning, styrs, film }): Scenrorelse[] => {
+  klippen.flatMap(({ handling, plats, hand, franHand, kort, riktning, fran, till, rutor, bilderPerSekund, val, hurOfta, slutord, stamning, styrs, film }): Scenrorelse[] => {
     if (!arHandling(handling)) return [];
     // Ett mål som saknas är inte samma sak som null för valet.
     const mal = {
       ...(plats === null ? {} : { plats }), ...(hand === null ? {} : { hand }), ...(kort === null ? {} : { kort }), ...(riktning === null ? {} : { riktning }),
+      ...(franHand && { franHand }),
     };
     // Valet räknar varje rörelse i bilder om 1/30 sekund.
     return [{

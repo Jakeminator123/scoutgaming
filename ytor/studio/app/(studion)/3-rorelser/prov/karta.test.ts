@@ -88,6 +88,26 @@ test('en tom lista: inget finns, och allt som krävs är hål', () => {
   assert.ok(tom.every(({ stadium }) => stadium !== 'tillbaka'));
 });
 
+test('en delning från en annan hand har en egen ruta under Allt: den krävs aldrig, och står bredvid rutnätet', () => {
+  const delningar = (rutor: readonly Ruta[]) => rutor.filter(({ id }) => id.startsWith('dela.p3.'));
+  const tom = byggKarta([], TAKT);
+  const [nara, andra] = [['dela.p3.h2', 'dela.p3.h3', 'dela.p3.h4'], ['dela.p3.h3.f1', 'dela.p3.h4.f1', 'dela.p3.h4.f2']];
+  assert.deepEqual(delningar(tom).map(({ id }) => id), [...nara, ...andra]);
+  assert.ok(delningar(tom).every((ruta) => !ruta.kravs && halskal(ruta, ALLT) === 'reserv'));
+  assert.deepEqual(delningar(iUrvalet(tom, KRAVS) as Ruta[]), []);
+  const { nat, resten } = rutnatet(tom, 'delning', 1);
+  assert.deepEqual(nat?.rader[2]?.rutor.map((ruta) => ruta?.id), nara);
+  assert.deepEqual(delningar(resten).map(({ id }) => id), andra);
+  assert.equal(rutnamn(hitta(tom, 'dela.p3.h3.f1')), 'Dela på plats 3, hand 3, från hand 1');
+
+  // Ett klipp på den ena fyller aldrig den andra, och listans ordning avgör inget.
+  const [vanlig, ettan] = [rad('dela', { plats: 3, hand: 3 }), rad('dela', { plats: 3, hand: 3, franHand: 1 })];
+  const finnsPa = (...rader: readonly Schemarad[]) => delningar(byggKarta(rader, TAKT)).filter((ruta) => laget(ruta, ALLT) === 'finns').map(({ id }) => id);
+  assert.deepEqual([finnsPa(vanlig), finnsPa(ettan), finnsPa(ettan, vanlig)], [['dela.p3.h3'], ['dela.p3.h3.f1'], ['dela.p3.h3', 'dela.p3.h3.f1']]);
+  const vagarna = delningar(byggKarta([ettan, vanlig], TAKT)).flatMap(({ vagar }) => vagar.map(({ id }) => id));
+  assert.deepEqual([vagarna.length, new Set(vagarna).size], [2, 2]);
+});
+
 test('en ruta med flera vägar har varianterna bara på sin väg, och förvalet först', () => {
   const { vagar } = hitta(KARTAN, 'ge-kort.p2.h1.k3');
   assert.deepEqual(vagar.map(({ fran, till, klipp }) => [fran, till, klipp.map(({ val }) => val)]), [

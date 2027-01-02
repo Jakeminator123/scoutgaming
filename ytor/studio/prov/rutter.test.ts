@@ -255,7 +255,7 @@ test('kroppen till en dealers läge har bara urListan, och den till raderingen �
   for (const ra of [null, [], 'x', { id: PERSON }, { filer: 0 }]) assert.equal(lasTomKropp(ra), null, JSON.stringify(ra));
 });
 
-test('ett val och en beställning gäller hand 1 till 4, men aldrig en delning med en egen källhand: den går inte att spara än', () => {
+test('ett val och en beställning gäller hand 1 till 4. Ett val kan säga handen som en delning tar kortet från, men ingen beställning kan det än', () => {
   const flytt = (mal: object) => ({
     slag: 'flytt', dealerId: PERSON, klipp: { slag: 'film', id: PERSON }, revision: null, val: 'forval', kort: { handling: 'dela', mal, fran: 'A', till: 'B' },
   });
@@ -264,7 +264,9 @@ test('ett val och en beställning gäller hand 1 till 4, men aldrig en delning m
     assert.ok(lasKlippvalsbegaran(med), String(hand));
     assert.ok(lasPlanfraga({ dealerId: PERSON, kort: med.kort }), String(hand));
   }
-  for (const mal of [{ plats: 4, hand: 5 }, { plats: 4, hand: 3, franHand: 1 }, { plats: 4, hand: 3, franHand: null }]) {
+  const ettan = flytt({ plats: 4, hand: 3, franHand: 1 });
+  assert.deepEqual([lasKlippvalsbegaran(ettan), lasPlanfraga({ dealerId: PERSON, kort: ettan.kort })], [ettan, null]);
+  for (const mal of [{ plats: 4, hand: 5 }, { plats: 4, hand: 3, franHand: 0 }, { plats: 4, hand: 4, franHand: 4 }, { plats: 4, hand: 3, franHand: '1' }, { plats: 4, hand: 3, franHand: null }]) {
     const med = flytt(mal);
     assert.deepEqual([lasKlippvalsbegaran(med), lasPlanfraga({ dealerId: PERSON, kort: med.kort })], [null, null], JSON.stringify(mal));
   }

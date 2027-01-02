@@ -1,7 +1,7 @@
 // Prövar ett filmklipp som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt. Reglerna är de som
 // databasen har för studio.film_clips.
 import { arPost, id, provaPost, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
-import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKvalitet, RUTOR, tomt } from './falt.ts';
+import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKallhand, provaKvalitet, RUTOR, tomt } from './falt.ts';
 import type { Filmklipp, Scenklipp } from './format.ts';
 
 /** Så många makroblock om 16 gånger 16 punkter måste en telefon klara i en bild. Större filmer kan bli svarta där. */
@@ -34,7 +34,7 @@ const helEllerNull = (v: unknown, vad: string, falt: Falt): readonly string[] =>
 /** Hur fälten hänger ihop. Körs bara när varje fält för sig är rätt. */
 function provaSamband(klipp: Filmklipp): readonly string[] {
   const { id: klippets, tagning, rorelse, handbyte, slappruta, gjordUr, rutor } = klipp;
-  const brister = [...provaKvalitet(klipp, 'Klippet')];
+  const brister = [...provaKvalitet(klipp, 'Klippet'), ...provaKallhand(klipp, 'Klippet')];
   if (tagning && tagning.sista < tagning.forsta) brister.push('Tagningen: sista rutan kommer före den första.');
   if (rorelse && rorelse.sista < rorelse.forsta) brister.push('Rörelsen: sista rutan kommer före den första.');
   if (handbyte !== null && handbyte >= rutor) brister.push('Klippet: handbytets ruta finns inte i klippet.');

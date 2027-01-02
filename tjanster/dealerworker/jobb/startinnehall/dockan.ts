@@ -34,9 +34,9 @@ const KLAR = { dealerId: DOCKAN.id, version: DOCKAN.version, bakning: DOCKAN.bak
 // Mappen ---------------------------------------------------------------------------------------------------------------
 
 /** Rörelsens namn i databasen och i meningarna, till exempel "Ge kort, plats 4, hand 1, kort 2, A2.3 till A2.3". */
-function namnet({ handling, mal: { plats, hand, kort, riktning }, fran, till }: Schemarad): string {
+function namnet({ handling, mal: { plats, hand, franHand, kort, riktning }, fran, till }: Schemarad): string {
   const vad = handling.replaceAll('-', ' ');
-  const mal = [plats && `plats ${plats}`, hand && `hand ${hand}`, kort && `kort ${kort}`, riktning].filter(Boolean);
+  const mal = [plats && `plats ${plats}`, hand && `hand ${hand}`, franHand && `från hand ${franHand}`, kort && `kort ${kort}`, riktning].filter(Boolean);
   return [vad.charAt(0).toUpperCase() + vad.slice(1), ...mal, `${fran.namn} till ${till.namn}`].join(', ');
 }
 

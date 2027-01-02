@@ -54,7 +54,7 @@ export const kortId = (plats: Plats | null, hand: HandNr | null, kort: number): 
 
 /** Kortet som ett klipp tar och lägger, ur klippets egna uppgifter. Är släpprutan okänd läggs det i klippets sista ruta. */
 export function kortfoljderna(
-  { handling, plats, hand, kort, slappruta, rutor }: Pick<Filmklipp, 'handling' | 'plats' | 'hand' | 'kort' | 'slappruta' | 'rutor'>,
+  { handling, plats, hand, franHand, kort, slappruta, rutor }: Pick<Filmklipp, 'handling' | 'plats' | 'hand' | 'franHand' | 'kort' | 'slappruta' | 'rutor'>,
   spar: Kortspar | null = null,
 ): readonly Kortfoljd[] {
   const slut = slappruta ?? rutor - 1;
@@ -66,9 +66,9 @@ export function kortfoljderna(
     const id = kort === null ? DOLT : kortId(plats, hand, kort);
     return [{ rutor: iRutor, tar: id, lagger: id }];
   }
-  // Handen är den nya, och får det andra kortet från handen närmast före. Hand 1 kommer aldrig ur en delning.
+  // Handen är den nya, och får det andra kortet från handen närmast före om klippet inte säger en annan. Hand 1 kommer aldrig ur en delning.
   if (handling === DELA && plats !== null && hand !== null) {
-    return [{ rutor: iRutor, ...(hand > 1 && { tar: kortId(plats, (hand - 1) as HandNr, 2) }), lagger: kortId(plats, hand, 1) }];
+    return [{ rutor: iRutor, ...(hand > 1 && { tar: kortId(plats, franHand ?? ((hand - 1) as HandNr), 2) }), lagger: kortId(plats, hand, 1) }];
   }
   return [];
 }

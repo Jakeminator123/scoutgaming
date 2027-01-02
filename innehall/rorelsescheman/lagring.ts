@@ -8,6 +8,7 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { PersonFel } from '@scout/innehall-personer/fel';
 import type { Personlage } from '@scout/innehall-personer/format';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
+import { sparadKallhand } from '@scout/innehall-rorelser/paket/delning';
 import { BORDETS_TIDER, listansRad, STANDARD_1 } from './blackjack/standard-1.ts';
 import type {
   Andrad, Aterstalld, Borttagen, Borttagning, Direktivsvar, Kartklipp, Klippfoljd, Klippkort, Klippmal, Klippref, Klipptider, Klippuppgift, Klippval, Kortkrav,
@@ -41,14 +42,14 @@ const harRattForm = ({ id, version, namn, bordsform, tider, rader }: Schema): bo
 const garAttSpela = (rader: readonly Schemarad[]): boolean => provaSchema(rader).length === 0 && ospelbara(rader).length === 0;
 
 /** Rörelsernas egna uppgifter, under samma namn som i `somRorelse`. */
-const RORELSER = `SELECT v.motion_id AS id, v.version, v.fps, m.action, m.seat, m.hand, m.card, m.direction,
+const RORELSER = `SELECT v.motion_id AS id, v.version, v.fps, m.action, m.seat, m.hand, m.card, m.direction, m.source_hand,
   v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames, v.table_shape
   FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id WHERE v.motion_id = ANY ($1::uuid[])`;
 type Rorelserad = { id: string; version: number; fps: number } & ReturnType<typeof somRorelse>;
 
 const somRorelse = ({ handling, mal, fran, till, rutor }: Schemarad, bordsform: string) => ({
   action: handling, seat: mal.plats ?? null, hand: mal.hand ?? null, card: mal.kort ?? null, direction: mal.riktning ?? null,
-  start_anchor: fran.namn, start_anchor_version: fran.version, end_anchor: till.namn, end_anchor_version: till.version,
+  source_hand: sparadKallhand(mal), start_anchor: fran.namn, start_anchor_version: fran.version, end_anchor: till.namn, end_anchor_version: till.version,
   frames: rutor, table_shape: bordsform,
 });
 
@@ -68,10 +69,10 @@ const somRad = ({ rad, rorelse }: Schema['rader'][number], position: number) => 
   position, level: rad.niva, action: rad.handling, required: rad.kravs, motion_id: rorelse.id, motion_version: rorelse.version,
   seat: rad.mal.plats ?? null, hand: rad.mal.hand ?? null, card: rad.mal.kort ?? null, direction: rad.mal.riktning ?? null,
   choice: rad.val, frequency: rad.hurOfta, description: rad.beskrivning, mood: rad.stamning, steerable: rad.styrs, suffix: rad.slutord,
-  calm: rad.lugn ?? false,
+  calm: rad.lugn ?? false, source_hand: sparadKallhand(rad.mal),
 });
 const KOLUMNER = `position, level, action, required, motion_id, motion_version, seat, hand, card, direction, choice, frequency,
-  description, mood, steerable, suffix, calm`;
+  description, mood, steerable, suffix, calm, source_hand`;
 
 /** Skriver versionen med sina rader. Falskt när versionen redan finns, och då är inget skrivet. */
 async function laggInSchemat(tx: Tx, { id, version, namn, bordsform }: Omit<Schema, 'tider' | 'rader'>, rader: readonly ReturnType<typeof somRad>[]): Promise<boolean> {
@@ -136,15 +137,19 @@ const fraga = async <R extends Rad>(db: Las, sql: string, varden: readonly unkno
 
 type Kortfalt = {
   action: string; seat: number | null; hand: number | null; card: number | null; direction: 'ut' | 'in' | null; start_anchor: string; end_anchor: string;
+  source_hand: number | null;
 };
 /** Ett klipp utan plats har inget kort. */
-const INGEN_PLATS: { readonly [falt in keyof Kortfalt]: null } = { action: null, seat: null, hand: null, card: null, direction: null, start_anchor: null, end_anchor: null };
+const INGEN_PLATS: { readonly [falt in keyof Kortfalt]: null } = {
+  action: null, seat: null, hand: null, card: null, direction: null, start_anchor: null, end_anchor: null, source_hand: null,
+};
 const kortfalt = ({ handling, mal, fran, till }: Klippkort): Kortfalt => ({
   action: handling, seat: mal.plats ?? null, hand: mal.hand ?? null, card: mal.kort ?? null, direction: mal.riktning ?? null, start_anchor: fran, end_anchor: till,
+  source_hand: sparadKallhand(mal),
 });
-const malet = ({ seat, hand, card, direction }: Kortfalt): Klippmal => ({
+const malet = ({ seat, hand, card, direction, source_hand }: Kortfalt): Klippmal => ({
   ...(seat === null ? {} : { plats: seat }), ...(hand === null ? {} : { hand }), ...(card === null ? {} : { kort: card }),
-  ...(direction === null ? {} : { riktning: direction }),
+  ...(direction === null ? {} : { riktning: direction }), ...(source_hand === null ? {} : { franHand: source_hand }),
 });
 const kortetUr = (rad: Kortfalt): Klippkort => ({ handling: rad.action, mal: malet(rad), fran: rad.start_anchor, till: rad.end_anchor });
 const kortnyckel = (kort: Klippkort): string => JSON.stringify(Object.values(kortfalt(kort)));
@@ -184,7 +189,7 @@ const DAGENS = paketlistan(STANDARD_1);
 /** Alla kort och val hos en dealer, också vilande, tillbakadragna och raderade: avtrycket är minnet av ett klipp som är borta. */
 export async function lasKlippval(db: Las, dealerId: string): Promise<{ kort: readonly Kortrad[]; val: readonly Valrad[] }> {
   if (!UUID.test(dealerId)) throw new SakertFel('ogiltigt', 422);
-  const ordning = 'action, seat, hand, card, direction, start_anchor, end_anchor';
+  const ordning = 'action, seat, hand, card, direction, start_anchor, end_anchor, source_hand';
   const kort = await fraga<Kortfalt & Pick<Kortrad, 'beskrivning' | 'stamning' | 'lugn' | 'revision'>>(
     db,
     `SELECT ${ordning}, description AS beskrivning, mood AS stamning, calm AS lugn, revision
@@ -249,7 +254,7 @@ export type LasFilm = (db: Las, val: { id: string; dealerId: string }) =>
 type Klippet = { readonly id: string; readonly uppgift: Klippuppgift; readonly avtryck: string; readonly paketets: boolean; readonly underkant: boolean; readonly kanSpelas: boolean };
 
 /** En rörelse med sin källa. Uppgiften är rörelsens egen, och `paketets` säger att ingen dealer äger den. */
-const KLIPPRADEN = `v.motion_id AS id, m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames AS rutor,
+const KLIPPRADEN = `v.motion_id AS id, m.action, m.seat, m.hand, m.card, m.direction, m.source_hand, v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames AS rutor,
       v.fps AS "bilderPerSekund", v.table_shape AS bordsform, v.rights AS rattighet, f.sha256 AS avtryck, m.dealer_id IS NULL AS paketets
     FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id JOIN studio.assets f ON f.id = v.asset_id`;
 type Klippraden = Kortfalt & Pick<Klippuppgift, 'rutor' | 'bilderPerSekund' | 'bordsform' | 'rattighet'> & Pick<Klippet, 'avtryck' | 'paketets'> & {
@@ -690,11 +695,11 @@ export async function sparaDirektiv(tx: Tx, ny: Omit<Kortrad, 'revision'> & { de
   await fraga(
     tx,
     fore
-      ? `UPDATE studio.clip_cards SET description = $9, mood = $10, calm = $11, revision = $12
+      ? `UPDATE studio.clip_cards SET description = $10, mood = $11, calm = $12, revision = $13
         WHERE dealer_id = $1 AND action = $2 AND seat IS NOT DISTINCT FROM $3 AND hand IS NOT DISTINCT FROM $4 AND card IS NOT DISTINCT FROM $5
-          AND direction IS NOT DISTINCT FROM $6 AND start_anchor = $7 AND end_anchor = $8`
-      : `INSERT INTO studio.clip_cards (dealer_id, action, seat, hand, card, direction, start_anchor, end_anchor, description, mood, calm, revision)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          AND direction IS NOT DISTINCT FROM $6 AND start_anchor = $7 AND end_anchor = $8 AND source_hand IS NOT DISTINCT FROM $9`
+      : `INSERT INTO studio.clip_cards (dealer_id, action, seat, hand, card, direction, start_anchor, end_anchor, source_hand, description, mood, calm, revision)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     varden,
   );
   return { utfall: 'sparat', andrad: { fore, efter } };

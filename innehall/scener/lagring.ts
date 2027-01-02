@@ -106,8 +106,12 @@ const SENASTE_GODKANDA = `s.version = coalesce(${hogstaGodkanda(EJ_SPARRAD)}, ${
 const GAR_ATT_VALJA = `o.revoked_at IS NULL AND n.status = 'active' AND ${SENASTE_GODKANDA}`;
 const DEALERN_KLAR = "(e.id IS NULL OR e.status = 'ready')";
 
-/** Målet på schemats rad i, utan det som raden inte har. */
-const MALET = "jsonb_strip_nulls(jsonb_build_object('plats', i.seat, 'hand', i.hand, 'kort', i.card, 'riktning', i.direction))";
+/**
+ * Målet på schemats rad i, utan det som raden inte har. Källhanden kom med databasfil 077 och läses ur hela raden: så fungerar
+ * spelborden också innan den filen är körd.
+ */
+const MALET = `jsonb_strip_nulls(jsonb_build_object('plats', i.seat, 'hand', i.hand, 'kort', i.card, 'riktning', i.direction,
+        'franHand', to_jsonb(i) -> 'source_hand'))`;
 
 /**
  * Raderna i schemat för scenen s, i ordning och utan de bortvalda. `falt` är det som varje rad ger. Där är i schemats rad, k

@@ -6,6 +6,8 @@ import { URVALET } from './kortval.ts';
 /** `platser` och `kort` är tomma när målet inte har dem. En grupp är alltid hel: varje plats gånger varje kort saknas. */
 export type Saknadgrupp = {
   readonly kravs: boolean; readonly handling: Handling; readonly hand: number | null; readonly riktning: 'ut' | 'in' | null;
+  /** Handen som en delning tar kortet från. Null när det är den närmast före, och för allt annat. */
+  readonly franHand: number | null;
   readonly platser: readonly number[]; readonly kort: readonly number[];
 };
 
@@ -16,15 +18,15 @@ const stigande = (tal: readonly (number | undefined)[]): readonly number[] =>
 type Rad = Pick<Ruta, 'kravs' | 'handling' | 'mal'>;
 
 /** Rutor med olika nyckel hamnar aldrig i samma grupp. Ett mål utan plats är dealerns eller hela bordets, aldrig en plats. */
-const nyckeln = ({ kravs, handling, mal: { plats, hand, kort, riktning } }: Rad): string =>
-  [kravs, handling, hand, riktning, plats === undefined, kort === undefined].join(' ');
+const nyckeln = ({ kravs, handling, mal: { plats, hand, kort, riktning, franHand } }: Rad): string =>
+  [kravs, handling, hand, riktning, franHand, plats === undefined, kort === undefined].join(' ');
 
 /** Korten på precis samma platser hör ihop. Så blir varje grupp hel, och varje ruta står i en enda. */
 function dela(hal: readonly Rad[]): Saknadgrupp[] {
-  const { kravs, handling, mal: { hand = null, riktning = null } } = hal[0]!;
+  const { kravs, handling, mal: { hand = null, riktning = null, franHand = null } } = hal[0]!;
   const perKort = [...Map.groupBy(hal, ({ mal }) => mal.kort)].map(([kort, rutor]) => ({ kort, platser: stigande(rutor.map(({ mal }) => mal.plats)) }));
   return [...Map.groupBy(perKort, ({ platser }) => platser.join(' ')).values()].map((lika) =>
-    ({ kravs, handling, hand, riktning, platser: lika[0]!.platser, kort: stigande(lika.map(({ kort }) => kort)) }));
+    ({ kravs, handling, hand, riktning, franHand, platser: lika[0]!.platser, kort: stigande(lika.map(({ kort }) => kort)) }));
 }
 
 /** Rutorna i grupper, i samma ordning. */

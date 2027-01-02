@@ -2,6 +2,7 @@
 // betyder godkänt. Får läsas av webbläsaren, så här läses aldrig paketets lista.
 import { text, type Prov } from '@scout/innehall-bord/kontroll';
 import type { Ankare } from '@scout/innehall-rorelser/format';
+import { arRattKallhand, sparadKallhand } from '@scout/innehall-rorelser/paket/delning';
 import { SKON, VILAN } from '@scout/innehall-rorelser/paket/graf';
 import { HANDLINGARNAS_MAL, KRAVDA, STAMNINGAR } from './blackjack/krav.ts';
 import type { Besked, Klippkort, Klippmal, Klipptider, Klippuppgift, Klippval, Kortkrav, Schemarad, Uppgift } from './format.ts';
@@ -14,7 +15,11 @@ const FORE_KORTEN: ReadonlySet<string> = new Set(['till-skon', 'vand-kort', 'del
 /** Handlingarna som utan mål bara flyttar handen mellan två andra. Samma som `spela` i innehall/rorelser binder ihop steg med. */
 const FORBINDELSER: ReadonlySet<string> = new Set(['till-skon', 'fran-skon', 'dra-kort']);
 
-const malnyckel = ({ plats, hand, kort, riktning }: Klippmal): readonly unknown[] => [plats ?? null, hand ?? null, kort ?? null, riktning ?? null];
+/** Källhanden står sist, och bara när den finns: nyckeln blir ett id i databasen, och alla andra mål har kvar sin. */
+function malnyckel(mal: Klippmal): readonly unknown[] {
+  const ur = sparadKallhand(mal);
+  return [mal.plats ?? null, mal.hand ?? null, mal.kort ?? null, mal.riktning ?? null, ...(ur === null ? [] : [ur])];
+}
 export const uppgiftnyckel = ({ handling, mal }: Uppgift): string => JSON.stringify([handling, malnyckel(mal)]);
 /**
  * Vägens nyckel: handling, mål, från och till. En väg har högst ett förval, och varianterna byts inom den. Ankarna står med
@@ -27,15 +32,15 @@ const heltal = (v: number, minst: number, hogst: number = Number.MAX_SAFE_INTEGE
 const ankarnyckel = ({ namn, version }: Ankare): string => JSON.stringify([namn, version]);
 const sammaAnkare = (a: Ankare, b: Ankare): boolean => a.namn === b.namn && a.version === b.version;
 
-function malbrister({ plats, hand, kort, riktning, franHand }: Klippmal): string[] {
+function malbrister(uppgift: Uppgift): string[] {
+  const { plats, hand, kort, riktning } = uppgift.mal;
   return [
     ...(plats === undefined || heltal(plats, 1, 7) ? [] : ['platsen ska vara 1 till 7']),
     ...(hand === undefined || heltal(hand, 1, 4) ? [] : ['handen ska vara 1 till 4']),
     ...(hand !== undefined && plats === undefined ? ['en hand kräver en plats'] : []),
     ...(kort === undefined || heltal(kort, 1) ? [] : ['kortets nummer ska vara ett heltal från 1']),
     ...(riktning === undefined || riktning === 'ut' || riktning === 'in' ? [] : ['riktningen ska vara ut eller in']),
-    // Databasen har inget fält för den. Raden hade sparats som delningen ur handen närmast före.
-    ...(franHand === undefined ? [] : ['handen som en delning tar kortet från går inte att spara än']),
+    ...(arRattKallhand(uppgift) ? [] : ['bara en delning tar kortet från en annan hand, och den ska vara lägre än handen som får det']),
   ];
 }
 
@@ -45,9 +50,10 @@ const FLEST_KORT = 21;
 export function arUppgift({ handling, mal }: Uppgift): boolean {
   if (!Object.hasOwn(HANDLINGARNAS_MAL, handling)) return false;
   const { ska = [], kan = [] } = HANDLINGARNAS_MAL[handling]!;
-  const har = (Object.keys(mal) as (keyof Klippmal)[]).filter((falt) => mal[falt] !== undefined);
+  // Källhanden är aldrig något som målet ska ha, och `malbrister` säger när den är rätt.
+  const har = (Object.keys(mal) as (keyof Klippmal)[]).filter((falt) => mal[falt] !== undefined && falt !== 'franHand');
   return ska.every((falt) => har.includes(falt)) && har.every((falt) => ska.includes(falt) || kan.includes(falt)) &&
-    malbrister(mal).length === 0 && (mal.kort ?? 1) <= FLEST_KORT;
+    malbrister({ handling, mal }).length === 0 && (mal.kort ?? 1) <= FLEST_KORT;
 }
 
 /** En stämning som en regissör kan önska. Ett annat ord är fri text: det styr inget och når aldrig spelaren. */
@@ -95,7 +101,7 @@ export function provaSchema(rader: readonly Schemarad[]): readonly string[] {
       ...textbrist('handlingen', text(80), rad.handling),
       ...(rad.kravs === KRAVDA.has(rad.handling) ? [] : ['kravet stämmer inte med handlingen']),
       ...[rad.fran, rad.till].flatMap(({ namn, version }) => [...textbrist('ankaret', text(40), namn), ...textbrist('ankarets version', text(100), version)]),
-      ...malbrister(rad.mal),
+      ...malbrister(rad),
       ...kedjebrister(rad),
       ...valbrister(rad, pa),
       ...(rad.val === 'forval' && pa[0] !== rad ? ['vägen har redan ett förval'] : []),

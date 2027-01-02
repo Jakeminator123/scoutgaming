@@ -57,6 +57,11 @@ test('vändningen, delningen och insamlingen tar rätt kort, och dealerns andra 
   const fjarde = planera([vald('dela', { plats: 4, hand: 4 })]).led[0];
   assert.deepEqual([fjarde?.tar, fjarde?.lagger], [['P4H3C2'], { id: 'P4H4C1', motiv: valoren('P4H3C2') }]);
 
+  // Säger målet en annan hand tas kortet ur den, och handen närmast före rörs inte.
+  const ettan = vald('dela', { plats: 4, hand: 3, franHand: 1 });
+  assert.deepEqual(korten(ettan), { fore: ['P4H1C1', 'P4H1C2', 'P4H2C1', 'P4H2C2'], led: [['P4H3C1', 'P4H1C2']] });
+  assert.deepEqual(planera([ettan]).led[0]?.lagger, { id: 'P4H3C1', motiv: valoren('P4H1C2') });
+
   const plats = (nr: number): Vald => vald('samla-in', { plats: nr }, 'S1-S1');
   assert.deepEqual(korten(giv(3), vald('samla-in', {}, 'A1-S1'), plats(1)), {
     fore: ['DC1', 'DC2', 'P1H1C1', 'P1H1C2'], led: [['DC3'], [null], [null, 'P1H1C1', 'P1H1C2']],

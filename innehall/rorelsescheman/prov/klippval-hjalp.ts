@@ -71,7 +71,8 @@ async function nyFil(admin: Databaspool, id: string, kind: 'rorelser' | 'filmkli
   await laggIn(admin, 'studio.assets', { id, kind, store: 'blob', path: `${kind}/${id}/${sha256}.bin`, sha256, bytes: 4, content_type: 'application/octet-stream' });
   return sha256;
 }
-const malfalt = ({ plats, hand, kort, riktning }: Schemarad['mal']): Rad => ({ seat: plats ?? null, hand: hand ?? null, card: kort ?? null, direction: riktning ?? null });
+const malfalt = ({ plats, hand, franHand, kort, riktning }: Schemarad['mal']): Rad =>
+  ({ seat: plats ?? null, hand: hand ?? null, source_hand: franHand ?? null, card: kort ?? null, direction: riktning ?? null });
 const ankarfalt = ({ fran, till }: Pick<Schemarad, 'fran' | 'till'>): Rad =>
   ({ start_anchor: fran.namn, start_anchor_version: fran.version, end_anchor: till.namn, end_anchor_version: till.version });
 

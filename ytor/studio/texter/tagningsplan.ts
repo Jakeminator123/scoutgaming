@@ -42,8 +42,8 @@ export const tagningsplan = {
   tagning: (nr: number): string => `Tagning ${nr}`,
   langd: (tal: number): string => (tal === 1 ? '1 sekund' : `${antal(tal)} sekunder`),
   /** Gör en annan rad i planen samma sak på en annan väg står vägen efter, med samma ord som där en tagning laddas upp. */
-  vad: ({ handling, mal: { plats, hand, kort, riktning }, del, mellan }: Uppgift & Pick<Planrad, 'del' | 'mellan'>): string =>
-    film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null, riktning: riktning ?? null }) +
+  vad: ({ handling, mal: { plats, hand, kort, riktning, franHand }, del, mellan }: Uppgift & Pick<Planrad, 'del' | 'mellan'>): string =>
+    film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null, riktning: riktning ?? null, franHand: franHand ?? null }) +
     (del === null ? '' : DELEN[del]) + (mellan === null ? '' : ` (${vagtext({ slag: 'mellan', ...mellan })})`),
   vagen: 'Bara för att komma vidare till nästa. Klippet används inte.',
   ingetDirektiv: 'Inget direktiv',

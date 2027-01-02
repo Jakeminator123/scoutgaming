@@ -50,6 +50,20 @@ test('ledets klipp är kortets: samma handling och mål, det som spelades först
   assert.equal(dealernsKarta([film], 'docka'), null);
 });
 
+test('två delningar till samma hand är två kort: ett val på den ena rör aldrig den andra', () => {
+  const till = (franHand?: number) => LISTANS.find(({ kort: { handling, mal } }) => handling === 'dela' && mal.plats === 3 && mal.hand === 3 && mal.franHand === franHand)!;
+  const [narmast, ettan] = [till(), till(1)];
+  assert.ok(narmast.fil !== ettan.fil);
+  const paLedet = (mal: Klipprad['kort']['mal']) => ledkorten({ handling: 'dela', mal }, undefined, LISTANS).flatMap(({ rader }) => rader.map(({ fil }) => fil));
+  assert.deepEqual([paLedet({ plats: 3, hand: 3 }), paLedet({ plats: 3, hand: 3, franHand: 1 })], [[narmast.fil], [ettan.fil]]);
+  for (const bort of [narmast, ettan]) {
+    assert.deepEqual([...bortvalda(LISTANS.map((rad) => (rad === bort ? { ...rad, val: 'bortvald' as const } : rad)), HANDENS)], [bort.fil]);
+  }
+  // Ett klipp som flyttas mellan dem spelas på kortet där det ligger nu.
+  const flyttad = dealernsHandrader(HANDENS, LISTANS.map((rad) => (rad === narmast ? { ...rad, kort: ettan.kort } : rad))).find(({ fil }) => fil === narmast.fil);
+  assert.deepEqual(flyttad?.mal, ettan.kort.mal);
+});
+
 /** Klippens filer i given av handen på plats 2, när handen går utan det bortvalda, och korten som servern gav. */
 function given(rader: readonly Klipprad[], handens = HANDENS) {
   const bort = bortvalda(rader, handens);

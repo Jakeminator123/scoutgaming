@@ -30,7 +30,7 @@ test('varje val i listan har ett eget id, och id:t går tillbaka till en film so
 test('varken avtryck, segment, kategori eller mapp följer med', () => {
   const filmer = valbaraFilmer();
   assert.ok(filmer.every((film) => Object.keys(film).sort().join() === 'borjar,fran,handling,id,mal,slutar,till'), 'Ett val har ett fält för mycket.');
-  assert.ok(filmer.every(({ mal }) => Object.keys(mal).every((falt) => ['plats', 'hand', 'kort', 'riktning'].includes(falt))), 'Ett mål har ett fält för mycket.');
+  assert.ok(filmer.every(({ mal }) => Object.keys(mal).every((falt) => ['plats', 'hand', 'kort', 'riktning', 'franHand'].includes(falt))), 'Ett mål har ett fält för mycket.');
   assert.ok(!/[0-9a-f]{12}/.test(JSON.stringify(filmer)), 'Ett val ser ut att bära ett avtryck.');
   // Valen är desamma med andra kategorier, mappar och avtryck.
   const andra: Lista = { ...HELA, rader: HELA.rader.map((rad, i) => ({ ...rad, avtryck: avtryck(100 + i), kategori: 'annan', mapp: 'L9', segment: [`${i}`] })) };
