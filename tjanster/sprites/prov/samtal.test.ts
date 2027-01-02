@@ -11,7 +11,7 @@ import {
   STORSTA_KROPP, SVARET_SPARAS_MS, svaretGaller, TYSTNAD,
 } from '../kontrakt.ts';
 import { FRAGA } from './hjalp.ts';
-import { BILD, BILDER, BORDET, felet, FORBJUDNA, HISTORIK, medFalt, NU, SAMTAL, SPELARE, SVARET, uuid } from './former.ts';
+import { BILD, BILDER, BORDET, felet, FORBJUDNA, FORRA_RUNDAN, HISTORIK, medFalt, NU, RUNDA, SAMTAL, SPELARE, SVARET, uuid } from './former.ts';
 
 const HOS_DEALER = { bolag: BORDET.bolag, dealer: BORDET.dealer, spelare: SPELARE };
 /** Rader som inte går att visa rakt av: radbrytare, styrtecken, ett halvt tecken och ett som vänder textens riktning. */
@@ -137,6 +137,21 @@ test('spelservern kastar ett svar på en annan fråga, till en annan utlagd vers
     for (const [msSedanFragan, galler] of [[0, true], [sista, true], [sista + 1, false], [Number.NaN, false]] as const) {
       assert.equal(svaretGaller(SAMTAL, { ...SVARET, gallerMs }, { ...nu, msSedanFragan }), galler, `${gallerMs}: ${msSedanFragan}`);
     }
+  }
+});
+
+test('en ny runda kastar inte svaret: en fråga i insatsfönstret får sitt svar också när given har börjat', () => {
+  // Spelservern lämnar hela sitt läge, med rundan och bilden som bordet har nu. Bara tiden och den utlagda versionen räknas.
+  const bordet = { ...BILDER.giv, version: SAMTAL.version + 5, spelversion: SAMTAL.spelversion, msSedanFragan: 4000 };
+  assert.equal(bordet.runda, RUNDA);
+  for (const runda of [null, FORRA_RUNDAN, RUNDA]) {
+    const svar = { ...SVARET, runda };
+    assert.deepEqual(provaSamtalssvar(svar), { ok: true, varde: svar });
+    assert.equal(svaretGaller(SAMTAL, svar, bordet), true, String(runda));
+    // Också åt andra hållet: rundan tog slut, och insatserna är öppna igen.
+    assert.equal(svaretGaller(SAMTAL, svar, { ...bordet, ...BILDER.insatser }), true, String(runda));
+    assert.equal(svaretGaller(SAMTAL, svar, { ...bordet, msSedanFragan: SVARET.gallerMs + 1 }), false, String(runda));
+    assert.equal(svaretGaller(SAMTAL, svar, { ...bordet, spelversion: SAMTAL.spelversion + 1 }), false, String(runda));
   }
 });
 

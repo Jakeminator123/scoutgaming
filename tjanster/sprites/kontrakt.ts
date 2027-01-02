@@ -392,9 +392,12 @@ export const provaBordsbild = provare((varde): Bordsbild => {
 /** Längsta talfönster, i ms. Ett senare svar handlar om något som bordet redan har lämnat. */
 export const LANGSTA_TALFONSTER_MS = 30_000;
 /**
- * Så länge sparar Sprites svaret under frågans id, i ms från det att frågan kom fram, också över en omstart. Det är långt över
- * fönstret och resan, så att en fråga som har fastnat på vägen inte köps en gång till. Sedan raderas svaret. En glömska raderar
- * det genast. Bara id:t står då kvar, för det säger inget om spelaren, och frågan får tystnaden fel.
+ * Så länge sparar Sprites svaret under frågans id, i ms från det att frågan kom fram, också över en omstart, och aldrig längre.
+ * Det är långt över fönstret och resan, så att en fråga som har fastnat på vägen inte köps en gång till.
+ *
+ * Det sparade svaret är inte ett minne: det lämnas bara ut till samma fråga, och dealern läser det aldrig när den svarar på en
+ * annan. Orden kan nämna spelarens saldo, så GlomHosDealer och GlomSpelaren raderar det genast. Bara id:t står då kvar tiden ut,
+ * för det säger inget om spelaren, och frågan får tystnaden fel.
  */
 export const SVARET_SPARAS_MS = 600_000;
 
@@ -445,11 +448,13 @@ export type Samtalssvar = {
    * något som snart är över. Det gäller varje del av svaret, och det kan aldrig göra fönstret längre.
    */
   readonly gallerMs: number;
-  /**
-   * Bilden och rundan som svaret bygger på. Spelservern visar inte svaret om rundan är en annan eller om spelaren har gått.
-   * En nyare bild i samma runda gör det inte ogiltigt, för då hann inget svar fram vid ett livligt bord.
-   */
+  /** Bilden som svaret bygger på: frågans eller en nyare. */
   readonly version: number;
+  /**
+   * Rundan som frågan ställdes i, ur bilden som frågans version pekar på. Null när insatserna var öppna. Den är en upplysning, så
+   * att spelservern och chatten visar svaret på rätt ställe, och den kastar aldrig ett svar: en fråga i insatsfönstret får sitt
+   * svar också när given har börjat. Det är talfönstret och den utlagda versionen som avgör, se svaretGaller.
+   */
   readonly runda: string | null;
 };
 
@@ -473,7 +478,8 @@ export const provaSamtalssvar = provare((varde): Samtalssvar => {
 /**
  * Sant när svaret får nå spelaren. Spelservern prövar det för texten och igen för varje senare del, och kastar det som inte gäller:
  * svaret hör till en annan fråga, bordet kör en annan utlagd version, eller tiden är ute. msSedanFragan är tiden sedan frågan
- * ställdes första gången, på en klocka hos spelservern som aldrig ställs om. Rundan och platsen prövar spelservern därtill.
+ * ställdes första gången, på en klocka hos spelservern som aldrig ställs om. En ny runda eller en nyare bild kastar inte svaret. Att
+ * spelaren sitter kvar prövar spelservern därtill.
  */
 export const svaretGaller = (fraga: Samtalsfraga, svar: Samtalssvar, nu: { readonly spelversion: number; readonly msSedanFragan: number }): boolean =>
   svar.fraga === fraga.id && nu.spelversion === fraga.spelversion && nu.msSedanFragan <= Math.min(fraga.talaInomMs, svar.gallerMs);
@@ -512,8 +518,8 @@ export const provaTystnad = provare((varde): Tystnad => ({ tyst: ettAv(falten(va
 
 /**
  * Varför Sprites inte tog emot en bild eller en fråga som har rätt form:
- * gammal_version: bilden är inte nyare än den Sprites har, eller så gäller frågan en bild ur en tidigare runda, eller en som
- * Sprites inte har fått.
+ * gammal_version: bilden är inte nyare än den Sprites har, eller så gäller frågan en bild som Sprites inte har fått. En fråga om en
+ * äldre bild tas emot, också när rundan har bytts.
  * okant_bord: Sprites har ingen bild av bordet hos det bolaget och med den dealern.
  * klockan_skiljer: se klockanSkiljer.
  * Inget är köpt. Samma fråga får komma igen med samma id när rätt bild är framme, så länge talfönstret är öppet.
@@ -537,8 +543,8 @@ export const klockanSkiljer = (skickad: number, nu: number): boolean => skickad 
 /**
  * Det mesta som Sprites får minnas om en spelare hos en dealer i ett bolag. Varje minne har nyckeln bolag, dealer och spelarens
  * referens, aldrig namnet, så att ett bolags bord aldrig får veta något från ett annats. Det raderas hogstDagar efter spelarens
- * senaste besök hos dealern i bolaget. Saldot är inte med: det gäller bara i bilden och sparas aldrig. Utanför minnet ligger bara
- * svaret under frågans id, se SVARET_SPARAS_MS.
+ * senaste besök hos dealern i bolaget. Saldot är inte med: det gäller bara i bilden och blir aldrig ett minne. Det enda om spelaren
+ * som sparas utanför minnet är svaret under frågans id, se SVARET_SPARAS_MS.
  */
 export const MINNET = {
   nyckel: ['bolag', 'dealer', 'spelare'],
@@ -550,11 +556,11 @@ export const MINNET = {
 } as const;
 
 /**
- * Glömmer allt om en spelare hos en dealer i ett bolag. Spelservern börjar samtidigt om historiken och sittningen där, se
+ * Glömmer allt om en spelare hos en dealer i ett bolag, också de sparade svaren. Spelservern börjar samtidigt om historiken och sittningen där, se
  * Historik: Sprites kan inte skilja en glömd hand från en ny.
  */
 export type GlomHosDealer = { readonly bolag: string; readonly dealer: string; readonly spelare: string };
-/** Glömmer spelaren helt, hos varje dealer i varje bolag. Skickas när ett konto tas bort. Historiken börjar om överallt. */
+/** Glömmer spelaren helt, hos varje dealer i varje bolag, också de sparade svaren. Skickas när ett konto tas bort. Historiken börjar om överallt. */
 export type GlomSpelaren = { readonly spelare: string };
 
 /**

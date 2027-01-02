@@ -100,7 +100,7 @@ Ett fält som inte står här ger 400. Så kan varken sko, dolt kort, saldo, nam
 |---|---|---|---|
 | `Bordsbild` | Spelservern | Bordet så som det syns, se nedan. Högst 32 768 byte | `Klart` eller `Avslag` |
 | `Samtalsfraga` | Spelservern | Frågans id, bolag, bord, dealer, spelarens referens, bildens version, den utlagda versionen, talfönstret och en rad text med högst 500 tecken. Högst 4 096 byte | `Samtalssvar`, `Tystnad` eller `Avslag` |
-| `Samtalssvar` | Sprites | Svarets id, frågans id, en rad text med högst 300 tecken, en stämning, giltigheten, och versionen och rundan som svaret bygger på | |
+| `Samtalssvar` | Sprites | Svarets id, frågans id, en rad text med högst 300 tecken, en stämning, giltigheten, bildens version som svaret bygger på, och rundan som frågan ställdes i | |
 | `Tystnad` | Sprites | En orsak till att dealern inte svarar, se nedan | |
 | `GlomHosDealer` | Spelservern | Bolag, dealer och spelarens referens: raderar allt om spelaren hos den dealern i det bolaget | `Klart` |
 | `GlomSpelaren` | Spelservern | Spelarens referens: raderar spelaren helt, när ett konto tas bort | `Klart` |
@@ -119,8 +119,11 @@ Den som skickar prövar formen, och den som tar emot prövar den igen. `lasJson`
 | `spelversion` | Spelservern | Den utlagda versionen som bordet kör. Har den bytts kastas svaret. Språket står i bordsbilden |
 | `talaInomMs` | Spelservern | Talfönstret: så många ms efter frågan får svaret senast börja sägas, högst 30 000 |
 | `gallerMs` | Sprites | Så många ms efter frågan gäller svaret. Den kortaste av de två tiderna gäller |
+| `runda` på svaret | Sprites | Rundan som frågan ställdes i, null när insatserna var öppna. Bara en upplysning: den kastar aldrig ett svar |
 
-- **Samma fråga köps en gång.** Samma id ger samma svar, också medan det första skrivs och efter en omstart, och aldrig ett nytt köp eller en ny anteckning. Sprites sparar svaret i 10 minuter under frågans id. En glömska raderar det genast.
+- **Samma fråga köps en gång.** Samma id ger samma svar, också medan det första skrivs och efter en omstart, och aldrig ett nytt köp eller en ny anteckning.
+- **Det sparade svaret är inte ett minne.** Sprites sparar det under frågans id i 10 minuter (`SVARET_SPARAS_MS`), aldrig längre, och lämnar bara ut det till samma fråga. Båda glömskorna raderar det genast.
+- **En ny runda kastar inte svaret.** En fråga i insatsfönstret får sitt svar också när given har börjat. Talfönstret, giltigheten och den utlagda versionen avgör, och att spelaren sitter kvar.
 - **Tiderna räknas från frågan**, på var sin klocka. Därför behöver klockorna inte gå lika. Spelserverns räkning avgör: `svaretGaller` säger om svaret, eller en senare del av det, får nå spelaren.
 - **Svaret kommer i delar:** texten direkt, sedan ljudet, sist munnen. Varje senare del får utebli, och en som kommer för sent hoppas över. Det som redan har kommit står kvar. Ingen del väntar på nästa, och rundan väntar aldrig.
 
@@ -163,7 +166,7 @@ Konstanten `MINNET` är gränsen som tjänsten ska följa. Varje minne har nycke
 | Visningsnamnet och räknare | Ett av varje |
 | Korta anteckningar | 3, på 140 tecken var |
 | Avgjorda händer | De 10 senaste |
-| Saldot | Sparas aldrig, det gäller bara i bilden |
+| Saldot | Blir aldrig ett minne, det gäller bara i bilden |
 
 Det som har glömts får inte komma tillbaka. Sprites ser till det i ett samtal som pågår. Spelservern ser till det i bilden: när den skickar en glömska börjar den om historiken och sittningen för spelaren, hos den dealern i det bolaget eller överallt, så att ingen senare bild bär en äldre hand.
 
@@ -199,7 +202,7 @@ Det här hör inte till samtalets kontrakt i dag. Varje rad tas i sitt steg.
 
 | Steg | Kvar |
 |---|---|
-| Tjänsten | Vägarna för samtalet och glömskan. Svaret sparat under frågans id, med prov för samma id två gånger, efter en omstart, med en annan fråga och efter en glömska. Arbetet avbryts när talfönstret stänger eller spelservern stänger anslutningen |
+| Tjänsten | Vägarna för samtalet och glömskan. Svaret sparat under frågans id, skilt från minnet, raderat efter `SVARET_SPARAS_MS` och av båda glömskorna. Prov för det, och för samma id två gånger, efter en omstart, med en annan fråga och efter en glömska. Varje bilds runda sparad ett talfönster, så att svaret kan säga vilken runda frågan ställdes i. Arbetet avbryts när talfönstret stänger eller spelservern stänger anslutningen |
 | Spelserverns bordsbild | Referensen, det maskerade namnet och historiken. Glömskan skickas när ett konto tas bort |
 | Chatten | Talfönstrets längd, och hur länge spelservern slutar fråga efter `taket` och `avstangt`. En öppen fråga per spelare och en minsta tid mellan frågor. En knapp vid bordet som glömmer spelaren. Rutan säger vem som ser frågan och svaret |
 | Drift | Kostnadstakets belopp per dygn, och brytaren som ger `avstangt` |

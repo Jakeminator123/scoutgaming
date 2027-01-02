@@ -58,14 +58,14 @@ klockanSkiljer(skickad: number, nu: number): boolean;
 | Spelservern börjar om historiken och sittningen när den skickar en glömska | Sprites kan inte skilja en glömd hand från en ny |
 | `skickad` är med, utöver det uppdraget räknar upp | Med den nekas en bild där ett kort ännu inte har visats, också hos avsändaren, och klockor som skiljer får en egen orsak |
 | Klockan: högst 2 s före mottagarens, högst 10 s efter | En bild som dröjer på vägen, eller medan maskinen vaknar, är inte ett klockfel |
-| En fråga om en äldre bild i samma runda går att besvara | Annars hinner inget svar fram vid ett livligt bord |
+| En fråga om en äldre bild går att besvara, också när rundan har bytts. `runda` på svaret är bara en upplysning | Annars faller varje fråga i slutet av insatsfönstret när given börjar. Talfönstret och den utlagda versionen avgör |
 | Stämningen är alltid med i samtalets svar | Uppdraget räknar upp den utan undantag |
 | `liknarEpost` släpps ut | Spelservern maskerar med samma regel som prövaren nekar med. `maskeraEpost` i `grund/konton` behåller domänen och räcker inte |
 | Ett uteblivet svar på en samtalsfråga är `Tystnad` med en orsak. `/fraga` behåller 204 | Spelservern måste kunna skilja «försök igen» från «fråga inte mer» |
 | Bara `inte_nu` får försökas igen, med samma id | De andra kan ha kostat något, eller ger samma besked igen |
 | Talfönstret och giltigheten är ms från frågan, inte klockslag | Klockorna behöver inte gå lika. Toleransen för bordsbilden, 2 s, är för stor för ett fönster på några sekunder |
 | Talfönstret gäller också texten | Ett svar efter fönstret kastas helt. Spelservern sätter därför fönstret efter hur länge orden är värda att visa, inte efter nästa kort |
-| Svaret sparas i 10 minuter under frågans id, utanför minnet | Ett omsänt anrop ska inte köpas igen, inte heller efter en omstart |
+| Svaret sparas högst 10 minuter under frågans id. Det är inte ett minne, och båda glömskorna raderar det | Ett omsänt anrop ska inte köpas igen, inte heller efter en omstart. Orden kan nämna saldot |
 | Bordsbilden bär inte den utlagda versionen | Spelservern jämför frågans version med bordets, och då faller varje svar som bygger på en annan |
 
 ## 4. Prov
@@ -80,7 +80,7 @@ klockanSkiljer(skickad: number, nu: number): boolean;
 | Historiken | **S** Högst tio händer. **S** Den pågående rundan, i raderna och i sittningens summa |
 | Samtalet | Längderna, en rad, styrtecken. Stämningarna är spelets, lästa ur `onskan.ts` |
 | Frågans id, versionen och fönstret | **S** Formen och gränserna på båda sidor. **S** Språket och ett klockslag nekas på frågan |
-| När svaret gäller | **S** En annan fråga, en annan utlagd version och en ms för sent kastas. **S** Giltigheten förlänger aldrig fönstret |
+| När svaret gäller | **S** En annan fråga, en annan utlagd version och en ms för sent kastas. **S** Giltigheten förlänger aldrig fönstret. **S** En ny runda kastar inte svaret |
 | Tystnaden | **S** Precis sex orsaker, vad var och en betyder för spelservern, och inget mer i formen. Ett avslag är aldrig en tystnad |
 | Avslaget, klockan, glömskan, minnet | Precis tre orsaker. Gränserna på båda sidor. De två glömskorna tar aldrig emot varandra. Minnets fält har inget saldo, och dess nyckel är glömskans fält |
 | Storleken | **S** Den största giltiga bilden ryms i 32 768 byte och den största frågan i 4 096. En byte för mycket nekas |
