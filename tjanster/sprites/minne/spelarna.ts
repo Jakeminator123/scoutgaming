@@ -25,15 +25,17 @@ export type Spelarminne = {
   readonly hander: readonly Pick<AvgjordHand, 'runda' | 'utfall'>[];
   /** Då spelaren senast syntes hos dealern. */
   readonly senast: number;
+  /** Då bilden som senast gav en hand skickades, på spelserverns klocka. En äldre bild ger ingen hand. */
+  readonly bildtid: number;
 };
 
 function provaMinne(varde: unknown): Spelarminne | null {
-  const { namn, raknare, anteckningar, hander, senast } = varde as Spelarminne;
-  const hel = typeof namn === 'string' && arAntal(senast) && RAKNARE.every((falt) => arAntal(raknare[falt]))
+  const { namn, raknare, anteckningar, hander, senast, bildtid } = varde as Spelarminne;
+  const hel = typeof namn === 'string' && arAntal(senast) && arAntal(bildtid) && RAKNARE.every((falt) => arAntal(raknare[falt]))
     && Array.isArray(anteckningar) && anteckningar.length <= MINNET.flestAnteckningar
     && anteckningar.every((text) => typeof text === 'string' && text.length <= MINNET.langstaAnteckning)
     && Array.isArray(hander) && hander.length <= MINNET.flestHander && hander.every(({ runda, utfall }) => typeof runda === 'string' && UTFALL.includes(utfall));
-  return hel ? { namn, raknare, anteckningar, hander, senast } : null;
+  return hel ? { namn, raknare, anteckningar, hander, senast, bildtid } : null;
 }
 
 export type Spelarna = ReturnType<typeof skapaSpelarna>;
@@ -88,12 +90,19 @@ export function skapaSpelarna(disk: Disk | null, nu: () => number) {
   return {
     las,
 
-    /** Spelaren syns i en ny bild: namnet, besöket och de händer som har avgjorts sedan sist. Bara härifrån skapas ett minne. */
-    sett(vem: GlomHosDealer, { namn, historik }: Pick<Plats, 'namn' | 'historik'>): void {
+    /**
+     * Spelaren syns i en bild som skickades då: namnet, besöket och de händer som har avgjorts sedan sist. Bara härifrån skapas ett
+     * minne. Samma spelare kan sitta vid två bord hos dealern, och bilderna kommer inte alltid i ordning. En bild som är äldre än
+     * den som senast gav en hand ändrar därför ingenting, och en hand som har lämnat minnet räknas aldrig en gång till.
+     */
+    sett(vem: GlomHosDealer, { namn, historik }: Pick<Plats, 'namn' | 'historik'>, skickad: number): void {
       if (!rot) return;
       const forra = las(vem);
+      if (forra && skickad < forra.bildtid) return;
       const kanda = new Set(forra?.hander.map(({ runda }) => runda));
-      const nya = historik.senaste.filter(({ runda }) => !kanda.has(runda)).map(({ runda, utfall }) => ({ runda, utfall }));
+      // Historiken är nyast först. Allt från den första kända handen och bakåt är äldre än den, och redan räknat.
+      const forstaKanda = historik.senaste.findIndex(({ runda }) => kanda.has(runda));
+      const nya = historik.senaste.slice(0, forstaKanda < 0 ? undefined : forstaKanda).map(({ runda, utfall }) => ({ runda, utfall }));
       const borta = forra ? nu() - forra.senast : Infinity;
       if (forra?.namn === namn && nya.length === 0 && borta < BESOKET_SKRIVS_VAR_MS) return;
       const { besok, hander, berom, pahopp } = forra?.raknare ?? { besok: 0, hander: 0, berom: 0, pahopp: 0 };
@@ -103,6 +112,7 @@ export function skapaSpelarna(disk: Disk | null, nu: () => number) {
         anteckningar: forra?.anteckningar ?? [],
         hander: [...nya, ...(forra?.hander ?? [])].slice(0, MINNET.flestHander),
         senast: nu(),
+        bildtid: nya.length > 0 || !forra ? skickad : forra.bildtid,
       });
     },
 

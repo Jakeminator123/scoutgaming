@@ -194,7 +194,7 @@ Konstanten `MINNET` är gränsen. Varje minne är en fil med nyckeln bolag, deal
 | Tid | 30 dagar efter spelarens senaste besök hos dealern i bolaget |
 | Visningsnamnet och räknare | Ett namn. Besök, avgjorda händer, beröm och påhopp. Ett nytt besök räknas efter en timme borta |
 | Korta anteckningar | 3, på 140 tecken var: det som spelaren ber dealern komma ihåg. En ordlista på båda språken stoppar det vanliga sättet att skriva namn, adress, e-post, lösenord, koder och pengar, och allt med fler än två siffror. Den är ingen garanti: ett namn som står ensamt går igenom |
-| Avgjorda händer | De 10 senaste, med runda och utfall men utan belopp |
+| Avgjorda händer | De 10 senaste, med runda och utfall men utan belopp. Samma spelare kan sitta vid två bord hos dealern: en bild som är äldre än den som senast gav en hand ändrar ingenting, och en hand räknas aldrig två gånger |
 | Saldot | Blir aldrig ett minne, det gäller bara i bilden |
 
 | Fil | Ligger kvar |

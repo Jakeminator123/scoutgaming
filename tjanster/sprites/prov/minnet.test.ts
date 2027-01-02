@@ -31,10 +31,10 @@ test('minnet har precis kontraktets fält, och varken saldo, insats eller belopp
   samtalet.taBild(BILD);
   for (const [nr, fraga] of ['Kom ihåg att jag gillar lugnt tempo', 'Vad är mitt saldo?', 'Hur har det gått?', 'Vad har jag?'].entries()) text(await samtalet.fraga({ ...SAMTAL, id: uuid(String(nr)), text: fraga }, OPPEN));
   const minne = las(filen(disk));
-  assert.deepEqual(Object.keys(minne).sort(), [...MINNET.falt, 'senast'].sort());
+  assert.deepEqual(Object.keys(minne).sort(), [...MINNET.falt, 'senast', 'bildtid'].sort());
   assert.deepEqual(minne, {
     namn: 'Provspelare 1', raknare: { besok: 1, hander: 2, berom: 0, pahopp: 0 }, anteckningar: ['jag gillar lugnt tempo'],
-    hander: HISTORIK.senaste.map(({ runda, utfall }) => ({ runda, utfall })), senast: NU,
+    hander: HISTORIK.senaste.map(({ runda, utfall }) => ({ runda, utfall })), senast: NU, bildtid: NU,
   });
   const filer = allt(disk);
   assert.equal(filer.length, 7); // två spelare, fyra svar och ett bord
@@ -66,6 +66,36 @@ test('en hand räknas en gång, de tio senaste sparas nyast först, och ett nytt
   tid.nu += 3_600_001;
   assert.equal(visa(hand(12)).raknare.besok, 2);
   assert.equal(visa(hand(12)).raknare.besok, 2);
+});
+
+test('en försenad bild från ett annat bord räknar aldrig om en hand som redan har lämnat minnet', TID, async (t) => {
+  const { samtalet, disk, tid } = prova(t);
+  const handerna = (fran: number): Historik => historik(...Array.from({ length: 10 }, (_, i) => hand(fran - i)));
+  const bord = { ena: BILD, andra: { ...BILD, bord: uuid('9') } };
+  /** Bordets nästa bild, skickad då. Den kommer fram tidigast när tjänstens klocka har hunnit dit. */
+  const efter = (vilket: keyof typeof bord, skickad: number, senaste: Historik): Spelarminne => {
+    tid.nu = Math.max(tid.nu, skickad);
+    bord[vilket] = medHistorik(nasta(bord[vilket], skickad), senaste);
+    assert.deepEqual(samtalet.taBild(bord[vilket]), { klart: true });
+    return las(filen(disk));
+  };
+  const nummer = ({ hander }: Spelarminne): number[] => hander.map(({ runda }) => Number(runda.slice(0, 8)));
+  const forst = tid.nu;
+  assert.equal(efter('ena', forst, handerna(10)).raknare.hander, 10);
+  const elva = efter('ena', forst + 2000, handerna(11));
+  assert.deepEqual([elva.raknare.hander, nummer(elva)], [11, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]]);
+  // Det andra bordets bild skickades före den elfte handen och kommer fram efter den: hand 1 har då lämnat minnet.
+  const sen = efter('andra', forst + 1000, handerna(10));
+  assert.deepEqual([sen.raknare.hander, nummer(sen), sen.bildtid], [11, nummer(elva), forst + 2000]);
+  // Samma gamla historik i en bild som ändå är skickad senare: allt från den första kända handen och bakåt är redan räknat.
+  const gammal = efter('andra', forst + 3000, handerna(10));
+  assert.deepEqual([gammal.raknare.hander, nummer(gammal)], [11, nummer(elva)]);
+  // En ny hand i en nyare bild räknas som vanligt, också från det andra bordet.
+  const tolv = efter('andra', forst + 4000, handerna(12));
+  assert.deepEqual([tolv.raknare.hander, nummer(tolv), tolv.bildtid], [12, [12, 11, 10, 9, 8, 7, 6, 5, 4, 3], forst + 4000]);
+  // En äldre bild med bara händer som minnet har släppt: ingen av dem är känd längre, och de räknas ändå inte.
+  const slappta = efter('ena', forst + 3500, historik(hand(2), hand(1)));
+  assert.deepEqual([slappta.raknare.hander, nummer(slappta), slappta.bildtid], [12, nummer(tolv), forst + 4000]);
 });
 
 test('tre anteckningar som mest, den nyaste först, och aldrig en privat uppgift', TID, async (t) => {
@@ -169,12 +199,12 @@ test('servern går själv igenom minnet, vid start och sedan om och om igen', TI
 /** Ett minne skrivet för hand, så att mappen finns. */
 function tomFil(disk: Disk): Disk {
   mkdirSync(join(filen(disk), '..'), { recursive: true });
-  writeFileSync(filen(disk), JSON.stringify({ namn: 'Provspelare 1', raknare: { besok: 1, hander: 0, berom: 0, pahopp: 0 }, anteckningar: [], hander: [], senast: NU + 31 * DYGN }));
+  writeFileSync(filen(disk), JSON.stringify({ namn: 'Provspelare 1', raknare: { besok: 1, hander: 0, berom: 0, pahopp: 0 }, anteckningar: [], hander: [], senast: NU + 31 * DYGN, bildtid: NU }));
   return disk;
 }
 
 test('en trasig fil läggs åt sidan, svaret kommer utan minne, och varken start eller glömska stoppas', TID, async (t) => {
-  const hela = { namn: 'Provspelare 1', raknare: { besok: 5, hander: 0, berom: 0, pahopp: 0 }, anteckningar: [], hander: [], senast: NU };
+  const hela = { namn: 'Provspelare 1', raknare: { besok: 5, hander: 0, berom: 0, pahopp: 0 }, anteckningar: [], hander: [], senast: NU, bildtid: NU };
   const trasiga = ['{"namn":"Provspel', '', 'null', '[]', '7', JSON.stringify({ ...hela, raknare: null }), JSON.stringify({ ...hela, anteckningar: ['a', 'b', 'c', 'd'] }), JSON.stringify({ ...hela, hander: [{ runda: 1 }] })];
   for (const trasig of trasiga) {
     const { samtalet, disk, omstart, logg, tid } = prova(t);

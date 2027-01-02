@@ -71,7 +71,7 @@ export function skapaSamtalet({ disk, svara, nu }: { disk: Disk | null; svara: S
     // Den som har flera platser har samma uppgifter på var och en.
     for (const [spelare, plats] of new Map(platser.map((en) => [en.spelare, en]))) {
       const vem = { bolag, dealer, spelare };
-      if (glomskan.farMinnas(vem, skickad)) spelarna.sett(vem, plats);
+      if (glomskan.farMinnas(vem, skickad)) spelarna.sett(vem, plats, skickad);
     }
     return { klart: true };
   }

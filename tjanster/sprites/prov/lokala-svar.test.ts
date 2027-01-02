@@ -8,7 +8,7 @@ import { FASER, MINNET, provaSamtalssvar, SPRAK, type Hand, type Kort, type Spra
 import type { Spelarminne } from '../minne/spelarna.ts';
 import { INGEN_HISTORIK, RUNDA, SVARET, uuid } from './former.ts';
 
-const MINNE: Spelarminne = { namn: 'Provspelare 1', raknare: { besok: 1, hander: 0, berom: 0, pahopp: 0 }, anteckningar: [], hander: [], senast: 1 };
+const MINNE: Spelarminne = { namn: 'Provspelare 1', raknare: { besok: 1, hander: 0, berom: 0, pahopp: 0 }, anteckningar: [], hander: [], senast: 1, bildtid: 1 };
 const HAND: Hand = { nr: 1, kort: ['8♠', 'K♦'] };
 const GRUND: Underlag = {
   id: uuid('0'), text: 'Hej', sprak: 'sv', fas: 'spelarens_tur', kvarMs: 12_000, minTur: false, dealerkort: ['A♣'], namn: 'Provspelare 1', hander: [HAND],
