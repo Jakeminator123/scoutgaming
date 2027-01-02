@@ -3,7 +3,7 @@
 // paketets lista.
 import { KRAVDA } from './blackjack/krav.ts';
 import type {
-  Granskning, Kartklipp, Klippkort, Klippref, Klipptider, Klippuppgift, Klippval, Kortbrist, Kortrad, Schemarad, Uppgift, Valrad,
+  Granskning, Kartklipp, Klippfoljd, Klippkort, Klippref, Klipptider, Klippuppgift, Klippval, Kortbrist, Kortrad, Schemarad, Uppgift, Valrad,
 } from './format.ts';
 import { forLanga, ospelbara, saknas, uppgiftnyckel, vagen } from './kontroll.ts';
 
@@ -38,6 +38,13 @@ const egetKort = ({ handling, mal, fran, till }: Klippuppgift): Klippkort => ({ 
 /** Samma nyckel som `vagen` ger raden på kortet. */
 const kortnyckel = ({ handling, mal, fran, till }: Klippkort): string =>
   vagen({ handling, mal, fran: { namn: fran, version: '' }, till: { namn: till, version: '' } });
+
+/**
+ * Går klippet att välja med den här raden? `avtryck` är källans i dag. Inte när raden är tillbakadragen eller raderad, eller när
+ * källan är utbytt. En rad som vilar går bra: valet väcker den. Kartan och `sparaKlippval` räknar med samma funktion.
+ */
+export const radenGarAttValja = (avtryck: string | null, rad: Valrad | null): boolean =>
+  avtryck !== null && (rad === null || (rad.lage === 'kvar' && rad.avtryck === avtryck));
 
 /** Filmerna i en kedja står inte i databasen, så hela klippet blir en enda bit. */
 function raden(
@@ -80,18 +87,38 @@ export function urvalet(underlag: readonly Urvalsklipp[], dealerns: Dealernsval)
     return { ett, rad, egen, kort, nyckel: kort && kortnyckel(kort), val };
   });
   const egnaForval = new Set(egna.flatMap(({ egen, nyckel, val }) => (egen && val === 'forval' ? [nyckel] : [])));
-  const gallande = egna.map((det) => (!det.egen && det.val === 'forval' && egnaForval.has(det.nyckel) ? { ...det, val: 'variant' as const } : det));
+  const gallande = egna.map((det) => {
+    const viker = !det.egen && det.val === 'forval' && egnaForval.has(det.nyckel);
+    return { ...det, viker, val: viker ? 'variant' as const : det.val };
+  });
 
   const rader = gallande.flatMap(({ ett, egen, kort, nyckel, val }) =>
     (val === 'bortvald' || !kort ? [] : [raden(ett, { kort, val, egen, direktiv: direktiven.get(nyckel!) })]));
   const fyllda = new Set(rader.map(vagen));
   return {
-    klipp: gallande.map(({ ett: { klipp, uppgift, granskning, listans }, rad, kort, val }) =>
-      ({ klipp, uppgift, kort, granskning, val, listans: listans?.val ?? null, rad, foljerMed: val !== 'bortvald' })),
+    klipp: gallande.map(({ ett: { klipp, uppgift, avtryck, granskning, listans }, rad, kort, val, viker }) => ({
+      klipp, uppgift, kort, granskning, val, listans: listans?.val ?? null, viker, rad, foljerMed: val !== 'bortvald', garAttValja: radenGarAttValja(avtryck, rad),
+    })),
     rader,
     tomma: underlag.flatMap((ett) => (!ett.listans || ett.listans.val === 'bortvald' || fyllda.has(vagen(ett.uppgift)) ? []
       : [raden(ett, { kort: egetKort(ett.uppgift), val: ett.listans.val, egen: null, direktiv: undefined })])),
   };
+}
+
+/**
+ * Det som händer med förvalet på kortet när klippet dras tillbaka eller raderas. Förkontrollen och `taBortKlipp` räknar med samma
+ * funktion, så det som visas före trycket är det som händer. Listans eget förval går före, när det bara viker: det kommer tillbaka.
+ * Annars tar den första varianten i kartans ordning över, om den är godkänd, går att välja och inte är spärrad.
+ */
+export function eftertradaren(kartan: readonly Kartklipp[], klipp: Klippref): Klippfoljd {
+  const nyckel = klippnyckel(klipp);
+  const ut = kartan.find((ett) => klippnyckel(ett.klipp) === nyckel);
+  if (!ut?.kort || ut.val !== 'forval') return { slag: 'inget' };
+  const kortet = kortnyckel(ut.kort);
+  const pa = kartan.filter((ett) => ett !== ut && ett.kort !== null && kortnyckel(ett.kort) === kortet);
+  const ny = pa.find(({ viker }) => viker) ?? pa.find(({ val, granskning, garAttValja, uppgift }) =>
+    val === 'variant' && granskning === 'godkand' && garAttValja && uppgift.rattighet !== 'blocked');
+  return ny ? { slag: 'tar-over', klipp: ny.klipp } : { slag: 'hal' };
 }
 
 /** Samma regel som kartan och `uppgifter`: hand 2 till 4 finns bara efter en delning och krävs inte. */

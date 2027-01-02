@@ -1,5 +1,5 @@
-// Strecken på remsan: var ett snitt delar filmen, hur långt ett streck får flyttas, och snittet med flyttade streck. Ren kod som
-// också körs i webbläsaren, så rörelselistan kommer som argument.
+// Strecken på remsan: var ett snitt delar filmen, hur långt ett streck får flyttas, och snittet med flyttade streck. Sist samma
+// sak för rutan där kortet landar. Ren kod som också körs i webbläsaren, så rörelselistan kommer som argument.
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
 import { foreslaSnitt, provaSnitt, type Snitt, type Snittled } from './tagning.ts';
 
@@ -123,4 +123,31 @@ export const HOPPGRANSER = { gront: 1.5, gult: 3 } as const;
 export function hoppfarg(hopp: number): 'gront' | 'gult' | 'rott' {
   if (hopp <= HOPPGRANSER.gront) return 'gront';
   return hopp <= HOPPGRANSER.gult ? 'gult' : 'rott';
+}
+
+/** Filmens ruta där kortet landar, räknad i tagningen, och hur långt den får flyttas, båda med. */
+export type Landning = { readonly ruta: number; readonly lagst: number; readonly hogst: number };
+
+/**
+ * `nr` är ledets nummer, från 1. `landning` är rutan i rörelsen som ledet följer, som i `kortUrFilm`: snittet säger inte vilken knut
+ * som är landningen, och ett led kan ha två kort. Null för ett led som saknas eller inte har något kort, och när ingen knut inne i
+ * ledet har rutan. En knut i änden är ledets gräns och flyttas med strecket.
+ */
+export function landningen({ led }: Snitt, nr: number, landning: number): Landning | null {
+  const ett = led[nr - 1];
+  if (!ett || ett.kort === null) return null;
+  const i = ett.knutar.findIndex(({ rorelseruta }) => rorelseruta === landning);
+  const [fore, knut, efter] = [ett.knutar[i - 1], ett.knutar[i], ett.knutar[i + 1]];
+  return fore && knut && efter ? { ruta: knut.filmruta, lagst: fore.filmruta + 1, hogst: efter.filmruta - 1 } : null;
+}
+
+/** Snittet med bara den knuten flyttad till `ruta`. Räkna ur den sparade versionen. Null som i `landningen`, och utanför gränserna. */
+export function medLandningen(snitt: Snitt, nr: number, landning: number, ruta: number): Snitt | null {
+  const nu = landningen(snitt, nr, landning);
+  if (!nu || !Number.isSafeInteger(ruta) || ruta < nu.lagst || ruta > nu.hogst) return null;
+  const led = snitt.led.map((ett, i) => {
+    if (i !== nr - 1) return ett;
+    return { ...ett, knutar: ett.knutar.map((knut) => (knut.rorelseruta === landning ? { ...knut, filmruta: ruta } : knut)) };
+  });
+  return { form: 1, led };
 }

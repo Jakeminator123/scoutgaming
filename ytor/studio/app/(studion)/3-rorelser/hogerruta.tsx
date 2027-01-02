@@ -1,11 +1,15 @@
 'use client';
 
+import type { Kortrad } from '@scout/innehall-rorelsescheman/format';
 import { Knapp, Kort } from '@scout/visning-utseende';
 import { PilNer } from '@scout/visning-utseende/ikoner';
 import { type ReactNode, type Ref, useState } from 'react';
 import { farUnderkannas, farValjas } from '../../../delar/klippforsok.ts';
 import { Klippforsoket } from '../../../delar/klippval.tsx';
+import { direktiv } from '../../../texter/direktiv.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
+import { Direktivet } from './direktiv.tsx';
+import { direktivkorten } from './direktivkort.ts';
 import type { Spelunderlag } from './dockscen.ts';
 import { Filmruta, Filmspelaren, useFilmkartan } from './filmruta.tsx';
 import { GorOmGodkant, UnderkannIgen } from './granska-klipp.tsx';
@@ -27,6 +31,8 @@ type Val = {
   medSpar: readonly string[];
   /** Dealern som valen sparas hos. Null när ingen är inlagd: då finns inget att välja. */
   dealerId: string | null;
+  /** Det som är skrivet hos dealern, på alla rutor. */
+  skrivna: readonly Kortrad[];
   /** Någon ändrar något i rutan, så kartan får inte dölja den. */
   onRor: () => void;
 };
@@ -55,7 +61,7 @@ const DELEN: Partial<Record<Knappnamn, 'klippen' | 'spela'>> = {
   godkann: 'klippen', underkann: 'klippen', valen: 'klippen', 'gor-om': 'klippen', 'spela-film': 'klippen', spela: 'spela',
 };
 
-function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, onRor }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
+function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
   const [val, setVal] = useState<{ ruta: string; vag: string | null; justera?: 'oppen' | 'stangd' }>({ ruta: ruta.id, vag: null });
   const filmkartan = useFilmkartan();
   // En ny ruta börjar alltid på sin första väg, också när man kommer tillbaka till den.
@@ -64,7 +70,9 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, onRor }: Omit<
   // Justera gäller kortets första klipp, med dess egen fil och eget spår.
   const justeras = vag && { ruta, vag, fil: klippfil({ ruta, vag }, vag.klipp[0]) };
   const harSpar = spelas !== null && justeras !== null && medSpar.includes(justeras.fil);
-  const ordning = hogerruta({ ruta, vag, justerar: val.justera === 'oppen', harSpar });
+  const korten = direktivkorten({ ruta, vag, skrivna });
+  const harDirektiv = dealerId !== null && (korten.kortets !== null || korten.rutans.length > 0);
+  const ordning = hogerruta({ ruta, vag, justerar: val.justera === 'oppen', harSpar, harDirektiv });
   const tillJustera = (justera: 'oppen' | 'stangd') => () => setVal({ ruta: ruta.id, vag: vag?.id ?? null, justera });
   // Ett läge i stället för resten av kortet, så att bara en scen finns.
   if (ordning.lage === 'justera' && justeras && spelas) {
@@ -102,7 +110,8 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, onRor }: Omit<
       />
     ),
   };
-  // Regelns ordning, och sist det som den inte ger en knapp: klippen går alltid att läsa, och scenen är kvar.
+  // Regelns ordning, och sist det som den inte ger en knapp: klippen går alltid att läsa, och scenen är kvar. Direktivet är
+  // alltid sist i regeln, och står därför under dem.
   const foljd = new Set([...[...(fylld ? [fylld] : []), ...bredvid].flatMap((knapp) => DELEN[knapp] ?? []), 'klippen' as const, 'spela' as const]);
   const underMer: Partial<Record<Knappnamn, ReactNode>> = {
     justera: vag && <Justerknapp key={`justera ${vag.id}`} far={farJusteras(vag.klipp[0]!)} harSpar={harSpar} fokus={val.justera === 'stangd'} onOppna={tillJustera('oppen')} />,
@@ -123,6 +132,8 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, onRor }: Omit<
         <Vagarna key={ruta.id} ruta={ruta} vagar={hennes} rubrik={ord.vagar(hennes.length)} rad={ord.vagarRad} vald={vag.id} onByt={bytVag} />
       ) : null}
       {[...foljd].map((del) => delar[del])}
+      {bredvid.includes('direktiv') ? <Direktivet key={`direktiv ${dealerId} ${ruta.id}`} {...korten} /> : null}
+      {dealerId !== null && !harDirektiv ? <p data-utan-direktiv className="text-base text-pretty text-svag">{direktiv.gickInteHar}</p> : null}
       {mer.length > 0 ? (
         // Ny för varje ruta, men inte för varje väg: vägarna där inne byter väg, och då ska den stå öppen. Den är också öppen när
         // Justera just har stängts, för då står fokus på knappen där inne.

@@ -25,6 +25,8 @@
     "./foljdval": "./foljdval.ts",
     "./maskbild": "./maskbild.ts",
     "./strecken": "./strecken.ts",
+    "./filmkort": "./filmkort.ts",
+    "./mjuk-skarv": "./mjuk-skarv.ts",
     "./kapjobb": "./kapjobb.ts",
     "./klippid": "./klippid.ts",
     "./ledrorelse": "./ledrorelse.ts",

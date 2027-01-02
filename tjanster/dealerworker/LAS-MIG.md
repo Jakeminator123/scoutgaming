@@ -22,7 +22,7 @@ Det finns nio jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `jobb/ta-emot-docka.ts` | Prövar en uppladdad docka, tvättar bort personens namn, gör de två lätta filerna, bakar rörelseprovet och sparar en version |
 | `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version med sitt eget rörelseprov |
 | `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
-| `jobb/baka-rorelser.ts` | Räknar ut en dockas rörelser, en i taget. Nya sparas var och en, och de som görs om byts i ett steg |
+| `jobb/baka-rorelser.ts` | Räknar ut en dockas rörelser, en i taget: listans, och dealerns egna när de är valda. Nya sparas var och en, och de som görs om byts i ett steg |
 | `jobb/sparkalla.ts` | Var jobben som bakar rörelser hämtar spåren: mappen på den egna datorn, annars det privata lagret |
 | `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de fyra har gemensamt: dealerns person, rörelseprovet, versionen, filerna och vilket stopp ett nej blir |
 | `jobb/provets-rorelser.ts` | Rörelseprovets rader i schemat, och rörelsernas id i databasen |
@@ -229,9 +229,9 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 
 ## Rörelserna görs klara
 
-Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften och målet står i [`bakjobb.ts`](../../innehall/dockor/bakjobb.ts) i innehall/dockor: `dealer`, `version` och `rorelser`, som är tom för hela listan. Målet är `dealer/<id>/version/<nr>`, så en version har ett enda jobb åt gången.
+Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften och målet står i [`bakjobb.ts`](../../innehall/dockor/bakjobb.ts) i innehall/dockor: `dealer`, `version` och `rorelser`, som är tom för hela listan. Annars är det valda id:n ur listan eller bland dealerns egna. Målet är `dealer/<id>/version/<nr>`, så en version har ett enda jobb åt gången.
 
-1. Listan är den senaste låsta versionen av `standard-1` i databasen. *Lägg ut* lägger dealerns egna val över samma lista. En rörelse som bara dealern har står inte i den och görs inte här. Dockans tunga fil läses ur lagret, med versionens handprofil.
+1. Listan är den senaste låsta versionen av `standard-1` i databasen. *Lägg ut* lägger dealerns egna val över samma lista. En rörelse som bara dealern har står inte i den och görs bara när den är vald, se [Dealerns egna](#dealerns-egna-rörelser). Dockans tunga fil läses ur lagret, med versionens handprofil.
 2. Det som ska göras är rörelserna som saknas i den högsta bakningen, eller vars rad har andra mått eller en äldre kod.
 3. En rörelse i taget: räkna ut, pröva avbrottet, spara filen. Rörelsen görs av `provenUr` i `gor-docka.ts`, som startinnehållet också använder.
 4. En rörelse som saknades får sin rad direkt. De som görs om får sina rader i ett enda steg sist.
@@ -245,8 +245,20 @@ Jobbet `baka-rorelser` räknar ut rörelserna för en dockas version. Uppgiften 
 - **Spåren** läses ur mappen i `DEALERWORKER_RORELSEPAKET`, hela paketet en gång, eller ur det privata lagret, en rörelses klipp i taget. Saknas mappen eller har paketet fel form blir det `underlag`.
 - **En rörelse som inte går att göra stoppar inte de andra,** till exempel när handen går under filten eller ett av dess klipp saknas i lagret. Den räknas i `gickInte`. Går ingen av dem blir det `underlag`. Svarar inte lagret görs jobbet om.
 - **Framsteget är** `{ steg, tal }`: `bakar` med `klara` och `alla`, och sist `klar` som också har `gickInte`. Det som var klart från början räknas i `klara`.
-- **Koderna:** `underlag` är också en docka utan tung fil, en docka vars ögon eller mun inte rör sig, en underkänd version och en dealer som är tagen ur bruk. `samtycke` är ett ja som saknas eller en stängd grind. `okant` är en uppgift med fel form eller en rörelse utanför listan.
+- **Koderna:** `underlag` är också en docka utan tung fil, en docka vars ögon eller mun inte rör sig, en underkänd version och en dealer som är tagen ur bruk. `samtycke` är ett ja som saknas eller en stängd grind. `okant` är en uppgift med fel form, eller en vald rörelse som varken står i listan eller är dealerns egen.
 - Filerna är privata, av slaget `rorelser`, och bär personens märke.
+
+### Dealerns egna rörelser
+
+Ett valt id utanför listan slås upp med `lasEgna` i innehall/rorelser, med jobbets dealer som villkor.
+
+- **En annan dealers rörelse, ett okänt id och en vars fil är begärd bort ger samma svar,** `okant`, innan någon fil är läst eller skriven. Ett hål utan rörelse startar därför aldrig en bakning.
+- **Ett tomt val är listan,** aldrig de egna. De som redan är bakade följer med i nästa nummer som alla andra rader.
+- **Filen** läses ur det privata lagret med `lasPost` och `lasInnehall`, och prövas av `lasEgenfil`. Den ska bära jobbets person. Storleken prövas på raden mot `STORSTA_EGENFIL`, före hämtningen.
+- **Nyckeln i den bakade filen räknas ur den egna filens avtryck.** Två kort ur samma film har samma handling och ankare, och hade annars fått samma nyckel. Raden sparas på databasens id. Slå aldrig upp en rörelse på nyckeln.
+- **En egen fil som är trasig, för stor eller borta ur lagret** räknas i `gickInte`, som ett klipp som saknas. Svarar inte lagret görs jobbet om.
+- **Paketets spår öppnas inte** när bara egna rörelser ska göras.
+- Proven ligger i `jobb/egna-rorelser.test.ts`.
 
 ## Containern
 
@@ -267,7 +279,7 @@ Kontexten är repots rot. Avbilden har Node, FFmpeg, Blender, två Pythonmiljöe
 - **Avbilden börjar som root, i `som-node.sh`.** Värden monterar disken ägd av root, och där får `node` inte skapa sin mapp. Filen skapar därför mappen i `DEALERWORKER_MAPP`, ger den till `node` och kör sedan kommandot som `node`. Går det inte att byta till `node` körs inget. Startas containern redan som någon annan än root körs bara kommandot.
 - **Bara en mapp under `/data` får ny ägare,** aldrig `/data` självt, det som ligger i mappen eller något som nås genom en länk. Saknas disken, eller går den inte att skriva i, körs kommandot ändå, och tjänsten säger själv nej till starten.
 - **`/data` är platsen för disken.** `DEALERWORKER_MAPP` är en egen mapp där, till exempel `/data/arbete`. Den har inget förval: glöms disken bort får arbetaren ett nytt namn vid varje start, ingen kan svara för den gamlas mappar, och raderingen av en person väntar för alltid.
-- **Tjänsten är inte startad i molnet än.** Koden är klar, men lagren, nycklarna och tjänsten ska finnas först, se [Utrullningen](#utrullningen). Avbilden säger `NODE_ENV=production`, och där krävs nycklarna. CI har inga, så jobbet kör både kommandot före bytet och tjänsten med `NODE_ENV=development` och filerna på disken.
+- **Tjänsten körs i molnet sedan 1 januari 2027,** se [Utrullningen](#utrullningen). Avbilden säger `NODE_ENV=production`, och där krävs nycklarna. CI har inga, så jobbet kör både kommandot före bytet och tjänsten med `NODE_ENV=development` och filerna på disken.
 
 **Jobbet `dealerworker` i CI** kör `node tjanster/dealerworker/prov/avbild.ts`, som kräver Docker:
 
@@ -331,7 +343,7 @@ Blender skriver `Blender quit` sist på stdout. Ett svar från ett skript behöv
 python3.13 -m pip download --require-hashes --only-binary=:all: --implementation cp --python-version 3.13 --abi cp313 --abi abi3 --abi none --platform manylinux_2_28_x86_64 --platform manylinux_2_27_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 -r tjanster/dealerworker/python/matning.txt -d <mapp>
 ```
 
-**Vad molnet måste klara.** Inget är skapat, och en tjänst kräver ägarens ja. Talen från CI är ur den första gröna körningen av jobbet `dealerworker` med Blender, den 1 januari 2027. Där hade båda miljöerna Python 3.13.5, med 19 paket i `matning` och 4 i `rigg`.
+**Vad molnet måste klara.** Tjänsten finns sedan 1 januari 2027. Talen från CI är ur den första gröna körningen av jobbet `dealerworker` med Blender, den 1 januari 2027. Där hade båda miljöerna Python 3.13.5, med 19 paket i `matning` och 4 i `rigg`.
 
 | Vad | Tal | Hur vi vet det |
 |---|---|---|
@@ -359,7 +371,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 - **Ett betalt jobb vars livstecken har tystnat** ger nej tills en arbetare går nästa varv. Då stängs det som misslyckat, när leasen har gått ut, och svaret blir ja. Går ingen arbetare alls står det kvar: starta den gamla versionen igen.
 - **Svaret gäller bara när det ges.** Den gamla arbetaren hämtar jobb tills den stoppas och kan ta ett betalt efter svaret. Köpen är avstängda, så det kan inte hända än. Innan de öppnas behövs ett sätt att sluta hämta jobb först.
 
-**På Render. Inget av det här är provat, och tjänsten finns inte: den kräver ägarens ja.**
+**På Render.** Tjänsten finns sedan 1 januari 2027, med de här inställningarna. Ledaren rullar ut det som ligger på `main` och säger till efteråt.
 
 | Inställning | Värde |
 |---|---|
@@ -370,7 +382,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 | Disk | På `/data`, med `DEALERWORKER_MAPP` som en mapp i den, aldrig `/data` självt |
 | Tid från stopp till avslut | Minst 120 s. Ett stopp får ta 105 s, se [Reglerna](#reglerna) |
 
-**Före den första starten i molnet:**
+**Före den första starten i molnet** (gjort 1 januari 2027, och gäller igen för en ny tjänst):
 
 1. Det privata lagret, det publika lagret som sidorna läser ur och en nyckel till vart och ett finns.
 2. Databasens filer till och med `071` är körda.
@@ -380,7 +392,7 @@ Kör `node far-rullas-ut.ts` före bytet, i den nya versionen och med tjänstens
 
 I loggen står då `lagren_provade` och sedan `startad`, utan `stadning_avstangd`. Står `lagret_obekraftat` emellan gick lagret inte att bekräfta mot registret: stoppa tjänsten och jämför värden igen. Annars står `start_nekad` med en kod, och en mening om varför. **Från den starten tas filer bort på riktigt,** en gång per dygn och vid varje radering av en person.
 
-Läs när tjänsten skapas att den startar på den nya disken, och att kommandot före bytet får samma variabler som tjänsten. Det körs utan disken, och det gör inget. `sh som-node.sh` står i kommandot för att vi inte vet om värden kör det genom avbildens början: gör den det ändrar orden inget, och annars hade kommandot kört som root.
+Tjänsten startade på den nya disken, och kommandot före bytet fick samma variabler som tjänsten. Det körs utan disken, och det gör inget. `sh som-node.sh` står i kommandot för att vi inte vet om värden kör det genom avbildens början: gör den det ändrar orden inget, och annars hade kommandot kört som root.
 
 ## Lägga till en jobbkod
 

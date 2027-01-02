@@ -1,6 +1,6 @@
 'use client';
 
-import type { Uppspelare } from '@scout/visning-scen3d';
+import type { Docka, Uppspelare } from '@scout/visning-scen3d';
 import { useEffect, useRef, useState } from 'react';
 import { arObjekt, posta } from '../../../delar/posta.ts';
 import type { Provrundssvar } from '../../../provrundsrutter.ts';
@@ -42,10 +42,14 @@ function efter(ms: number, gor: () => void): () => void {
 /**
  * En docka för hela steg 4. Hon skapas vid det första trycket, och tas bort med scenen, när Film väljs och när sidan lämnas.
  * `film` är den valda filmdealern, samma objekt så länge valet är detsamma, och null utan klipp. Hon följer samma regler.
+ *
+ * `egen` är en egen docka som kan dela, och då hämtas inte den vanliga. Den ägs av egen-docka.ts och stängs aldrig här. Sätt `vald`
+ * till falskt medan en egen docka som inte kan dela står framme: scenen har då tagit bort den vanliga, och hon hämtas igen efteråt.
  */
 export function useDockan(
-  { uppspelare, dockfiler, vald, film, rader, val }: {
-    uppspelare: Uppspelare | null; dockfiler: string | null; vald: boolean; film: Filmunderlag | null; rader: readonly Handrad[]; val: Handval;
+  { uppspelare, dockfiler, vald, film, egen, rader, val }: {
+    uppspelare: Uppspelare | null; dockfiler: string | null; vald: boolean; film: Filmunderlag | null; egen: Docka | null; rader: readonly Handrad[];
+    val: Handval;
   },
 ): Dockhallare {
   const spelare = useRef<Spelare | null>(null);
@@ -77,7 +81,7 @@ export function useDockan(
       spelare.current = null;
       setVisat((fore) => ({ ...fore, lage: TOM }));
     },
-    [uppspelare, dockfiler, vald, film],
+    [uppspelare, dockfiler, vald, film, egen],
   );
 
   const styrning = {
@@ -103,7 +107,7 @@ export function useDockan(
       return { dockan: null, hand: skapaHanden({ ...delar, docka: dealer, rorelse, rader: filmens }), stang };
     }
     const dockan =
-      dockfiler === null ? null : skapaDockan(uppspelare, dockfiler, (nytt) => setVisat((fore) => ({ ...fore, lage: nytt, varv: fore.varv + (nytt.slag === 'klar' ? 1 : 0) })));
+      dockfiler === null ? null : skapaDockan(uppspelare, dockfiler, (nytt) => setVisat((fore) => ({ ...fore, lage: nytt, varv: fore.varv + (nytt.slag === 'klar' ? 1 : 0) })), { egen });
     return {
       dockan,
       hand: skapaHanden({

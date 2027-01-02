@@ -19,12 +19,18 @@ import { skapaStudio } from './studio.ts';
 import { skapaTillbehor } from './tillbehor.ts';
 import {
   type Bordsbild,
+  type Bordsdel,
   type Docka,
   type Dockval,
+  type Egetbord,
+  type Egetbordsval,
   type Film,
   type Filmval,
   type Gronmatt,
+  type Modell,
+  type Modellval,
   type Platspunkt,
+  type Scendel,
   type Tillbehorsval,
   type Uppspelare,
   type Uppspelarval,
@@ -55,6 +61,12 @@ export type {
   Pose,
   Posedel,
   Skarmpunkt,
+  Modell,
+  Modellval,
+  Narbild,
+  Bordsplats,
+  Egetbord,
+  Egetbordsval,
 } from './typer.ts';
 export { lasPunkter, videohuvud } from './filmkalla.ts';
 export { insamling, vandning } from './kortbana.ts';
@@ -66,6 +78,8 @@ export { arTom } from './stillbild.ts';
 const PROVKORT: Bordsbild = { kort: [{ id: 'DC1', motiv: null }] };
 /** Den enkla nivån ritar dockan högst 30 gånger i sekunden. Skärmens bilder kommer inte exakt i takt, så en ms räknas av. */
 const GLESAST = 1000 / 30 - 1;
+/** Så långt går en egen modells rörelse högst fram mellan två bilder, i ms. */
+const LANGSTA_STEG = 100;
 /** Lederna som en hand och en armbåge läses ur. */
 const POSELEDER: Readonly<Record<Exclude<Posedel, 'blick'>, Readonly<Record<'R' | 'L', string>>>> = {
   hand: { R: 'RightHand', L: 'LeftHand' },
@@ -168,15 +182,41 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
   let dockan: Docka | null = null;
   /** Dockans förlopp, för posen. Den som har dockan når den inte. */
   let dockans: Dockspelare | null = null;
-  /** Räknas upp för varje ny docka, så att en som laddas långsamt inte ersätter en senare. */
-  let dockvarv = 0;
-  const stallFram = async ({ fil, vila }: Dockval): Promise<Docka> => {
-    const varv = ++dockvarv;
-    const figur = await laddaDocka(grund.scen, fil, stangning.signal);
-    if (stangd || varv !== dockvarv) {
-      figur.slapp();
-      throw new Error(stangd ? 'Scenen stängdes innan dockan var klar.' : 'En annan docka ställdes fram.');
-    }
+  /** Den egna modellen som provas. Den och dockan står aldrig framme samtidigt. */
+  let modellen: Modell | null = null;
+  /**
+   * Laddar en del som bara finns en gång i scenen. Har scenen stängts, eller har någon valt en annan, släpps den igen och löftet nekas.
+   * Valen räknas, så att en del som laddas långsamt inte ersätter en senare.
+   */
+  const skapaHamtning = (avbruten: string, ersatt: string) => {
+    let varv = 0;
+    return async <T extends Scendel>(avbryt: AbortSignal | undefined, ladda: (stopp: AbortSignal) => Promise<T>): Promise<T> => {
+      const mitt = ++varv;
+      let del: T;
+      try {
+        del = await ladda(avbryt ? AbortSignal.any([stangning.signal, avbryt]) : stangning.signal);
+      } catch (fel) {
+        throw avbryt?.aborted ? new Error(avbruten) : fel;
+      }
+      if (stangd || mitt !== varv || avbryt?.aborted) {
+        del.slapp();
+        throw new Error(stangd ? 'Scenen stängdes innan allt var hämtat.' : avbryt?.aborted ? avbruten : ersatt);
+      }
+      return del;
+    };
+  };
+  const hamtaDealer = skapaHamtning('Dealern avbröts innan den var klar.', 'En annan docka ställdes fram.');
+  const hamtaBord = skapaHamtning('Bordet avbröts innan det var klart.', 'Ett annat bord ställdes fram.');
+  /** Spelarens sida når aldrig det som läser en egen fil, och hämtar det därför aldrig. */
+  const ingenKod = (fel: unknown): never => {
+    throw new Error('Det som visar filen gick inte att hämta. Ladda om sidan och försök igen.', { cause: fel });
+  };
+  const ritaOm = (): void => {
+    grund.nySkugga();
+    grund.rita();
+  };
+  const stallFram = async ({ fil, vila, avbryt }: Dockval): Promise<Docka> => {
+    const figur = await hamtaDealer(avbryt, (stopp) => laddaDocka(grund.scen, fil, stopp));
     const fore = ligger;
     visaKort(PROVKORT);
     grund.rita();
@@ -204,6 +244,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     }
     // Först nu, så att den förra dockan står kvar om den nya inte går att ställa fram.
     dockan?.stang();
+    modellen?.stang();
 
     let nasta: number | null = null;
     /** Slingan går bara medan hon rör sig. */
@@ -240,6 +281,89 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
     };
     [dockan, dockans] = [denna, spelare];
     return denna;
+  };
+
+  const stallModell = async ({ fil, spela, avbryt }: Modellval): Promise<Modell> => {
+    const figur = await hamtaDealer(avbryt, async (stopp) => {
+      const { laddaModell } = await import('./egen-modell.ts').catch(ingenKod);
+      return laddaModell(grund.scen, fil, stopp);
+    });
+    const rorSig = spela && figur.rorelser > 0;
+    try {
+      // Från den första rutan, så att grundläget aldrig syns först.
+      if (rorSig) figur.tick(0);
+      // Ritas en gång medan den förra står kvar. Går det inte är den förra orörd.
+      figur.visa();
+      ritaOm();
+    } catch (fel) {
+      figur.slapp();
+      ritaOm();
+      throw new Error('Filen går inte att visa.', { cause: fel });
+    }
+    dockan?.stang();
+    modellen?.stang();
+
+    let nasta: number | null = null;
+    let fore: number | null = null;
+    const slinga = (nu: number): void => {
+      const sedan = nu - (fore ?? nu);
+      if (fore === null || val.niva !== 'enkel' || sedan >= GLESAST) {
+        fore = nu;
+        // En flik som har varit dold ska inte hoppa fram i rörelsen.
+        figur.tick(Math.min(sedan, LANGSTA_STEG) / 1000);
+        ritaOm();
+      }
+      nasta = webb.requestAnimationFrame(slinga);
+    };
+    const denna: Modell = {
+      hojd: figur.hojd,
+      rorelser: figur.rorelser,
+      stang() {
+        if (modellen !== denna) return;
+        modellen = null;
+        if (nasta !== null) webb.cancelAnimationFrame(nasta);
+        figur.slapp();
+        ritaOm();
+      },
+    };
+    modellen = denna;
+    // En modell som står stilla ritar inga nya bilder.
+    if (rorSig) nasta = webb.requestAnimationFrame(slinga);
+    return denna;
+  };
+
+  /** Det egna bordet som provas. Det vanliga är då dolt, och färgas ändå, så att det stämmer när det kommer tillbaka. */
+  let egetBordet: Bordsdel | null = null;
+  const stallBord = async ({ fil, plats, avbryt }: Egetbordsval): Promise<Egetbord> => {
+    const nytt = await hamtaBord(avbryt, async (stopp) => {
+      const { laddaEgetBord } = await import('./eget-bord.ts').catch(ingenKod);
+      return laddaEgetBord(grund.scen, fil, plats, bord, stopp);
+    });
+    const forra = egetBordet ?? bordet!;
+    try {
+      // Bordet kan ha bytts medan filen lästes.
+      nytt.byt(bord);
+      nytt.visa(true);
+      forra.visa(false);
+      ritaOm();
+    } catch (fel) {
+      nytt.slapp();
+      forra.visa(true);
+      ritaOm();
+      throw new Error('Filen går inte att visa.', { cause: fel });
+    }
+    egetBordet?.slapp();
+    egetBordet = nytt;
+    return {
+      fargas: nytt.fargas,
+      stang() {
+        if (egetBordet !== nytt) return;
+        egetBordet = null;
+        nytt.slapp();
+        bordet?.visa(true);
+        ritaOm();
+      },
+    };
   };
 
   let filmen: Film | null = null;
@@ -333,6 +457,7 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       if (stangd) return;
       bord = nytt;
       bordet?.byt(nytt);
+      egetBordet?.byt(nytt);
       grund.rita();
     },
     bytBakgrund(visning, bild) {
@@ -376,6 +501,14 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       if (stangd || !bordet) throw new Error('Dealern kan inte ställas fram förrän bordet är klart.');
       return stallFram(dockval);
     },
+    async modell(modellval) {
+      if (stangd || !bordet) throw new Error('Dealern kan inte ställas fram förrän bordet är klart.');
+      return stallModell(modellval);
+    },
+    async egetBord(bordsval) {
+      if (stangd || !bordet) throw new Error('Ett eget bord går inte att visa förrän bordet är klart.');
+      return stallBord(bordsval);
+    },
     ritning: grund.ritning,
     bytTillbehor(nya) {
       if (stangd) return;
@@ -400,10 +533,14 @@ export function skapaUppspelare(val: Uppspelarval): Uppspelare {
       return punkt ? skarmpunkt(punkt, yta, MATT.kamera) : null;
     },
     stillbild: async (matt) => (stangd || !bordet ? null : taStillbild(grund, MATT.kamera, matt)),
+    narbilder: grund.narbilder,
     stang() {
       if (stangd) return;
       filmen?.stang();
       dockan?.stang();
+      modellen?.stang();
+      egetBordet?.slapp();
+      egetBordet = null;
       stangd = true;
       lyssnare.clear();
       // Den som stänger väntar inte längre på bordet, så nekandet ska inte bli ett fel som ingen fångar.

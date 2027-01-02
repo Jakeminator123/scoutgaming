@@ -1,12 +1,13 @@
 import { Lankknapp, Marke } from '@scout/visning-utseende';
 import type { ReactNode } from 'react';
 import { arOfardigt, farValjas, klipplaget, klippnyckeln } from '../../../delar/klippforsok.ts';
-import { Efterat, Klipplaget, Klippraden, Ofardigt, useKlippforsok, Valknapparna } from '../../../delar/klippval.tsx';
+import { Klipplaget, Klippraden, Ofardigt, useKlippforsok, Valknapparna } from '../../../delar/klippval.tsx';
 import type { Klipprad } from '../../../klippvalsrutter.ts';
 import { studioadress } from '../../../steg.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import { klippval } from '../../../texter/klippval.ts';
 import { Utfallt } from '../4-gra-studio/utfallt.tsx';
+import { KlippetsEfterat, Variantfalten } from './direktiv.tsx';
 import { Spelfilm, useFilmkartan } from './filmruta.tsx';
 import { GranskaKlipp } from './granska-klipp.tsx';
 import type { Knapp, Ordning } from './hogerruta.ts';
@@ -77,7 +78,8 @@ export function Klippen({ ruta, vag, ordning: { fylld, bredvid }, dealerId }: Va
                 <Spelfilm vald={{ ruta, vag }} film={klipp.rad.film} namn={rader.length > 1 ? klipp.rad.namn : null} fylld={fylld === 'spela-film' && klipp === forstaFilmen} />
               ) : null}
               {knapparna(klipp.rad)}
-              <Efterat rad={klipp.rad} />
+              {finns('valen') && farValjas(klipp.rad) ? <Variantfalten rad={klipp.rad} /> : null}
+              <KlippetsEfterat rad={klipp.rad} />
             </Klippraden>
           ) : (
             <li key={klipp.id} className={RADEN}>
@@ -124,7 +126,8 @@ function Filmlaget({ rad }: { rad: Klipprad }) {
 function Marken({ klipp: { hurOfta, niva, rad } }: { klipp: Klipp }) {
   return (
     <>
-      {hurOfta ? <Marke>{ord.hurOfta[hurOfta]}</Marke> : null}
+      {/* En variant hos en dealer har Hur ofta som knappar på raden. */}
+      {hurOfta && !rad?.variant ? <Marke>{ord.hurOfta[hurOfta]}</Marke> : null}
       {/* Ett eget klipp har ingen nivå. Den hör till listan. */}
       {rad && rad.listans === null ? null : <Marke>{niva === PARKERAD ? ord.parkerad : ord.nivan(niva)}</Marke>}
     </>

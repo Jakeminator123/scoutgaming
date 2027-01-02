@@ -3,6 +3,7 @@
 import type { Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { Segment, Sektion, Tomt } from '@scout/visning-utseende';
 import { useRef, useState } from 'react';
+import { useOsparat } from '../../../delar/klippval.tsx';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import type { Spelunderlag } from './dockscen.ts';
 import { Filtren } from './filtren.tsx';
@@ -24,8 +25,8 @@ type Val = Kartunderlag & {
   dealerId: string | null;
 };
 
-/** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara valen på ett klipp sparas. */
-export function Kartan({ rutor, utanRuta, spelas, medSpar, dealerId }: Val) {
+/** Steg 3: rundan överst, rutorna i det valda stadiet, och klippkortet för rutan man har tryckt på. Bara valen på ett klipp och det man skriver sparas. */
+export function Kartan({ rutor, utanRuta, skrivna, spelas, medSpar, dealerId }: Val) {
   const [stadium, setStadium] = useState<Stadium>('giv');
   const [urval, setUrval] = useState<Urval>({ bara: 'kravs', hogstaNiva: null });
   const [baraSaknas, setBaraSaknas] = useState(false);
@@ -34,6 +35,7 @@ export function Kartan({ rutor, utanRuta, spelas, medSpar, dealerId }: Val) {
   /** Rutan som någon har ändrat något i. Den står kvar fast Bara det som saknas hade dolt den. */
   const [rord, setRord] = useState<string | null>(null);
   const kartan = useRef<HTMLDivElement>(null);
+  useOsparat(dealerId);
   const klippkortet = useRef<HTMLDivElement>(null);
 
   const iStadiet = iUrvalet(rutor, urval).filter((ruta) => ruta.stadium === stadium);
@@ -100,7 +102,7 @@ export function Kartan({ rutor, utanRuta, spelas, medSpar, dealerId }: Val) {
           </Sektion>
         </div>
         <Hogerruta
-          ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} medSpar={medSpar} dealerId={dealerId}
+          ref={klippkortet} ruta={vald} rutor={rutor} urval={urval} spelas={spelas} medSpar={medSpar} dealerId={dealerId} skrivna={skrivna}
           onTillKartan={tillKartan} onRor={() => setRord(valdId)}
         />
       </div>

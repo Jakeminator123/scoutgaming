@@ -1,23 +1,21 @@
-// Dealern i studion, genom den startade webben: dockan från steg 1 till steg 2, kartan, Justera och tagningarna på steg 3, tagningsplanen,
-// och film i den grå studion på steg 4: node verktyg/prov.ts prov/klick/startat/studion/dealern.test.ts
+// Dealern i studion, genom den startade webben: dockan från steg 1 till steg 2, rörelseprovet och Godkänn dealern, kartan, Justera och
+// tagningarna på steg 3, tagningsplanen, och en hand med film på steg 4: node verktyg/prov.ts prov/klick/startat/studion/dealern.test.ts
 // Filen går i jobbet klick-studion-3. Var ett nytt fall läggs står i prov/klick/LAS-MIG.md. Här finns ingen person, och ingen dealer
 // före det första fallet som lägger in en. Filen startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { LAGERVAG } from '../../startprogram/fillagret.ts';
 import { laggInFilmdealern } from '../../startprogram/filmdealern.ts';
 import { STUDION } from '../../startprogram/matris.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
-import { GRA_STUDION, vantaPaScenen } from '../sidan/gra-studio.ts';
-import { brister } from '../sidan/lobbyn.ts';
 import { FILMDEALERN, provaFilmhanden } from './film-hand.ts';
 import { provaJustera } from './justera.ts';
 import { provaKartan, provaKartansGrans } from './kartan.ts';
 import { provaKlippen } from './klippen-ur-tagningen.ts';
 import { INPUTSTEGET } from './personerna.ts';
 import { provaTagningsplanen } from './planen.ts';
+import { provaRorelseprovet } from './rorelseprovet.ts';
 import { provaRorelserna } from './rorelserna.ts';
 import { provaSpelaPaKartan } from './spela-pa-kartan.ts';
 import { provaStrecken, utanNekadRadering } from './strecken.ts';
@@ -130,34 +128,13 @@ test('steg 2: rörelserna görs klara med förlopp, Avbryt säger hur många som
   assert.deepEqual(riktiga(fel), []);
 });
 
-test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den', async (t) => {
+// Dockan som den egna dockan ovan lämnade in. Den är kontrollerad sedan dess, så fallet väntar inte på dealerworkern.
+test('steg 2: dockan får sina tre bockar med bara tangentbordet, två tryck på Godkänn dealern ger ett godkännande, och det står kvar efter en omladdning', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
   t.after(stangFonster);
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
-  await sida.goto(`${adress}${GRA_STUDION}`);
-  await vantaPaScenen(sida, FASTA[0].id);
-  const rutan = sida.getByRole('heading', { name: 'Prova egna filmklipp' });
-  assert.equal(await rutan.count(), 0);
-  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
-  await rutan.waitFor();
-  await sida.waitForURL((nu) => nu.searchParams.get('dealer') === 'film');
-
-  await sida.locator('input[type="file"]').setInputFiles({ name: 'P4C1 anteckning.mp4', mimeType: 'video/mp4', buffer: Buffer.from('ingen film') });
-  const raden = sida.getByRole('list', { name: 'Dina klipp' }).getByRole('listitem');
-  // Hela meningen: filnamnet syns redan medan filen läses, och då saknas knappen Spela också.
-  await raden.filter({ hasText: 'Filen är inte en film i formatet MP4.' }).waitFor();
-  assert.match(await raden.innerText(), /P4C1 anteckning\.mp4/);
-  assert.equal(await raden.getByRole('button', { name: /^Spela/ }).count(), 0);
-  await sida.setViewportSize({ width: 320, height: 700 });
-  assert.deepEqual(await brister(sida), []);
-  assert.ok(!sida.url().includes('anteckning'));
-
-  await sida.getByRole('radio', { name: 'Docka', exact: true }).check();
-  assert.equal(await rutan.count(), 0);
-  await sida.getByRole('radio', { name: 'Film', exact: true }).check();
-  await rutan.waitFor();
-  assert.equal(await raden.count(), 0);
+  await provaRorelseprovet(sida, adress, 'Provdocka B');
   assert.deepEqual(riktiga(fel), []);
 });
 

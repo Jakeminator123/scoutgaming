@@ -31,10 +31,17 @@ function gick(lage: Spellage, vald: Vald): readonly string[] {
   return lage.slag === 'hamtar' ? [kartan.hamtar] : [];
 }
 
-type Val = { rutor: readonly Ruta[]; dockan: Dockhallare; dockaVald: boolean; harDockfiler: boolean };
+type Val = {
+  rutor: readonly Ruta[];
+  dockan: Dockhallare;
+  dockaVald: boolean;
+  harDockfiler: boolean;
+  /** Meningen om varför dockan som står framme inte kan dela, annars null. */
+  hinder: string | null;
+};
 
 /** Tryck på en ruta, och dockan delar just det kortet på bordet som redan visas. Bara läsning. */
-export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDockfiler }: Val) {
+export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDockfiler, hinder }: Val) {
   const [hand, setHand] = useState('1');
   /** Rutan man tryckte på senast. Utan väg spelades inget, och skälet säger varför. */
   const [tryckt, setTryckt] = useState<({ readonly ruta: Ruta } & Tryck) | null>(null);
@@ -57,8 +64,9 @@ export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDoc
     else setTryckt({ ruta, ...gav });
   };
 
+  const gar = dockaVald && hinder === null;
   const detSomHande = (): readonly string[] => {
-    if (!dockaVald || !vald) return [];
+    if (!gar || !vald) return [];
     if (!vald.vag) return [spelasInte(vald.ruta, vald.skal)];
     if (!harDockfiler) return [ord.dockanInteHar];
     if (!spela) return [ord.bordetInteFramme];
@@ -77,10 +85,10 @@ export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDoc
     >
       <div>
         <h2 className="text-lg">{ord.korten.rubrik}</h2>
-        <p className="mt-1 text-base text-svag">{dockaVald ? ord.korten.rad : ord.valjDocka}</p>
+        <p className="mt-1 text-base text-svag">{dockaVald ? (hinder ?? ord.korten.rad) : ord.valjDocka}</p>
         {dockaVald && !harDockfiler ? <p className="mt-1 text-base text-varning">{ord.dockanInteHar}</p> : null}
       </div>
-      {dockaVald ? (
+      {gar ? (
         <>
           <Segment etikett={ord.valjHand} val={VAL} valt={hand} onByt={setHand} />
           <Forklaring />

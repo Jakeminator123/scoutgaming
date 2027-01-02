@@ -4,45 +4,20 @@ import { test, type TestContext } from 'node:test';
 import { inspect } from 'node:util';
 import type { Rad } from '@scout/grund-databas';
 import { MATT } from '@scout/innehall-bord/matt';
-import { taDealerlas } from '@scout/innehall-personer/lagring';
 import { ID } from '@scout/prov-fixtur';
 import { BORDETS_TIDER } from '../blackjack/standard-1.ts';
 import type { Klippkort, Klippref, Schemarad, Schemasvar, Valrad } from '../format.ts';
 import { frysDealernsSchema, frysSchema, lasDealernsRorelser, lasKlippval } from '../lagring.ts';
 import {
-  ANNAN_DOCKA, DOCKA, egen, gor, kortet, laggIn, nyttId, OGILTIGT, paketets, raden, SAKNAS, skrivDirektiv, start, valj, type Varld,
+  ANNAN_DOCKA, DOCKA, egen, frys, gor, kortet, laggIn, laggInSpelbarLista, nyttId, OGILTIGT, PROVLISTAN as LISTA, SAKNAS, skrivDirektiv, SPELBARA as RADERNA,
+  type Spelbar, start, valj, type Varld,
 } from './klippval-hjalp.ts';
 
-const LISTA = { id: nyttId(601), version: 1 };
-const A1 = ({ fran, till }: Schemarad): boolean => fran.namn === 'A1' && till.namn === 'A1';
-const handlingen = (handling: string, duger: (rad: Schemarad) => boolean = () => true): Schemarad =>
-  raden((rad) => rad.handling === handling && rad.val === 'forval' && duger(rad));
-const heltKort = (plats: number): Schemarad => handlingen('ge-kort', ({ mal, kedja }) => mal.plats === plats && mal.hand === 1 && mal.kort === 1 && kedja.length > 1);
-/** En lista som går att spela: vilan, vägen till skon och hem, två kort och en handling som inte krävs. */
-const RADERNA = {
-  vila: handlingen('vila', A1), till: handlingen('till-skon', ({ fran }) => fran.namn === 'A1'), fran: handlingen('fran-skon'),
-  ettan: heltKort(1), tvaan: heltKort(2), titta: handlingen('titta', A1),
-};
-type Namn = keyof typeof RADERNA;
-type Varlden = Varld & { readonly lista: Readonly<Record<Namn, Klippref>> };
-
+type Varlden = Varld & { readonly lista: Spelbar };
 async function medLista(t: TestContext): Promise<Varlden> {
   const v = await start(t);
-  const lista: Partial<Record<Namn, Klippref>> = {};
-  for (const [nr, namn] of (Object.keys(RADERNA) as Namn[]).entries()) lista[namn] = await paketets(v, 401 + nr, RADERNA[namn]);
-  const hel = lista as Varlden['lista'];
-  await gor(v.studio, (tx) => frysSchema(tx, {
-    ...LISTA, namn: 'Provlistan', bordsform: MATT.form, tider: BORDETS_TIDER,
-    rader: (Object.keys(RADERNA) as Namn[]).map((namn) => ({ rad: RADERNA[namn], rorelse: { id: hel[namn].id, version: 1 } })),
-  }));
-  return { ...v, lista: hel };
+  return { ...v, lista: await laggInSpelbarLista(v) };
 }
-
-/** Som Lägg ut: dealerns lås ensamt och sedan schemat. */
-const frys = ({ studio }: Varld, dealerId: string = DOCKA): Promise<Schemasvar> => gor(studio, async (tx) => {
-  await taDealerlas(tx, dealerId, 'ensamt');
-  return frysDealernsSchema(tx, { dealerId, lista: LISTA });
-});
 const klart = (schema: { id: string; version: number }, tomma: readonly string[] = []): unknown =>
   ({ utfall: 'klar', schema, tomma: tomma.map((handling) => ({ handling, mal: {} })) });
 const egna = (version: number): { id: string; version: number } => ({ id: DOCKA, version });

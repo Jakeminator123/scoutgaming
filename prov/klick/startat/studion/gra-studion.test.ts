@@ -1,8 +1,8 @@
 // Den grå studion i Chrome, steg 4 genom den startade webben: valen med tangentbordet, ett nekat konto, ett kort som klickas, en hel
 // hand med dockan, att spara en scen och lägga ut den, och Dina dealrar: node verktyg/prov.ts prov/klick/startat/studion/gra-studion.test.ts
-// Här finns ingen person, och en filmdealer bara i det sista fallet: egna filmklipp, handen med film och en egen docka står i dealern.test.ts. Resten av
-// studion står i studion.test.ts. Var och en startar sitt eget. Var ett nytt fall läggs står i prov/klick/LAS-MIG.md. Lösenorden
-// finns bara i minnet, och inget fel får visa dem.
+// Här finns ingen person, och en filmdealer bara i det sista fallet: handen med film och en docka som tas emot står i dealern.test.ts.
+// Egna filmklipp och Prova egen docka står i egna-filer.test.ts, och resten av studion i studion.test.ts. Var och en startar sitt eget.
+// Var ett nytt fall läggs står i prov/klick/LAS-MIG.md. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
@@ -154,7 +154,7 @@ test('valen i den grå studion ligger kvar efter nästa steg och en omladdning, 
   assert.ok(scenen.y >= 0 && scenen.height > 250, `Scenen börjar på ${scenen.y} och är ${scenen.height} hög`);
   assert.ok(valt.y >= scenen.y + scenen.height && valt.y + valt.height <= 844, `Valet är på ${valt.y}, och scenen slutar på ${scenen.y + scenen.height}`);
   // Visa som, Kopiera länken och resten står efter valen där, och Tab går dit i samma ordning.
-  for (const namn of ['Fler val', 'Visa mer']) {
+  for (const namn of ['Prova eget bord', 'Fler val', 'Visa mer']) {
     await annan.keyboard.press('Tab');
     while (await annan.evaluate("document.activeElement.type === 'radio'")) await annan.keyboard.press('Tab');
     assert.equal(await annan.evaluate("document.activeElement.textContent"), namn);

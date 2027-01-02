@@ -77,6 +77,29 @@ export type Uppspelare = {
   punkt(del: Posedel, sida: 'R' | 'L' | null): Skarmpunkt | null;
   /** Scenen som den är nu, som JPEG i just det måttet. Null före `klar`, efter stang(), när bilden blev tom och när den inte gick att ta. */
   stillbild(matt: { readonly bredd: number; readonly hojd: number }): Promise<Blob | null>;
+  /**
+   * Ställer en okänd 3D-fil ur minnet bakom bordet, stilla eller med dess egna rörelser. Kör den efter `klar`. Den förra dealern
+   * står kvar tills löftet är klart. Nekas med en mening som går att visa, och scenen är då orörd. En senare `docka` stänger modellen.
+   */
+  modell(val: Modellval): Promise<Modell>;
+  /**
+   * Ritar scenen i flera rutor på ytan, var och en med egen kamera. Ytan mellan dem är genomskinlig. `las` körs före varje bild, så
+   * kamerorna får följa dockan. En tom lista ger en tom yta, och null ger bordets kamera och hela ytan tillbaka.
+   */
+  narbilder(las: (() => readonly Narbild[]) | null): void;
+  /**
+   * Byter bordet mot en 3D-fil ur minnet. Kör den efter `klar`. Det förra bordet står kvar tills löftet är klart. Nekas med en mening
+   * som går att visa, och scenen är då orörd. `bytBord` färgar också det egna bordet, när filen har en filt. Korten ligger där de låg.
+   */
+  egetBord(val: Egetbordsval): Promise<Egetbord>;
+};
+
+/** `ruta` i CSS-punkter från ytans övre vänstra hörn. `fran` och `mot` i bordets koordinater, `synfalt` i grader på höjden. */
+export type Narbild = {
+  readonly ruta: { readonly x: number; readonly y: number; readonly bredd: number; readonly hojd: number };
+  readonly fran: Punkt;
+  readonly mot: Punkt;
+  readonly synfalt: number;
 };
 
 /** En del av scenen. `slapp` tar bort den ur scenen och lämnar tillbaka allt grafikminne den har tagit. */
@@ -84,12 +107,15 @@ export type Scendel = { slapp(): void };
 
 // Delarnas signaturer. index.ts sätter ihop dem och ritar om efter varje anrop, så delarna ritar aldrig själva.
 
+/** Bordet i scenen. Ett dolt bord ritas inte och ger ingen skugga, men går att visa igen genast. */
+export type Bordsdel = Scendel & { byt(bord: Bord): void; visa(pa: boolean): void };
+
 /**
  * bord.ts. Löftet nekas med en mening som går att visa om filen inte går att hämta i tid eller läsa. Avbryts `avbryt` nekas det
  * genast, med dess skäl. Bordet läggs i scenen när det är helt klart. Nät som ska ge skugga har `castShadow` satt innan löftet är
  * klart.
  */
-export type LaddaBord = (scen: Scene, adress: string, bord: Bord, avbryt?: AbortSignal) => Promise<Scendel & { byt(bord: Bord): void }>;
+export type LaddaBord = (scen: Scene, adress: string, bord: Bord, avbryt?: AbortSignal) => Promise<Bordsdel>;
 
 /**
  * studio.ts. Lamporna och omgivningsljuset gäller alltid. `visa` slår bara av och på fonden och golvet. `skugga` är
@@ -261,7 +287,12 @@ export type Dockled = {
 };
 
 /** `fil` är adressen till dockans 3D-fil. Vilan är sista rutan i `vila`. Utan den syns hon först när en rörelse börjar, och vilan är den rörelsens början. */
-export type Dockval = { readonly fil: string; readonly vila: Bakning | null };
+export type Dockval = {
+  readonly fil: string;
+  readonly vila: Bakning | null;
+  /** Avbryts den innan hon står framme nekas löftet, och den förra dealern står kvar. */
+  readonly avbryt?: AbortSignal;
+};
 
 export type Docka = {
   /**
@@ -326,3 +357,38 @@ export type Posedel = 'hand' | 'armbage' | 'blick';
 
 /** CSS-punkter från ytans övre vänstra hörn. `meter` är en CSS-punkts längd på det avståndet från kameran. */
 export type Skarmpunkt = { readonly x: number; readonly y: number; readonly meter: number };
+
+// Den egna modellen. En okänd fil som någon provar, utan krav på skelett.
+
+/** `fil` är en blob-adress. Allt annat nekas, så att en okänd fil aldrig hämtas från nätet. */
+export type Modellval = {
+  readonly fil: string;
+  /** Falskt: modellen står stilla i filens grundläge, också när filen har egna rörelser. */
+  readonly spela: boolean;
+  /** Som i `Dockval`. */
+  readonly avbryt?: AbortSignal;
+};
+
+/** `hojd` är som i filen, i meter, också när modellen visas i en annan storlek. `rorelser` är hur många filen har, spelade eller inte. */
+export type Modell = { readonly hojd: number; readonly rorelser: number; stang(): void };
+
+/** egen-modell.ts. Modellen ligger i scenen, men syns inte förrän `visa`. `tick` för de egna rörelserna framåt, och utan den står modellen i
+ * filens grundläge. */
+export type Modellfigur = Scendel & { readonly hojd: number; readonly rorelser: number; visa(): void; tick(sekunder: number): void };
+
+/** egen-modell.ts. Löftet nekas som i `LaddaDocka`. */
+export type LaddaModell = (scen: Scene, adress: string, avbryt?: AbortSignal) => Promise<Modellfigur>;
+
+// Det egna bordet. En okänd fil som någon provar i stället för bordets egen.
+
+/** Hur bordet i filen ställs: storleken gånger `skala`, och sedan `flytt` i meter. `{ skala: 1, flytt: [0, 0, 0] }` är som i filen. */
+export type Bordsplats = { readonly skala: number; readonly flytt: Punkt };
+
+/** `fil` och `avbryt` som i `Modellval`. `plats` kommer ur `matBord` i bordsmatning.ts. */
+export type Egetbordsval = { readonly fil: string; readonly plats: Bordsplats; readonly avbryt?: AbortSignal };
+
+/** `fargas` är falskt när filen saknar filten, och då behåller bordet sina egna färger. `stang` ger tillbaka det vanliga. */
+export type Egetbord = { readonly fargas: boolean; stang(): void };
+
+/** eget-bord.ts. Löftet nekas som i `LaddaModell`. Bordet ligger dolt i scenen. */
+export type LaddaEgetBord = (scen: Scene, adress: string, plats: Bordsplats, bord: Bord, avbryt?: AbortSignal) => Promise<Bordsdel & Omit<Egetbord, 'stang'>>;

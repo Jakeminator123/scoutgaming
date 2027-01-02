@@ -15,11 +15,13 @@ type Val = {
   hamta?: typeof fetch;
   /** Får kroppen när servern svarar nej, för den fråga vars nej bär mer än en kod. */
   nej?: (status: number, kropp: unknown) => void;
+  /** Sant: begäran går fram också när sidan stängs eller laddas om. Bara för en liten kropp, för webbläsaren har ett tak. */
+  overlever?: boolean;
 };
 
 /** Bara ett svar som las godtar är ett ja. tid är i millisekunder. Efter ett avbrott är svaret tappat. Utan metod är det POST. */
 export const posta = <T>(vag: `/${string}`, kropp: unknown, las: (data: unknown) => T | null, val: Val & { metod?: 'POST' | 'PUT' }): Promise<Postsvar<T>> =>
-  fraga(vag, { method: val.metod ?? 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp) }, las, val);
+  fraga(vag, { method: val.metod ?? 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kropp), ...(val.overlever && { keepalive: true }) }, las, val);
 
 /** Som posta, men läser bara. */
 export const hamta = <T>(vag: `/${string}`, las: (data: unknown) => T | null, val: Val): Promise<Postsvar<T>> =>
