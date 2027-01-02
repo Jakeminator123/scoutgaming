@@ -59,8 +59,13 @@ test('adressen är den egna, annars plattformens, annars den egna datorns', () =
 test('mejlet är kopplat först när nyckeln och avsändaren finns och adressen är https, och ett trasigt värde kastar aldrig', () => {
   const MEJL = { MEJL_NYCKEL: 'pahittad', MEJL_AVSANDARE: 'post@prov.example' };
   const PUBLIK_ADRESS = 'https://prov.exempel.invalid';
-  assert.equal(typeof mejl({ ...MEJL, PUBLIK_ADRESS })?.skicka, 'function');
-  const utan: Miljo[] = [{}, { PUBLIK_ADRESS }, { ...MEJL, PUBLIK_ADRESS, MEJL_AVSANDARE: 'trasig' }, MEJL, { ...MEJL, PUBLIK_ADRESS: 'http://localhost:4820', INGRESS_LAGE: 'lokalt' }];
+  // Nyckeln får också stå under sitt gamla namn. Avsändaren har bara det nya.
+  const GAMMAL = { RESEND_API_KEY: MEJL.MEJL_NYCKEL, MEJL_AVSANDARE: MEJL.MEJL_AVSANDARE };
+  for (const miljo of [MEJL, GAMMAL, { ...MEJL, ...GAMMAL }]) assert.equal(typeof mejl({ ...miljo, PUBLIK_ADRESS })?.skicka, 'function', Object.keys(miljo).join());
+  const utan: Miljo[] = [
+    {}, { PUBLIK_ADRESS }, { ...MEJL, PUBLIK_ADRESS, MEJL_AVSANDARE: 'trasig' }, MEJL, { ...MEJL, PUBLIK_ADRESS: 'http://localhost:4820', INGRESS_LAGE: 'lokalt' },
+    { RESEND_API_KEY: GAMMAL.RESEND_API_KEY, PUBLIK_ADRESS }, GAMMAL, { ...GAMMAL, PUBLIK_ADRESS: 'http://localhost:4820', INGRESS_LAGE: 'lokalt' },
+  ];
   for (const miljo of utan) assert.equal(mejl(miljo), null, Object.keys(miljo).join());
 });
 
