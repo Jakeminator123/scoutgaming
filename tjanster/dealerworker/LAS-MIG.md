@@ -25,7 +25,7 @@ Det finns nio jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `jobb/baka-rorelser.ts` | Räknar ut en dockas rörelser, en i taget: listans, och dealerns egna när de är valda. Nya sparas var och en, och de som görs om byts i ett steg |
 | `jobb/sparkalla.ts` | Var jobben som bakar rörelser hämtar spåren: mappen på den egna datorn, annars det privata lagret |
 | `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de fyra har gemensamt: dealerns person, rörelseprovet, versionen, filerna och vilket stopp ett nej blir |
-| `jobb/provets-rorelser.ts` | Rörelseprovets rader i schemat, och rörelsernas id i databasen |
+| `jobb/provets-rorelser.ts` | Rörelseprovets rader i schemat, och listans fil. Rörelsernas id kommer ur `innehall/rorelsescheman/rorelse-id` |
 | `jobb/modellkop.ts` | Ett köps väg hos modelltjänsten: pröva, köp en gång, vänta, hämta hem, pröva filerna, spara och avsluta. `hamtaKopet` är slutet av vägen och köper aldrig |
 | `jobb/vyer.ts`, `jobb/yta.ts` | Jobben `kopa-vyer` och `kopa-yta`: vilka filer som går, vad som kommer tillbaka och vad som duger |
 | `leverantor/typer.ts` | Vad en yttre leverantör ska kunna: `filer`, `skicka`, `leta`, `hamta` och `radera` |

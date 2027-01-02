@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { bakningUr, packaBakning } from '@scout/innehall-rigg/bakfil';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Kartklipp, Klippval } from '@scout/innehall-rorelsescheman/format';
+import { rorelseId } from '@scout/innehall-rorelsescheman/rorelse-id';
 import type { Bordsbild, Docka, Dockled, Uppspelare } from '@scout/visning-scen3d';
 import type { Spellage } from '../../3-rorelser/dockscen.ts';
 import type { Vald } from '../../3-rorelser/grannar.ts';
@@ -74,9 +75,10 @@ test('inget hämtas före det första trycket, och dockan ställs fram en gång 
 
 /** Listans förval för handlingen, som inlagt hos dockan. `till` är handlingen som det är flyttat till. */
 function inlagt(handling: 'titta' | 'vand-kort', val: Klippval, till: string = handling): Kartklipp {
-  const { mal, fran, till: slut, rutor: antal } = STANDARD_1.find((rad) => rad.handling === handling && rad.val === 'forval')!;
+  const raden = STANDARD_1.find((rad) => rad.handling === handling && rad.val === 'forval')!;
+  const { mal, fran, till: slut, rutor: antal } = raden;
   return {
-    klipp: { slag: 'rorelse', id: handling, version: 1 }, kort: { handling: till, mal, fran: fran.namn, till: slut.namn }, granskning: 'godkand', val,
+    klipp: { slag: 'rorelse', id: rorelseId(raden), version: 1 }, kort: { handling: till, mal, fran: fran.namn, till: slut.namn }, granskning: 'godkand', val,
     listans: 'forval', viker: false, rad: null, foljerMed: true, garAttValja: true,
     uppgift: { slag: 'rorelse', handling, mal, fran, till: slut, rutor: antal, bilderPerSekund: 30, bordsform: 'provform', kamera: null, rattighet: 'cleared' },
   };
