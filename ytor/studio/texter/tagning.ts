@@ -23,8 +23,8 @@ const sekunder = (rutor: number, takt: number): string => `${tiondelar.format(ru
 
 type Gjort = Pick<Filmval, 'handling' | 'mal'>;
 /** I rutorna på kartan är det kortet som skiljer två vägar hem. Här står det alltid, så att två rader aldrig heter lika. */
-const vad = ({ handling, mal: { plats, hand, kort } }: Gjort): string =>
-  film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null }) +
+const vad = ({ handling, mal: { plats, hand, kort, riktning } }: Gjort): string =>
+  film.vad({ handling, plats: (plats ?? null) as Plats | null, hand: (hand ?? null) as HandNr | null, kort: kort ?? null, riktning: riktning ?? null }) +
   (handling === 'ge-kort' || kort === undefined ? '' : `, kort ${kort}`);
 
 /** Rörelsen utan plats och kort. Den här hade annars hetat som dealerns eget kort. */
@@ -92,10 +92,17 @@ const klippfel: Readonly<Record<Exclude<Klippfel, 'inaktuell'>, string>> = {
 };
 
 const HOPPEN: Readonly<Record<ReturnType<typeof hoppfarg>, string>> = { gront: 'Litet hopp', gult: 'Märkbart hopp', rott: 'Stort hopp' };
-const ledet = (led: { readonly handling: string | null; readonly plats?: number | null; readonly hand?: number | null; readonly kort?: number | null }): string =>
+type Led = {
+  readonly handling: string | null; readonly plats?: number | null; readonly hand?: number | null; readonly kort?: number | null;
+  readonly riktning?: 'ut' | 'in' | null;
+};
+const ledet = (led: Led): string =>
   led.handling === null ? 'Okänd rörelse' : vad({
     handling: led.handling,
-    mal: { ...(led.plats != null && { plats: led.plats }), ...(led.hand != null && { hand: led.hand }), ...(led.kort != null && { kort: led.kort }) },
+    mal: {
+      ...(led.plats != null && { plats: led.plats }), ...(led.hand != null && { hand: led.hand }), ...(led.kort != null && { kort: led.kort }),
+      ...(led.riktning != null && { riktning: led.riktning }),
+    },
   });
 
 /** Hur filmen är gjord, i samma ord som i frågan. */

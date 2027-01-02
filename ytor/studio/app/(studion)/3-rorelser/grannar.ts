@@ -48,9 +48,10 @@ const ORDNINGEN: Readonly<Record<Handling, (mal: Klippmal, vag: Vag) => Nyckel>>
   dela: ({ plats = 0, hand = 1 }) => [11, plats, hand, 1, 0],
   'fran-skon': () => [12],
   'vand-kort': () => [13],
-  // Utan plats är insamlingen två klipp i samma ruta: från vilan först, och till vilan sist.
-  'samla-in': ({ plats }, { till }) => [15, plats ?? (till === VILAN ? DEALERN : 0)],
-  marker: (mal) => [16, riktningen(mal), mal.plats ?? 0],
+  // Händerna görs upp innan korten samlas in: spelet flyttar markerna när rundan avgörs, och tar korten först när nästa runda öppnas.
+  marker: (mal) => [15, riktningen(mal), mal.plats ?? 0],
+  // Utan plats är insamlingen två klipp i samma ruta: från vilan först, och till vilan sist. Rundan slutar där.
+  'samla-in': ({ plats }, { till }) => [16, plats ?? (till === VILAN ? DEALERN : 0)],
 };
 
 const nyckeln = ({ ruta, vag }: Vald): Nyckel => ORDNINGEN[ruta.handling](ruta.mal, vag);

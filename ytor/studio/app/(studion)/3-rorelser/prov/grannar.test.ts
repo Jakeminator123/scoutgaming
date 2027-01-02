@@ -73,6 +73,16 @@ test('varje ruta i rundan nås en gång, och bara den första och den sista har 
   }
 });
 
+test('markerna går före insamlingen, och rundan slutar när korten är insamlade och handen är hemma i vilan', () => {
+  const rutor = byggKarta([
+    rad('vand-kort', {}, 'A1-A1'), rad('marker', { plats: 2, riktning: 'ut' }, 'A1-A1'), rad('marker', { plats: 1, riktning: 'in' }, 'A1-A1'),
+    rad('samla-in', {}, 'A1-S1'), rad('samla-in', { plats: 1 }, 'S1-S1'), rad('samla-in', {}, 'S1-A1'),
+  ], TAKT);
+  assert.deepEqual(bada(rutor, valj(rutor, 'vand-kort')), [null, 'marker.p1.in A1-A1']);
+  assert.deepEqual(bada(rutor, valj(rutor, 'marker.p2.ut')), ['marker.p1.in A1-A1', 'samla-in A1-S1']);
+  assert.deepEqual(bada(rutor, valj(rutor, 'samla-in', 'S1-A1')), ['samla-in.p1 S1-S1', null]);
+});
+
 test('hål, bortvalda och för hög nivå hoppas över, och det valda får själv vara bortvalt', () => {
   const kort = (plats: number): Klippmal => ({ plats, hand: 1, kort: 1 });
   const rutor = byggKarta([
