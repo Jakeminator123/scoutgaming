@@ -189,7 +189,7 @@ Studion tar en bild av det sparade i webbläsaren. Den blir en rad i `studio.ass
 Raderna för valen skriver `sparaVal` i `rader.ts`:
 
 - **Samma kod ger alltid samma rad.** De fasta borden och bakgrunderna, skon och slasken är startinnehållets rader, så kommandot och Lägg ut hittar varandras. De rökiga och varje egen färg har egna id:n.
-- **En rad ändras aldrig.** Ändras `BORDEN`, `MATT.form` eller `FASTA` under samma kod blir svaret `inaktuell` varje gång, också för startinnehållet. Ge det ändrade en ny kod.
+- **En rad ändras aldrig.** Ändras `BORDEN`, `MATT.form` eller `FASTA` under samma kod blir svaret `inaktuell` varje gång, också för startinnehållet. Ge det ändrade en ny kod. En fast bakgrund kan i stället behålla koden och få ett nytt id i `OMGJORDA`, som den gröna: `bakgrundsId` är enda stället som räknar id:t. Den gamla raden står kvar för scenerna som är låsta med den.
 - **Ett rum läggs aldrig in här,** för bilden kommer med startinnehållet. Saknas raden eller bilden är det en brist med rummets namn.
 - **Den gemensamma 3D-filen** tas ur startinnehållets senast sparade bord med samma form, när filen är publik och inte begärd bort. Varje fil ger bordet ett eget id. Utan fil är `harBordsfil` falskt, och då ser spelaren ett platt bord utan dealer.
 - **Startinnehållets bord känns igen på id:t,** `bordMedFil(<kod i BORDEN>, <filens id>)`. Lägger du in ett bord med fil på ett annat id, också i ett prov, får ingen annan scen filen. Ta aldrig bort villkoret: då byter varje scen till filen ur det bord som någon nyss lade till.

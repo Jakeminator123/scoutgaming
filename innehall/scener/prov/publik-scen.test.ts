@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Databaspool, Rad } from '@scout/grund-databas';
+import { GRONT } from '@scout/innehall-bakgrunder/fasta';
 import { MATT } from '@scout/innehall-bord/matt';
 import { ID, NU } from '@scout/prov-fixtur';
 import type { Scenrorelse, Spelscen } from '../format.ts';
@@ -77,7 +78,7 @@ test('varje slag av bakgrund följer med hel', async (t) => {
   };
   const bildrad = { asset_id, mobile_asset_id: nyttId(1101), licence: 'licens-1', source: 'källa-1', horizon: 3.5, brightness: 0.35, blur: 1.25, light: ljus };
   const fall: readonly (readonly [Rad, unknown])[] = [
-    [{ kind: 'farg', colour: '#00b140' }, { slag: 'farg', farg: '#00b140' }],
+    [{ kind: 'farg', colour: GRONT }, { slag: 'farg', farg: GRONT }],
     [{ kind: 'studio' }, { slag: 'studio' }],
     [{ kind: 'platt', ...bildrad }, { slag: 'platt', ...bild }],
     [{ kind: 'rum', ...bildrad, rotation: -12.5, mirrored: true }, { slag: 'rum', ...bild, vridning: -12.5, speglad: true }],
