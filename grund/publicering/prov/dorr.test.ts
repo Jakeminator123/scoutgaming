@@ -15,7 +15,7 @@ test('huvuddörren släpper ut exakt de här namnen, och allt i de två andra', 
   assert.deepEqual(namnen(huvud), [
     'PubliceringsFel', 'aterkallaScen', 'bytAdress', 'bytNamn', 'foljScenen', 'lasAktuellVersion', 'lasAnvandning', 'lasBolagetsSpel',
     'lasBolagslista', 'lasBolagslobby', 'lasChefensSpel', 'lasSpelMedScen', 'lasSpelnamn', 'lasSpelstart', 'lasSpelversion', 'lasTilldelade',
-    'provaBolagsborttagning', 'provaBorttagning', 'publiceraVersion', 'sattLage', 'skapaSpel', 'slaUppAdress', 'taBortBolagMedSpel',
+    'lasVersionensDealer', 'provaBolagsborttagning', 'provaBorttagning', 'publiceraVersion', 'sattLage', 'skapaSpel', 'slaUppAdress', 'taBortBolagMedSpel',
     'taBortSpel', 'tilldelaScen',
     ...ADRESS, ...LOBBYFORM,
   ].sort());

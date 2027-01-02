@@ -5,7 +5,7 @@ import type { Las } from '@scout/grund-databas';
 import { ID } from '@scout/prov-fixtur';
 import { lasSpeladress } from '../adress.ts';
 import { PubliceringsFel } from '../fel.ts';
-import { lasAktuellVersion, lasSpelstart, lasSpelversion, slaUppAdress } from '../lagring/uppslag.ts';
+import { lasAktuellVersion, lasSpelstart, lasSpelversion, lasVersionensDealer, slaUppAdress } from '../lagring/uppslag.ts';
 import type { Spelversion } from '../typer.ts';
 import { egenScen, sparatBord, utfall, varld, type Varld } from './hjalp.ts';
 
@@ -271,6 +271,40 @@ test('bolagets sparade bord följer med versionen, också för spelservern', asy
   const spelserver = egen.som('spelserver');
   assert.deepEqual(await lasSpelversion(spelserver, oppet, version), vantat);
   assert.deepEqual((await lasAktuellVersion(spelserver, oppet))?.version, vantat);
+});
+
+test('dealern hör till den frysta versionen: dockan eller filmdealern, och ingen för en stillbild', async (t) => {
+  const egen = await varld(t);
+  const { admin, webb } = egen;
+  const medScen = async (version: number, sceneId: string): Promise<string | null> => {
+    await admin.query(
+      `INSERT INTO publish.game_versions
+       SELECT (jsonb_populate_record(n, jsonb_build_object('version', $2::int, 'scene_id', $3::uuid, 'scene_version', 1, 'request_id', gen_random_uuid()))).*
+       FROM publish.game_versions n WHERE n.game_id = $1 AND n.version = 1`, [oppet, version, sceneId]);
+    return lasVersionensDealer(webb, oppet, version);
+  };
+  const dealern = async (kolumn: string, sceneId: string): Promise<unknown> =>
+    (await admin.query<{ id: unknown }>(`SELECT ${kolumn} AS id FROM studio.scene_versions WHERE scene_id = $1 AND version = 1`, [sceneId])).rows[0]!.id;
+
+  const docka = await dealern('dealer_id', scen1);
+  assert.ok(docka);
+  assert.deepEqual([await lasVersionensDealer(webb, oppet, 1), await lasVersionensDealer(webb, oppet, 2)], [docka, docka]);
+  const film = await egenScen(egen, { bolag: [A], dealer: 'film' });
+  const filmdealer = await medScen(3, film.sceneId);
+  assert.ok(filmdealer && filmdealer !== docka);
+  assert.equal(filmdealer, await dealern('film_dealer_id', film.sceneId));
+  assert.equal(await medScen(4, (await egenScen(egen, { bolag: [A], dealer: 'stillbild' })).sceneId), null);
+  assert.equal(await lasVersionensDealer(webb, oppet, 1), docka, 'en äldre version har kvar sin dealer');
+
+  const { db, antal } = raknad(webb);
+  await assert.rejects(lasVersionensDealer(db, oppet, 9), SAKNAS);
+  await assert.rejects(lasVersionensDealer(db, OKANT, 1), SAKNAS);
+  const fragor = antal();
+  for (const [gameId, version] of [['x', 1], [oppet, 0], [oppet, 1.5], [oppet, 2 ** 31], [oppet, null as unknown as number]] as const) {
+    await assert.rejects(lasVersionensDealer(db, gameId, version), SAKNAS);
+  }
+  assert.equal(antal(), fragor, 'fel form frågar aldrig');
+  await assert.rejects(lasVersionensDealer(faller(Object.assign(new Error('hemligt'), { code: '42501' })), oppet, 1), LAGRING);
 });
 
 test('en version som inte finns eller inte är ett nummer ger saknas, aldrig den nuvarande', async () => {

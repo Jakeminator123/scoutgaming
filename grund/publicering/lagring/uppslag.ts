@@ -87,6 +87,23 @@ export async function lasSpelversion(db: Las, gameId: string, version: number): 
 }
 
 /**
+ * Dealern som en fryst version visar: scenversionens docka eller filmdealer. null: scenen är en stillbild och har ingen.
+ * Versionen ändras aldrig, så svaret gäller för gott.
+ */
+export async function lasVersionensDealer(db: Las, gameId: string, version: number): Promise<string | null> {
+  const id = tolkaId(gameId);
+  if (id === null || !Number.isInteger(version) || version < 1 || version > STORSTA_VERSION) throw new PubliceringsFel('saknas');
+  const { rows: [rad] } = await medLagringsfel(() => db.query<{ dealerId: string | null }>(
+    `SELECT coalesce(s.dealer_id, s.film_dealer_id) AS "dealerId" FROM publish.game_versions v
+     JOIN studio.scene_versions s ON s.scene_id = v.scene_id AND s.version = v.scene_version
+     WHERE v.game_id = $1 AND v.version = $2`,
+    [id, version],
+  ));
+  if (!rad) throw new PubliceringsFel('saknas');
+  return rad.dealerId;
+}
+
+/**
  * Pekarens version oavsett läge. null: spelet finns inte eller saknar version. oppet är sant när spelet är spelbart,
  * samma prövning som i lobbyn och spelstarten.
  */
