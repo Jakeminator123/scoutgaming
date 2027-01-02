@@ -8,8 +8,8 @@ import { BORDETS_TIDER, STANDARD_1 } from '../blackjack/standard-1.ts';
 import type { Besked, Klippkort, Klippref, Schemarad, Visatforval } from '../format.ts';
 import { frysSchema, lasKlippval, sparaKlippval } from '../lagring.ts';
 import {
-  andrade, ANNAN_DOCKA, arLagringsfel, avtrycket, BORTVALD, DOCKA, egen, film, FILMDEALER, gor, HEL_FILM, INAKTUELL, KEDJAN, kortet, nyttId, OGILTIGT, paketets, raden, rader, SAKNAS,
-  skrivDirektiv, start, valen, valj,
+  andrade, ANNAN_DOCKA, arLagringsfel, avtrycket, BORTVALD, DOCKA, egen, film, FILMDEALER, gor, HEL_FILM, INAKTUELL, KEDJAN, kortet, laggInLista, lasKartan, medGammalFilm, nyttId, OGILTIGT,
+  paketets, raden, rader, SAKNAS, skrivDirektiv, start, valen, valj,
 } from './klippval-hjalp.ts';
 
 const LAGE = "SET withdrawn_at = now(), withdrawn_by = '" + ID.konton.scout + "'";
@@ -264,11 +264,29 @@ test('avtrycket är källans: filens, filmens i paketet eller räknat ur kedjans
   const { rows } = await v.admin.query('SELECT FROM studio.clip_choices c JOIN studio.assets a USING (sha256) WHERE a.store = $1', ['repo']);
   assert.equal(rows.length, 0, 'aldrig listfilens');
 
-  // En rörelse ur en äldre lista, och ett klipp som har fått en annan fil under samma id.
-  const okand = await paketets(v, 205, { ...HEL_FILM, rutor: HEL_FILM.rutor + 1 });
-  await assert.rejects(valj(v, { klipp: okand, revision: null, val: 'bortvald' }), INAKTUELL);
+  // Ett klipp som har fått en annan fil under samma id.
   v.filmer.set(nyttId(202), { ...v.filmer.get(nyttId(202))!, avtryck: avtrycket('en annan film') });
   await assert.rejects(valj(v, { klipp: { slag: 'film', id: nyttId(202) }, revision: 1, val: 'forval' }), INAKTUELL);
+});
+
+test('en rörelse vars film är utbytt går inte att välja, fast den ligger på samma kort och är lika lång som listans', async (t) => {
+  const v = await start(t);
+  const raderna = [HEL_FILM, KEDJAN] as const;
+  const gamla = [await paketets(v, 201, medGammalFilm(HEL_FILM)), await paketets(v, 202, medGammalFilm(KEDJAN))];
+  // Den låsta listan är från före bytet.
+  await laggInLista(v, gamla.map((klipp, nr) => [klipp, raderna[nr]!] as const));
+  for (const [nr, klipp] of gamla.entries()) {
+    for (const val of ['forval', 'variant', 'bortvald', null] as const) await assert.rejects(valj(v, { klipp, revision: null, val }), INAKTUELL, String(val));
+    await assert.rejects(valj(v, { klipp, revision: null, val: 'variant', kort: { ...kortet(raderna[nr]!), handling: 'vinka' } }), INAKTUELL, 'flytten');
+  }
+  assert.deepEqual(await rader(v.admin), []);
+
+  // Listans egen rörelse på samma kort går att välja som förut, och kartan säger samma sak om båda.
+  const nya = [await paketets(v, 203, HEL_FILM), await paketets(v, 204, KEDJAN)];
+  for (const klipp of nya) assert.equal((await valj(v, { klipp, revision: null, val: 'forval' })).utfall, 'sparat');
+  const karta = await lasKartan(v, v.studio);
+  const gar = ({ id }: Klippref): boolean | undefined => karta.find(({ klipp }) => klipp.id === id)?.garAttValja;
+  assert.deepEqual([gamla.map(gar), nya.map(gar)], [[false, false], [true, true]]);
 });
 
 test('det som inte passar skrivs inte, men går att välja bort', async (t) => {

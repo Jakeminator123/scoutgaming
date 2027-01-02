@@ -5,6 +5,7 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { BORDETS_TIDER, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Klippkort, Klippval, Schemarad } from '@scout/innehall-rorelsescheman/format';
 import { frysSchema, sparaKlippval } from '@scout/innehall-rorelsescheman/lagring';
+import { rorelseId } from '@scout/innehall-rorelsescheman/rorelse-id';
 import { lasDockansLista } from '../lagring.ts';
 import { DEALERN, LISTAN as LISTANS_ID } from './hjalp-utlagt.ts';
 import { fixturdocka, kopiera, laggIn, nyFil, nyttId, publikDocka } from './hjalp.ts';
@@ -16,16 +17,18 @@ const KORTEN = { vila: 'A1 A1', titta: 'A1 A1', 'till-skon': 'A1 A2.3', 'fran-sk
 export type Kortet = keyof typeof KORTEN;
 export const listraden = (kortet: Kortet): Schemarad => STANDARD_1.find(({ val, handling, mal: { plats = 1, hand = 1, kort = 1 }, fran, till }) =>
   val === 'forval' && handling === kortet && `${fran.namn} ${till.namn}` === KORTEN[kortet] && plats === 1 && hand === 1 && kort === 1)!;
+/** Listans rörelser, med det id som radens film ger. */
 export const RORELSER = Object.fromEntries(
-  (Object.keys(KORTEN) as Kortet[]).map((kortet, nr) => [kortet, { id: nyttId(3000 + nr * 10), version: 1 }]),
+  (Object.keys(KORTEN) as Kortet[]).map((kortet) => [kortet, { id: rorelseId(listraden(kortet)), version: 1 }]),
 ) as Record<Kortet, { id: string; version: number }>;
 /** Dealerns egna rörelser för vilan. Den andra är inte gjord för dockan. */
 export const [EGEN, OBAKAD] = [{ id: nyttId(3100), version: 1 }, { id: nyttId(3110), version: 1 }];
 
-/** En rörelse gjord för radens kort. Är den bakad är filen hos spelaren `prov/<sista fyra i id:t>.glb`. */
-async function nyRorelse(pool: Databaspool, { id }: { id: string }, rad: Schemarad, val: { dealer?: string; rutor?: number; bakad?: boolean } = {}): Promise<void> {
+/** En rörelse gjord för radens kort. Är den bakad är filen hos spelaren `prov/<nr>.glb`. */
+async function nyRorelse(
+  pool: Databaspool, nr: number, { id }: { id: string }, rad: Schemarad, val: { dealer?: string; rutor?: number; bakad?: boolean } = {},
+): Promise<void> {
   const { dealer = null, rutor = rad.rutor, bakad = true } = val;
-  const nr = Number(id.slice(-4));
   await nyFil(pool, nyttId(nr + 1), 'rorelser', `prov/${nr}.json`);
   await laggIn(pool, 'studio.motions', {
     id, slug: `rorelse-${nr}`, label: 'Provrörelse', action: rad.handling, seat: rad.mal.plats ?? null, hand: rad.mal.hand ?? null, card: rad.mal.kort ?? null,
@@ -50,9 +53,9 @@ export async function nyLista(studio: Databaspool, version: number, utan: readon
 export async function laggInSpelbar(pool: Databaspool, studio: Databaspool): Promise<void> {
   await laggIn(pool, 'studio.dealers', { id: DEALERN, kind: 'docka', slug: 'standard', label: 'Standarddealern', status: 'ready' });
   await publikDocka(pool, 2000, DEALERN, 2, { fran: await fixturdocka(pool, 1), bakade: ['vila'] });
-  for (const kortet of Object.keys(KORTEN) as Kortet[]) await nyRorelse(pool, RORELSER[kortet], listraden(kortet));
-  await nyRorelse(pool, EGEN, listraden('vila'), { dealer: DEALERN, rutor: 40 });
-  await nyRorelse(pool, OBAKAD, listraden('vila'), { dealer: DEALERN, rutor: 50, bakad: false });
+  for (const [nr, kortet] of (Object.keys(KORTEN) as Kortet[]).entries()) await nyRorelse(pool, 3000 + nr * 10, RORELSER[kortet], listraden(kortet));
+  await nyRorelse(pool, 3100, EGEN, listraden('vila'), { dealer: DEALERN, rutor: 40 });
+  await nyRorelse(pool, 3110, OBAKAD, listraden('vila'), { dealer: DEALERN, rutor: 50, bakad: false });
   assert.equal(await lasDockansLista(studio), null, 'ingen lista är inlagd');
   await nyLista(studio, LISTAN.version);
 }

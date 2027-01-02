@@ -14,6 +14,8 @@ import { type Databaspool, skapaPool } from '@scout/grund-databas';
 import { type Rutt, skapaApp, type Yta } from '@scout/grund-konton';
 import { MATT } from '@scout/innehall-bord/matt';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
+import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import { rorelseId } from '@scout/innehall-rorelsescheman/rorelse-id';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
@@ -115,10 +117,10 @@ const VILA = { handling: 'vila', mal: {}, fran: FRAN.ankare, till: TILL.ankare }
 const TITTA = { ...VILA, handling: 'titta' };
 
 let antal = 0;
-/** Paketets vila, som en ny rörelse varje gång. */
-async function nyttKlipp(): Promise<{ slag: 'rorelse'; id: string; version: number }> {
-  const klipp = { slag: 'rorelse', id: randomUUID(), version: 1 } as const;
-  await laggIn('studio.motions', { id: klipp.id, slug: `provklipp-${++antal}`, label: 'Provklipp', action: 'vila' });
+/** En ny kopia av vilan varje gång, som dealerns egen rörelse. Med ett id och utan dealer är den paketets. */
+async function nyttKlipp(id: string = randomUUID(), dealer_id: string | null = DEALER): Promise<{ slag: 'rorelse'; id: string; version: number }> {
+  const klipp = { slag: 'rorelse', id, version: 1 } as const;
+  await laggIn('studio.motions', { id, slug: `provklipp-${++antal}`, label: 'Provklipp', action: 'vila', dealer_id });
   const { rows: [fil] } = await admin.query("SELECT id FROM studio.assets WHERE path = 'prov/vila.json'");
   await laggIn('studio.motion_versions', {
     motion_id: klipp.id, version: 1, asset_id: fil!.id, fps: LISTA.bilderPerSekund, frames: vilan.rutor, ...ANKARNA, table_shape: MATT.form, source: 'drawn', rights: 'cleared',
@@ -167,7 +169,8 @@ test('bara Scouts utvecklare sparar, och ett nej lämnar tabellerna orörda', as
 });
 
 test('ett val, en flytt och ett direktiv sparas, och svaret bär raden som den var och som den blev', async () => {
-  const klipp = await nyttKlipp();
+  // Listans egen rörelse, så att avtrycket är filmens och inte listfilens.
+  const klipp = await nyttKlipp(rorelseId(STANDARD_1.find(({ kedja }) => kedja.length === 1 && kedja[0]!.avtryck === vilan.avtryck)!), null);
   const [valt] = await sparat({ ...valet(klipp, 'variant'), hurOfta: 'ibland', slutord: 'provord' });
   assert.equal(valt!.fore, null);
   assert.partialDeepStrictEqual(valt!.efter, {

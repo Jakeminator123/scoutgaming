@@ -5,10 +5,11 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 | Dörr | Ger |
 |---|---|
 | `./format` | `Ankarnamn`, `Klippmal` och `Moment` (en sak dealern ska göra, med mål, ankare och tider). `Schemarad`: ett klipp på en väg. `Kedjebit`, `Uppgift` och `Klipptider`. För klippvalen: `Klippkort`, `Klippref`, `Klippuppgift`, `Kortkrav`, `Besked`, `Valrad`, `Kortrad`, `Visatforval`, `Aterstalld`, `Klippfoljd`, `Borttagning`, `Borttagen` och svaren. För det som låses: `Granskning`, `Kartklipp`, `Kortbrist` och `Schemasvar` |
-| `./blackjack/standard-1` | `STANDARD_1`, `FORSTA_RADERNA`, `standardUr(lista)`, `listansRad(rorelse)`, `KRAVDA`, `HANDLINGARNAS_MAL`, `STAMNINGAR` och `BORDETS_TIDER`. Läser hela paketlistan, så webbläsaren ska inte hämta den |
+| `./blackjack/standard-1` | `STANDARD_1`, `FORSTA_RADERNA`, `standardUr(lista)`, `listansRad(id)`, `KRAVDA`, `HANDLINGARNAS_MAL`, `STAMNINGAR` och `BORDETS_TIDER`. Läser hela paketlistan, så webbläsaren ska inte hämta den |
 | `./kontroll` | `provaSchema`, `uppgifter`, `saknas`, `ospelbara`, `forLanga`, `vagen`, `uppgiftnyckel` och `hogstMs`. För klippvalen: `passar`, `nyttVal` och `arUppgift`, samma regler på skärmen och servern. `arStamning`: är ordet en av spelets stämningar? |
 | `./urval` | `urvalet`: dealerns val och direktiv lagda över en lista. `provaUrvalet`: bristerna som valen ger. `radenGarAttValja`: regeln bakom `Kartklipp.garAttValja`. `eftertradaren`: vilket klipp som blir förval när ett annat tas bort. Ren kod, också för webbläsaren |
 | `./lasbar-rad` | `lasbarRad` och `tolkaRad` |
+| `./rorelse-id` | `rorelseId(rad)`: id:t som radens rörelse har i databasen. Når aldrig webbläsaren |
 | `./lagring` | `lasKlippval`, `kortkravet`, `sparaKlippval`, `aterstallKlippval`, `taBortKlipp`, `sparaDirektiv`, `frysSchema`, `frysDealernsSchema`, `lasDealernsRorelser` och `schematFinns`, som rollen `studio`, och läsningen `lasListansRorelser`, också som `dealerworker`. Når aldrig webbläsaren |
 
 - Mappen läser aldrig `spel`. Speltypen fyller i sina handlingar: `Moment<Handling>`. Vilka mål en handling har står i speltypens `kontrakt/handlingar.ts`.
@@ -20,6 +21,8 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 - **Räknas ur `lista.json`** i [innehall/rorelser](../rorelser/LAS-MIG.md) och skrivs aldrig för hand.
 - **En väg** är handling, mål, från och till. Varje väg har högst ett förval, och varianter byts bara inom vägen. En variant ska ha samma version av båda ankarna som förvalet.
 - **Först varje korts hela giv, från skon till skon:** draget, kortet och vägen hem. Går filmen förbi skon kapas den där. **Sedan en rad per tolkad film,** också delarna.
+- **En rörelse hittar sin rad på sitt id.** `rorelseId` räknar det ur vägen och filmernas avtryck, och `listansRad(id)` svarar raden eller `null`. En gammal rörelse vars film är utbytt får alltså `null`, också när en ny film på samma väg har samma ankare och är lika lång. Sök aldrig raden på väg, version och rutor: då får den gamla rörelsen den nya filmens spår.
+- **Räkningen ändras aldrig.** Id:na står i databaser och i låsta scheman. Samma räkning finns som `fastId('rorelse', …)` i `innehall/scener`, som den här mappen inte får läsa, och ett prov där jämför dem. Ankarnas versioner och rutorna räknas inte in.
 - **Nivån är filmens.** En parkerad film får nivå 4 och är bortvald. Den andra filmen på samma väg är också bortvald. En film utan handling får ingen rad.
 - **`KRAVDA` ägs av kontraktet.** `spel/blackjack/prov/standard-1.test.ts` faller när den skiljer sig från `HANDLINGAR.kravs`. `provaSchema` nekar en rad vars `kravs` säger något annat, och `ospelbara` läser bara `KRAVDA`. Samma prov spelar hela rundor och skriver ut dem som läsbara rader.
 - **`HANDLINGARNAS_MAL` ägs också av kontraktet:** varje handling, också dem utan klipp i listan, med målet den ska ha och får ha. Samma prov faller när de skiljer sig.
@@ -136,6 +139,6 @@ En uppgift är tom först när ingen av dess vägar har ett klipp, precis som h�
 
 `frysSchema` prövar allt före första skrivningen: schemats form, att varje krävd uppgift går att spela från vilan och tillbaka, att allt annat har en väg hem, att varje rad stämmer med sin rörelse i databasen (handling, mål, ankare med version, rutor och bordsform) och att den ryms i tiderna i rörelsens egen takt. Samma innehåll en gång till ger `fanns`, annat innehåll på samma version ger `inaktuell` och en brist `ogiltigt`. En ändring blir en ny version. En rad utan `lugn` är inte lugn, så standardlistans låsta scheman stämmer som förut.
 
-`lasListansRorelser` ger rörelserna i den senaste låsta versionen, i listans ordning, var och en med sin rad i dagens paket. Raden är `null` när paketet inte har rörelsen: ankarna eller filmen har bytts, eller så är den en dealers egen. Bortvalda rader är med.
+`lasListansRorelser` ger rörelserna i den senaste låsta versionen, i listans ordning, var och en med sin rad i dagens paket. Raden är `null` när paketet inte har rörelsen: en av filmerna är utbytt, eller så är den en dealers egen. Bortvalda rader är med.
 
 Proven av klippvalen ligger här. De flesta av `frysSchema` ligger i `tjanster/dealerworker/jobb`, hos den som anropar.
