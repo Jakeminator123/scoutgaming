@@ -4,7 +4,7 @@ import type { Bord, Bordsmaterial } from '@scout/innehall-bord/format';
 import { MATT } from '@scout/innehall-bord/matt';
 import { type Group, type Material, Mesh, MeshStandardMaterial, type Scene, Texture } from 'three';
 import { lasModell } from './modell.ts';
-import { skapaTryck } from './tryck.ts';
+import { skapaTryck, vantaPaTypsnitt } from './tryck.ts';
 import type { Bordsdel, LaddaBord } from './typer.ts';
 
 function provaForm({ namn, form }: Bord): void {
@@ -79,7 +79,8 @@ export function laggBord(scen: Scene, modell: Group, bord: Bord): Bordsdel & { r
 
 export const laddaBord: LaddaBord = async (scen, adress, bord, avbryt) => {
   provaForm(bord);
-  const modell = await lasModell('Bordets 3D-fil', adress, avbryt);
+  // Typsnittet hämtas medan filen läses. Trycket ritas när båda finns.
+  const [modell] = await Promise.all([lasModell('Bordets 3D-fil', adress, avbryt), vantaPaTypsnitt()]);
   try {
     const lagt = laggBord(scen, modell, bord);
     if (!lagt.fargas) throw new Error('Bordets 3D-fil saknar filten.');

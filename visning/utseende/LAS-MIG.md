@@ -62,7 +62,7 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | Mening | `accent` (lime: valt, eller nästa steg), `godkant`, `varning`, `fel` |
 | Bild | `bordsgron`, bara i bord och bilder |
 | Textstorlek | `2xs` 11, `xs` 12, `sm` 13, `base` 14, `md` 15, `lg` 17, `xl` 20, `2xl` 26 px, `nyckeltal` 36 till 48, `sidrubrik` 40 till 56 och `storrubrik` 50 till 148 |
-| Typsnitt | `font-rubrik`, `font-text`, `font-tal` |
+| Typsnitt | `font-rubrik`, `font-text`, `font-tal`, och `font-tryck` för det som ska se tryckt ut |
 | Hörn | `rounded-sm` 6, `md` 8, `lg` 12, `xl` 16 px, och `full` |
 
 Tailwinds egna färger och storlekar är avstängda, så `text-white` och `text-3xl` gör ingenting.
@@ -84,5 +84,7 @@ En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan a
 ## Beroenden
 
 `tailwindcss` ska ha samma version som `@tailwindcss/postcss` i [webben](../../ytor/webb/LAS-MIG.md). Typsnitten är npm-paket med licensen OFL-1.1, eftersom binära filer inte får ligga i Git. `stil.css` läser bara den latinska delen av dem.
+
+`font-tryck` är Big Shoulders: smalt och fett, som texten på filten. Det är till korta rader i stor storlek, aldrig löptext. Scenen skriver bordets tryck med samma typsnitt och väntar på det, så namnet står också i [`visning/scen3d/tryck.ts`](../scen3d/tryck.ts): ändra båda.
 
 `@radix-ui/react-dialog`, `react-select` och `react-tooltip` är grunden för dialogen, rullistan och tipstexten. De sköter fokus, tangenter och skärmläsare, och har inget eget utseende. Bara `dialog.tsx`, `rullista.tsx` och `tipstext.tsx` läser dem. Höj de tre tillsammans, eftersom de delar underpaket. De kräver `react-dom`, som ska ha samma version som i webben: annars väljer npm en nyare och installationen faller.

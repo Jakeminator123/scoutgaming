@@ -9,6 +9,7 @@ Kameran, ljuset, bordet, korten, bakgrunden, filmen och dealern i 3D, ritade med
 - **Sidan äger ytan.** Den bestämmer storleken med sin stil. Scenen följer med när storleken ändras.
 - **Bord och bakgrund byts var för sig** med `bytBord` och `bytBakgrund`. Scenen byggs aldrig om.
 - **Det som inte går att visa** ger ett fel på en gång, med en mening som går att visa: fel form på bordet, andra mått än `MATT`, andra kortplatser än `PLATSVERSION`, en platt bild som bakgrund eller en webbläsare utan 3D. Det förra är då kvar. En fil som inte går att läsa, eller inte har kommit på 30 s, nekar `klar`.
+- **Bordets tryck** skrivs med Big Shoulders, som sidan får av `@scout/visning-utseende/stil.css`. Bordet väntar på typsnittet medan filen läses, högst 3 s, så trycket byter aldrig typsnitt i bilden. Har sidan inte stilfilen, går typsnittet inte att läsa eller dröjer det, skrivs trycket med datorns smala typsnitt, och `klar` nekas aldrig för det. Namnet står i `tryck.ts` och i stilfilen: ändra båda.
 - **`bytBakgrund`** med ett rum tar också adressen till bilden. Se Rummen.
 - **`bytTillbehor`** visar skon och slasken, och `null` tar bort dem. Utan anrop ritas de inte. Listan att välja ur är `@scout/visning-scen3d/tillbehorslista`, som är ren kod utan 3D.
 - **`lagg`** tar alla kort som ska ligga på bordet och ersätter den förra bilden. Se Korten.

@@ -184,9 +184,13 @@ export type Pensel = {
 
 export type Ritduk = { width: number; height: number; getContext(slag: '2d'): Pensel | null };
 
+/** Sidans typsnitt. `load` hämtar dem som behövs för texten och svarar med dem som finns: inga, om sidan saknar typsnittet. */
+export type Typsnitt = { load(typsnitt: string, text?: string): Promise<readonly unknown[]> };
+
 export type Webblasare = {
   readonly devicePixelRatio: number;
-  readonly document: { createElement(namn: 'canvas'): Ritduk };
+  /** `fonts` saknas på provens påhittade sida. */
+  readonly document: { createElement(namn: 'canvas'): Ritduk; readonly fonts?: Typsnitt };
   requestAnimationFrame(svara: (nu: number) => void): number;
   cancelAnimationFrame(nr: number): void;
   readonly ResizeObserver: new (svara: () => void) => { observe(del: Rityta): void; disconnect(): void };

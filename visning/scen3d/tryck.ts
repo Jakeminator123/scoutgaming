@@ -2,7 +2,7 @@
 // byter bara färg på materialet. Förlaga: casino 27cce132d, studion/entre/scen.mjs (ritaTryck).
 import { MATT } from '@scout/innehall-bord/matt';
 import { CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
-import { type Pensel, type Scendel, webb } from './typer.ts';
+import { type Pensel, type Scendel, type Typsnitt, webb } from './typer.ts';
 
 /**
  * Texten följer reglerna i spel/blackjack/karna/runda.ts, som scenen inte får läsa. Ändras utdelningen eller var dealern
@@ -19,6 +19,38 @@ const RING = { radie: 0.0313, linje: 0.0036, styrka: 0.6 };
 /** Så högt över filten ligger trycket. Lägre än ett korts tjocklek, så att ett kort alltid täcker det. */
 const OVER = 0.0001;
 
+/**
+ * Tryckets typsnitt. Sidans stilfil lämnar ut det under samma namn, i visning/utseende/stil.css: ändra båda. Scenen får inte läsa
+ * utseendet, så namnet står på två ställen.
+ */
+export const TRYCKTYPSNITT = 'Big Shoulders Variable';
+const VIKT = 700;
+/** På en sida utan stilfilen, och när typsnittet inte kommer, ritas trycket med det smala som datorn har. */
+const RESERV = '"Arial Narrow", "Roboto Condensed", sans-serif';
+/** Så länge väntar bordet som mest på typsnittet, i ms. Det är en fil på omkring 35 kB, som hämtas medan bordets 3D-fil läses. */
+export const LANGSTA_VANTAN = 3000;
+
+/** Node har ingen sida, och provens påhittade sida har inga typsnitt. */
+const sidansTypsnitt = (): Typsnitt | undefined => ('document' in webb ? webb.document.fonts : undefined);
+
+/**
+ * Klart när tryckets typsnitt går att rita med. Trycket ritas en gång och byter aldrig typsnitt i bilden, så bordet väntar här.
+ * Nekas aldrig: saknas typsnittet på sidan, går det inte att läsa eller dröjer det längre än `LANGSTA_VANTAN` ritas trycket med
+ * reserven, och den står kvar under besöket.
+ */
+export async function vantaPaTypsnitt(typsnitten: Typsnitt | undefined = sidansTypsnitt()): Promise<void> {
+  if (!typsnitten) return;
+  let klocka: ReturnType<typeof setTimeout> | undefined;
+  const forLange = new Promise<void>((klart) => void (klocka = setTimeout(klart, LANGSTA_VANTAN)));
+  try {
+    await Promise.race([typsnitten.load(`${VIKT} 16px "${TRYCKTYPSNITT}"`, RADER.map(({ text }) => text).join('')), forLange]);
+  } catch {
+    // Typsnittet gick inte att läsa. Då ritar webbläsaren med reserven.
+  } finally {
+    clearTimeout(klocka);
+  }
+}
+
 const BILDBREDD = 2048;
 /** Bildpunkter per meter. Bilden täcker filtens bredd och djup, med dealerns kant överst. */
 const TATHET = BILDBREDD / MATT.filt.bredd;
@@ -31,7 +63,7 @@ function skrivBage(pensel: Pensel, { text, radie, hojd, styrka }: (typeof RADER)
   const storlek = hojd * TATHET;
   const r = radie * TATHET;
   pensel.globalAlpha = styrka;
-  pensel.font = `700 ${storlek}px "Arial Narrow", "Roboto Condensed", sans-serif`;
+  pensel.font = `${VIKT} ${storlek}px "${TRYCKTYPSNITT}", ${RESERV}`;
   const tecken = Array.from(text, (bokstav) => ({ bokstav, vinkel: (pensel.measureText(bokstav).width + storlek * 0.1) / r }));
   let vinkel = Math.PI / 2 + tecken.reduce((summa, t) => summa + t.vinkel, 0) / 2;
   for (const { bokstav, vinkel: bredd } of tecken) {
