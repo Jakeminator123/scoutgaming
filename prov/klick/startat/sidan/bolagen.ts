@@ -149,9 +149,10 @@ export async function provaNyttBolag(sida: Page, adress: string, pool: Databaspo
   await provaChefensTeam(sida, adress);
 }
 
-/** Bolagets administratör: ingen roll att välja, och en inbjudan som går att dra tillbaka. */
+/** Bolagets administratör: ingen roll att välja, och en inbjudan som går att dra tillbaka. Webbläsaren är en äldre, som inte säger hur långt bakåt det gick. */
 export async function provaErtTeam(sida: Page, adress: string): Promise<void> {
   const innehall = sida.getByRole('main');
+  await sida.addInitScript('delete globalThis.navigation;');
   await sida.goto(`${adress}/spelbolag/${PROVBOLAG.slug}`);
   await sida.getByRole('navigation').first().getByRole('link', { name: team.rubrik }).click();
   await sida.waitForURL(`${adress}/spelbolag/${PROVBOLAG.slug}/team`);
@@ -166,8 +167,19 @@ export async function provaErtTeam(sida: Page, adress: string): Promise<void> {
   // Frågan kommer före utloggningen. Annars hade nästa steg hamnat på inloggningen.
   await sida.getByRole('button', { name: 'Logga ut' }).click();
   const fragan = sida.getByRole('alertdialog', { name: osparat.rubrik });
-  await fragan.getByRole('button', { name: osparat.stanna }).click();
-  await fragan.waitFor({ state: 'detached' });
+  const stanna = async (): Promise<void> => {
+    await fragan.getByRole('button', { name: osparat.stanna }).click();
+    await fragan.waitFor({ state: 'detached' });
+    assert.deepEqual([sida.url(), await innehall.getByLabel(bjudIn.epost).inputValue()], [`${adress}/spelbolag/${PROVBOLAG.slug}/team`, epost]);
+  };
+  await stanna();
+  await provaMenynMedOsparat(sida, fragan, stanna);
+  // Två gånger: den andra frågan får inte vänta på något från den första.
+  for (const varv of [1, 2]) {
+    await sida.evaluate('history.back()');
+    await stanna();
+    assert.ok(await innehall.getByRole('button', { name: bjudIn.knapp, exact: true }).isEnabled(), `varv ${varv}`);
+  }
   await innehall.getByRole('button', { name: bjudIn.knapp, exact: true }).click();
   await innehall.getByText(bjudIn.mejletAv(epost)).waitFor();
   // Kontot som provar är administratör, så den enda läsaren är den som bjöds in.
@@ -208,6 +220,20 @@ function raknaAnrop(sida: Page, rutt: `/api/${string}`): readonly string[] {
     if (new URL(fraga.url()).pathname === rutt) anrop.push(fraga.method());
   });
   return anrop;
+}
+
+/** På en telefon ligger menyn bakom en knapp. Att öppna den lämnar inte sidan, men Logga ut i den gör det. */
+async function provaMenynMedOsparat(sida: Page, fragan: Locator, stanna: () => Promise<void>): Promise<void> {
+  const fore = sida.viewportSize()!;
+  await sida.setViewportSize({ width: 390, height: 844 });
+  const ut = sida.getByRole('banner').getByRole('button', { name: 'Logga ut' });
+  await ut.waitFor({ state: 'hidden' });
+  await sida.getByRole('banner').getByRole('button', { name: 'Meny' }).click();
+  await ut.waitFor();
+  assert.equal(await fragan.count(), 0, 'menyn ska gå att öppna utan en fråga');
+  await ut.click();
+  await stanna();
+  await sida.setViewportSize(fore);
 }
 
 /** Något är skrivet i faltet. En länk, Logga ut och bakåt ger sidans egen fråga, och en omladdning ger webbläsarens. */

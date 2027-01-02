@@ -27,7 +27,8 @@ export function Utloggning({ yta, till, sprak = 'sv', stor = false }: { yta: Yta
 
   const ord = utloggning[sprak];
   return (
-    <div className="relative">
+    // Märket läses av vakten för osparat arbete, se osparat.ts.
+    <div className="relative" data-loggar-ut>
       <Knapp
         slag={stor ? 'sekundar' : 'tyst'}
         storlek={stor ? 'stor' : 'mellan'}
