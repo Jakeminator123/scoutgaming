@@ -25,7 +25,7 @@ export function Klippval({ dealerId, rader }: Klippvalsprops): ReactNode {
               <Klipplaget rad={rad} />
               <Ofardigt rad={rad} />
             </div>
-            {farValjas(rad) ? <Valknapparna rad={rad} /> : <p className="text-base text-pretty text-svag">{ord.iStegTre}</p>}
+            {farValjas(rad) ? <Valknapparna rad={rad} pa={rader} /> : <p className="text-base text-pretty text-svag">{ord.iStegTre}</p>}
             <Efterat nyckel={klippnyckeln(rad)} />
           </Klippraden>
         ))}
@@ -39,7 +39,10 @@ type Forsoket = {
   sparar: (rad: Klipprad) => boolean;
   upptagen: boolean;
   lage: ReturnType<Klippforsok['lage']>;
-  valj: (rad: Klipprad, val: (typeof VALEN)[number]) => void;
+  /** `pa` är kortets klipp, som skärmen visar dem. */
+  valj: (rad: Klipprad, val: (typeof VALEN)[number], pa: readonly Klipprad[]) => void;
+  /** Lägger klippet på ett annat kort. Samma väg som ett val: sidan läses om, och fokus följer klippet. */
+  flytta: (...val: Parameters<Klippforsok['flytta']>) => void;
   granska: (rad: Klipprad, svar: Granskningsbegaran['svar'], pa: readonly Klipprad[]) => void;
   /** Nyckeln är `lage.angras`. */
   angra: (nyckel: string) => void;
@@ -49,7 +52,7 @@ type Forsoket = {
   andraKort: (...val: Parameters<Klippforsok['andraKort']>) => void;
   andraVariant: (...val: Parameters<Klippforsok['andraVariant']>) => void;
   losKrock: (...val: Parameters<Klippforsok['losKrock']>) => void;
-} & Pick<Klippforsok, 'kortetNu' | 'variantenNu' | 'foreStangning'>;
+} & Pick<Klippforsok, 'kortetNu' | 'variantenNu' | 'foreStangning' | 'sagPassarInte'>;
 const Forsok = createContext<Forsoket | null>(null);
 
 /** Försöket som raden ligger i. */
@@ -121,7 +124,9 @@ export function Klippforsoket({ dealerId, onRor, children }: { dealerId: string;
     lage,
     upptagen,
     sparar: (rad) => lage.pagar === klippnyckeln(rad) || ((skickar || laserOm) && rord?.nyckel === klippnyckeln(rad)),
-    valj: (rad, val) => void gor(klippnyckeln(rad), () => forsok.valj(rad, val)),
+    valj: (rad, val, pa) => void gor(klippnyckeln(rad), () => forsok.valj(rad, val, pa)),
+    flytta: (rad, ...till) => void gor(klippnyckeln(rad), () => forsok.flytta(rad, ...till)),
+    sagPassarInte: forsok.sagPassarInte,
     granska: (rad, svar, pa) => void gor(klippnyckeln(rad), () => forsok.granska(rad, svar, pa)),
     angra: (nyckel) => void gor(nyckel, () => forsok.angra()),
     skriv: forsok.skriv,
@@ -171,13 +176,13 @@ export function Ofardigt({ rad }: { rad: Klipprad }): ReactNode {
 }
 
 /** De tre valen. Knappar, inte radioknappar: med piltangenter hade varje steg sparats. Under ett försök är de dämpade men behåller fokus. */
-export function Valknapparna({ rad }: { rad: Klipprad }): ReactNode {
+export function Valknapparna({ rad, pa }: { rad: Klipprad; pa: readonly Klipprad[] }): ReactNode {
   const { upptagen, valj } = useKlippforsok();
   const lage = klipplaget(rad);
   return (
     <fieldset aria-label={ord.valj(rad.namn)} className="grid min-w-0 grid-cols-3 gap-2">
       {VALEN.map((val) => (
-        <Knapp key={val} aria-pressed={lage === val} aria-busy={upptagen || undefined} className="min-w-0 px-2" onClick={() => valj(rad, val)}>
+        <Knapp key={val} aria-pressed={lage === val} aria-busy={upptagen || undefined} className="min-w-0 px-2" onClick={() => valj(rad, val, pa)}>
           {ord.val[val]}
         </Knapp>
       ))}
@@ -192,7 +197,7 @@ export function Valknapparna({ rad }: { rad: Klipprad }): ReactNode {
 export function Efterat({ nyckel, hande: orden = ord.hande }: { nyckel: string; hande?: (hande: Valhandelse) => string }): ReactNode {
   const { lage: { sist, angras }, upptagen, angra } = useKlippforsok();
   const hande = sist?.klipp === nyckel ? sist.hande : null;
-  const fel = hande !== null && hande.slag !== 'angrat';
+  const fel = hande !== null && hande.slag !== 'angrat' && hande.slag !== 'flyttat';
   return (
     <>
       {/* Finns från början, så att skärmläsaren läser det som kommer. Tom tar den ingen plats. */}

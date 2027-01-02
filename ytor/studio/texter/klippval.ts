@@ -39,8 +39,13 @@ const passarInte: Readonly<Record<Besked, string>> = {
   sparrad: 'det får inte användas',
 };
 
+/** Skälen i en mening, till exempel "det är för långt och det får inte användas". Tom när inget besked har ett ord. */
+const skalen = (besked: readonly Besked[]): string =>
+  new Intl.ListFormat('sv').format(besked.flatMap((ett) => (Object.hasOwn(passarInte, ett) ? [passarInte[ett]] : [])));
+
 export const klippval = {
   lagen,
+  skalen,
   val,
   /** Gruppen med de tre knapparna, för den som lyssnar på sidan. */
   valj: (namn: string): string => `Välj för ${namn}`,
@@ -61,10 +66,10 @@ export const klippval = {
     switch (hande.slag) {
       case 'angrat': return 'Det senaste valet är ångrat.';
       case 'fel': return fel[hande.fel];
-      case 'halvvags': return `Bara en del av valet är ångrat. ${hande.fel === 'oklart' || hande.fel === 'utan_svar' ? 'Tryck på Ångra igen.' : 'Här står det som gäller nu.'}`;
+      case 'flyttat': return 'Klippet ligger nu på det här kortet.';
       case 'passar_inte': {
-        const skal = hande.besked.flatMap((ett) => (Object.hasOwn(passarInte, ett) ? [passarInte[ett]] : []));
-        return `Klippet passar inte här${skal.length === 0 ? '' : `, för ${new Intl.ListFormat('sv').format(skal)}`}. Inget är ändrat.`;
+        const skal = skalen(hande.besked);
+        return `Klippet passar inte ${hande.pa === undefined ? 'här' : `på ${hande.pa}`}${skal === '' ? '' : `, för ${skal}`}. Inget är ändrat.`;
       }
     }
   },

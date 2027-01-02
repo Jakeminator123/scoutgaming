@@ -17,7 +17,7 @@ import type { Spelunderlag } from './dockscen.ts';
 import { Filmkarta } from './filmruta.tsx';
 import type { Filmunderlag } from './filmscen.ts';
 import { Kartan } from './kartan.tsx';
-import { kartanFor, lasDealerkarta, lasKartdealrar, medFilmerna, type Serverkarta } from './underlag.ts';
+import { flyttmal, kartanFor, lasDealerkarta, lasKartdealrar, medFilmerna, type Serverkarta } from './underlag.ts';
 
 const text = studio.steg['3-rorelser'];
 
@@ -92,6 +92,7 @@ function Dealrarna({ dealrar, vald }: { dealrar: readonly Kartdealer[]; vald: st
 /** Kartan, och runt den det som en filmdealers klipp spelas med. */
 function Dealernskarta({ karta, iGraStudio }: Pick<Underlag, 'karta' | 'iGraStudio'>) {
   const { dockan, filmen } = spelunderlag();
-  const kartan = <Kartan {...kartanFor(karta)} spelas={dockan} medSpar={lasSparen()} dealerId={karta?.dealer.id ?? null} />;
+  const underlag = kartanFor(karta);
+  const kartan = <Kartan {...underlag} spelas={dockan} medSpar={lasSparen()} dealerId={karta?.dealer.id ?? null} flyttar={flyttmal(karta, underlag.rutor)} />;
   return karta?.dealer.slag === 'film' ? <Filmkarta underlag={filmen} iGraStudio={iGraStudio}>{kartan}</Filmkarta> : kartan;
 }

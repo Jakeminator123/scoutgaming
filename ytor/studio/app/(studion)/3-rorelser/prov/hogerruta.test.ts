@@ -10,7 +10,7 @@ import { kartan as ord } from '../../../../texter/kartan.ts';
 import { klippval } from '../../../../texter/klippval.ts';
 import type { Spelunderlag } from '../dockscen.ts';
 import type { Filmunderlag } from '../filmscen.ts';
-import { hogerruta, type Knapp, type Ordning, vagenAttVisa } from '../hogerruta.ts';
+import { type Flyttlista, flyttlistan, hogerruta, type Knapp, type Listhandelse, merOppnas, type Ordning, vagenAttVisa } from '../hogerruta.ts';
 import type { Klipp, Ruta, Vag } from '../karta.ts';
 
 const KORTET = { handling: 'ge-kort', mal: { plats: 2, hand: 1, kort: 1 }, fran: 'A2.3', till: 'A2.3' } as const;
@@ -61,11 +61,11 @@ test('ett hål har direktivet och ingen fylld knapp, också när Justera är beg
 test('varje läge med alla delar på plats: direktivet står sist bredvid, och aldrig i Justera', () => {
   const med = { harDirektiv: true };
   assert.deepEqual(platserna(ordningen([inlagt('forval'), nytt()], med)),
-    { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen', 'spela', 'direktiv'], mer: ['justera', 'tagningen'] });
+    { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen', 'spela', 'direktiv'], mer: ['justera', 'tagningen', 'flytta'] });
   assert.deepEqual(platserna(ordningen([inlagt('forval'), inlagt('variant')], med)),
-    { lage: 'granskat', fylld: 'spela', bredvid: ['valen', 'direktiv'], mer: ['justera', 'tagningen'] });
+    { lage: 'granskat', fylld: 'spela', bredvid: ['valen', 'direktiv'], mer: ['justera', 'tagningen', 'flytta'] });
   assert.deepEqual(platserna(ordningen([film('forval', 'godkand'), film('bortvald', 'underkand')], med)),
-    { lage: 'granskat', fylld: null, bredvid: ['valen', 'godkann', 'direktiv'], mer: ['underkann-igen'] });
+    { lage: 'granskat', fylld: null, bredvid: ['valen', 'godkann', 'direktiv'], mer: ['underkann-igen', 'flytta'] });
   assert.deepEqual(platserna(ordningen([inlagt('forval')], { ...med, justerar: true })), { lage: 'justera', fylld: null, bredvid: [], mer: [] });
 });
 
@@ -81,15 +81,15 @@ test('ett klipp som inte är inlagt går att spela som förut, men har inga val'
 });
 
 test('bara granskade klipp: Spela är fylld och valen står bredvid, också när allt är bortvalt', () => {
-  const ratt = { lage: 'granskat', fylld: 'spela', bredvid: ['valen'], mer: ['justera', 'tagningen'] };
+  const ratt = { lage: 'granskat', fylld: 'spela', bredvid: ['valen'], mer: ['justera', 'tagningen', 'flytta'] };
   assert.deepEqual(platserna(ordningen([inlagt('forval'), inlagt('variant')])), ratt);
   // En egen rörelse som är bortvald är underkänd, men går att välja igen. Ett bortvalt klipp justeras inte.
-  assert.deepEqual(platserna(ordningen([inlagt('bortvald'), inlagt('bortvald', { granskning: 'underkand', fil: null })])), { ...ratt, mer: ['tagningen'] });
+  assert.deepEqual(platserna(ordningen([inlagt('bortvald'), inlagt('bortvald', { granskning: 'underkand', fil: null })])), { ...ratt, mer: ['tagningen', 'flytta'] });
 });
 
 test('ett nytt klipp: Godkänn är fylld, Underkänn och Spela är det inte, och listans klipp går att välja bredvid', () => {
   assert.deepEqual(platserna(ordningen([inlagt('forval'), nytt(), nytt()])),
-    { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen', 'spela'], mer: ['justera', 'tagningen'] });
+    { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen', 'spela'], mer: ['justera', 'tagningen', 'flytta'] });
   // Bara det nya: inget att välja förrän det är godkänt, och ingen fil att spela.
   assert.deepEqual(platserna(ordningen([nytt()])), { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann'], mer: [] });
   assert.deepEqual(ordningen([klipp('forval'), nytt()]).bredvid, ['underkann', 'spela']);
@@ -107,10 +107,10 @@ test('Gör om står bredvid för ett nytt och ett underkänt filmklipp, under Me
   assert.deepEqual(platserna(ordningen([film('bortvald', 'underkand', medFilm())])),
     { lage: 'granskat', fylld: 'spela-film', bredvid: ['godkann', 'gor-om'], mer: ['om-filen'] });
   assert.deepEqual(platserna(ordningen([film('forval', 'godkand', medFilm())])),
-    { lage: 'granskat', fylld: 'spela-film', bredvid: ['valen'], mer: ['underkann-igen', 'gor-om-godkant', 'om-filen'] });
+    { lage: 'granskat', fylld: 'spela-film', bredvid: ['valen'], mer: ['underkann-igen', 'gor-om-godkant', 'om-filen', 'flytta'] });
   // Ett nytt bredvid det som redan gäller: var sin väg tillbaka.
   const bada = ordningen([film('forval', 'godkand', medFilm()), film('bortvald', 'ny', medFilm('tagning-2'))]);
-  assert.deepEqual([bada.bredvid, bada.mer, bada.spelas], [['spela-film', 'underkann', 'gor-om', 'valen'], ['underkann-igen', 'gor-om-godkant', 'om-filen'], null]);
+  assert.deepEqual([bada.bredvid, bada.mer, bada.spelas], [['spela-film', 'underkann', 'gor-om', 'valen'], ['underkann-igen', 'gor-om-godkant', 'om-filen', 'flytta'], null]);
   for (const granskning of ['ny', 'godkand', 'underkand'] as const) {
     for (const filmen of [null, medFilm(null)]) {
       const alla = knapparna(ordningen([film('bortvald', granskning, filmen)]));
@@ -135,9 +135,9 @@ test('Spela gäller det nya klippet när det har en egen fil, annars kortets fö
 });
 
 test('ett godkänt filmklipp går att underkänna igen under Mer, också bredvid ett nytt, men en dockas rörelse gör det inte', () => {
-  assert.deepEqual(platserna(ordningen([film('forval', 'godkand')])), { lage: 'granskat', fylld: null, bredvid: ['valen'], mer: ['underkann-igen'] });
+  assert.deepEqual(platserna(ordningen([film('forval', 'godkand')])), { lage: 'granskat', fylld: null, bredvid: ['valen'], mer: ['underkann-igen', 'flytta'] });
   assert.deepEqual(platserna(ordningen([film('forval', 'godkand'), film('bortvald', 'ny')])),
-    { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen'], mer: ['underkann-igen'] });
+    { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen'], mer: ['underkann-igen', 'flytta'] });
   for (const klippen of [[film('bortvald', 'underkand')], [inlagt('forval')], [klipp('forval')]]) assert.ok(!ordningen(klippen).mer.includes('underkann-igen'));
 });
 
@@ -238,7 +238,7 @@ test('en filmdealers klipp spelas som film, säger när filmen inte kan visas, o
 test('ett eget förval utan fil går varken att spela eller justera, för då hade listans rörelse visats', () => {
   const klippen = [inlagt('forval', { fil: null }), inlagt('variant')];
   for (const justerar of [false, true]) {
-    assert.deepEqual(platserna(ordningen(klippen, { justerar })), { lage: 'granskat', fylld: null, bredvid: ['valen'], mer: ['tagningen'] });
+    assert.deepEqual(platserna(ordningen(klippen, { justerar })), { lage: 'granskat', fylld: null, bredvid: ['valen'], mer: ['tagningen', 'flytta'] });
   }
 });
 
@@ -272,5 +272,57 @@ test('varje knapp står på exakt en plats, och bara ett nytt klipp fyller Godk�
     }
   }
   // Andra vägar kräver en ruta med flera och har sitt eget prov ovan.
-  assert.deepEqual([...sedda].sort(), ['godkann', 'gor-om', 'gor-om-godkant', 'justera', 'om-filen', 'spela', 'spela-film', 'tagningen', 'underkann', 'underkann-igen', 'valen']);
+  assert.deepEqual([...sedda].sort(),
+    ['flytta', 'godkann', 'gor-om', 'gor-om-godkant', 'justera', 'om-filen', 'spela', 'spela-film', 'tagningen', 'underkann', 'underkann-igen', 'valen']);
+});
+
+test('Flytta till … ligger sist under Mer när ett klipp går att välja, aldrig fylld, och aldrig för ett nytt, ett underkänt eller ett som inte är inlagt', () => {
+  for (const [vad, klippen] of [
+    ['godkänt', [inlagt('forval')]], ['bortvalt', [inlagt('bortvald')]], ['bredvid ett nytt', [nytt(), inlagt('variant')]], ['godkänd film', [film('forval', 'godkand')]],
+    // Efter Gör om och filmens mått, som också ligger under Mer.
+    ['godkänd film ur en tagning', [film('forval', 'godkand', medFilm())]],
+  ] as const) {
+    const svaret = ordningen(klippen, { harDirektiv: true });
+    assert.equal(svaret.mer.at(-1), 'flytta', vad);
+    assert.ok(svaret.fylld !== 'flytta' && !svaret.bredvid.includes('flytta'), vad);
+    assert.ok([svaret.fylld].filter(Boolean).length <= 1, vad);
+  }
+  for (const [vad, klippen] of [['nytt', [nytt()]], ['underkänd film', [film('bortvald', 'underkand')]], ['ny film', [film('bortvald', 'ny')]], ['inte inlagt', [klipp('forval')]], ['hål', []]] as const) {
+    assert.ok(!knapparna(ordningen(klippen)).includes('flytta'), vad);
+  }
+  // I Justera finns bara lägets egna knappar.
+  assert.ok(!knapparna(ordningen([inlagt('forval')], { justerar: true })).includes('flytta'));
+});
+
+test('handtaget öppnar listan Flytta till … varje gång, och en stängd Mer stänger listan', () => {
+  // Det som hogerruta.tsx gör med läget: Mer ska synas när en lista är öppen, och öppnas när merOppnas säger det.
+  const merlage = ({ klipp, bett }: Flyttlista) => ({ oppen: klipp !== null, bett });
+  let lage: Flyttlista = { klipp: null, bett: 0 };
+  /** Sant när Mer öppnas av händelsen. */
+  const hander = (hande: Listhandelse): boolean => {
+    const forra = lage;
+    lage = flyttlistan(lage, hande);
+    return merOppnas(merlage(forra), merlage(lage));
+  };
+  assert.equal(hander({ slag: 'handtag', klipp: 'klipp 2' }), true);
+  assert.equal(lage.klipp, 'klipp 2');
+  // Mer stängs för hand: listan är stängd, så kartan lyser inte längre för klippet, och Mer öppnas inte av sig själv.
+  assert.equal(hander({ slag: 'mer-stangd' }), false);
+  assert.equal(lage.klipp, null);
+  // Samma handtag igen öppnar den på nytt.
+  assert.equal(hander({ slag: 'handtag', klipp: 'klipp 2' }), true);
+  assert.equal(lage.klipp, 'klipp 2');
+  // Också när samma klipp redan är valt, till exempel när Mer hålls öppen av något annat där inne: varje tryck ber om listan igen.
+  const [forra, nu] = [lage, flyttlistan(lage, { slag: 'handtag', klipp: 'klipp 2' })];
+  assert.equal(nu.klipp, 'klipp 2');
+  assert.notEqual(nu.bett, forra.bett);
+  assert.equal(merOppnas({ oppen: true, bett: forra.bett }, { oppen: true, bett: nu.bett }), true);
+  lage = nu;
+  // Knappen i listan stänger och öppnar den utan att röra Mer, som redan är öppen. Inget annat öppnar den.
+  assert.equal(hander({ slag: 'knapp', klipp: null }), false);
+  assert.equal(lage.klipp, null);
+  assert.equal(merOppnas({ oppen: true, bett: 3 }, { oppen: true, bett: 3 }), false);
+  assert.equal(merOppnas({ oppen: true, bett: 3 }, { oppen: false, bett: 3 }), false);
+  // Justera som just har stängts öppnar Mer en gång.
+  assert.equal(merOppnas({ oppen: false, bett: 3 }, { oppen: true, bett: 3 }), true);
 });

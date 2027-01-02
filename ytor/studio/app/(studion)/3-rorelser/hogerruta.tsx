@@ -4,17 +4,18 @@ import type { Kortrad } from '@scout/innehall-rorelsescheman/format';
 import { Knapp, Kort } from '@scout/visning-utseende';
 import { PilNer } from '@scout/visning-utseende/ikoner';
 import { type ReactNode, type Ref, useState } from 'react';
-import { farUnderkannas, farValjas } from '../../../delar/klippforsok.ts';
+import { farUnderkannas, farValjas, klippnyckeln } from '../../../delar/klippforsok.ts';
 import { Klippforsoket } from '../../../delar/klippval.tsx';
 import { direktiv } from '../../../texter/direktiv.ts';
 import { kartan as ord } from '../../../texter/kartan.ts';
 import { Direktivet } from './direktiv.tsx';
 import { direktivkorten } from './direktivkort.ts';
 import type { Spelunderlag } from './dockscen.ts';
+import { FlyttaTill } from './dra.tsx';
 import { Filmruta, Filmspelaren, useFilmkartan } from './filmruta.tsx';
 import { GorOmGodkant, UnderkannIgen } from './granska-klipp.tsx';
 import { Halet } from './halet.tsx';
-import { hogerruta, type Knapp as Knappnamn, vagenAttVisa } from './hogerruta.ts';
+import { flyttlistan, hogerruta, type Knapp as Knappnamn, type Listhandelse, type Merlage, merOppnas, vagenAttVisa } from './hogerruta.ts';
 import { Justera, Justerknapp } from './justera.tsx';
 import { farJusteras } from './justering.ts';
 import { dealernsVagar, halskal, type Ruta, type Urval } from './karta.ts';
@@ -35,6 +36,8 @@ type Val = {
   skrivna: readonly Kortrad[];
   /** Någon ändrar något i rutan, så kartan får inte dölja den. */
   onRor: () => void;
+  /** Nyckeln till klippet som just har flyttats. Kortet visar vägen där det ligger. */
+  visaKlipp?: string | null;
 };
 
 /**
@@ -61,11 +64,17 @@ const DELEN: Partial<Record<Knappnamn, 'klippen' | 'spela'>> = {
   godkann: 'klippen', underkann: 'klippen', valen: 'klippen', 'gor-om': 'klippen', 'spela-film': 'klippen', spela: 'spela',
 };
 
-function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
-  const [val, setVal] = useState<{ ruta: string; vag: string | null; justera?: 'oppen' | 'stangd' }>({ ruta: ruta.id, vag: null });
+function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor, visaKlipp }: Omit<Val, 'ruta' | 'onTillKartan' | 'ref'> & { ruta: Ruta }) {
+  /** `flytt` är nyckeln till klippet vars lista Flytta till … är öppen. */
+  type Valt = { ruta: string; vag: string | null; justera?: 'oppen' | 'stangd'; flytt?: string };
+  const vagenMed = (nyckel: string | null | undefined): string | null =>
+    (nyckel ? ruta.vagar.find(({ klipp }) => klipp.some(({ rad }) => rad !== undefined && klippnyckeln(rad) === nyckel))?.id ?? null : null);
+  const [val, setVal] = useState<Valt>({ ruta: ruta.id, vag: vagenMed(visaKlipp) });
+  /** Så många gånger ett handtag har bett om listan. Varje gång öppnas Mer, och fokus går till listans knapp. */
+  const [bett, setBett] = useState(0);
   const filmkartan = useFilmkartan();
-  // En ny ruta börjar alltid på sin första väg, också när man kommer tillbaka till den.
-  if (val.ruta !== ruta.id) setVal({ ruta: ruta.id, vag: null });
+  // En ny ruta börjar alltid på sin första väg, också när man kommer tillbaka till den. Ett klipp som just har flyttats hit visas på sin.
+  if (val.ruta !== ruta.id) setVal({ ruta: ruta.id, vag: vagenMed(visaKlipp) });
   const vag = ruta.vagar.find(({ id }) => id === val.vag) ?? vagenAttVisa(ruta, urval);
   // Justera gäller kortets första klipp, med dess egen fil och eget spår.
   const justeras = vag && { ruta, vag, fil: klippfil({ ruta, vag }, vag.klipp[0]) };
@@ -98,8 +107,14 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
   };
   const hennes = dealernsVagar(ruta.vagar);
   const bytVag = (id: string): void => setVal({ ruta: ruta.id, vag: id });
+  // Regeln står i flyttlistan. Vägen som visas står kvar.
+  const tillLista = (hande: Listhandelse): void => {
+    const ny = flyttlistan({ klipp: val.flytt ?? null, bett }, hande);
+    setBett(ny.bett);
+    setVal({ ruta: ruta.id, vag: vag?.id ?? null, ...(val.justera && { justera: val.justera }), ...(ny.klipp !== null && { flytt: ny.klipp }) });
+  };
   const delar: Readonly<Record<'klippen' | 'spela', ReactNode>> = {
-    klippen: vag && <Klippen key="klippen" ruta={ruta} vag={vag} ordning={ordning} dealerId={dealerId} />,
+    klippen: vag && <Klippen key="klippen" ruta={ruta} vag={vag} ordning={ordning} dealerId={dealerId} onFlyttlista={(klipp) => tillLista({ slag: 'handtag', klipp })} />,
     // Nyckeln är alltid densamma, så att scenen är kvar när man byter ruta. En filmdealer har bara filmer.
     spela: filmkartan ? (
       <Filmruta key="spela" filmerna={inlagda.flatMap(({ film }) => film ?? [])} />
@@ -122,6 +137,12 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
     ),
     'gor-om-godkant': dealerId === null ? null : <GorOmGodkant key="gor-om-godkant" rader={inlagda} dealerId={dealerId} />,
     'om-filen': <OmFilen key="om-filen" rader={inlagda} />,
+    flytta: vag && (
+      <FlyttaTill
+        key="flytta" rader={inlagda.filter(farValjas)} oppen={val.flytt ?? null} bett={bett}
+        onOppna={(klipp) => tillLista({ slag: 'knapp', klipp })}
+      />
+    ),
   };
   const kortet = (
     <div className="flex min-w-0 flex-col gap-5">
@@ -136,8 +157,12 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
       {dealerId !== null && !harDirektiv ? <p data-utan-direktiv className="text-base text-pretty text-svag">{direktiv.gickInteHar}</p> : null}
       {mer.length > 0 ? (
         // Ny för varje ruta, men inte för varje väg: vägarna där inne byter väg, och då ska den stå öppen. Den är också öppen när
-        // Justera just har stängts, för då står fokus på knappen där inne.
-        <Mer key={`mer ${ruta.id}`} oppen={val.justera === 'stangd'}>
+        // Justera just har stängts, för då står fokus på knappen där inne, och när listan Flytta till … är öppnad från ett klipp.
+        // Stängs den för hand stängs listan, så att kartan inte står kvar nedtonad för ett klipp vars lista inte syns.
+        <Mer
+          key={`mer ${ruta.id}`} oppen={val.justera === 'stangd' || val.flytt !== undefined} bett={bett}
+          onStangd={() => (val.flytt === undefined ? undefined : tillLista({ slag: 'mer-stangd' }))}
+        >
           {mer.map((knapp) => underMer[knapp])}
         </Mer>
       ) : null}
@@ -152,10 +177,20 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
 }
 
 /** Det som man sällan behöver. Ett details-element, så att det öppnas med Enter och läses som hopfällt. */
-function Mer({ oppen, children }: { oppen: boolean; children: ReactNode }) {
+function Mer({ oppen, bett, onStangd, children }: Merlage & { onStangd: () => void; children: ReactNode }) {
   const [visas, setVisas] = useState(oppen);
+  // Handtaget på ett klipp öppnar listan som ligger här inne, varje gång. Regeln står i merOppnas.
+  const [forra, setForra] = useState<Merlage>({ oppen, bett });
+  if (oppen !== forra.oppen || bett !== forra.bett) {
+    setForra({ oppen, bett });
+    if (merOppnas(forra, { oppen, bett })) setVisas(true);
+  }
+  const vidByte = (nu: boolean): void => {
+    setVisas(nu);
+    if (!nu) onStangd();
+  };
   return (
-    <details open={visas} onToggle={(handelse) => setVisas(handelse.currentTarget.open)} className="group border-t border-linje pt-2">
+    <details open={visas} onToggle={(handelse) => vidByte(handelse.currentTarget.open)} className="group border-t border-linje pt-2">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md text-md font-medium hover:text-accent [&::-webkit-details-marker]:hidden">
         {ord.mer}
         <PilNer aria-hidden className="size-4 shrink-0 text-svag transition-transform duration-150 group-open:rotate-180" />
