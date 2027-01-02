@@ -55,7 +55,7 @@ Det finns nio jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `python/bygge/`, `python/prov/bygge/`, `python/kvitto.ts` | Spegeln av byggkedjan i games och dess prov, och kvittot. Skrivs bara av `ta-in.ts`, se [Byggkedjan i Python](#byggkedjan-i-python) |
 | `python/ta-in.ts`, `python/regler.ts`, `python/rensa.ts` | Kommandot som hämtar spegeln, listan över filer och ändringar, och det som tar bort kommentarerna |
 | `python/kor.ts`, `python/utan_nat.py` | Startar ett steg i kedjan, och stänger nätet för det |
-| `python/prov/kedjan.ts` | CI-jobbet `pythonkedjan`. `natprov.py`, `dorrprov.ts` med `dorrprov.py`, `korprov.py`, `pahittad_docka.py` och `kroppsprov.ts` körs av det i containern |
+| `python/prov/kedjan.ts` | CI-jobbet `pythonkedjan`. `natprov.py`, `dorrprov.ts` med `dorrprov.py`, `korprov.py`, `pahittad_docka.py` och `dockprov.ts` med `kroppsprov.ts` och `pahittade-forval.ts` körs av det i containern |
 
 ## Starta
 
@@ -321,6 +321,7 @@ De ligger i avbilden för bygget av en dealer, och startas genom `python/kor.ts`
 - **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
 - **mediapipe skickar mätvärden till Google när en mätning körs.** Det står i paketets egna uppgifter (Privacy Notice), och dess programbibliotek har adressen `play.googleapis.com/log`. Värdena gäller prestanda och användning. Bilderna stannar på datorn, enligt samma text, och den som använder paketet svarar för samtycket. Vi har inte hittat något sätt att stänga av det i paketet. Jobbet `pythonkedjan` mäter bara en påhittad docka, utan nät.
 - **Inget som körs i miljön `matning` når nätet.** Dealerworkern har nät, för databasen, så ett program som den startar har det också. Därför går varje steg genom `python/utan_nat.py`: Linux nekar sedan varje ny socket, för programmet och allt det startar, och det går inte att ångra. Går det inte att stänga startar inget. Starta aldrig miljöns Python på ett annat sätt, inte heller för hand. Proven i containern är undantaget: den är själv utan nät.
+- **Munnens förval ligger varken i Git eller i avbilden.** Därför går steget mun inte att köra i produktionen än, se [Munnens förval](#munnens-förval).
 - **Allt ägs av root.** `node` kan köra programmen men inte ändra dem eller installera något.
 - **Systembiblioteken** i Dockerfile är de som filerna i Blender och i paketen själva säger att de läser. Blender behöver dem också utan skärm.
 - **Lagren ligger före koden,** så att en lokal ombyggnad bara gör om det som har ändrats. CI har ingen cache och bygger allt varje gång.
@@ -357,26 +358,40 @@ python3.13 -m pip download --require-hashes --only-binary=:all: --implementation
 | Avbilden, komprimerad | Under värdens gräns på 10 GB | Skattat. Gränsen är läst i värdens dokumentation |
 | Minnet när Blender skriver och läser det lilla provet | Högst 434,3 MB | Mätt i CI, raden `Blender:` |
 | Minnet när Blender läser den tunga dockan, 339 096 trianglar | Högst 1 206,8 MB i processen och 1 020,6 MB i containern, av 4 295 | Mätt i CI, raden `Blenderminne:`. På Windows, utan minnesgräns, 972 MB |
-| Kropp och skelett på den påhittade dockan, 325 324 trianglar | 2,5 till 5 minuter med en kärna och högst 795 MB i programmen | Mätt på en egen Linux med 2 GB och en kärna, där steget blev klart. CI skriver sina egna tal på raden `Tid och minne:` |
-| Minnet för mun, munformer, slut och mätning | Okänt | Stegen finns inte här än |
+| Steget kropp på den påhittade dockan, 325 324 trianglar | 52,7 s med en kärna och högst 958,0 MB av 2 147,5 i containern. Hela jobbet `pythonkedjan` tog 3 min 11 s, av högst tio | Mätt i CI, i första körningen av jobbet, raden `Tid och minne:`. På en hårt lastad egen Linux 2,5 till 5 minuter |
+| Stegen mun, tal och slut på samma docka | 44 till 62, 29 till 47 och 2 till 6 s, när kropp tog 180 till 258 s. Högst 474, 609 och 256 MB i programmen, mot 826 för kropp, och 936 MB i containern | Mätt två gånger på en hårt lastad egen Linux med 2 GB och en kärna. CI skriver sina egna tal under `Tid och minne:` |
+| Minnet för mätningen av bilder och film | Okänt | Steget finns inte här än |
 | mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
 
 ## Byggkedjan i Python
 
-Kedjan gör en köpt yta till en dealer som går att röra. Metoden ägs av games. Här ligger en spegel av den, låst till en commit, och **ingen ändrar en speglad fil för hand**: `python/prov/ta-in.test.ts` fäller det. Den första delen är inne:
+Kedjan gör en köpt yta till en dealer som går att röra. Metoden ägs av games. Här ligger en spegel av den, låst till en commit, och **ingen ändrar en speglad fil för hand**: `python/prov/ta-in.test.ts` fäller det. Delarna i den ordning de körs, samma fyra steg som `BYGGSTEG` i `innehall/dockor/byggformat.ts`:
 
 | Del i `DELAR` | Gör | Går att köra |
 |---|---|---|
 | `kropp` | Skelett, hudvikter, blinkning, mimik och armbågar på personens egen yta | Ja, `byggKroppen` |
-| `slut` | Underarmens vridleder, axlar, hals och höft, och slutprovet mot standardskelettet | Nej. Filerna är med för att skelettets prov läser dem, och steget väntar på munnen |
+| `mun` | Läpparna skiljs åt. Munhåla, tänder, tunga, käke, blick och leenden | Ja, `byggMunnen` |
+| `tal` | Munformerna för tal, och resten av ansiktets uttryck | Ja, `byggMunformerna` |
+| `slut` | Underarmens vridleder, axlar, hals och höft, och slutprovet mot standardskelettet och mimikens ordning | Ja, `gorFardig` |
 | `prov` | Förlagans egna prov av skelett och vikter | Ja, `prov/korprov.py` |
 
-Mun och munformer (6.7-F5) och mätningen (6.7-F6) kommer i egna PR:er.
+Mätningen av personens bilder och film (6.7-F6) kommer i en egen PR. Till dess har minerna förlagans förvalda storlek, se [Munnens förval](#munnens-förval).
 
-**Köra ett steg.** `byggKroppen({ yta, ut, beteckning, mapp, avbryt })` i `python/kor.ts` tar den köpta ytan, en enda nät utan skelett i stående A-pose, och ger dockans fil med avtryck, antal leder och ansiktsformer, och punkten mellan ögonen. Det som ligger i `ut` läses av nästa steg. `beteckning` hamnar i filen: skicka ett id, aldrig ett namn. En ny del får sin egen funktion ovanpå `korSteg`.
+**Bygga en docka.** `byggDockan({ yta, ut, beteckning, forval, mapp, avbryt, efter, klart })` i `python/kor.ts` går hela vägen, från den köpta ytan till dockans fil med avtryck, antal leder och antal ansiktsformer. Ytan är en enda nät utan skelett i stående A-pose. `beteckning` hamnar i filen: skicka ett id, aldrig ett namn.
 
-- **Steget läser bara** ytan, `innehall/rigg` och sin egen kod. Ledlistan och standardskelettet har ingen egen kopia här.
-- **Ytan ändras aldrig.** Punkterna, normalerna och bilden är desamma byte för byte i den färdiga filen, och provet kräver det.
+| Uppgift | Vad |
+|---|---|
+| `ut` | En ny mapp. Varje steg får en egen mapp i den, med stegets namn |
+| `forval` | Hela sökvägen till [munnens förval](#munnens-förval) |
+| `klart(steg, fil)` | Körs efter varje steg, innan nästa startar. Här sparas filen och förloppet |
+| `efter: { steg, modell, sha256 }` | Ett steg som redan är klart. Bygget börjar på nästa, så ett omtag gör inte om det som är gjort |
+| `avbryt` | Stoppar steget som körs, och inget nytt startar |
+
+Varje steg går också att köra för sig. `byggMunnen`, `byggMunformerna` och `gorFardig` tar filen från steget före med sitt avtryck. Har filen ändrats startar inget, och ett kvitto som inte gäller filen in, filen ut och godkända kontroller nekas. En ny del får sin egen funktion ovanpå `korSteg`.
+
+- **Stegen läser bara** ytan och filen från steget före, munnens förval, `innehall/rigg` och sin egen kod. Ledlistan och standardskelettet har ingen egen kopia här.
+- **Ytans bild ändras aldrig,** och efter steget kropp är också punkterna och normalerna desamma, byte för byte. Provet kräver det. Steget mun delar huden mellan läpparna.
+- **Samma fil in ger samma fil ut.** Provet gör om steget slut och jämför avtrycken.
 - **Ett steg som misslyckas** kastar `Stegfel` med det sista som det skrev. Där kan sökvägar stå, så det hör inte hemma i ett svar.
 
 **Ta in en ny version ur games,** från repots rot, med en ren kopia av games på rätt commit:
@@ -384,16 +399,18 @@ Mun och munformer (6.7-F5) och mätningen (6.7-F6) kommer i egna PR:er.
 ```
 node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <hela commiten>
 node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <hela commiten> --namnlista <fil utanför Git> --skriv
+node tjanster/dealerworker/python/ta-in.ts <mapp med games> --fran <hela commiten> --namnlista <fil utanför Git> --utanfor <mapp utanför Git>
 ```
 
-Utan `--skriv` visas bara skillnaden. Slutkod 0 är att inget skiljer, eller att allt är skrivet. 1 är att något skiljer, och 2 att intaget nekas. Då är inget skrivet.
+Den första raden visar bara skillnaden. Den sista skriver bara [munnens förval](#munnens-förval), i mappen utanför Git. Slutkod 0 är att inget skiljer, eller att allt är skrivet. 1 är att något skiljer, och 2 att intaget nekas. Då är inget skrivet.
 
 1. Byt commiten, läs skillnaden och kör med `--skriv`. Namnlistan ska med: kommandot nekar en träff och säger fil och rad, aldrig namnet.
 2. Stannar det på en regel i `regler.ts` har förlagan ändrats där. Läs stället och rätta regeln. Antalet träffar är låst, så en regel slutar aldrig gälla i tysthet.
 3. Stannar det på en fil som inte står i listan: lägg den i rätt del av `DELAR`. En ny modul läggs i `moduler`, aldrig en som når nätet.
 4. Kör `node --test tjanster/dealerworker/python/prov/ta-in.test.ts`. Jobbet `pythonkedjan` i CI bygger dockan.
 
-- **Kommentarer och fria texter följer inte med.** De kan bära namn, och de hör till förlagan. Varje fil får i stället en rad om vad den gör.
+- **Kommentarer och fria texter följer inte med.** De kan bära namn, och de hör till förlagan. Varje fil får i stället en rad om vad den gör. Kod som läser sin egen dokumenttext nekas, för den är borta här.
+- **En fil i `UTANFOR_GIT` skrivs aldrig i repot.** Den läses, tvättas och får sitt avtryck i kvittot, med skälet. En fri text i den tas bort med en regel.
 - **En skillnad mot games är en regel eller en beställning.** Ska metoden ändras görs det i games, och kommer hit med nästa commit.
 - **Kvittot** har commiten, och avtrycken av varje fil före och efter.
 - **Hålls utanför:** verktygen som gör grunddockan, och köpet av förlagor, som är omskrivet i `jobb/vyer.ts` och `jobb/yta.ts`.
@@ -404,8 +421,18 @@ Utan `--skriv` visas bara skillnaden. Slutkod 0 är att inget skiljer, eller att
 2. Visar att sju vägar ut går utan `utan_nat.py` och nekas med den, i båda Pythonmiljöerna.
 3. Startar ett steg genom `korSteg`, och visar att nätet är stängt för det. Samma steg utan `korSteg` får skapa en socket.
 4. Kör förlagans egna prov.
-5. Gör en påhittad docka ur formler, med känt skelett. Ingen bild och ingen person ligger bakom den.
-6. Bygger kropp och skelett på den genom `byggKroppen`, med 2 GB minne och en kärna, och jämför lederna med dockans. Raden `Tid och minne:` i loggen har talen.
+5. Gör en påhittad yta ur formler, med känt skelett. Ingen bild och ingen person ligger bakom den.
+6. Bygger hela dockan ur den och ur påhittade förval genom `byggDockan`, med 2 GB minne och en kärna. Lederna jämförs med ytans, och den färdiga dockan med standardskelettet, föräldrarna och mimikens ordning. Läpparna ska gå isär när käken öppnas. Raden `Tid och minne:` i loggen har talen, och raderna under den varje steg.
+
+### Munnens förval
+
+Filen `forval.json` säger hur stora minerna blir när personens egna bilder saknas. Den läggs aldrig i Git, för förvalen bygger på mätningar av verkliga personer.
+
+- **Vid körningen** ger den som anropar hela sökvägen i `forval`, och steget mun läser den ur `MUNNENS_FORVAL`. Avbilden byggs ur repot och kan inte bära filen. Den ska därför ligga i det privata lagret, och jobbet hämtar den till sin egen mapp.
+- **Steget mun går inte att köra i produktionen** förrän ledaren har lagt filen där, med ägarens ja, och ett jobb hämtar den.
+- **Avtrycket är låst** i `utanforGit` i `python/kvitto.ts`. Saknas filen, eller är den en annan, säger `byggDockan` nej innan något steg startar. Är munnen redan klar läses den inte.
+- **Filen görs** med `ta-in.ts` och `--utanfor`, se ovan. Bara den tvättade filen har kvittots avtryck, inte den som ligger i games.
+- **Proven gör egna förval** i `python/prov/pahittade-forval.ts`: samma nycklar och form, men tal ur en enkel formel. De ges som `{ pahittade: <sökväg> }`, och det nekas när `NODE_ENV` är `production`, som i avbilden. Ändras filens form i games ändras de med. Ta aldrig ett tal ur den riktiga filen.
 
 ## Utrullningen
 
