@@ -52,6 +52,8 @@ export type Vard = {
   varjeBild(gor: (dt: number, salong: Salong) => void): () => void;
   /** Rummet rör sig inte av sig självt: besökaren har bett om mindre rörelse, eller så orkar inte datorn. */
   stilla(): boolean;
+  /** Datorn har inget grafikkort. Falskt tills det är prövat. */
+  utanGrafikkort(): boolean;
 };
 
 const mjuk = (t: number): number => t * t * (3 - 2 * t);
@@ -260,8 +262,15 @@ function skapaVard(): Vard {
     duk = null;
   }
 
+  /** Prövar datorn en gång. Sidbytet får veta svaret innan rummet börjar byggas. */
+  function saknarGrafikkort(prova: () => boolean): boolean {
+    if (processorn !== null) return processorn;
+    processorn = prova();
+    if (processorn) for (const gor of lyssnare) gor();
+    return processorn;
+  }
   /** En dator som räknar grafiken på processorn har bara rummet där man spelar i det. */
-  const arForTungt = (): boolean => !platser.some(({ spelas }) => spelas) && (processorn ??= provaGrafiken());
+  const arForTungt = (): boolean => !platser.some(({ spelas }) => spelas) && saknarGrafikkort(provaGrafiken);
   function avsta(): void {
     riv();
     avstatt = true;
@@ -284,7 +293,8 @@ function skapaVard(): Vard {
       if (arForTungt()) return avsta();
       duk = document.createElement('canvas');
       ruta.prepend(duk);
-      const program = (processorn ??= ritasPaProcessorn(duk));
+      const dennaDuk = duk;
+      const program = saknarGrafikkort(() => ritasPaProcessorn(dennaDuk));
       const latt = program || Math.min(innerWidth, innerHeight) < 700;
       // Skärmens grafik kan försvinna, till exempel när datorn har sovit. Då byggs rummet om, ett par gånger.
       duk.addEventListener('webglcontextlost', (h) => {
@@ -390,6 +400,7 @@ function skapaVard(): Vard {
       return () => void perBild.delete(gor);
     },
     stilla,
+    utanGrafikkort: () => processorn ?? false,
   };
 }
 

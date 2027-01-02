@@ -144,6 +144,28 @@ test('lobbyn från startsidan till Ditt val, och bolagets egen lobby utan de and
   await felfri();
 });
 
+test('utan grafikkort byts sidan direkt, och på andra datorer glider den', async (t) => {
+  const byten = async (skript: string): Promise<unknown> => {
+    const { sida, fel, stang } = await nyttFonster('about:blank', { sprak: 'sv-SE' });
+    t.after(stang);
+    await sida.addInitScript(`{ const byt = Document.prototype.startViewTransition; globalThis.byten = 0;
+      Document.prototype.startViewTransition = function (...val) { globalThis.byten += 1; return byt.apply(this, val); }; } ${skript}`);
+    await sida.goto(`${adress}/lobby`);
+    // Då är skripten igång och datorn prövad.
+    await sida.locator('[data-rum="saknas"]').waitFor({ state: 'attached' });
+    await sida.getByRole('main').getByRole('link', { name: PROVBOLAG.namn }).click();
+    await sida.waitForURL(`${adress}/lobby?bolag=${PROVBOLAG.slug}`);
+    await lobbyns(sida).waitFor();
+    // three säger själv till när det inte finns någon 3D.
+    assert.deepEqual(utanSidbytet(fel).filter((rad) => !rad.endsWith('Error creating WebGL context.')), []);
+    return sida.evaluate('globalThis.byten');
+  };
+  const lobbyns = (sida: Page): Locator => sida.getByRole('main').getByRole('link', { name: PROVSPEL[0].namn });
+  assert.equal(await byten(''), 0, 'Chrome ritar här på processorn');
+  // Utan 3D finns inget rum att bygga, så sidan hinner glida också på en långsam dator.
+  assert.equal(await byten('HTMLCanvasElement.prototype.getContext = () => null;'), 1, 'sidan ska glida');
+});
+
 test('en inloggad spelare når sitt eget bolags bord genom kanalen och webben, men inte ett annat bolags', async (t) => {
   const cookie = await kakaFor(extra('spelare'), scout.losenord);
   const bord = await bordetFor(pool, PROVBOLAG.slug, PROVSPEL[0].adress);
