@@ -27,6 +27,24 @@ function provaBilderna(film: Paketfilm, { spar, poser }: Paket): void {
   if (film.bilder.at(-1) !== sista || film.tillId !== sista) throw new Paketfel('den slutar inte i sin ställning.', film);
 }
 
+/**
+ * Manifestets egna uppgifter om en film mot det som tolka.ts härleder. Varje uppgift som finns ska vara densamma. En film som
+ * vi inte tolkar har inget att jämföra med, och räknas som otolkad. Varianten prövas på alla filmer, för listan har inget fält
+ * för den: annars hade en variant tyst kunnat ta originalets plats.
+ */
+function provaUppgifterna({ filmer, poser }: Paket): void {
+  for (const film of filmer) {
+    const { variant = 'original', ...sagt } = film.uppgifter;
+    if (variant !== 'original') throw new Paketfel('den är en variant, och listan tar inte emot varianter ännu.', film);
+    const tolkad = tolkaFilm(film, poser);
+    if (!tolkad) continue;
+    const harlett: Readonly<Record<string, unknown>> = { ...tolkad.mal, handling: tolkad.handling };
+    for (const [falt, varde] of Object.entries(sagt)) {
+      if (varde !== harlett[falt]) throw new Paketfel(`fältet ${falt} i manifestet säger inte samma sak som filmens id och ställningar.`, film);
+    }
+  }
+}
+
 /** Handen som varje delning tar kortet från: manifestets uppgift mot id:t, när den finns, och sedan regeln i delning.ts. */
 function provaDelningarna({ filmer, poser }: Paket): void {
   const tolkade = filmer.map((film) => ({ film, ...tolkaFilm(film, poser) }));
@@ -72,6 +90,7 @@ async function provaFilen(film: Paketfilm, paket: Paket): Promise<Filmhuvud> {
 export async function provaPaket(paket: Paket): Promise<Pick<Kvitto, 'kodning' | 'farg'>> {
   provaAntalen(paket);
   for (const film of paket.filmer) provaBilderna(film, paket);
+  provaUppgifterna(paket);
   provaDelningarna(paket);
   let forst: Filmhuvud | undefined;
   for (const film of paket.filmer) {

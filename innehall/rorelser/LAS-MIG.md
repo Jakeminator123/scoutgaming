@@ -237,6 +237,9 @@ Filmerna, bilderna och spåren kommer aldrig in i Git. Hit kommer bara `paket/li
 6. Peka provsidan mot den nya mappen.
 
 - **En film utan handling** är en vars id inte står i `paket/tolka.ts`. Den kommer med i listan och räknas i kvittot. Ett nytt slags id får en rad i tabellen där, och ett nytt `schema` i manifestet får en egen läsare i `paket/las.ts`.
+- **Manifestets egna uppgifter om en film är en kontroll, inte en källa.** `handling`, `plats`, `hand`, `kort` och `riktning` får saknas, och null är detsamma. Den som finns ska säga samma sak som `paket/tolka.ts`, annars nekas paketet, och felet säger fältet men aldrig värdet. En otolkad film jämförs inte: den nekas bara när en uppgift har fel form. Nekas en film fast manifestet har rätt är det tabellen i `paket/tolka.ts` som rättas.
+- **Listan tar inte emot varianter ännu.** En film vars `variant` är något annat än `original` nekar paketet, också när filmen är otolkad.
+- **Kvittot säger `gamesCommit`, `scenCm` och `hallningsversion`** när manifestet har dem: commiten i games, höjden i scenen i centimeter (100–250) och hållningens version. Saknas de, eller är null, skrivs inget fält.
 - **Ett värde i manifestets `antal` som inte är ett heltal från 0** stoppar inte. Kvittot säger nyckeln och värdets slag i `uppgivetOtolkat`, aldrig värdet. Heter nyckeln som en av manifestets listor nekas paketet.
 - **Ett lagt kort utan både plats och hand** är dealerns. Finns bara det ena nekas paketet.
 - **Spåret får vara högst 256 MiB uppackat, med högst 64 Ki tecken per rad.** Det är säkerhetstak, så att en trasig fil inte fyller minnet. De står i `SPARGRANSER` i `paket/las.ts`.
