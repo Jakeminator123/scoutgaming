@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import type { Databaspool } from '@scout/grund-databas';
+import { FORSTA_VANTAN_MS, type Glomska, GLOMSKAN_SYNS_MS, type Glomskeko, type Glomskerad } from '@scout/grund-spelbord';
 import type { Koordinator } from '@scout/grund-spelbord/portar';
 import { ID } from '@scout/prov-fixtur';
 import { provversion, skapaMinneslager } from '@scout/prov-fixtur/bordslager';
@@ -13,6 +14,7 @@ import { type Bordsbild, type Fas, type Kort, provaBordsbild } from '@scout/tjan
 import { type Kanaldelar, skapaKanaltjanst } from '../kanal/tjanst.ts';
 import { skapaLogg } from '../logg.ts';
 import { speltyp } from '../spellista.ts';
+import type { Glomskesvar } from '../glomska/kommandot.ts';
 import type { Spritesval } from '../typer.ts';
 import { bindningen, kommandoId, latsadTid, PUBLIK, spelaren, tills, varv } from './hjalp.ts';
 
@@ -44,27 +46,78 @@ function minnespool(): Databaspool {
   return { query, connect: async () => ({ query, release: () => {} }), end: async () => {} } as unknown as Databaspool;
 }
 
+/** Kön i minnet. Den överlever tjänsten, så att provet kan starta en ny mot samma kö. Den riktiga provas i grund/spelbord. */
+export function minnesko(nu: () => number) {
+  type Korad = Glomskerad & { forsok: number; nasta: number | null; gjord: number | null };
+  const rader = new Map<string, Korad>();
+  const nyckel = ({ spelare, hos }: Glomska): string => JSON.stringify([spelare, hos]);
+  const ko: Glomskeko = {
+    async lagg({ spelare, hos }) {
+      const forra = rader.get(nyckel({ spelare, hos }));
+      const vantar = forra !== undefined && forra.nasta !== null;
+      const rad = { spelare, hos, skriven: Math.max(nu(), (forra?.skriven ?? 0) + 1), forsok: vantar ? forra.forsok : 0, nasta: vantar ? forra.nasta : nu(), gjord: null };
+      rader.set(nyckel(rad), rad);
+      return { ...rad };
+    },
+    async ta() {
+      const [rad] = [...rader.values()].filter(({ nasta }) => nasta !== null && nasta <= nu()).sort((a, b) => a.skriven - b.skriven);
+      if (!rad) return null;
+      rad.nasta = nu() + FORSTA_VANTAN_MS * 2 ** rad.forsok++;
+      return { ...rad };
+    },
+    async klar(tagen) {
+      const rad = rader.get(nyckel(tagen));
+      if (rad?.skriven === tagen.skriven) Object.assign(rad, { nasta: null, gjord: nu() });
+    },
+    async vanta(tagen, ms) {
+      const rad = rader.get(nyckel(tagen));
+      if (rad && rad.nasta !== null) rad.nasta = nu() + ms;
+    },
+    nya: async () => [...rader.values()].filter(({ skriven }) => skriven > nu() - GLOMSKAN_SYNS_MS).map((rad) => ({ ...rad })),
+    gjorda: async () => [...rader.values()].filter(({ gjord }) => gjord !== null && gjord > nu() - GLOMSKAN_SYNS_MS).map((rad) => ({ ...rad })),
+    async stada() {
+      for (const [en, { gjord }] of rader) if (gjord !== null && gjord <= nu() - GLOMSKAN_SYNS_MS) rader.delete(en);
+    },
+  };
+  return { ko, rader: () => [...rader.values()], vantar: () => [...rader.values()].filter(({ nasta }) => nasta !== null).length };
+}
+export type Minnesko = ReturnType<typeof minnesko>;
+
 export type Bildval = Readonly<{
   sprites?: Spritesval | null;
   /** Det Sprites svarar. Förval: bilden är mottagen. */
   svara?: Svara;
   lasVersionensDealer?: Kanaldelar['lasVersionensDealer'];
+  /** Det Sprites svarar på en glömska. Förval: den är gjord. */
+  glom?: (vag: string, kropp: unknown) => Response | Promise<Response>;
+  /** Något som ändrar kön, för ett prov där databasen faller eller väntar. */
+  medKo?: (ko: Glomskeko) => Glomskeko;
+  /** En server till mot samma bord, kö och klocka: efter en omstart, eller bredvid den förra. */
+  bredvid?: Readonly<{ tid: ReturnType<typeof latsadTid>; minnet: ReturnType<typeof skapaMinneslager>; kon: Minnesko }>;
   /** Visningsnamnet per konto. Förval: Provperson A, B och så vidare. */
   namn?: Readonly<Record<string, string>>;
 }>;
 
 export async function bildbord(t: TestContext, val: Bildval = {}) {
-  const tid = latsadTid(t);
-  const minnet = skapaMinneslager({ bord: Object.keys(BOLAGEN).map((id) => ({ id, versioner: [provversion()] })) });
+  const tid = val.bredvid?.tid ?? latsadTid(t);
+  const minnet = val.bredvid?.minnet ?? skapaMinneslager({ bord: Object.keys(BOLAGEN).map((id) => ({ id, versioner: [provversion()] })) });
   /** Kropparna som de gick över dörren, och bilderna som de blir efter kontraktets prövning. */
   const kroppar: string[] = [];
   const bilder: Bordsbild[] = [];
   const logg: string[] = [];
+  const kon = val.bredvid?.kon ?? minnesko(tid.nu);
+  /** Glömskorna som de gick över dörren. */
+  const glomskor: { vag: string; kropp: unknown; vid: number }[] = [];
   let timer: (() => void) | null = null;
   let koordinator: Koordinator | undefined;
 
-  const hamta: typeof fetch = async (_adress, init) => {
+  const hamta: typeof fetch = async (adress, init) => {
     const kropp = String(init!.body);
+    const vag = String(adress).slice(SPRITES.adress.length);
+    if (vag !== '/bordsbild') {
+      glomskor.push({ vag, kropp: JSON.parse(kropp), vid: tid.nu() });
+      return somFetch((val.glom ?? klart)(vag, JSON.parse(kropp)), init!.signal!);
+    }
     kroppar.push(kropp);
     const bilden = provaBordsbild(JSON.parse(kropp));
     assert.ok(bilden.ok, bilden.ok ? '' : bilden.fel);
@@ -88,7 +141,7 @@ export async function bildbord(t: TestContext, val: Bildval = {}) {
       setTimer: (gor) => (timer = gor),
     },
     lasVersionensDealer: val.lasVersionensDealer ?? (async () => DEALERN),
-    bildtider: { hamta },
+    bildtider: { hamta }, glomsketider: { hamta }, skapaGlomskeko: () => (val.medKo ?? ((ko) => ko))(kon.ko),
   });
   t.after(() => tjanst.stang());
 
@@ -114,6 +167,11 @@ export async function bildbord(t: TestContext, val: Bildval = {}) {
     await varv();
     return svar;
   }
+  async function glom(vem: string, vad: string, { bordId = ID.bord.oppet, ...falt }: Vid & Record<string, unknown> = {}): Promise<Glomskesvar> {
+    const svar = await tjanst.glom(spelaren({ kontoId: vem, namn: heter(vem) }), bordId, { op: 'glom', vad, ...falt });
+    await varv();
+    return svar;
+  }
   /** Går fram i kvartssekunder, med ett varv efter varje. */
   async function ga(ms: number): Promise<void> {
     for (let gatt = 0; gatt < ms; gatt += 250) {
@@ -131,7 +189,7 @@ export async function bildbord(t: TestContext, val: Bildval = {}) {
   }
 
   return {
-    tid, kroppar, bilder, logg, tjanst, kontroll: minnet.provkontroll, lage, skicka, varvet, ga, till,
+    tid, minnet, kroppar, bilder, logg, tjanst, kontroll: minnet.provkontroll, lage, skicka, varvet, ga, till, kon, glomskor, glom,
     /** Går fram tills den senaste bilden har fasen. */
     tillFasen: (fas: Fas): Promise<void> => till(() => bilder.at(-1)?.fas === fas, `bilden av ${fas}`),
     /** Spelaren tar platserna. */

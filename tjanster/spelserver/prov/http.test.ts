@@ -53,6 +53,7 @@ async function server(t: TestContext, { kommando = async () => svaret(), verk, u
         anrop.push({ kontoId: vem.kontoId, bordId, kropp, avbryt });
         return kommando(...argument);
       },
+      glom: () => assert.fail('glömskan anropas inte i provet'),
     }, FELKODER)(aktor, begaran);
   });
 

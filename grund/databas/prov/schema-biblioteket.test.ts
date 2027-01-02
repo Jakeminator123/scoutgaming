@@ -49,9 +49,9 @@ test('filen går in i en databas med rader, och bara den tomma kolumnen created_
   const migrator = som('migrator');
   const filer = await lasSchemafiler();
   const kor = async (dessa: readonly Schemafil[]) => installera(migrator, { mal: (await planera(migrator)).mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // Filerna sparas var för sig. Rättigheterna nämner inget som 073 och 074 skapar, så de läggs i varje körning. 074 prövas i
-  // schema-bibliotekets-namn.test.ts.
-  await kor(filer.filter(({ version }) => version < 73));
+  // Filerna sparas var för sig. Rättigheterna nämner inget som 073 och 074 skapar, så de läggs i varje körning. De nämner
+  // däremot kön i 076, så den är med från början. 074 prövas i schema-bibliotekets-namn.test.ts.
+  await kor(filer.filter(({ version }) => version !== 73 && version !== 74));
   await laggInFixtur(pool);
   await filerna(pool);
   await nyBakgrund(pool, PLATT, 'platt', bildfalt({ licence: 'licens-1' }));
@@ -63,7 +63,7 @@ test('filen går in i en databas med rader, och bara den tomma kolumnen created_
   const vantat = [...fore.keys()].filter((namn) => /^studio\.(backgrounds|table_designs) /.test(namn));
   assert.deepEqual([...new Set(vantat.map((namn) => namn.split(' ')[0]))].sort(), ['studio.backgrounds', 'studio.table_designs']);
 
-  await kor(filer.filter(({ version }) => version <= 73));
+  await kor(filer.filter(({ version }) => version !== 74));
   const efter = await bild(pool);
   assert.deepEqual(skillnad(fore, efter), { 'ops.schema_migrations 73': 'ny', ...Object.fromEntries(vantat.map((namn) => [namn, 'created_by'])) });
   for (const namn of vantat) assert.equal(efter.get(namn)?.['created_by'], null, namn);

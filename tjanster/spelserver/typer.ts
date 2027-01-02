@@ -8,6 +8,7 @@ import type { FELKODER, INTERNA_KODER, Kommandosvar, synligtSvar, tolkaKommando 
 import type { synligtLage } from '@scout/spel-blackjack/kontrakt/lage';
 import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
 import type { oversattPresentation, provaSkobevis, skapaKoordinator } from '@scout/spel-blackjack/spelbord';
+import type { Glomskesvar } from './glomska/kommandot.ts';
 
 /** Millisekunder sedan 1970. */
 export type Klocka = { nu(): number };
@@ -41,6 +42,8 @@ export type Kanaltjanst = Readonly<{
   uppgradera(begaran: IncomingMessage, uttag: Duplex, borjan: Buffer, huvuden: Huvuden): void;
   /** Ett fel efter commit är också ett fel här. Samma commandId ger då det sparade svaret. */
   kommando(aktor: SpelarAktor, bordId: string, kropp: unknown, avbryt: AbortSignal): Promise<Kommandosvar>;
+  /** Spelaren ber att bli glömd hos Sprites. Ett svar som inte är ett fel kommer först när begäran är skriven. */
+  glom(aktor: SpelarAktor, bordId: string, kropp: unknown): Promise<Glomskesvar>;
   /** null: bordet eller den valda skon finns inte. */
   skobevis(bordId: string, skoId: string | null): Promise<Skobevissvar | null>;
   /** null: bordet eller den valda skon finns inte hos ett bolag där aktören är aktiv medlem. */

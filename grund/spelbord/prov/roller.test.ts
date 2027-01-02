@@ -9,7 +9,7 @@ const OPPNA = 'id, operator_id, game_id, table_no, game_version, phase, updated_
 const HEMLIGA = ['state', 'open_round_id', 'version', 'presentation', 'presentation_ver', 'due_at'];
 const TABELLER = [
   'tables', 'rounds', 'shoes', 'table_members', 'table_presence', 'table_receipts', 'table_ticks', 'table_audit', 'player_breaks',
-  'wallet_reservations', 'wallet_hands', 'presentation_outbox', 'presentation_delivery', 'presentation_receiver',
+  'wallet_reservations', 'wallet_hands', 'presentation_outbox', 'presentation_delivery', 'presentation_receiver', 'forget_requests',
 ];
 const nekas = (pool: Databaspool, sql: string): Promise<void> => assert.rejects(pool.query(sql), { code: '42501' }, sql);
 
@@ -60,7 +60,7 @@ test('studion, dealerworkern och läsrollen nekas allt kring bordet', async (t) 
 test('spelservern läser allt den behöver, men skapar inget bord och tar inte bort någon rad', async (t) => {
   const spelserver = (await medRunda(t))('spelserver');
   for (const tabell of TABELLER) await spelserver.query(`SELECT * FROM play.${tabell}`);
-  // Bara plånbokens två tabeller tar bort: en förbrukad reservation och en hand som är klar.
-  for (const tabell of TABELLER.filter((namn) => !namn.startsWith('wallet_'))) await nekas(spelserver, `DELETE FROM play.${tabell}`);
+  // Bara plånbokens två tabeller och glömskans kö tar bort: en förbrukad reservation, en hand som är klar och en glömska som är gjord.
+  for (const tabell of TABELLER.filter((namn) => !namn.startsWith('wallet_') && namn !== 'forget_requests')) await nekas(spelserver, `DELETE FROM play.${tabell}`);
   await nekas(spelserver, `INSERT INTO play.tables (operator_id, game_id, table_no, game_version, state) SELECT operator_id, game_id, 9, game_version, state FROM play.tables`);
 });
