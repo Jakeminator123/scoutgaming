@@ -84,15 +84,19 @@ export async function provaChefensBolag(sida: Page, adress: string): Promise<voi
   assert.equal(await sida.locator('.rummet canvas').count(), 0);
   assert.match(await enRad(sida.getByRole('contentinfo')), /Allt spel är med demokrediter\./);
 
-  const raden = async (namn: string): Promise<string> =>
-    enRad(innehall.getByRole('listitem').filter({ has: sida.getByRole('link', { name: namn, exact: true }) }));
+  const rad = (namn: string) => innehall.getByRole('listitem').filter({ has: sida.getByRole('link', { name: namn, exact: true }) });
+  const raden = async (namn: string): Promise<string> => enRad(rad(namn));
   for (const namn of ['Scout', ...FIXTURBOLAG.map((bolag) => bolag.namn)]) assert.match(await raden(namn), /Aktivt$/, namn);
   assert.match(await raden(AVSTANGT.namn), /Avstängt$/);
   // Ingen har spelat hos Provbolaget. Det är noll, och inte samma sak som att talen inte gick att läsa.
   assert.match(await raden(PROVBOLAG.namn), / 2 öppna spel · Resultat 0,00 kr Aktivt$/);
   await provaSidan(sida, []);
 
-  await innehall.getByRole('link', { name: PROVBOLAG.namn, exact: true }).click();
+  // Långt från namnet: hela raden är länken, också medan den är under pekaren och namnet har glidit åt sidan.
+  const { width, height } = (await rad(PROVBOLAG.namn).boundingBox())!;
+  const langst = { position: { x: width - 8, y: height / 2 } };
+  await rad(PROVBOLAG.namn).hover(langst);
+  await rad(PROVBOLAG.namn).click(langst);
   await sida.waitForURL(`${adress}/chef/bolag/${PROVBOLAG.slug}`);
   assert.equal(await sida.getByRole('heading', { level: 1 }).innerText(), PROVBOLAG.namn);
   assert.equal(await sida.getByRole('navigation').first().locator('[aria-current="page"]').innerText(), 'Bolag');

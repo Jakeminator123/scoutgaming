@@ -70,9 +70,10 @@ export function Arbetsrad({ namn, id, href, hel = false, lage, fakta, knapp, kna
   const klass = klassnamn('font-rubrik font-medium wrap-anywhere', liten ? 'text-xl' : 'text-2xl leading-tight');
   const lank = klassnamn(
     klass,
-    '-mx-px -my-2 block rounded-sm border-x border-x-transparent py-2 transition-[translate] duration-300 ease-mjuk group-hover/rad:translate-x-1.5',
-    'after:absolute after:inset-0 after:content-[""]',
+    '-mx-px -my-2 block rounded-sm border-x border-x-transparent py-2 after:absolute after:inset-0 after:content-[""]',
   );
+  // Det är ordet som glider, aldrig länken: en länk som flyttas får en tryckyta som bara är ordet, och inte hela raden.
+  const ordet = <span className="block transition-[translate] duration-300 ease-mjuk group-hover/rad:translate-x-1.5">{namn}</span>;
   return (
     <li
       data-rad={rum}
@@ -88,9 +89,9 @@ export function Arbetsrad({ namn, id, href, hel = false, lage, fakta, knapp, kna
           {href === undefined ? (
             <p id={id} className={klass}>{namn}</p>
           ) : hel ? (
-            <a id={id} href={href} className={lank}>{namn}</a>
+            <a id={id} href={href} className={lank}>{ordet}</a>
           ) : (
-            <Link id={id} href={href} prefetch={false} transitionTypes={['framat']} className={lank}>{namn}</Link>
+            <Link id={id} href={href} prefetch={false} transitionTypes={['framat']} className={lank}>{ordet}</Link>
           )}
         </div>
         {fakta ? (
