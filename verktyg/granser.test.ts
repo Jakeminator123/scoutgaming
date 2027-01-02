@@ -331,6 +331,12 @@ test('regel 2: en dörr i dorrar läses bara av mapparna i sin rad, det egna pak
     ['grund/spelbord/index.ts', 'ytor/webb', ['tjanster/spelserver']],
     ['grund/konton/kanal.ts', 'ytor/webb', ['tjanster/spelserver']],
     ['grund/jobb/utfarda.ts', 'innehall/dockor', ['innehall/personer']],
+    // Övningsspelen är låtsas. Bara startsidan får läsa dem, aldrig något som rör det riktiga spelet.
+    ['visning/ovningsspel/motor/index.ts', 'ytor/studio', ['ytor/webb']],
+    ['visning/ovningsspel/blackjack/index.ts', 'ytor/studio', ['ytor/webb']],
+    ['visning/ovningsspel/roulette/index.ts', 'ytor/studio', ['ytor/webb']],
+    ['visning/ovningsspel/baccarat/index.ts', 'ytor/studio', ['ytor/webb']],
+    ['visning/ovningsspel/trekort/index.ts', 'ytor/studio', ['ytor/webb']],
   ];
   assert.deepEqual(RIKTIG.dorrar, Object.fromEntries(dorrar.map(([dorr, , far]) => [dorr, far])));
   for (const [dorr, nekad, far] of dorrar) {

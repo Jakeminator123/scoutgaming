@@ -34,6 +34,7 @@
 
     "visning/*": { "laser_aldrig": ["grund/slump/kalla.ts", "grund/slump/generator.ts"] },
     "visning/scen3d": { "far_lasa": ["visning/klippvaljare"] },
+    "visning/uppslag": { "far_lasa": ["visning/salong", "visning/utseende"] },
 
     "innehall/*": { "laser_aldrig": ["spel", "grund/slump/kalla.ts", "grund/slump/generator.ts"] },
     "innehall/rorelser": { "far_lasa": ["innehall/bord", "innehall/bakgrunder", "innehall/personer"] },
@@ -58,6 +59,11 @@
   },
   "rena": ["spel/*/karna", "spel/*/kontrakt", "spel/*/spelbord", "grund/spelbord/portar.ts", "grund/planbok/regler.ts", "grund/planbok/bokkontroll.ts", "grund/filer/format.ts", "grund/konton/regler.ts", "grund/bolag/slug.ts", "grund/bolag/behorighet.ts", "grund/publicering/adress.ts", "grund/publicering/lobbyform.ts", "grund/jobb/typer.ts"],
   "dorrar": {
+    "visning/ovningsspel/motor/index.ts": ["ytor/webb"],
+    "visning/ovningsspel/blackjack/index.ts": ["ytor/webb"],
+    "visning/ovningsspel/roulette/index.ts": ["ytor/webb"],
+    "visning/ovningsspel/baccarat/index.ts": ["ytor/webb"],
+    "visning/ovningsspel/trekort/index.ts": ["ytor/webb"],
     "grund/planbok/index.ts": ["grund/spelbord", "tjanster/spelserver"],
     "grund/planbok/bocker.ts": ["tjanster/spelserver"],
     "grund/databas/utfarda.ts": ["grund/konton", "grund/bolag"],
