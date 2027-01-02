@@ -7,6 +7,8 @@ import { brister } from '../sidan/lobbyn.ts';
 
 export const KARTSTEGET = `${STUDION}/3-rorelser`;
 const RUTAN = 'ge-kort.p2.h1.k3';
+/** Ett hål i listan som en runda klarar sig utan. */
+const HALET = 'vanta-vid-skon';
 
 type Tal = { finns: number; av: number };
 const talen = (en: Locator): Promise<Tal[]> =>
@@ -70,21 +72,29 @@ export async function provaKartan(sida: Page, adress: string): Promise<void> {
   // Utan utskrift av raden: den har ankarna ur listan.
   assert.equal(await klippkortet(RUTAN).getByText(/^GIV [\w.]+-P2H1C3-[\w.]+$/).count(), 1);
 
-  // Hand 3 krävs inte. Den syns först under Allt, och ett hål säger varför det är ett hål.
+  // Hand 3 krävs inte och syns först under Allt. Hand 1 är vald. På nivå 1 har också de andra händerna hål i given, och då säger
+  // Bara det som saknas det, fast deras rutor inte syns.
   await sida.getByRole('radio', { name: 'Allt', exact: true }).check();
-  // Hand 1 är vald. Bara det som saknas får inte säga att inget saknas när en annan hand har hål.
+  const valjNiva = async (namn: string): Promise<void> => {
+    await sida.getByRole('combobox', { name: 'Nivå' }).click();
+    await sida.getByRole('option', { name: namn, exact: true }).click();
+  };
+  await valjNiva('Upp till nivå 1');
   const baraSaknas = sida.getByRole('button', { name: 'Bara det som saknas', exact: true });
   await baraSaknas.click();
   await sida.getByText(/^Det saknas klipp på hand .*3/).waitFor();
-  assert.equal(await sida.getByText('Inget saknas här.').count(), 0);
   await baraSaknas.click();
-  await sida.getByRole('radio', { name: 'Hand 3', exact: true }).check();
-  const halet = natet.locator('[data-ruta*=".h3."][data-lage="saknas"]').first();
-  const id = (await halet.getAttribute('data-ruta'))!;
-  assert.match((await halet.getAttribute('aria-label'))!, /, hand 3, saknas$/);
+  await valjNiva('Alla nivåer');
+
+  // Ett hål som inte krävs syns också först under Allt, och säger varför det är ett hål.
+  await stadiet('redo').click();
+  const halet = sida.getByRole('main').locator(`[data-ruta="${HALET}"][data-lage="saknas"]`);
+  assert.equal(await halet.getAttribute('aria-label'), 'Vänta vid skon, saknas');
   await halet.click();
-  await klippkortet(id).getByText('Klippet saknas, men en runda går att spela ändå.').waitFor();
+  await klippkortet(HALET).getByText('Klippet saknas, men en runda går att spela ändå.').waitFor();
   assert.ok((await provaSumman(sida)).av > kravs.av);
+  await stadiet('giv').click();
+  await sida.getByRole('radio', { name: 'Hand 3', exact: true }).check();
 
   // Smal skärm: klippkortet ligger under kartan. Fokus går dit, och Till kartan går tillbaka till rutan.
   await sida.setViewportSize({ width: 320, height: 700 });
