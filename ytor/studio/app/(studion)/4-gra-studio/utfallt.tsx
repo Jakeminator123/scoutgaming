@@ -20,14 +20,14 @@ export function Vikrad({ namn, valt, rubrik = false, oppen, onByt, children }: R
   return (
     <div className="min-w-0 border-b border-linje">
       <div className="group relative flex min-h-16 items-center gap-4 py-2">
-        <Namn className="shrink-0 font-rubrik text-xl font-medium">
+        <Namn className="min-w-0 font-rubrik text-xl font-medium">
           <button
             type="button"
             aria-expanded={oppen}
             aria-controls={id}
             aria-describedby={valt ? `${id}-valt` : undefined}
             onClick={onByt}
-            className="-ml-px min-h-11 cursor-pointer rounded-sm border border-transparent text-left after:absolute after:inset-0"
+            className="-ml-px min-h-11 max-w-full cursor-pointer wrap-break-word rounded-sm border border-transparent text-left after:absolute after:inset-0"
           >
             {namn}
           </button>

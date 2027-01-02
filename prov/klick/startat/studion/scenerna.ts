@@ -146,8 +146,11 @@ export async function provaScenerna(sida: Page, adress: string): Promise<void> {
   await tva.tryck('Spara');
   await tva.sparat();
 
-  // Listan har det som sparades sist. Namnet stod aldrig i en adress.
-  await tabbaTill(flik, tva.innehall.getByRole('link', { name: 'Dina scener' }), 'Dina scener');
+  // Listan har det som sparades sist. På en telefon ligger menyn bakom en knapp. Namnet stod aldrig i en adress.
+  const huvudet = flik.getByRole('banner');
+  await tabbaTill(flik, huvudet.getByRole('button', { name: 'Meny' }), 'Meny');
+  await flik.keyboard.press('Enter');
+  await tabbaTill(flik, huvudet.getByRole('link', { name: 'Dina scener' }), 'Dina scener');
   await flik.keyboard.press('Enter');
   await flik.waitForURL(`${adress}${SCENLISTAN}`);
   assert.match((await oppna.getAttribute('href'))!, new RegExp(`[?&]bord=${FORST}&.*[.]3$`));

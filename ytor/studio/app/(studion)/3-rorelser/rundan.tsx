@@ -52,7 +52,7 @@ export function Rundan({ rutor, urval, valt, onByt, children }: Val) {
                 aria-label={`${ord.stadier[stadium]}, ${lases}`}
                 onClick={() => onByt(stadium)}
                 className={
-                  'group mt-1.5 flex min-h-16 w-full min-w-0 cursor-pointer flex-col gap-1 rounded-sm px-2 py-2.5 text-left text-svag transition-colors duration-200 ' +
+                  'group mt-1.5 flex min-h-16 w-full min-w-0 cursor-pointer flex-col gap-1 rounded-sm border border-transparent px-2 py-2.5 text-left text-svag transition-colors duration-200 ' +
                   'hover:text-skrift aria-pressed:bg-skrift/10 aria-pressed:text-skrift'
                 }
               >

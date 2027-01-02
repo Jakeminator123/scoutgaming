@@ -132,6 +132,7 @@ export async function provaKlickaKort(sida: Page, adress: string, fel: () => rea
   // Listan över det som saknas är dockans. Under Film får den inte se ut att gälla filmdealern.
   const dockansLista = sida.getByText('En runda går att spela utan det här:');
   assert.equal(await dockansLista.count(), 1);
+  await oppnaRaden(sida, 'Dealer');
   await sida.getByRole('radio', { name: 'Film', exact: true }).check();
   await sida.getByText('Vad som saknas bland filmklippen visas inte här än.').waitFor();
   assert.equal(await dockansLista.count(), 0);

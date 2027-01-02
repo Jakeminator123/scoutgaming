@@ -452,11 +452,12 @@ Varje plats på sidan är en egen fil i `app/(studion)/4-gra-studio/`, så att t
 |---|---|
 | `gra-studio.tsx` | Håller valen, skriver adressen och sätter ihop platserna. På en smal skärm följer scenen med överst, med *Spela en hel hand* direkt under, och det andra i dess spalt står efter valen |
 | `minnet.ts`, `scenminnet.ts` | De senaste valen i fliken, och vilken sparad scen de hör till |
-| `spara.tsx`, `krock.tsx` | Raden överst: namnet, *Spara*, *Ångra* och *Dina scener*. Krocken visas under den |
+| `spara.tsx`, `krock.tsx` | Raden överst: namnet, *Spara* och *Ångra*. Krocken visas under den |
 | `sparforsok.ts`, `utkast.ts` | Försöket att spara, och regeln för krocken. Utan React |
 | `delarna.ts` | Scenens delar ur valen, och scenen som den öppnas. Steg 5 använder samma. Utan React |
 | `scen.tsx` | Scenen. 3D-koden hämtas först när sidan visas, och scenen stängs när sidan lämnas. *Dator*, *Telefon* och *Enkel* startar om den och följer inte med i länken |
-| `valj.tsx`, `lagg-till.tsx` | Dealer, bakgrund och bord, under *Fler val* sko och slask, och under *Lägg till* en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
+| `utfallt.tsx` | En rad som öppnas och visar det som hör till den. Det valda står på raden också när den är stängd |
+| `valj.tsx`, `lagg-till.tsx` | Dealer, bakgrund, bord, och sko och slask, som fyra rader. En är öppen i taget: först bakgrunden, eller den rad som länken har ett annat val på. Under *Lägg till* finns en egen färg. En egen bild kommer med sin uppladdning i etapp 6 |
 | `kopiera.tsx`, `kopiera.ts` | *Kopiera länken*. Saknas urklippet eller säger det nej visas länken i ett fält. Det prövas i `kopiera.ts`, utan webbläsare |
 | `prova-film.tsx` | Rutan för egna filmklipp, under valet *Film*. Stängs den släpps filmerna och bordet töms |
 | `korten.tsx`, `vagval.tsx` | *Korten*, under *Visa mer*: hand 1 eller 2, rutnätet, rutans vägar som knappar, och raden om vad som hände. Dealerns egna vägar står först och listans andra under *Andra vägar*. En väg där allt är bortvalt syns men går inte att trycka på: regeln är `vagknappar` i `kortval.ts` |
@@ -589,7 +590,7 @@ Filmerna väljs från datorn och stannar i fliken: ingen uppladdning och ingen r
 
 ### Dina scener
 
-`/bibliotek/scener` har ett kort per scen, den senast sparade först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i menyn på varje sida, och i steg 4.
+`/bibliotek/scener` har ett kort per scen, den senast sparade först: bild, namn, läge, *Öppna* och *Lägg undan*. De undanlagda ligger under. Länken dit står i menyn på varje sida, och i steg 5.
 
 | Fil i `app/(studion)/bibliotek/scener/` | Innehåll |
 |---|---|

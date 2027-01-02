@@ -11,7 +11,7 @@ import { delarna, forstaScenen } from './delarna.ts';
 
 const NIVAER = (['dator', 'telefon', 'enkel'] as const).map((varde) => ({ varde, namn: ord.nivaer[varde] }));
 
-/** Sökarens hörn runt bilden. En telefon är smal, och då sluter sig hörnen om den. Rutan har alltid samma höjd, så att inget under den hoppar. */
+/** Sökarens hörn runt bilden. En telefon är smal, och då sluter sig hörnen om den. Rutan har alltid samma höjd, så att inget under den hoppar. På en smal skärm glider de inte: då hade de stuckit ut medan fönstret byter storlek. */
 const HORNEN = {
   bred: 'inset-x-3 lg:-inset-x-3',
   smal: 'inset-x-[calc(50cqw-28.125cqh+0.75rem)] lg:inset-x-[calc(50cqw-28.125cqh-0.75rem)]',
@@ -142,7 +142,7 @@ export function Scen({ bordsfil, ...resten }: Scenens) {
       <span
         aria-hidden
         className={klassnamn(
-          'sokarhorn pointer-events-none absolute! inset-y-3 transition-[left,right] duration-500 ease-mjuk lg:-inset-y-3',
+          'sokarhorn pointer-events-none absolute! inset-y-3 lg:-inset-y-3 lg:transition-[left,right] lg:duration-500 lg:ease-mjuk',
           HORNEN[resten.niva === 'telefon' ? 'smal' : 'bred'],
         )}
       />

@@ -49,13 +49,13 @@ export function NyDealer({ personer }: { personer: readonly Personkort[] }) {
     <Sektion rubrik={ord.rubrik} rad={ord.rad}>
       <ul aria-label={ord.rubrik} className="border-t border-linje">
         {I_ORDNING.map(({ id, Ruta }) => (
-          <li key={id} className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-4 border-b border-linje py-6">
+          <li key={id} className="@container flex min-w-0 flex-wrap items-center gap-x-5 gap-y-4 border-b border-linje py-6">
             <span className="shrink-0 self-start pt-1 text-svag [&_svg]:size-6">{IKON[id]}</span>
             <div className="min-w-0 flex-1 basis-48 wrap-break-word">
               <h3 className={`text-2xl ${Ruta ? '' : 'text-skrift/60'}`}>{ord.satt[id].namn}</h3>
               <p className="mt-1.5 text-md text-pretty text-svag">{ord.satt[id].rad}</p>
             </div>
-            {Ruta ? <div className="max-sm:basis-full max-sm:pl-11"><Ruta personer={personer} /></div> : <span className="text-md text-svag">{ord.kommer}</span>}
+            {Ruta ? <div className="max-sm:basis-full max-sm:@min-[16rem]:pl-11"><Ruta personer={personer} /></div> : <span className="text-md text-svag">{ord.kommer}</span>}
           </li>
         ))}
       </ul>
