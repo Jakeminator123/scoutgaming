@@ -11,8 +11,8 @@
 // i minnet, så ett fel lämnar inget halvt efter sig. Repot är publikt: ett personnamn visas aldrig, bara var det står.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, resolve } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, posix, resolve } from 'node:path';
 import { INTAG, type Intag, type Kallfil } from './regler.ts';
 import { baraKod, Lasfel, rensa, texterna } from './rensa.ts';
 
@@ -195,6 +195,21 @@ const orden = (texter: Iterable<string>): Set<string> =>
   new Set([...texter].flatMap((text) => text.replace(/^(?:#.*\n){2}/, '').match(/[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []));
 
 const iGit = (mapp: string): boolean => existsSync(join(mapp, '.git')) || (dirname(mapp) !== mapp && iGit(dirname(mapp)));
+const arLank = (vag: string): boolean => lstatSync(vag, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+
+/**
+ * Mappens verkliga plats, också när de sista delarna inte finns än. En länk på vägen följs, precis som skrivningen följer den:
+ * annars hade en länk in i ett repo sett ut att ligga utanför Git.
+ */
+function verkligMapp(mapp: string): string {
+  const hel = resolve(mapp);
+  try {
+    return realpathSync(hel);
+  } catch {
+    if (arLank(hel)) throw new Kallfel('Mappen efter --utanfor är en länk som inte leder någonstans.');
+    return dirname(hel) === hel ? hel : join(verkligMapp(dirname(hel)), basename(hel));
+  }
+}
 
 type Val = {
   readonly skriv?: boolean;
@@ -207,8 +222,9 @@ type Val = {
 };
 
 /** Jämför med det som finns i `mal`, och skriver filerna och kvittot när `skriv` är satt. Svaret är raderna som visas. */
-export function taIn(mapp: string, fran: string, { skriv = false, mal = HAR, intag = INTAG, namnlista, utanfor }: Val = {}): Svar {
-  if (utanfor !== undefined && (skriv || iGit(resolve(utanfor)))) throw new Kallfel('Mappen efter --utanfor ska ligga utanför Git, och --skriv körs för sig.');
+export function taIn(mapp: string, fran: string, { skriv = false, mal = HAR, intag = INTAG, namnlista, utanfor: onskad }: Val = {}): Svar {
+  const utanfor = onskad === undefined ? undefined : verkligMapp(onskad);
+  if (utanfor !== undefined && (skriv || iGit(utanfor))) throw new Kallfel('Mappen efter --utanfor ska ligga utanför Git, och --skriv körs för sig.');
   if ((skriv || utanfor !== undefined) && namnlista === undefined) throw new Kallfel('Ange --namnlista <fil utanför Git>. Utan den skrivs inget.');
   const uttryck = namnlista === undefined ? [] : lasNamnlista(namnlista);
   provaCommit(mapp, fran);
@@ -228,6 +244,10 @@ export function taIn(mapp: string, fran: string, { skriv = false, mal = HAR, int
   if (traffar.length) throw new Kallfel([...traffar, 'Inget är skrivet.'].join('\n'));
   if (utanfor !== undefined) {
     mkdirSync(utanfor, { recursive: true });
+    // Mappen prövas en gång till där den nu finns, och en fil som redan är en länk skrivs aldrig igenom.
+    if (iGit(realpathSync(utanfor))) throw new Kallfel('Mappen efter --utanfor ska ligga utanför Git, och --skriv körs för sig.');
+    const lankar = intag.utanforGit.filter(({ till }) => arLank(join(utanfor, till)));
+    if (lankar.length) throw new Kallfel(`${lankar.map(({ till }) => till).join(', ')} är en länk i mappen efter --utanfor. Ta bort den först. Inget är skrivet.`);
     for (const { till } of intag.utanforGit) writeFileSync(join(utanfor, till), texter.get(till)!);
     return { rader: intag.utanforGit.map((en) => `${en.till} är skriven utanför Git. Avtryck: ${rad(en).efter}`), skiljer: false };
   }

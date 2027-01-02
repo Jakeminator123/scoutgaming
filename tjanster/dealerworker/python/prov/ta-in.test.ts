@@ -1,7 +1,7 @@
 // Speglingen av byggkedjan ur games: att ingen har ändrat en speglad fil för hand, och att kommandot nekar det som inte går ihop.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -121,6 +121,28 @@ test('en fil som hålls utanför Git skrivs aldrig i repot, bara dess avtryck oc
   assert.ok(!existsSync(utanfor) && !existsSync(join(PYTHON, 'bygge/ny')));
   assert.deepEqual(taIn(games, COMMIT, { mal, intag, namnlista: LISTA, utanfor }).rader, [`tal.json är skriven utanför Git. Avtryck: ${avtryck(tvattad)}`]);
   assert.deepEqual([filerna(utanfor), readFileSync(join(utanfor, 'tal.json'), 'utf8')], [['tal.json'], tvattad]);
+
+  // En länk som ligger utanför men leder in i ett repo nekas, också när den sista delen av vägen inte finns än. Inget skrivs.
+  const inne = join(games, '../repo/under');
+  const lank = join(games, '../lank');
+  mkdirSync(join(games, '../repo/.git'), { recursive: true });
+  mkdirSync(inne);
+  symlinkSync(inne, lank, 'junction');
+  for (const mapp of [lank, join(lank, 'ny')]) nekas(() => taIn(games, COMMIT, { mal, intag, namnlista: LISTA, utanfor: mapp }), /ska ligga utanför Git/);
+  assert.deepEqual(readdirSync(inne), []);
+  // En fil som redan är en länk skrivs aldrig igenom. Windows låter inte vem som helst länka en fil, och då prövas det i CI.
+  const medLank = join(games, '../med-lank');
+  mkdirSync(medLank);
+  let lankad = true;
+  try {
+    symlinkSync(join(inne, 'tal.json'), join(medLank, 'tal.json'), 'file');
+  } catch {
+    lankad = false;
+  }
+  if (lankad) {
+    nekas(() => taIn(games, COMMIT, { mal, intag, namnlista: LISTA, utanfor: medLank }), /är en länk i mappen efter --utanfor/);
+    assert.deepEqual(readdirSync(inne), []);
+  }
 
   // En annan fil i games syns som ett kvitto som skiljer.
   writeFileSync(join(games, 'motor/tal.json'), '{"vad":"Fri text.","tal":[1,3]}\n');
