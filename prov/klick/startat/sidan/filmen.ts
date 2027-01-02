@@ -45,14 +45,21 @@ const BILD = { bredd: 320, hojd: 180 };
 /** Färgerna finns ingen annanstans på bordet. Kroppen syns i varje ruta, och handen bara när filmen har gått en bit. */
 const FARGER = { kropp: [210, 40, 170], hand: [40, 60, 230] } as const;
 
-/** En MP4 med bilden överst och masken under, inspelad i sidan. Den är lite längre än klippet, så att den sista rutan alltid finns. */
+/**
+ * En MP4 med bilden överst och masken under, inspelad i sidan. Den är lite längre än klippet, så att den sista rutan alltid finns.
+ * Inspelningen går på riktig klocka, och en kodare som inte hinner med tappar rutor, oftast filmens slut. En sådan film görs om.
+ */
 async function filma(sida: Page): Promise<Buffer> {
   const svar = await sida.evaluate(async ({ bild: { bredd, hojd }, rutor, takt, handen, farger }) => {
-    type Pensel = { fillStyle: string; fillRect(x: number, y: number, bredd: number, hojd: number): void };
+    type Pensel = {
+      fillStyle: string; fillRect(x: number, y: number, bredd: number, hojd: number): void;
+      drawImage(bild: object, x: number, y: number): void; getImageData(x: number, y: number, bredd: number, hojd: number): { data: ArrayLike<number> };
+    };
     type Duk = { width: number; height: number; getContext(slag: '2d'): Pensel; captureStream(takt: number): unknown };
     type Inspelare = { start(): void; stop(): void; addEventListener(namn: string, gor: (vad: { data: Blob }) => void): void };
+    type Video = { src: string; currentTime: number; addEventListener(namn: string, gor: () => void): void };
     const { document, MediaRecorder } = globalThis as unknown as {
-      document: { createElement(namn: 'canvas'): Duk };
+      document: { createElement(namn: 'canvas'): Duk; createElement(namn: 'video'): Video };
       MediaRecorder: { new (strom: unknown, val: object): Inspelare; isTypeSupported(typ: string): boolean };
     };
     const mimeType = ['avc1.42E01E', 'vp09.00.10.08'].map((kodare) => `video/mp4;codecs=${kodare}`).find((typ) => MediaRecorder.isTypeSupported(typ));
@@ -95,8 +102,32 @@ async function filma(sida: Page): Promise<Buffer> {
     };
     // En kall kodare tappar bilder i upp till ett par sekunder, så den första inspelningen kastas.
     await spelaIn(1);
-    const bitar = await spelaIn(rutor + takt / 2);
-    const byte = new Uint8Array(await new Blob(bitar).arrayBuffer());
+    /**
+     * Söker till klippets sista ruta. Där har handen kommit ända hit, och det har den inte i någon ruta som är mycket tidigare. En
+     * film som är för kort stannar på sin egen sista, och en med ett hål visar rutan före hålet.
+     */
+    const arHel = async (film: Blob): Promise<boolean> => {
+      const video = document.createElement('video');
+      const nar = (namn: string): Promise<void> => new Promise((klar, nej) => {
+        video.addEventListener(namn, klar);
+        video.addEventListener('error', () => nej(new Error('Den inspelade filmen går inte att läsa.')));
+      });
+      const laddad = nar('loadeddata');
+      video.src = URL.createObjectURL(film);
+      await laddad;
+      const framme = nar('seeked');
+      video.currentTime = (rutor - 0.5) / takt;
+      await framme;
+      pensel.drawImage(video, 0, 0);
+      const { data } = pensel.getImageData(0.52 * bredd, 0.2 * hojd, 1, 1);
+      return farger.hand.every((del, kanal) => Math.abs(del - data[kanal]!) < 30);
+    };
+    let film: Blob, forsok = 0;
+    do {
+      if (++forsok > 4) throw new Error('Chrome hann inte spela in hela filmen på fyra försök. Datorn är för hårt lastad.');
+      film = new Blob(await spelaIn(rutor + takt / 2));
+    } while (!(await arHel(film)));
+    const byte = new Uint8Array(await film.arrayBuffer());
     let text = '';
     for (const ett of byte) text += String.fromCharCode(ett);
     return btoa(text);
@@ -220,6 +251,8 @@ const NAMN = 'filmens.bord';
 
 /** Ett eget konto och ett eget spelbord. Given går på riktig klocka: korten kommer efter 7,2, 9,7, 12,2 och 14,7 sekunder. */
 export async function provaFilmbordet({ sida, fel, nytt }: OppenSida, igang: Startat, pool: Databaspool): Promise<void> {
+  // Sidan står på startsidan, där rummet byggs på processorn. Inspelningen hade tappat rutor så länge det pågår.
+  await sida.goto('about:blank');
   const { adress } = igang, duken = await nytt('about:blank');
   const [borta] = await Promise.all([
     filma(duken.sida).finally(duken.stang).then((filmen) => laggInDealern(igang, filmen)), nySpelare(sida, igang, NAMN),
