@@ -13,7 +13,7 @@ import { skapaSpelserver, type Spelserver } from '@scout/tjanster-spelserver';
 import { nyProvdatabas, type Provdatabas } from '@scout/prov-databas';
 import { laggInFixtur } from '@scout/prov-fixtur';
 import { WebSocket } from 'ws';
-import type { Klocka, Logga } from '../typer.ts';
+import type { Klocka, Logga, Spritesval } from '../typer.ts';
 import { type Fragval, INGRESS, signeradFraga, START } from './hjalp.ts';
 
 // Databasen ----------------------------------------------------------------------------------------------------------
@@ -76,12 +76,13 @@ export type Provserver = Readonly<{
 
 export type Serverval = Readonly<{
   pool?: Databaspool; slump?: RandomPort; klocka?: Klocka; commit?: string | null; karnsumma?: string | null; logga?: Logga;
+  sprites?: Spritesval | null;
 }>;
 
 /** På en ledig port på 127.0.0.1, som rollen spelserver. Två anrop ger två servrar mot samma databas. */
 export async function startaSpelserver(t: TestContext, bas: Provbas, val: Serverval = {}): Promise<Provserver> {
-  const { pool = bas.som('spelserver'), slump = secureRandom(), klocka = gaendeKlocka(), commit = null, karnsumma = null, logga } = val;
-  const spelserver = skapaSpelserver({ ingress: INGRESS, pool, slump, klocka, commit, karnsumma, logga });
+  const { pool = bas.som('spelserver'), slump = secureRandom(), klocka = gaendeKlocka(), commit = null, karnsumma = null, logga, sprites } = val;
+  const spelserver = skapaSpelserver({ ingress: INGRESS, pool, slump, klocka, commit, karnsumma, logga, sprites });
   const { server } = spelserver;
   /** De som är öppna, och löftet om att de är stängda. */
   const klienter = new Map<WebSocket, Provanslutning['stangd']>();

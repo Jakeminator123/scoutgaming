@@ -31,8 +31,11 @@ function brister({ handling, ...mal }: Record<string, unknown>): string[] {
 
 test('varje klipp i listan har en känd handling med giltigt mål', () => {
   assert.ok(lista.length > 0, 'listan är tom');
-  for (const { avtryck, kategori, fran, till, handling, mal } of lista) {
-    assert.deepEqual(brister({ ...mal, handling }), [], `${avtryck.slice(0, 12)} (${kategori}, ${fran} till ${till})`);
+  for (const { avtryck, kategori, fran, till, handling, mal: { franHand, ...mal } = {} } of lista) {
+    const vilken = `${avtryck.slice(0, 12)} (${kategori}, ${fran} till ${till})`;
+    assert.deepEqual(brister({ ...mal, handling }), [], vilken);
+    // Källhanden är listans uppgift, inte målets: bara en delning har den, och den är en tidigare hand.
+    if (franHand !== undefined) assert.ok(handling === 'dela' && Number.isInteger(franHand) && franHand >= 1 && franHand < mal.hand!, `${vilken}: källhanden`);
   }
 });
 

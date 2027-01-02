@@ -1,5 +1,5 @@
-// Rollen spelserver har precis de rätter som tjänsten använder. Provet spelar en hel hand med en öppen anslutning, hämtar
-// skons bevis som chefen och som bolaget, och minns varje SQL-sats. Sedan tas en rätt i taget bort, och databasen får själv säga om någon sats behövde den.
+// Rollen spelserver har precis de rätter som tjänsten använder. Provet spelar en hel hand med en öppen anslutning och bordsbilden
+// påslagen, hämtar skons bevis som chefen och som bolaget, och minns varje SQL-sats. Sedan tas en rätt i taget bort, och databasen får själv säga om någon sats behövde den.
 // Det gamla provet är tools/database-roles.mjs, rad 766. Körs av node prov/databas/kor.ts.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -12,6 +12,7 @@ import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
 import { ID } from '@scout/prov-fixtur';
 import { type Provperson, provaktor } from '@scout/prov-fixtur/aktor';
 import { deterministicRandom } from '@scout/prov-fixtur/slump';
+import { SPRITES } from './bildhjalp.ts';
 import { gaendeKlocka, nyBas, startaSpelserver } from './starta.ts';
 
 /**
@@ -97,7 +98,9 @@ test('varje rätt som rollen spelserver har används av en hel hand, eller står
   const gang = gaendeKlocka();
   let hopp = 0;
   const nu = (): number => gang.nu() + hopp;
-  const server = await startaSpelserver(t, bas, { pool, slump: deterministicRandom('matrisen'), klocka: { nu } });
+  // Ingen tar emot bilderna på den porten. Det är läsningen av dealern som ska med bland satserna.
+  const sprites = { ...SPRITES, adress: 'http://127.0.0.1:9' };
+  const server = await startaSpelserver(t, bas, { pool, slump: deterministicRandom('matrisen'), klocka: { nu }, sprites });
   const kakan = async (vem: Provperson): Promise<{ cookie: string }> => ({ cookie: (await provaktor(bas, vem)).huvuden.get('cookie')! });
   const [spelaren, chefen, bolaget] = [await kakan('a1'), await kakan('scout'), await kakan('aAdmin')];
   const bord = ID.bord.oppet;

@@ -91,6 +91,10 @@ test('de hårda gränserna gäller även om SQL-filen och matrisen ändras tills
     'Adressen når aldrig spelservern.');
   assert.deepEqual((await vilka(ALLT, "n.nspname IN ('identity', 'play', 'publish')")).filter((roll) => roll === 'dealerworker'), [],
     'Dealerworkern når varken konton, pengar eller spel.');
+  const DEALERN = "c.relname = 'scene_versions' AND a.attname IN ('scene_id', 'version', 'dealer_id', 'film_dealer_id')";
+  assert.deepEqual((await vilka(ALLT, `n.nspname = 'studio' AND NOT (${DEALERN})`)).filter((roll) => roll === 'spelserver'), [],
+    'Spelservern läser vilken dealer en scenversion visar, och inget annat i studion.');
+  assert.deepEqual(await vilka(SKRIVA, "n.nspname = 'studio'"), ['dealerworker', 'studio'], 'Varken spelservern eller webben skriver i studion.');
   assert.deepEqual((await vilka(SKRIVA, 'true')).filter((roll) => roll === 'lasning'), [], 'lasning skriver aldrig.');
   assert.deepEqual(await vilka(ALLT, "(n.nspname, c.relname) IN (('studio', 'dealer_files'), ('studio', 'dealer_version_checks'))"), ['dealerworker', 'studio'],
     'Allt som hör till en dealer, också det som ingen spelare får se.');
@@ -200,7 +204,7 @@ test('kontrollfilen läser bara, går att köra som lasning och visar inga avvik
     ['PUBLIC', false, null],
     ['dealerworker', true, 'ops, studio'],
     ['lasning', true, 'identity, ops, play, publish'],
-    ['spelserver', true, 'identity, ops, play, publish'],
+    ['spelserver', true, 'identity, ops, play, publish, studio'],
     ['studio', true, 'identity, ops, publish, studio'],
     ['webb', true, 'identity, ops, play, publish, studio'],
   ].map(([roll, ansluta, anvander]) => ({ roll, ansluta, skapa: false, tillfalliga: false, anvander, skapa_i_scheman: null })));

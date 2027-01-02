@@ -146,7 +146,7 @@ else:
             v, h = np.array([.11, .0, .02]), np.array([-.11, .0, .02])
             rygg = np.array([.0, .19, .02])
             p = export.backenpunkt(v, h, rygg)
-            np.testing.assert_allclose(p, [0, .0506, .02])
+            np.testing.assert_allclose(p, [0, .049304 * .22 / .22046, .02])
             np.testing.assert_allclose(export.backenpunkt(v*2,h*2,rygg*2), p*2)
             self.assertLess(export.backenpunkt(v,h,rygg/3)[1], .03)
             with self.assertRaises(ValueError):

@@ -21,6 +21,10 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 | `kanal/kommando.ts`, `kanal/http.ts` | Kommandots kropp och felkoder, och vägen mellan Nodes anrop och `Request` |
 | `kanal/anslutning.ts`, `kanal/bordskanal.ts` | Handslaget med sina tak, och vilka som lyssnar på ett bord |
 | `kanal/ursprung.ts`, `kanal/tjanst.ts` | Den publika adressen som enda ursprung, och det som håller ihop kanalen |
+| `bordsbild/bordsbilder.ts` | När en bild av bordet byggs, läsningarna och raderna i loggen, se [Bordsbilden](#bordsbilden) |
+| `bordsbild/bilden.ts` | Det bilden visar, räknat ur synliga lägen. Ren kod |
+| `bordsbild/spelarna.ts` | Spelarens referens, namn och historik, i minnet |
+| `bordsbild/sandning.ts` | Anropet till Sprites, versionen och avslagen |
 
 ## Starta
 
@@ -80,6 +84,9 @@ Bara `start.ts` läser miljön. En tom text räknas som osatt.
 | `INGRESS_LAGE` | Osatt, eller `lokalt` när båda adresserna och databasen ligger på den egna datorn, se [ingressen](../../grund/ingress/LAS-MIG.md). Allt annat nekas. Sätts aldrig i molnet: med `NODE_ENV=production` eller ett annat tecken på molnet startar servern inte |
 | `SPELSERVER_DATABAS_URL` | Rollen `spelserver`, och `sslmode` är `require`, `verify-ca` eller `verify-full`. Certifikatet prövas alltid. Med `INGRESS_LAGE=lokalt` ska värden vara `127.0.0.1`, `localhost` eller `::1` |
 | `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` | Det som adressen ska peka på. Krävs i `production`. Tillägget `-pooler` i värdens första led räknas inte |
+| `SPRITES_ADRESS` | Slår på [bordsbilden](#bordsbilden). Osatt skickas inga bilder. Bara ursprunget, utan väg, och `https`. `http` går bara till den egna datorn, och aldrig med `NODE_ENV=production` |
+| `SPRITES_NYCKEL` | Krävs med `SPRITES_ADRESS`. Samma nyckel som i [Sprites](../sprites/LAS-MIG.md), minst 32 tecken utan blanksteg |
+| `SPRITES_REFERENSHEMLIGHET` | Krävs med `SPRITES_ADRESS`. Gör kontots id till spelarens referens och används till inget annat. Minst 32 tecken utan blanksteg, och aldrig samma värde som nyckeln eller `INGRESS_HEMLIGHET`. Byts den hittar glömskan inte det gamla minnet |
 | `SPELSERVER_COMMIT` | 40 hexsiffror. Är den osatt används värdens egen `RENDER_GIT_COMMIT`, och saknas båda svarar `/version` 503 |
 
 ## Vägarna
@@ -134,6 +141,39 @@ Klockan räknas som fallen också när ett varv har pågått i 10 sekunder: då 
 - Prov, radslut och databasfilerna (`.sql`) räknas inte. Databasfilerna säger hur databasen ser ut, och starten prövar dem för sig.
 - Går filerna inte att läsa är den `null`. Servern startar ändå, och loggraden `karnsumma_saknas` säger varför. `ENOENT` är en mapp som saknas i avbilden, `tom_mapp` en mapp utan källfiler.
 
+## Bordsbilden
+
+När något syns vid ett bord skickar servern en bild av bordet till [Sprites](../sprites/LAS-MIG.md), så att dealern vet vad som händer. Formen är `Bordsbild` i `tjanster/sprites/kontrakt.ts`, den enda filen som läses därifrån.
+
+**Den är avstängd** tills `SPRITES_ADRESS` är satt. Två saker ska vara klara innan den slås på i produktens miljö:
+
+1. **Glömskan är inne.** I dag kan ett konto som tas bort inte glömmas hos Sprites.
+2. **Rollernas fil är körd i produktens databas.** Rollen `spelserver` läser kolumnerna `scene_id`, `version`, `dealer_id` och `film_dealer_id` i `studio.scene_versions`, och inget annat i schemat `studio`. Rätten står i [03-rattigheter.sql](../../grund/databas/roller/03-rattigheter.sql), och `prov/bordsbild-databas.test.ts` prövar den med den riktiga rollen. Ledaren kör filen innan adressen sätts, annars får inget bord någon bild.
+
+**Känd följd:** den som inte har bytt visningsnamn heter som sin inloggning, och det namnet går då till Sprites och sparas där.
+
+| Fas | När bilden skickas | Korten |
+|---|---|---|
+| `insatser` | Direkt, efter varje sparad ändring | Inga |
+| `giv` | När given har börjat | Inga. Fasen har ingen sluttid, för den hade sagt hur många kort som är på väg |
+| `forsakring`, `spelarens_tur`, `dealerns_tur` | När allt i planen har visats | De som har visats |
+| `avgjord` | När rundan är bokförd och har visats | Alla, ur spelarnas kvitton |
+
+- **Bilden byggs ur samma urval som kanalen skickar,** ett synligt läge per spelare, aldrig ur det råa. Det dolda kortet, skon och ett utfall som inte är bokfört finns inte där. Medan något annat än given rör sig skickas ingen bild.
+- **Saldot tiger om försäkringen** tills alla har svarat. Ett ja drar halva insatsen direkt, men svaret är spelarens eget så länge, och beloppet läggs därför tillbaka i bilden.
+- **Spelaren är en referens:** HMAC-SHA256 av kontots id med `SPRITES_REFERENSHEMLIGHET`. Den är densamma vid alla bord och i alla bolag. Kontots id går aldrig över dörren.
+- **Namnet** kommer från spelarens anslutning eller kommando. En e-postadress blir `p***`, utan domän. Ett namn som inte duger, eller som servern inte har hört sedan starten, blir `Spelare` och platsens nummer.
+- **Historiken** är de tio senaste händerna och sittningens antal och netto, per spelare, dealer och bolag. Den ligger bara i minnet, börjar om tom efter en omstart och glöms när spelaren reser sig. Servern minns högst 5 000 spelare.
+- **Dealern** är den i bordets utlagda spelversion, läst med `lasVersionensDealer` i `grund/publicering`. Går den inte att läsa, eller har scenen ingen, får bordet ingen bild, och skälet loggas en gång per bord.
+- **Spelet väntar aldrig.** Läsningarna går i bakgrunden, en i taget för hela servern. Per bord är högst ett anrop på väg, i högst 3 sekunder, och en bild väntar. En nyare ersätter den som väntar. Vid stopp bryts anropet.
+- **Versionen** är det större av den förra plus ett och klockan i ms, så den börjar aldrig om.
+
+| Svar | Servern |
+|---|---|
+| `gammal_version` | Höjer versionen, en minut första gången och dubbelt för varje nej i rad. Nästa bild går som vanligt |
+| `okant_bord` | Skickar en ny bild direkt, högst en gång på 5 sekunder |
+| `klockan_skiljer` och alla andra fel | En rad i loggen, högst en per orsak och minut. Inget nytt försök |
+
 ## Stängningskoderna
 
 | Kod | Skäl | När |
@@ -183,12 +223,14 @@ En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och f
 | `kommando_fel` | `op`, `kod`, `status`, `efterCommit` | 500 |
 | `korning_fel` | `kod`, `bordId`, `orsak` | 500 |
 | `bokforing` | `utfall` (`stammer`, `avviker` eller `gick_inte`), `avvikelser`, `kod`, `tidMs` | 50 |
+| `bordsbild` | `orsak` (ett avslag ur kontraktet, `bilden_nekad`, `tidsgrans`, `nas_inte`, `status`, `trasigt_svar`, `lasning`, `dealern_saknas` eller `dealern_gar_inte_att_lasa`), `kod`, `falt`, `status`, `bordId`, `bolagId`, `tidMs`, `antal` | 500 |
 | `konto_fel` | `rad`, kontonas egen tvättade rad, högst 4 000 tecken | 200 |
 | `karnsumma_saknas` | `kod` | 50 |
 | `start`, `stopp` | `steg`, `utfall`, `tidMs` | 50 |
 
 - Ett ord i loggen är högst 63 bokstäver, siffror och understreck. Ett id, en kaka eller en adress har aldrig den formen.
 - `skal` skrivs bara när servern stängde. Webbläsarens eget skäl är fri text.
+- `bordsbild` skrivs bara när en bild inte kom fram. `falt` är den del av formen som nekades, aldrig dess värde, och `antal` hur många som har samlats sedan den förra raden med samma orsak.
 - Ett nytt fält behöver en rad i `logg.ts` och en här.
 
 ## Proven
@@ -197,6 +239,7 @@ En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och f
 
 - `prov/hjalp.ts` är för prov utan databas: en signerad fråga, låtsad tid, en låtsad anslutning, en pool som nekar allt och en som bara svarar på frågan om sessionen.
 - `prov/starta.ts` är för prov med databas. `nyBas(t)` ger fixturen och prövar böckerna efter provet. `startaSpelserver(t, bas)` ger en server på en ledig port, med `fraga` och `anslut`.
+- `prov/bildhjalp.ts` är för bordsbilden: ett bord i minnet med den riktiga koordinatorn, där provet lägger skon och ser varje bild som går över dörren.
 - `kopplaServer` tar en låtsad tjänst eller egna rutter. Bara mappens egna prov når den: dörren tar inte emot några.
 - Fixturens tid börjar 2030, och sessionerna gäller ett dygn. Därför går provserverns klocka därifrån.
 
@@ -204,5 +247,6 @@ En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och f
 
 - Den har ingen SQL och äger ingen tabell.
 - Den läser aldrig `visning/`, `innehall/`, `grund/filer`, `grund/jobb` eller en speltyps klient.
+- Den läser bara kontraktet i `tjanster/sprites`, och väntar aldrig på svaret därifrån.
 - Den skickar aldrig ett rått läge. Allt går genom speltypens urval, och först efter commit.
 - Den skriver aldrig en spelare, ett konto, en session, en kaka, ett belopp eller en adress i loggen.

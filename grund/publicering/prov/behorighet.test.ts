@@ -12,7 +12,7 @@ const MED_BEVIS = 'tar ett läsbevis i stället för aktören: varje omfång och
 /** Funktionerna utan aktör. */
 const UTAN_RAD: Readonly<Record<string, string>> = {
   lasBolagslista: PUBLIK, lasBolagslobby: PUBLIK, slaUppAdress: PUBLIK, lasSpelstart: PUBLIK,
-  lasSpelversion: SPELSERVERN, lasAktuellVersion: SPELSERVERN, lasSpelnamn: MED_BEVIS,
+  lasSpelversion: SPELSERVERN, lasAktuellVersion: SPELSERVERN, lasVersionensDealer: SPELSERVERN, lasSpelnamn: MED_BEVIS,
   arSpeladress: REN, lasSpeladress: REN, lasSpeltyp: REN, speladress: REN, provaBolagslista: REN, provaBolagslobby: REN,
   PubliceringsFel: 'felklassen',
 };

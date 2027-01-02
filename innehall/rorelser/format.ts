@@ -37,7 +37,7 @@ export type Sak = { slag: string; plats?: string; yaw?: number; antal: number; c
 
 /**
  * En ruta: höger och vänster arm, huvudet (`h`), punkten blicken går mot (`g`), ansiktet (`a`), kortet och sakerna på bordet.
- * `mjukOppning` är paketets uppgift om hur handen öppnas. Den följer med, men ingen kod använder den än.
+ * `mjukOppning` är paketets uppgift om hur handen öppnas. Styrkoden i riggen läser den bara för en docka med handprofilen m1.
  */
 export type Ruta = {
   R: Arm;

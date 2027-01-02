@@ -8,7 +8,9 @@ import { LAGEN, PERSON, provlage, UTANFOR } from './gor-facit.ts';
 
 const NARA = 0.000_01;
 /** Så många leder och poser har varje läge. Rubriken säger det, och provet håller rubriken vid det. */
-const ANTAL = { docka: ['tretton', 13, 'åtta', 8], person: ['tretton', 13, 'åtta', 8], grundperson: ['sexton', 16, 'tio', 10] } as const;
+const ANTAL = {
+  docka: ['tretton', 13, 'åtta', 8], person: ['tretton', 13, 'åtta', 8], grundperson: ['sexton', 16, 'tio', 10], m1: ['nitton', 19, 'tio', 10],
+} as const;
 
 for (const lage of LAGEN) {
   const [ledord, ledantal, posord, posantal] = ANTAL[lage];

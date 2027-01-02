@@ -29,6 +29,12 @@ test('riggen och rörelselistan är ur samma version av games: varje speglad fil
   assert.deepEqual(andra.map(([fil]) => fil), [], 'Filerna är speglade ur en annan version av games än paketet är gjort med. Ta in riggen och listan ur samma tagg, i samma PR.');
 });
 
+test('säger rörelselistans kvitto en commit i games är det riggens', () => {
+  // Ett äldre paket säger ingen. Då räcker provet ovan.
+  const { gamesCommit } = LISTANS_KVITTO;
+  if (gamesCommit !== undefined) assert.equal(gamesCommit, KVITTO.fran, 'Listan är ur en annan commit av games än riggen. Ta in båda ur samma tagg.');
+});
+
 test('figur/ har inga andra filer än de speglade, bordet.ts, index.ts och kvittot', () => {
   const vantade = [...Object.keys(KVITTO.filer).filter((fil) => fil.startsWith('figur/')), 'figur/bordet.ts', 'figur/index.ts', 'figur/kvitto.ts'];
   const finns = readdirSync(join(RIGG, 'figur'), { recursive: true }).map((fil) => `figur/${String(fil).replaceAll('\\', '/')}`);
