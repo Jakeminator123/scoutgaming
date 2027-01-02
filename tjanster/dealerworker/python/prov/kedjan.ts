@@ -1,8 +1,9 @@
 // Byggkedjan i Python, i avbilden: node tjanster/dealerworker/python/prov/kedjan.ts, från repots rot
 //
 // Jobbet pythonkedjan i CI. Bygger samma avbild som jobbet dealerworker, visar att nätet är stängt för varje Pythonsteg, kör
-// förlagans egna prov, och bygger hela dockan ur en yta och förval som provet gör själv: kropp, mun, tal och slut. Tiden och
-// minnet skrivs ut för varje steg. Kräver docker, som finns på CI:s Linux.
+// förlagans egna prov, och bygger hela dockan ur en yta och förval som provet gör själv: kropp, mun, tal och slut. Sedan mäter den
+// bilder och filmer av samma docka, och munnen mäter de valda minerna. Tiden och minnet skrivs ut för varje steg. Kräver docker,
+// som finns på CI:s Linux.
 //
 // Ingen bild, film eller mätning av en person ligger bakom dockan, och alla containrar är utan nät. Inget läses ur miljön.
 import { spawn, spawnSync } from 'node:child_process';
@@ -10,6 +11,7 @@ import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { PLATSER, stegetsStart } from '../kor.ts';
 import type { Dockmatt } from './dockprov.ts';
+import type { Matprov } from './matprov.ts';
 
 /** Kortare än jobbets tio minuter, så att steget som hängde får ett namn. Provet i verktyg/ci.test.ts håller det. */
 export const LANGSTA_TID = 540_000;
@@ -64,6 +66,7 @@ async function iAvbilden<T>(namn: string, kommando: readonly string[], { flaggor
 }
 
 const tal = (varde: number, delat: number): string => (varde / delat).toFixed(1).replace('.', ',');
+const mb = (byte: number | null): string => (byte === null ? 'okänt' : tal(byte, 1e6));
 const PYTHON = [PLATSER.rigg, '-I', '-B'];
 /** Samma uppgifter som ett steg får i kor.ts: munnens filer läser dem redan när de läses in. */
 const STEGETS_MILJO = Object.entries(stegetsStart({ skript: '', argument: [] }).miljo).flatMap(([namn, varde]) => ['--env', `${namn}=${varde}`]);
@@ -84,11 +87,15 @@ const STEGEN: readonly (readonly [namn: string, kor: () => Promise<string>])[] =
   }],
   ['prövar att ett steg startas utan nät', async () => {
     const { nekade } = await iAvbilden<{ nekade: number }>('dorren', ['node', prov('dorrprov.ts'), '/data']);
-    return `Dörren: ett steg genom korSteg nekas nätet i ${nekade} Pythonmiljöer.`;
+    return `Dörren: ett steg genom korSteg nekas nätet i ${nekade} Pythonmiljöer, bygget och mätningen.`;
   }],
-  ['kör förlagans egna prov', async () => {
-    const svar = await iAvbilden<{ filer: number; prov: number }>('proven', [...PYTHON, prov('korprov.py')], { flaggor: STEGETS_MILJO });
-    return `Förlagans prov: ${svar.prov} prov i ${svar.filer} filer.`;
+  ['kör Pythonproven', async () => {
+    const rader: string[] = [];
+    for (const [python, mapp] of [['rigg', 'bygge'], ['matning', 'matning'], ['matning', 'egna']] as const) {
+      const svar = await iAvbilden<{ filer: number; prov: number }>(`proven-${mapp}`, [PLATSER[python], '-I', '-B', prov('korprov.py'), mapp], { flaggor: STEGETS_MILJO });
+      rader.push(`${mapp === 'egna' ? 'Våra' : 'Förlagans'} prov i ${mapp}/: ${svar.prov} prov i ${svar.filer} filer.`);
+    }
+    return rader.join('\n');
   }],
   ['gör dockan', async () => {
     const svar = await iAvbilden<{ punkter: number; trianglar: number; byte: number }>('dockan', [...PYTHON, prov('pahittad_docka.py'), '/data/docka.glb', '/data/docka.json']);
@@ -99,13 +106,25 @@ const STEGEN: readonly (readonly [namn: string, kor: () => Promise<string>])[] =
     const flaggor = [...MASKINEN, '--env', 'NODE_ENV=development'];
     const svar = await iAvbilden<Dockmatt>('bygget', ['node', prov('dockprov.ts'), '/data'], { flaggor, tidMs: 420_000 });
     const { kropp } = svar;
-    const mb = (byte: number | null): string => (byte === null ? 'okänt' : tal(byte, 1e6));
     return [
       `Kropp och skelett: ${kropp.leder} leder och ${kropp.ansiktsformer} ansiktsformer. Längst från sin plats sitter ${kropp.langst.led}, ${tal(kropp.langst.ifran, 0.001)} mm.`,
       `Färdig docka: ${svar.leder} leder och ${svar.ansiktsformer} ansiktsformer, ${tal(svar.byte, 1e6)} MB. Läpparna går isär ${tal(svar.gapet, 0.001)} mm.`,
       `Tid och minne: ${tal(svar.steg.reduce((summa, { ms }) => summa + ms, 0), 1000)} s med en kärna, högst ${mb(svar.minne)} MB i containern av ${tal(MINNE, 1e6)}.`,
       ...svar.steg.map(({ steg, ms, minne }) => `  ${steg}: ${tal(ms, 1000)} s, högst ${mb(minne)} MB i programmen`),
       ...kropp.steg.map(({ steg, sekunder }) => `    kropp, ${steg}: ${tal(sekunder, 1)} s`),
+    ].join('\n');
+  }],
+  ['gör bilder och filmer av dockan', async () => {
+    const filer = await iAvbilden<string[]>('bilderna', [...PYTHON, prov('pahittade_bilder.py'), '/data/bygget/slut/grundperson.glb', '/data/underlag'], { tidMs: 180_000 });
+    return `Underlaget: ${filer.join(', ')}.`;
+  }],
+  ['mäter bilderna och filmerna', async () => {
+    const flaggor = [...MASKINEN, '--env', 'NODE_ENV=development'];
+    const svar = await iAvbilden<Matprov>('matningen', ['node', prov('matprov.ts'), '/data'], { flaggor, tidMs: 240_000 });
+    return [
+      `Mätningen: ${svar.medAnsikte} av ${svar.bilder} bilder har ett ansikte. Bästa bild i ${svar.vinklar.length} vinklar, och egna miner: ${svar.miner.join(', ')}.`,
+      `Munnen mätte: ${svar.matta.join(', ')}.`,
+      `Mätningens tid och minne: ${tal(svar.tid.ms, 1000)} s med en kärna, högst ${mb(svar.tid.minne)} MB i programmen och ${mb(svar.minne)} MB i containern av ${tal(MINNE, 1e6)}.`,
     ].join('\n');
   }],
 ];

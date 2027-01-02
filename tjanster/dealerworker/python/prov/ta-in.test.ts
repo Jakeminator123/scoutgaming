@@ -20,7 +20,7 @@ const pythonfiler = (mapp: string): string[] =>
 
 test('varje speglad fil är som ta-in.ts skrev den, och inget annat ligger i mapparna', () => {
   assert.match(KVITTO.fran, /^[\da-f]{40}$/);
-  assert.deepEqual([...pythonfiler('bygge'), ...pythonfiler('prov/bygge')].sort(), Object.keys(KVITTO.filer).sort());
+  assert.deepEqual(['bygge', 'matning', 'prov/bygge', 'prov/matning'].flatMap(pythonfiler).sort(), Object.keys(KVITTO.filer).sort());
   assert.deepEqual(INTAG.filer.map(({ till }) => till), Object.keys(KVITTO.filer));
   for (const { till, ur, gor } of INTAG.filer) {
     const rad = KVITTO.filer[till]!;
@@ -39,7 +39,7 @@ test('varje speglad fil är som ta-in.ts skrev den, och inget annat ligger i map
   }
 });
 
-test('varje datafil som koden läser när den startar ligger på sin plats, också referenskroppen', () => {
+test('varje datafil som koden läser när den startar ligger på sin plats, också referenskroppen och personunderlaget', () => {
   // Kommandot prövar bara filens namn. Ligger den i fel mapp stannar steget först när det körs.
   const lasta = INTAG.filer.filter(({ till }) => till.endsWith('.py')).flatMap(({ till }) => {
     const [fran, kod] = [join(PYTHON, till), las(till)];
@@ -50,7 +50,9 @@ test('varje datafil som koden läser när den startar ligger på sin plats, ocks
     });
   });
   for (const { till, fil } of lasta) assert.ok(existsSync(fil), `${till} läser ${basename(fil)}, som inte ligger där.`);
-  assert.ok(lasta.some(({ till, fil }) => till === 'bygge/grundperson/export.py' && fil === join(PYTHON, 'bygge/referenskropp.json')));
+  for (const [kod, data] of [['bygge/grundperson/export.py', 'bygge/referenskropp.json'], ['matning/paket.py', 'matning/personunderlag.json']] as const) {
+    assert.ok(lasta.some(({ till, fil }) => till === kod && fil === join(PYTHON, data)), kod);
+  }
 
   // Inga mått av en verklig person: kroppen säger själv att den är påhittad, och har reglagen som den gjordes med.
   const kroppen = JSON.parse(las('bygge/referenskropp.json')) as { typ: string; mpfb: Record<string, number>; backenMm: Record<string, number> };
@@ -119,6 +121,15 @@ test('kommandot skriver filerna utan kommentarer, och säger sedan att inget ski
   const merDel = taIn(games, COMMIT, { mal, intag: { ...INTAGET, filer: [...INTAGET.filer, fil('c')] }, skriv: true, namnlista: LISTA });
   assert.ok(merDel.rader.includes('bygge/c.py är ny.') && readFileSync(join(mal, KVITTOFIL), 'utf8').includes("'bygge/c.py'"));
   assert.ok(taIn(games, COMMIT, { mal, intag: INTAGET }).rader.includes('bygge/c.py speglas inte längre. Ta bort filen.'));
+});
+
+test('ett syskon får läsas med punkt eller med mappens namn, när det ligger just där', (t) => {
+  const { games, mal } = ordna(t, { 'motor/b.py': 'from .c import TAL\nfrom . import c as d, a\nfrom bygge.a import f\nfrom importlib.metadata import version\n' });
+  const intag: Intag = { ...INTAGET, filer: [...INTAGET.filer, fil('c')], moduler: ['json', 'importlib.metadata'] };
+  assert.equal(taIn(games, COMMIT, { mal, intag, skriv: true, namnlista: LISTA }).skiljer, false);
+  // Samma filer, men syskonet i en annan mapp. Då stannar koden när den körs.
+  const flyttad = { ...intag, filer: [...INTAGET.filer, { ...fil('c'), till: 'matning/c.py' }] };
+  nekas(() => taIn(games, COMMIT, { mal, intag: flyttad, skriv: true, namnlista: LISTA }), /läser \.c, som inte står/);
 });
 
 test('en datafil i listan skrivs som den är, utan huvud', (t) => {
@@ -194,6 +205,11 @@ test('det som inte går ihop nekas, och då skrivs inget alls', (t) => {
     [/namnger tal\.json/, { 'motor/b.py': 'STIG = "tal.json"\n', 'motor/tal.json': '{}' }],
     [/tal\.json är inte JSON/, { 'motor/tal.json': '{"a":1,}' }, { utanforGit: [TALEN] }],
     [/Namnlistan träffar tal\.json rad 2/, { 'motor/tal.json': '{"a":\n"Prov Personsson"}' }, { utanforGit: [TALEN] }],
+    [/läser \.c, som inte står/, { 'motor/b.py': 'from .c import TAL\n' }],
+    [/läser \.c, som inte står/, { 'motor/b.py': 'from . import a, c\n' }],
+    [/läser \.\.a, som inte står/, { 'motor/b.py': 'from ..a import f\n' }],
+    [/läser bygge\.c, som inte står/, { 'motor/b.py': 'from bygge.c import TAL\n' }],
+    [/namn som räknas fram/, { 'motor/b.py': 'from importlib import metadata\n' }],
     [/läser sin egen dokumenttext/, { 'motor/b.py': '"Text."\nTAL = __doc__.split("\\n")[0]\n' }],
     [/läser socket/, { 'motor/b.py': 'import json, socket\n' }],
     [/läser urllib\.request/, { 'motor/b.py': 'import urllib.request as u\n' }],
@@ -226,7 +242,7 @@ test('utan en namnlista som går att använda, eller utan hela commiten, skrivs 
 });
 
 test('en git-kopia läses bara när den står på den sagda commiten och saknar egna ändringar', (t) => {
-  const { games, mal } = ordna(t, { 'tester/prov.py': 'TAL = 1\n' });
+  const { games, mal } = ordna(t, { 'tester/prov.py': 'TAL = 1\n', 'gemensamt/matt.json': '{}\n' });
   const git = (...argument: string[]): string => {
     const svar = spawnSync('git', ['-c', 'user.name=prov', '-c', 'user.email=prov@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...argument], { cwd: games, encoding: 'utf8', windowsHide: true });
     assert.equal(svar.status, 0, `git ${argument.join(' ')}: ${svar.stderr}`);
@@ -242,8 +258,8 @@ test('en git-kopia läses bara när den står på den sagda commiten och saknar 
   const taggen = committa();
 
   nekas(() => skriv(COMMIT), /en annan commit/);
-  // Ändrad, ny och borttagen, i båda mapparna som läses.
-  for (const [namn, text] of [['motor/a.py', `${KALLA['motor/a.py']}MER = 1\n`], ['motor/ny.py', 'TAL = 1\n'], ['tester/prov.py', 'TAL = 2\n'], ['motor/c.py', null]] as const) {
+  // Ändrad, ny och borttagen, i mapparna som läses.
+  for (const [namn, text] of [['motor/a.py', `${KALLA['motor/a.py']}MER = 1\n`], ['motor/ny.py', 'TAL = 1\n'], ['tester/prov.py', 'TAL = 2\n'], ['gemensamt/matt.json', '{"a":1}\n'], ['motor/c.py', null]] as const) {
     if (text === null) rmSync(join(games, namn));
     else writeFileSync(join(games, namn), text);
     nekas(() => skriv(taggen), /egna ändringar/);
@@ -252,7 +268,7 @@ test('en git-kopia läses bara när den står på den sagda commiten och saknar 
   }
   assert.deepEqual(readdirSync(mal), []);
 
-  // Rätt commit och en ren kopia går igenom. En fil utanför de två mapparna spelar ingen roll.
+  // Rätt commit och en ren kopia går igenom. En fil utanför mapparna spelar ingen roll.
   writeFileSync(join(games, 'anteckning.txt'), 'x\n');
   skriv(taggen);
   assert.ok(readFileSync(join(mal, KVITTOFIL), 'utf8').includes(`fran: '${taggen}'`));

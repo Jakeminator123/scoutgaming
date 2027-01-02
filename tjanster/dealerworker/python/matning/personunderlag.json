@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "malAnsiktshojdPx": 400,
+  "foton": [".jpg", ".jpeg", ".png", ".webp"],
+  "film": [".mp4", ".mov", ".webm", ".avi", ".mkv"],
+  "kamera": [".png"],
+  "maxMiB": 256,
+  "bilderPerVinkel": 3,
+  "referenser": [
+    {"id":"blick_ner","namn":"Titta ned","instruktion":"Se ned med ögonen. Håll huvudet rakt."},
+    {"id":"blick_upp","namn":"Titta upp","instruktion":"Se upp med ögonen. Håll huvudet rakt."},
+    {"id":"huvud_ner","namn":"Sänk hakan","instruktion":"Böj huvudet lätt nedåt som när du tittar på korten."},
+    {"id":"mimik_oppen_mun","namn":"Öppna munnen","instruktion":"Håll huvudet rakt och öppna munnen utan att le.","valfri":true},
+    {"id":"mimik_slutna_ogon","namn":"Blunda","instruktion":"Slut båda ögonen mjukt och håll stilla.","valfri":true},
+    {"id":"mimik_leende","namn":"Le med stängd mun","instruktion":"Le naturligt med läpparna ihop. Håll huvudet rakt.","valfri":true},
+    {"id":"mimik_leende_tander","namn":"Le med tänder","instruktion":"Le så att tänderna syns. Håll huvudet rakt.","valfri":true}
+  ],
+  "minAvstand": 10,
+  "portratt": [
+    {"id":"rakt-fram", "namn":"Rakt fram", "grader":0},
+    {"id":"hoger-25", "namn":"Höger 25°", "grader":25},
+    {"id":"hoger-45", "namn":"Höger 45°", "grader":45},
+    {"id":"vanster-25", "namn":"Vänster 25°", "grader":-25},
+    {"id":"vanster-45", "namn":"Vänster 45°", "grader":-45}
+  ],
+  "extra": [
+    {"id":"overkropp", "namn":"Överkropp"},
+    {"id":"hel-kropp", "namn":"Helkropp"},
+    {"id":"handryggar", "namn":"Handryggar"},
+    {"id":"handflator", "namn":"Handflator"}
+  ],
+  "front": {"format":"3:4", "bakgrund":"opaque", "farg":"plain pale grey"},
+  "vyer": {"bakgrund":"transparent", "referenser":["hoger-45", "vanster-45"]},
+  "modell": {"format":"glb", "trianglar":300000, "jamforelse":150000}
+}

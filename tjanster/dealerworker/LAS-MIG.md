@@ -52,10 +52,11 @@ Det finns nio jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `prov/filmprov.ts` | Provar FFmpeg i containern: skriver en film och läser den |
 | `python/matning.txt`, `python/rigg.txt` | Låsfilerna för de två Pythonmiljöerna i avbilden, se [Blender och Python](#blender-och-python) |
 | `python/prov/` | `lasfiler.test.ts` prövar låsfilerna utan docker. `blenderprov.py` och `miljoprov.py` körs i containern. Inget av det följer med i avbilden |
-| `python/bygge/`, `python/prov/bygge/`, `python/kvitto.ts` | Spegeln av byggkedjan i games och dess prov, och kvittot. Skrivs bara av `ta-in.ts`, se [Byggkedjan i Python](#byggkedjan-i-python) |
+| `python/bygge/`, `python/matning/`, `python/prov/bygge/`, `python/prov/matning/`, `python/kvitto.ts` | Spegeln av byggkedjan och mätningen i games och dess prov, och kvittot. Skrivs bara av `ta-in.ts`, se [Byggkedjan i Python](#byggkedjan-i-python) |
 | `python/ta-in.ts`, `python/regler.ts`, `python/rensa.ts` | Kommandot som hämtar spegeln, listan över filer och ändringar, och det som tar bort kommentarerna |
 | `python/kor.ts`, `python/utan_nat.py` | Startar ett steg i kedjan, och stänger nätet för det |
-| `python/prov/kedjan.ts` | CI-jobbet `pythonkedjan`. `natprov.py`, `dorrprov.ts` med `dorrprov.py`, `korprov.py`, `pahittad_docka.py` och `dockprov.ts` med `kroppsprov.ts` och `pahittade-forval.ts` körs av det i containern |
+| `python/mat_person.py` | Ordningen i [mätningen](#mätningen-av-en-persons-bilder-och-film): en mätning per fil, urvalet och de valda bilderna |
+| `python/prov/kedjan.ts` | CI-jobbet `pythonkedjan`. `natprov.py`, `dorrprov.ts` med `dorrprov.py`, `korprov.py`, `pahittad_docka.py`, `dockprov.ts` med `kroppsprov.ts` och `pahittade-forval.ts`, och `matprov.ts` med `pahittade_bilder.py` körs av det i containern |
 
 ## Starta
 
@@ -313,7 +314,7 @@ De ligger i avbilden för bygget av en dealer, och startas genom `python/kor.ts`
 | Python | `/usr/bin/python3.13` | 3.13.5, `python3.13-venv=3.13.5-2+deb13u5` | Debians arkiv, samma datum som FFmpeg | Version och datum | PSF |
 | Mätningen av bilder och film | `/opt/python/matning/bin/python` | mediapipe 1.2.2, numpy 2.5.4, opencv-contrib-python 5.0.0.93, pillow 13.0.0, och 15 paket som mediapipe drar in | PyPI | sha256 per paket i `python/matning.txt` | Apache 2.0, BSD, MIT-CMU. certifi har MPL 2.0 |
 | Bygget av kropp och skelett | `/opt/python/rigg/bin/python` | numpy 2.4.4, scipy 1.17.1, opencv-python 4.13.0.92, pillow 12.1.1 | PyPI | sha256 per paket i `python/rigg.txt` | BSD, Apache 2.0, MIT-CMU |
-| Mätmodellerna för ansikte, kropp och händer | `/opt/matmodeller/*.task`, 42 MB | Version 1, `float16` | `storage.googleapis.com/mediapipe-models` | sha256 per fil, i `Dockerfile` och i `python/bygge/lokalt.py`. `prov/avbild.test.ts` jämför dem | Apache 2.0 |
+| Mätmodellerna för ansikte, kropp och händer | `/opt/matmodeller/*.task`, 42 MB | Version 1, `float16` | `storage.googleapis.com/mediapipe-models` | sha256 per fil, i `Dockerfile`, i `python/bygge/lokalt.py` och, för de två som mätningen läser, i `python/kor.ts`. `prov/avbild.test.ts` och `python/prov/kor.test.ts` jämför dem | Apache 2.0 |
 
 - **Blender har flera källor,** för den officiella nekar ibland byggmaskiner i molnet: den svarade 403 i CI:s första körning och lämnade ut filen i nästa. Speglarna står i Blenders egen lista, `mirror.blender.org/<sökvägen>?mirrorlist`. Avtrycket är låset, inte källan: det prövas på varje hämtad fil innan den packas upp, och ger ingen källa rätt fil stannar bygget.
 - **Blenders licens gäller programmet.** Det startas som ett eget program och byggs aldrig in i vår kod. Licenstexterna ligger i `/opt/blender/license`. OpenCV-paketen bär egna kopior av FFmpeg (LGPL 2.1) och Qt 5 (LGPL 3).
@@ -360,7 +361,9 @@ python3.13 -m pip download --require-hashes --only-binary=:all: --implementation
 | Minnet när Blender läser den tunga dockan, 339 096 trianglar | Högst 1 206,8 MB i processen och 1 020,6 MB i containern, av 4 295 | Mätt i CI, raden `Blenderminne:`. På Windows, utan minnesgräns, 972 MB |
 | Steget kropp på den påhittade dockan, 325 324 trianglar | 52,7 s med en kärna och högst 958,0 MB av 2 147,5 i containern. Hela jobbet `pythonkedjan` tog 3 min 11 s, av högst tio | Mätt i CI, i första körningen av jobbet, raden `Tid och minne:`. På en hårt lastad egen Linux 2,5 till 5 minuter |
 | Stegen mun, tal och slut på samma docka | I CI: 29,1, 14,8 och 0,8 s, och högst 416,8, 561,3 och 194,9 MB i programmen. Hela dockan tog 111,9 s med en kärna, varav kropp 67,2 s, och högst 792,1 MB av 2 147,5 i containern. På en hårt lastad egen Linux: 44 till 62, 29 till 47 och 2 till 6 s, när kropp tog 180 till 258 s | Mätt i CI i första körningen med hela dockan, raden `Tid och minne:`, och två gånger på egen Linux med 2 GB och en kärna |
-| Minnet för mätningen av bilder och film | Okänt | Steget finns inte här än |
+| Mätningen av 15 ritade bilder, varav åtta ur två filmer | 4 till 8 s med en kärna och högst 444,9 MB i programmen | Mätt på egen Linux. CI skriver sina tal i raden `Mätningens tid och minne:` |
+| Mätningen av en film i 1080 x 1920 | 0,2 till 0,3 s per bildruta med en kärna, och högst 452 MB. En minut med 30 bilder i sekunden tar då 6 till 9 minuter. Stegets 30 minuter räcker till ungefär 6 000 bildrutor: drygt tre minuter med 30 bilder i sekunden, och hälften med 60 | Mätt på egen, hårt lastad Linux, med 150 och 600 bildrutor |
+| Mätningen av en film i 4K och HLG, som en telefon kan spara den | 0,9 s per bildruta, och högst 1 454 MB av maskinens 2 147,5. Stegets 30 minuter räcker till ungefär 2 000 bildrutor: drygt en minut med 30 bilder i sekunden | Mätt på egen Linux, med 30 bildrutor. Ett foto på 24 megapixel tog 32 s och 482 MB |
 | mediapipe 1.2.2 på värdens datorer | Okänt | CI prövar bara GitHubs Linux. Förlagan casino har 0.10.35 i sin container, för att 1.2.2 avbröt när värden byggde den (`NumCPUs`) |
 
 ## Byggkedjan i Python
@@ -373,23 +376,23 @@ Kedjan gör en köpt yta till en dealer som går att röra. Metoden ägs av game
 | `mun` | Läpparna skiljs åt. Munhåla, tänder, tunga, käke, blick och leenden | Ja, `byggMunnen` |
 | `tal` | Munformerna för tal, och resten av ansiktets uttryck | Ja, `byggMunformerna` |
 | `slut` | Underarmens vridleder, axlar, hals och höft, och slutprovet mot standardskelettet och mimikens ordning | Ja, `gorFardig` |
-| `prov` | Förlagans egna prov av skelett och vikter | Ja, `prov/korprov.py` |
+| `matning` | Före de fyra stegen: mäter en persons bilder och film, och väljer bästa bild per vinkel och personens egna miner | Ja, `matPersonen`, se [Mätningen](#mätningen-av-en-persons-bilder-och-film) |
+| `prov`, `matprov` | Förlagans egna prov av skelett och vikter, och av mätning och urval. Våra egna prov av `mat_person.py` ligger i `prov/egna` och speglas inte | Ja, `prov/korprov.py` |
 
-Mätningen av personens bilder och film (6.7-F6) kommer i en egen PR. Till dess har minerna förlagans förvalda storlek, se [Munnens förval](#munnens-förval).
-
-**Bygga en docka.** `byggDockan({ yta, ut, beteckning, forval, mapp, avbryt, efter, klart })` i `python/kor.ts` går hela vägen, från den köpta ytan till dockans fil med avtryck, antal leder och antal ansiktsformer. Ytan är en enda nät utan skelett i stående A-pose. `beteckning` hamnar i filen: skicka ett id, aldrig ett namn.
+**Bygga en docka.** `byggDockan({ yta, ut, beteckning, forval, minbilder, mapp, avbryt, efter, klart })` i `python/kor.ts` går hela vägen, från den köpta ytan till dockans fil med avtryck, antal leder och antal ansiktsformer. Ytan är en enda nät utan skelett i stående A-pose. `beteckning` hamnar i filen: skicka ett id, aldrig ett namn.
 
 | Uppgift | Vad |
 |---|---|
 | `ut` | En ny mapp. Varje steg får en egen mapp i den, med stegets namn |
 | `forval` | Hela sökvägen till [munnens förval](#munnens-förval) |
+| `minbilder` | Personens egna miner, `{ min, fil, sha256 }` var, ur [mätningen](#mätningen-av-en-persons-bilder-och-film). Utan dem har alla miner den förvalda storleken |
 | `klart(steg, fil)` | Körs efter varje steg, innan nästa startar. Här sparas filen och förloppet |
 | `efter: { steg, modell, sha256 }` | Ett steg som redan är klart. Bygget börjar på nästa, så ett omtag gör inte om det som är gjort |
 | `avbryt` | Stoppar steget som körs, och inget nytt startar |
 
 Varje steg går också att köra för sig. `byggMunnen`, `byggMunformerna` och `gorFardig` tar filen från steget före med sitt avtryck. Har filen ändrats startar inget, och ett kvitto som inte gäller filen in, filen ut och godkända kontroller nekas. En ny del får sin egen funktion ovanpå `korSteg`.
 
-- **Stegen läser bara** ytan och filen från steget före, munnens förval, `innehall/rigg` och sin egen kod. Ledlistan och standardskelettet har ingen egen kopia här.
+- **Stegen läser bara** ytan och filen från steget före, munnens förval, personens minbilder, `innehall/rigg` och sin egen kod. Ledlistan och standardskelettet har ingen egen kopia här.
 - **Referenskroppen,** `python/bygge/referenskropp.json`, är en påhittad kropp som games har gjort med reglage i ett program. Ingen person är mätt. Steget slut läser två tal i den: höftens bredd, och hur högt över höften roten sitter. Personens egen höftbredd skalar dem.
 - **Ytans bild ändras aldrig,** och efter steget kropp är också punkterna och normalerna desamma, byte för byte. Provet kräver det. Steget mun delar huden mellan läpparna.
 - **Samma fil in ger samma fil ut.** Provet gör om steget slut och jämför avtrycken.
@@ -414,16 +417,42 @@ Den första raden visar bara skillnaden. Den sista skriver bara [munnens förval
 - **En fil i `UTANFOR_GIT` skrivs aldrig i repot.** Den läses, tvättas och får sitt avtryck i kvittot, med skälet. En fri text i den tas bort med en regel.
 - **En skillnad mot games är en regel eller en beställning.** Ska metoden ändras görs det i games, och kommer hit med nästa commit.
 - **Kvittot** har commiten, och avtrycken av varje fil före och efter.
-- **Hålls utanför:** verktygen som gör grunddockan, och köpet av förlagor, som är omskrivet i `jobb/vyer.ts` och `jobb/yta.ts`.
+- **Hålls utanför:** verktygen som gör grunddockan, köpet av förlagor, som är omskrivet i `jobb/vyer.ts` och `jobb/yta.ts`, och sidorna med rapporter, förhandsbilder och godkännande. Det gör studion här.
 
 **Jobbet `pythonkedjan` i CI** kör `node tjanster/dealerworker/python/prov/kedjan.ts`, som kräver Docker. Alla containrar är utan nät:
 
 1. Bygger avbilden.
 2. Visar att sju vägar ut går utan `utan_nat.py` och nekas med den, i båda Pythonmiljöerna.
-3. Startar ett steg genom `korSteg`, och visar att nätet är stängt för det. Samma steg utan `korSteg` får skapa en socket.
-4. Kör förlagans egna prov.
+3. Startar ett steg genom `korSteg` i båda miljöerna, och visar att nätet är stängt för det. Samma steg utan `korSteg` får skapa en socket.
+4. Kör förlagans egna prov, i byggets och i mätningens Python, och våra av `mat_person.py`.
 5. Gör en påhittad yta ur formler, med känt skelett. Ingen bild och ingen person ligger bakom den.
 6. Bygger hela dockan ur den och ur påhittade förval genom `byggDockan`, med 2 GB minne och en kärna. Lederna jämförs med ytans, och den färdiga dockan med standardskelettet, föräldrarna och mimikens ordning. Läpparna ska gå isär när käken öppnas. Raden `Tid och minne:` i loggen har talen, och raderna under den varje steg.
+7. Ritar bilder och två filmer av den färdiga dockan, i kända vinklar och med kända miner. Den ena filmen är som en telefons: vriden, och i HLG.
+8. Mäter dem genom `matPersonen`, med samma 2 GB och en kärna. Varje vinkel ska få rätt bild, en oskarp kopia blir bara reserv, en bild utan ansikte, en med två och två trasiga filer sägs rakt ut, och steget mun ska mäta de valda minerna. Raden `Mätningens tid och minne:` har talen.
+
+### Mätningen av en persons bilder och film
+
+`matPersonen({ underlag, ut, mapp, avbryt })` i `python/kor.ts` mäter varje bild och varje bildruta i en mapp, och väljer. Metoden är förlagans. `python/mat_person.py` är vår egen: den håller ihop en mätning per fil, urvalet över alla och de valda bilderna.
+
+| Uppgift | Vad |
+|---|---|
+| `underlag` | En mapp med bara bilder (jpg, jpeg, png, webp) och filmer (mp4, mov, webm, avi, mkv). **Varje fil heter som ett id, aldrig som personen**, för svaret nämner filerna. Annat i mappen nekas. En jpg med en extra bild i samma fil, som en del telefoner sparar, läses som sin första bild. HEIC läses inte |
+| `ut` | En ny mapp. Där ligger bara de valda bilderna och `matning.json` efteråt |
+
+| I svaret | Vad |
+|---|---|
+| `vinklar` | `rakt-fram`, `hoger-25`, `hoger-45`, `vanster-25` och `vanster-45`, med högst tre bilder var och den bästa först. Saknas en vinkel är listan tom. Höger är personens egen högra sida |
+| `miner` | Personens egna miner: `blick-upp`, `blick-ner`, `mimik-oppen-mun`, `mimik-slutna-ogon`, `mimik-leende` och `mimik-leende-tander`, de som syns. Utan en bild rakt fram finns inget att jämföra med, och då är listan tom |
+| `kallor` | Varje fil som gick att läsa, med antal `bilder`. `medAnsikte` är de med precis ett ansikte, och bara de kan väljas. `flerAnsikten` är de med två eller fler. Är båda 0 hittades inget ansikte |
+| `olasta` | Filerna som inte gick att läsa, med skälet. De fäller inte de andra. En full disk, ett minne som tog slut eller ett program som inte svarar är inte filens fel: då faller steget, och jobbet kan göras om |
+| `fil`, `sha256` | `matning.json`. Den passar slaget `matning` i `BYGGFILER`, och bilderna slaget `vy` med samma id:n som ovan |
+
+- **En människa väljer.** Den bästa bilden är bara ett förslag. Anmärkningarna vid bilden säger vad som kunde vara bättre.
+- **Vidare till munnen:** den valda bilden rakt fram som `{ min: 'rakt-fram', fil, sha256 }`, och minerna ur svaret, i `minbilder`. Där ska ansiktet i vila alltid vara med, och en bild som är ändrad nekas. En min utan bild, eller där inget ansikte hittas, får den förvalda storleken. Munnens kvitto säger vilka som är mätta.
+- **Uppgifter om en person:** bilderna och `matning.json` går bara till det privata lagret, och aldrig till en logg, ett prov eller Git. Dörren läser ingen databas, laddar inte upp något och skriver bara i `ut`.
+- **Mätmodellerna** ligger i `/opt/matmodeller`. Saknas en, eller har den fel avtryck, startar inget. Filerna läggs aldrig i Git.
+- **En film mäts bildruta för bildruta,** så tiden växer med längden, se tabellen ovan. Ett steg får ta 30 minuter, och det gäller allt i mappen tillsammans. Tar det längre faller hela steget med skälet `tid`, och inget svar finns. Den som startar mätningen räknar därför bildrutorna först och nekar för mycket film. Förlagans egna klockor, 600 sekunder för en film och 90 för att läsa dess tider, är borttagna med regler: de tappade en lång film som om den var trasig.
+- **Kamerans session,** med sin lista över övningar, läses inte än. Det kommer med 6.7-5.
 
 ### Munnens förval
 

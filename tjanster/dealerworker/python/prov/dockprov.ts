@@ -13,7 +13,7 @@ import { byggDockan, type Docka, lasKroppen, type Stegfil } from '../kor.ts';
 import { type Kroppsmatt, provaKroppen } from './kroppsprov.ts';
 import { PAHITTADE_FORVAL } from './pahittade-forval.ts';
 
-type Stegmatt = {
+export type Stegmatt = {
   steg: Byggsteg;
   ms: number;
   /** Det mesta som programmen höll samtidigt, i byte, utan filerna som kärnan har i minnet. null utanför Linux. */
@@ -35,7 +35,7 @@ const RIGGEN = join(import.meta.dirname, '../../../../innehall/rigg');
 const las = async <T>(fil: string): Promise<T> => JSON.parse(await readFile(fil, 'utf8')) as T;
 
 /** Containerns uppgifter om sitt minne. */
-function minnet(fil: string): string | null {
+export function minnet(fil: string): string | null {
   try {
     const gruppen = /^0::(.+)$/m.exec(readFileSync('/proc/self/cgroup', 'utf8'))?.[1];
     return gruppen === undefined ? null : readFileSync(join('/sys/fs/cgroup', gruppen, fil), 'utf8');
@@ -45,7 +45,7 @@ function minnet(fil: string): string | null {
 }
 
 /** Läser programmens minne tio gånger i sekunden. Varje läsning av toppen börjar om från noll. */
-function vaktaMinnet(): { toppen: () => number | null; sluta: () => void } {
+export function vaktaMinnet(): { toppen: () => number | null; sluta: () => void } {
   let topp = 0;
   const klocka = setInterval(() => (topp = Math.max(topp, Number(/^anon (\d+)$/m.exec(minnet('memory.stat') ?? '')?.[1] ?? 0))), 100);
   return {
