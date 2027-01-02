@@ -42,7 +42,7 @@ De här filerna är interna:
 - Spår ligger aldrig i Git. Proven använder påhittade spår ur `prov/provspar.ts` och `prov/minipaket.ts`.
 - `Spar` har samma fält som figurmodellen i `innehall/rigg/figur` läser, så ett spår lämnas över som det är. Paketet läser inte riggen: ändras fälten där ändras de här också.
 - Rutorna räknas från 0. `landning` är rutan där kortet eller markern ligger på bordet, och där ligger det helt stilla. Hur det räknas åt andra hållet står i `format.ts`.
-- **Rutans `mjukOppning`** är ett valfritt ja eller nej ur paketet. Det följer med genom läsningen, lagret och en egen rörelse, men ingen kod använder det än. Fältet `provfack` är inte med i formatet: intaget lämnar det och räknar det i kvittot, och `provaRorelse` nekar det.
+- **Rutans `mjukOppning`** är ett valfritt ja eller nej ur paketet. Det följer med genom läsningen, lagret och en egen rörelse. Styrkoden i riggen läser det bara för en docka med handprofilen m1. Fältet `provfack` är inte med i formatet: intaget lämnar det och räknar det i kvittot, och `provaRorelse` nekar det.
 - Var korten ligger och hur många klipp som finns står aldrig här. Målet kommer som argument, ur `@scout/innehall-bord/platser`.
 
 ## Lagringen
@@ -232,7 +232,7 @@ Filmerna, bilderna och spåren kommer aldrig in i Git. Hit kommer bara `paket/li
 1. Packa upp paketet i en ny tom mapp utanför Git.
 2. Se vad som skiljer: `node innehall/rorelser/ta-in.ts <mapp med uppackat paket>`. Slutkoden är 0 när inget skiljer, 1 när något gör det och 2 när paketet nekas.
 3. Skriv filerna: samma kommando med `--namnlista <fil utanför Git> --skriv`. `--skriv` kräver `--namnlista`: utan den skrivs inget, och slutkoden är 2. Kör det sedan en gång till utan `--skriv`. Det ska svara "Inget skiljer."
-4. Lägg listan och kvittot i samma PR som riggen ur samma version av games, inte i en egen. Följ *Ta in games på nytt* i `innehall/rigg/LAS-MIG.md`. Ett prov i `innehall/rigg` binder dem: varje speglad fil i riggen ska finnas bland kvittots avtryck i `styrkod`.
+4. Lägg listan och kvittot i samma PR som riggen ur samma version av games, inte i en egen. Följ *Ta in games på nytt* i `innehall/rigg/LAS-MIG.md`. Ett prov i `innehall/rigg` binder dem: varje speglad fil i riggen ska finnas bland kvittots avtryck i `styrkod`, och `gamesCommit` ska vara riggens commit när kvittot säger den.
 5. Kör [`lagg-i-lagret.ts`](#kommandot) från PR:ens gren innan den går in i `main`. Tills ägaren har sagt ja till molnet gäller det bara lagret på den egna datorn. Efter hans ja gäller det varje lager som läses. Det är listan och kvittot på grenen som avgör vilka filer det blir. Annars svarar läsningen `saknas` tills det är gjort. Det gamla paketets spår ligger kvar, så det som körs på den gamla listan påverkas inte.
 6. Peka provsidan mot den nya mappen.
 

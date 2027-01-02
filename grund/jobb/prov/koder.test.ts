@@ -92,8 +92,8 @@ test('listan över kodfält är kort och har inget fält som en människa fyller
 });
 
 test('målet är id:n, avtryck, tal och ord ur listan, aldrig ett namn', () => {
-  assert.deepEqual([...MALORD], ['person', 'dealer', 'version', 'fil', 'rorelse', 'kop', 'tagning']);
-  for (const mal of [`dealer/${nyttId(901)}/3`, `dealer:${nyttId(901)}:version:3`, `fil/${AVTRYCK}`, `dealer/${nyttId(901)}/kop/${nyttId(902)}`, `dealer/${nyttId(901)}/tagning/${nyttId(902)}`, nyttId(901), '123456789', 'version/0']) assert.equal(provaMal(mal), mal);
+  assert.deepEqual([...MALORD], ['person', 'dealer', 'version', 'fil', 'rorelse', 'kop', 'tagning', 'klipp']);
+  for (const mal of [`dealer/${nyttId(901)}/3`, `dealer:${nyttId(901)}:version:3`, `fil/${AVTRYCK}`, `dealer/${nyttId(901)}/kop/${nyttId(902)}`, `dealer/${nyttId(901)}/tagning/${nyttId(902)}`, `dealer/${nyttId(901)}/klipp/${nyttId(902)}`, nyttId(901), '123456789', 'version/0']) assert.equal(provaMal(mal), mal);
   const nekade = [
     'Fornamn-Efternamn', 'fornamn', `dealer/fornamn-efternamn/${nyttId(901)}`, `person:${nyttId(901)}:fornamn`, 'fornamn.efternamn', HEMLIGT,
     // Tio siffror kan vara ett personnummer.
