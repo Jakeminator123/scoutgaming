@@ -2,10 +2,8 @@ import type { Tx } from '@scout/grund-databas';
 import { lasFilmdealrar } from '@scout/innehall-dockor/lagring';
 import { lasFilmdealrarnasKlipp } from '@scout/innehall-filmklipp/lagring';
 import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
-import { Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { Skal } from '../../../delar/skal.tsx';
-import { Stegnav } from '../../../delar/stegnav.tsx';
 import { lasFiler } from '../../../filer.ts';
 import type { Dealerkarta } from '../../../klippvalsrutter.ts';
 import { skyddadSida } from '../../../sida.ts';
@@ -41,7 +39,9 @@ export default skyddadSida('/4-gra-studio', ({ aktor, data: { filmdealrar, klipp
   const { rutor } = kartanFor(dockans);
   return (
     <Skal aktor={aktor} aktuellt={4}>
-      <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
+      <main className="flex flex-1 flex-col px-kant pt-19 pb-16 liggande:pt-16 lg:pt-20">
+        {/* Syns inte: stegen säger var man är, och scenens eget namn är det stora på sidan. */}
+        <h1 className="sr-only">{text.namn}</h1>
         <GraStudio
           utbud={byggUtbud(rum, filmdealrar)}
           bordsfil={bord}
@@ -53,9 +53,7 @@ export default skyddadSida('/4-gra-studio', ({ aktor, data: { filmdealrar, klipp
           kartor={kartor}
           hander={PROVHANDER}
         />
-        <p className="text-base text-svag">{text.byggs}</p>
-        <Stegnav id="4-gra-studio" />
-      </Sida>
+      </main>
     </Skal>
   );
 }, dealrarna);

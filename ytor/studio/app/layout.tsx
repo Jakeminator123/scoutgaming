@@ -1,3 +1,4 @@
+import { Rummet } from '@scout/visning-uppslag';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
@@ -11,7 +12,10 @@ export default async function Layout({ children }: { children: ReactNode }) {
   await headers();
   return (
     <html lang="sv">
-      <body className="flex flex-col">{children}</body>
+      <body className="flex flex-col">
+        <Rummet />
+        {children}
+      </body>
     </html>
   );
 }

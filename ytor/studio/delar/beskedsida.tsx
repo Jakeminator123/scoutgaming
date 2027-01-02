@@ -17,7 +17,7 @@ export function Beskedsida({ rubrik, ingress, larm, children }: Val) {
     <>
       <Sidhuvud hem="/" bred />
       <Sida bred className="relative isolate justify-center gap-0">
-        <div aria-hidden className="prickar absolute inset-0 -z-10" />
+        <div aria-hidden className="ljuskagla absolute inset-0 -z-10" />
         <div role={larm ? 'alert' : undefined}>
           <h1 className="text-storrubrik liggande:text-sidrubrik">
             {rubrik[0]} <span className="block text-accent">{rubrik[1]}</span>

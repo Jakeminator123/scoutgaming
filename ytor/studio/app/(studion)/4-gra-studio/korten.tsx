@@ -84,7 +84,7 @@ export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDoc
       className="isolate flex min-w-0 flex-col gap-4 **:scroll-mb-24"
     >
       <div>
-        <h2 className="text-lg">{ord.korten.rubrik}</h2>
+        <h3 className="text-lg">{ord.korten.rubrik}</h3>
         <p className="mt-1 text-base text-svag">{dockaVald ? (hinder ?? ord.korten.rad) : ord.valjDocka}</p>
         {dockaVald && !harDockfiler ? <p className="mt-1 text-base text-varning">{ord.dockanInteHar}</p> : null}
       </div>
@@ -100,7 +100,7 @@ export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDoc
           ) : null}
           {iNatet ? vagval : null}
           <div>
-            <h3 className="mb-3 text-base font-medium">{kartan.ovrigt}</h3>
+            <h4 className="mb-3 text-base font-medium">{kartan.ovrigt}</h4>
             <Rutrad namn={kartan.ovrigt} rutor={ovriga} urval={URVALET} vald={vald?.ruta.id ?? null} onVal={valj} />
           </div>
           {iNatet ? null : vagval}

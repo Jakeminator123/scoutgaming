@@ -7,8 +7,8 @@ function Lista({ rubrik, grupper }: { rubrik: string; grupper: readonly Saknadgr
   const namnen = grupper.map(saknadtext);
   return (
     <div className="mt-3">
-      <h3 className="text-base font-medium">{rubrik}</h3>
-      <ul className="mt-1 list-disc pl-5 text-base text-svag">
+      <h4 className="text-base font-medium">{rubrik}</h4>
+      <ul className="mt-1 flex flex-col gap-0.5 text-base text-svag">
         {namnen.map((namn) => (
           <li key={namn}>{namn}</li>
         ))}
@@ -22,14 +22,14 @@ export function Tackning({ saknas, dockaVald }: { saknas: readonly Saknadgrupp[]
   if (!dockaVald) {
     return (
       <section className="min-w-0">
-        <h2 className="text-lg">{ord.saknas.rubrik}</h2>
+        <h3 className="text-lg">{ord.saknas.rubrik}</h3>
         <p className="mt-1 text-base text-svag">{ord.saknas.film}</p>
       </section>
     );
   }
   return (
     <section className="min-w-0">
-      <h2 className="text-lg">{ord.saknas.rubrik}</h2>
+      <h3 className="text-lg">{ord.saknas.rubrik}</h3>
       {saknas.length === 0 ? <p className="mt-1 text-base text-svag">{ord.saknas.inget}</p> : null}
       <Lista rubrik={ord.saknas.kravs} grupper={saknas.filter(({ kravs }) => kravs)} />
       <Lista rubrik={ord.saknas.resten} grupper={saknas.filter(({ kravs }) => !kravs)} />

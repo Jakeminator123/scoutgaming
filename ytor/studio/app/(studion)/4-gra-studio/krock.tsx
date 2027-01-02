@@ -1,7 +1,9 @@
 'use client';
 
-import { Bildval, Segment } from '@scout/visning-utseende';
+import { Segment } from '@scout/visning-utseende';
+import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { useEffect, useId, useRef } from 'react';
+import { Miniatyr } from '../../../delar/miniatyr.tsx';
 import { Utkastbild } from '../../../delar/utkastbild.tsx';
 import { graStudio } from '../../../texter/gra-studio.ts';
 import { spara } from '../../../texter/spara.ts';
@@ -32,33 +34,36 @@ export function Krock({ krockar, mitt, sparat, valda, onVal, utbud }: {
   // Bilden visar bara rummet och bordet. Raden säger allt som skiljer, också dealern, skon och slasken.
   const skiljer = VALEN.filter((vad) => mitt.val[vad] !== sparat.val[vad]);
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-6 rounded-xl border border-varning/40 bg-varning/10 p-4 sm:p-5">
-      <div className="min-w-0">
-        <h2 ref={rubrik} id={id} tabIndex={-1} className="text-xl">
-          {ord.rubrik}
-        </h2>
-        <p className="mt-1 text-base text-svag">{ord.rad}</p>
+    <section aria-labelledby={id} className="flex min-w-0 max-w-3xl flex-col gap-6 pb-4">
+      <div className="flex min-w-0 items-start gap-3">
+        <Varningsikon aria-hidden className="mt-1 size-5 shrink-0 text-varning" />
+        <div className="min-w-0">
+          <h2 ref={rubrik} id={id} tabIndex={-1} className="text-xl">
+            {ord.rubrik}
+          </h2>
+          <p className="mt-1.5 text-md text-svag">{ord.rad}</p>
+        </div>
       </div>
       {krockar.includes('namn') ? (
-        <div className="max-w-3xl min-w-0">
-          <Segment
-            etikett={ord.delar.namn}
-            val={SIDOR.map((varde) => ({ varde, namn: ord[varde], rad: sidan[varde].namn }))}
-            valt={valda.namn ?? ''}
-            onByt={(varde) => onVal({ namn: varde || undefined })}
-          />
-        </div>
+        <Segment
+          etikett={ord.delar.namn}
+          val={SIDOR.map((varde) => ({ varde, namn: ord[varde], rad: sidan[varde].namn }))}
+          valt={valda.namn ?? ''}
+          onByt={(varde) => onVal({ namn: varde || undefined })}
+        />
       ) : null}
       {krockar.includes('utseende') ? (
-        <fieldset className="max-w-3xl min-w-0">
-          <legend className="mb-2 text-base font-medium">{ord.delar.utseende}</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <fieldset className="min-w-0">
+          <legend className="mb-3 text-base font-medium">{ord.delar.utseende}</legend>
+          <div className="grid grid-cols-2 gap-5">
             {SIDOR.map((varde) => (
-              <Bildval
+              <Miniatyr
                 key={varde}
                 grupp={`${id}-utseende`}
-                rubrik={ord[varde]}
-                rad={skiljer.map((vad) => `${graStudio[vad]}: ${namnet(vad, sidan[varde].val[vad], utbud)}`).join(' · ')}
+                namn={ord[varde]}
+                rad={skiljer.map((vad) => (
+                  <span key={vad} className="block">{`${graStudio[vad]}: ${namnet(vad, sidan[varde].val[vad], utbud)}`}</span>
+                ))}
                 bild={<Utkastbild utkast={sidan[varde].val} utbud={utbud} />}
                 vald={valda.utseende === varde}
                 onVal={() => onVal({ utseende: varde })}
