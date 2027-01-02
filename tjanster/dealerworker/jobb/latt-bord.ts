@@ -10,12 +10,12 @@ import { ColorUtils, type Document, Logger, type Material, NodeIO, type Primitiv
 import { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP } from '@gltf-transform/extensions';
 import { clearNodeParent, clearNodeTransform, dedup, joinPrimitives, prune, quantize, reorder, weld } from '@gltf-transform/functions';
 import type { Bordsmaterial } from '@scout/innehall-bord/format';
+import { HOGSTA_BORDSFIL } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import sharp from 'sharp';
 
-export const HOGST_BYTE = 1_500_000;
 const HOGSTA_BILD = 1024;
 
 /** Källans origo ligger på golvet under dealerns kant. Så långt ska den punkten flyttas till bordets koordinater. */
@@ -218,8 +218,8 @@ function provaLader(horn: readonly vec3[]): string[] {
 /** Prövar en färdig bordsfil. Varje brist är en mening, och en tom lista betyder godkänt. */
 export async function provaBordsfil(fil: Uint8Array): Promise<readonly string[]> {
   const brister: string[] = [];
-  if (fil.byteLength > HOGST_BYTE) {
-    brister.push(`Filen är ${(fil.byteLength / 1e6).toFixed(2)} MB. Den får vara högst ${HOGST_BYTE / 1e6} MB.`);
+  if (fil.byteLength > HOGSTA_BORDSFIL) {
+    brister.push(`Filen är ${(fil.byteLength / 1e6).toFixed(2)} MB. Den får vara högst ${HOGSTA_BORDSFIL / 1e6} MB.`);
   }
   const { dok, ytor } = await lasBord(fil);
   const rot = dok.getRoot();

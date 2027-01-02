@@ -4,11 +4,11 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 
 | Dörr | Gör |
 |---|---|
-| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse`. `Spelscen` är scenen till spelarens bord, med `Scenrorelse`, och `Scenbyte` är bolagets val. `Scenutkast`, `Sparadscen`, `Scenpost` och `Sparsvar` är studions egna och når aldrig spelaren |
+| `./format` | Typerna: scenen (`Bordsscen`, `Scendealer`), en scen i en lista (`Scenval`), det ett bolag får välja (`Bolagsval`), `Placering`, `Scenunderlag`, `Dockunderlag` och `Dockrorelse`. `Spelscen` är scenen till spelarens bord, med `Scenrorelse`, och `Scenbyte` är bolagets val. `Scenutkast`, `Sparadscen`, `Scenpost`, `Sparsvar` och `Bibliotek` är studions egna och når aldrig spelaren |
 | `./kontroll` | `provaBordsscen` prövar scenens form, och `provaSpelscen` också filerna och rörelserna. `provaScen` säger om en låst scen får läggas ut. `scenbrister` är bristerna i själva versionen. `provaUtkast` prövar att ett utkast är exakt fem koder. En tom lista betyder godkänt. `FILMBRIST` är bristen för en film. `kortbrister` och `tommaKort` gör det som är fel på dealerns klippval till meningar |
 | `./lagring` | Läsningarna och skrivningen nedan. Bara för servern |
 | `./startscen` | `STARTSCEN`: den första scenens fasta id, version och namn |
-| `./rader` | Utkastets koder som rader. `fastId` ger samma id för samma kod, `idUr` samma id för samma text, `valbrister` säger vad som hindrar och `sparaVal` skriver. Bara för servern |
+| `./rader` | Utkastets koder som rader. `fastId` ger samma id för samma kod, `idUr` samma id för samma text och `bordMedFil` samma id för samma bord med samma 3D-fil. `valbrister` säger vad som hindrar och `sparaVal` skriver. Bara för servern |
 
 - Dealern är exakt ett av slagen docka, film och stillbild.
 - Formatet känner inte till någon viss docka. Den pekas ut med id och version, och riggens version är bara ett värde.
@@ -27,6 +27,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 | `lasAllaScener` | Alla aktiva scener, utom dem med en filmdealer så länge `provaScen` nekar varje film. Ta bort undantaget när en film går att lägga ut. **Bara för chefens sidor**: listan säger inget om vilket bolag som har vad |
 | `lasBolagsval` | Dealers, bakgrunder och bord ur bolagets tilldelade scener, var för sig |
 | `lasStudioval` | Alla bakgrunder, bord, skor och slaskar, också de som ingen scen har än. **Bara rollen `studio`**: `webb` nekas av databasen (`42501`) |
+| `lasBiblioteket` | Bara bakgrunderna och borden som en utvecklare har lagt till. **Bara rollen `studio`**. Se [nedan](#biblioteket) |
 | `lasBordsformer` | Formen på varje bord du ger, med id:t i gemener, som `foljScenen` i `grund/publicering` tar dem. Ett okänt bord är inte med |
 | `lasScenposter` | Studions scener med namn, utkast, läge och den låsta versionen, den senast sparade först. Med id:n bara de scenerna. En undanlagd är med och en raderad aldrig. **Bara rollen `studio`** |
 
@@ -48,7 +49,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - **Läget i `lasScenposter`** räknas ur raderna: `utlagd` när scenen har en låst version och minst ett bolag har den, och `andrad` när den dessutom har ett utkast som inte är lika med `utlagt`, eller ett namn som väntar. Om valen går att välja längre avgör studion, som har utbudet.
 - **Ordningen i `lasScenposter`** är `sparad`, den senaste först, och sedan id:t. Tiden är kolumnen `saved_at` ur databasfil `072`.
 - Id:n ska ha databasens form. Något annat är ett fel och ger inget tomt svar, utom i `lasPublikScen`, som svarar null.
-- SQL står bara i `lagring.ts`. `ur-rad.ts` gör raderna till svar och är ingen dörr.
+- SQL står bara i `lagring.ts`. `ur-rad.ts` och `biblioteket.ts` gör raderna till svar och är inga dörrar.
 - Scenversionens kolumn `placement` bär `mattversion`, `platsversion` och för en docka `riggversion`. Inget annat därur följer med ut. Stolen behöver en rad i `studio.table_props` med samma fil som scenens.
 
 ## Scenen till spelarens bord
@@ -120,6 +121,7 @@ Rollen `studio` skriver. Den som anropar äger transaktionen och rullar tillbaka
 | `sparaUtkast` | Scenens namn och utkast, om `expectedRevision` stämmer. Annars `krock` med det sparade |
 | `sattScenlage` | Lägger undan scenen eller tar tillbaka den. Revisionen ändras inte |
 | `sparaScenversion` | Det sparade utkastet som en låst version, till Lägg ut. Se [nedan](#utkastet-som-en-låst-version) |
+| `kravBiblioteksnamn`, `kravUtanPerson` | Skriver inget. Prövar texterna på en rad i biblioteket, i samma transaktion som sparningen. Se [nedan](#biblioteket) |
 | `kravStillbildsplats`, `harStillbild`, `stillbildsId` | Bilden av en sparad scen, före Lägg ut. Se [nedan](#sparningens-bild) |
 
 För `frysStillbild`, `frysDocka` och `frysFilm`:
@@ -169,8 +171,8 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 - **Kartan läser samma lista:** `lasDockansLista(db)` ger dockans dealer och den senaste standardlistan till `lasDealernsRorelser`, eller null när ingen är inlagd.
 - **Ett namn som väntade blir scenens,** och då är `nyttNamn` sant. Är bara namnet nytt är utfallet ändå `oforandrad`.
 - **Revisionen höjs inte,** så den som har scenen öppen i steg 4 får ingen krock. `saved_at` står också kvar, så scenen byter inte plats i *Senaste arbetet* och *Dina scener*.
-- `inaktuell` (409) betyder att något ändrades i samma stund, till exempel att en fil togs bort. Gör om hela transaktionen: nästa försök ger en brist i ord. Heter scenen som en person blir svaret `personens_namn` (409), och en okänd eller raderad scen ger `saknas` (404).
-- En brist bär kortets, rummets eller bordets namn, aldrig ett id.
+- `inaktuell` (409) betyder att något ändrades i samma stund, till exempel att en fil togs bort. Gör om hela transaktionen: nästa försök ger en brist i ord. Heter scenen som en person, eller nämner namnet på en rad ur biblioteket en, blir svaret `personens_namn` (409). Det prövas före bristerna, som annars hade skrivit ut namnet. En okänd eller raderad scen ger `saknas` (404).
+- En brist bär kortets, rummets, bakgrundens eller bordets namn, aldrig ett id.
 
 #### Sparningens bild
 
@@ -188,6 +190,22 @@ Raderna för valen skriver `sparaVal` i `rader.ts`:
 - **Samma kod ger alltid samma rad.** De fasta borden och bakgrunderna, skon och slasken är startinnehållets rader, så kommandot och Lägg ut hittar varandras. De rökiga och varje egen färg har egna id:n.
 - **En rad ändras aldrig.** Ändras `BORDEN`, `MATT.form` eller `FASTA` under samma kod blir svaret `inaktuell` varje gång, också för startinnehållet. Ge det ändrade en ny kod.
 - **Ett rum läggs aldrig in här,** för bilden kommer med startinnehållet. Saknas raden eller bilden är det en brist med rummets namn.
-- **Bordets 3D-fil** tas ur det senast sparade bordet med samma form, när filen är publik och inte begärd bort. Varje fil ger bordet ett eget id. Utan fil är `harBordsfil` falskt, och då ser spelaren ett platt bord utan dealer.
+- **Den gemensamma 3D-filen** tas ur startinnehållets senast sparade bord med samma form, när filen är publik och inte begärd bort. Varje fil ger bordet ett eget id. Utan fil är `harBordsfil` falskt, och då ser spelaren ett platt bord utan dealer.
+- **Startinnehållets bord känns igen på id:t,** `bordMedFil(<kod i BORDEN>, <filens id>)`. Lägger du in ett bord med fil på ett annat id, också i ett prov, får ingen annan scen filen. Ta aldrig bort villkoret: då byter varje scen till filen ur det bord som någon nyss lade till.
+
+### Biblioteket
+
+En utvecklare lägger till egna bakgrunder och bord. `innehall/bakgrunder` och `innehall/bord` sparar raderna, och här står hur de blir en del av en scen. Koden i utkastet är radens uuid.
+
+- **`lasBiblioteket`** ger raderna med `created_by`. Startinnehållet och det som `sparaVal` räknar fram är inte med. `visning` är null när en av bakgrundens bilder är borta, för då går den inte att lägga ut. Källan, licensens text och kontot följer aldrig med.
+- **En bakgrund utan licens går att välja och spara, men inte att lägga ut.** `valbrister` säger det, och databasfil `073` nekar versionen också när koden hoppas över.
+- **Bakgrundens rad och ett bord med egen 3D-fil används som de är.** Ett eget bord utan fil får den gemensamma på en framräknad rad, `bordMedFil(<uuid>, <filens id>)`, med tom `created_by`. Finns ingen gemensam fil används raden själv.
+- Ett bord med andra mått än `MATT` går inte att välja längre, för korten hade legat fel. Det står ändå kvar i `lasBiblioteket`.
+- **`kravBiblioteksnamn`** tar namnet rensat med `renatNamn`, annars blir svaret `ogiltigt` (422). `ursprung` är bakgrundens källa och licens, och null för ett bord. Nämner en av texterna en person blir det `personens_namn` (409), och finns namnet redan i samma lista `namnet_finns` (409). En bakgrund jämförs med de fasta, rummen, *Egen färg* och bibliotekets, och ett bord med `BORDEN` och bibliotekets. Raden med samma id räknas inte. Felet bär aldrig namnet.
+- **En persons hela namn får inte stå i radens namn, källa eller licens,** inte heller bland andra ord. En rad ändras aldrig, så raderingen av personen når den inte. Ordgränserna är de som `person_names` har i databasfil `071`: ändra dem tillsammans. Scenens namn prövas bara mot hela namnet, för det byter raderingen.
+- **`kravUtanPerson`** är samma prov för en text i taget. Ropa på den med licensen före `sattLicens`, i samma transaktion.
+- **Sparades raden innan personen lades till** nekar Lägg ut den så länge personen finns, om namnet står i radens namn. Raderingen tar inte bort det ur raden.
+- Två som sparar olika rader med samma namn i samma stund får båda in den.
+- **Bara `lasBiblioteket` och `kravBiblioteksnamn` nämner `created_by`,** som kom med databasfil `073`. Lägg ut och spelarens läsningar gör det aldrig, så att de går också innan filen är körd.
 
 Proven som läser databasen körs med `node prov/databas/kor.ts innehall/scener`.

@@ -38,6 +38,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, dockbyggen | 070 |
 | Etapp 6, raderingens utkast | 071 |
 | Etapp 6, scenens senaste sparning | 072 |
+| Etapp 6, biblioteket | 073 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -101,6 +102,9 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Ett dockbygge (`studio.doll_builds`, `070`) har dealerns person från starten, också när den saknas (`build_person_follows_dealer`). Ett bygge ur en persons underlag kräver en person. En dealer har högst ett öppet bygge (`doll_builds_one_open`), och ett stängt öppnas aldrig igen.
 - Byggets filer (`studio.doll_build_files`) ligger i det privata lagret (`doll_build_files_private`) och har spärrarna ur `062` och `067`. Högst en fil är vald per slag och vy (`doll_build_files_one_chosen`). En fil till ett stängt bygge sparas: den kan vara betald, och utan rad hittar raderingen den inte.
 - Inget i de två tabellerna är fri text: slag, vy och handprofil är koder. Skriv aldrig ett namn där. Raderna ligger därför kvar efter en radering, och filerna tas genom `studio.dealer_files`.
+- En bakgrund som är en bild får sparas utan licens (`073`), men aldrig utan källa. Licensen fylls i en gång och byts eller töms aldrig (`background_licence_is_final`). Allt annat i raden är fast, och bara `studio` har rätten.
+- En scenversion med en bild utan licens nekas (`scene_background_has_licence`), också för en film och en stillbild. En färg och studion behöver ingen.
+- `created_by` på `studio.backgrounds` och `studio.table_designs` (`073`) säger vems raden är. Ifylld är en rad i biblioteket, tom är startinnehållet eller en rad som Lägg ut har räknat fram. Webben får läsa kolumnen, som resten av raden: skicka den aldrig till en webbläsare.
 - `publish.older_versions_in_use` säger vilka äldre spelversioner som ett bord eller en oavgjord runda använder. Bara `studio` kör den, och svaret är bara spel och version. Ett stilla bord räknas så länge det står kvar i sin gamla version. Det byter först när ett nytt insatsfönster öppnas.
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.

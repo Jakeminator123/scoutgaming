@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Bord, Tillbehor } from '../format.ts';
-import { provaBord, provaTillbehor } from '../kontroll.ts';
+import { type Bordsfilsfakta, HOGSTA_BORDSFIL, provaBord, provaBordsfilen, provaTillbehor } from '../kontroll.ts';
 
 const BORD: Bord = { id: 'bord-1', namn: 'Grönt bord', form: 'halvcirkel-1', filt: '#1a7f4b', tryck: '#F0E6C8', tra: '#3b2417' };
 const SKO: Tillbehor = { id: 'sko-1', namn: 'Svart sko', slag: 'sko', form: 'halvcirkel-1' };
@@ -50,4 +50,18 @@ test('ett okänt slag och det som inte är en post nekas', () => {
     assert.deepEqual(provaBord(v), ['Bordet saknas eller har fel form.']);
     assert.deepEqual(provaTillbehor(v), ['Tillbehöret saknas eller har fel form.']);
   }
+});
+
+test('bordets 3D-fil: bara bordets material, filten finns och saknar färgbild, och högst 1,5 MB', () => {
+  const fil: Bordsfilsfakta = { material: ['filt', 'lader', 'tra', 'massing'], filtHarFargbild: false, byte: HOGSTA_BORDSFIL };
+  assert.equal(HOGSTA_BORDSFIL, 1_500_000);
+  assert.deepEqual(provaBordsfilen(fil), []);
+  assert.deepEqual(provaBordsfilen({ ...fil, material: ['filt'] }), [], 'bara filten krävs');
+  const okant = ['Bordets 3D-fil: bara materialen filt, lader, tra, massing får finnas.'];
+  // Namnet ur filen når aldrig meningen.
+  for (const namn of ['Provperson A', '', 'constructor', 'Filt']) assert.deepEqual(provaBordsfilen({ ...fil, material: ['filt', namn] }), okant, namn);
+  assert.deepEqual(provaBordsfilen({ ...fil, material: ['lader', 'tra'] }), ['Bordets 3D-fil: filten saknas.']);
+  assert.deepEqual(provaBordsfilen({ ...fil, filtHarFargbild: true }), ['Bordets 3D-fil: filten får inte ha en egen färgbild.']);
+  for (const byte of [HOGSTA_BORDSFIL + 1, Number.NaN]) assert.deepEqual(provaBordsfilen({ ...fil, byte }), ['Bordets 3D-fil får vara högst 1,5 MB.']);
+  assert.equal(provaBordsfilen({ material: ['kort'], filtHarFargbild: true, byte: 9e9 }).length, 4);
 });

@@ -7,7 +7,7 @@ import { lasBakgrundsfiler, type NyBakgrund, sparaBakgrund } from '@scout/inneha
 import { type Rum, RUMMEN } from '@scout/innehall-bakgrunder/rummen';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
-import { sparaBord, sparaTillbehor } from '@scout/innehall-bord/lagring';
+import { lasSparatBord, sparaBord, sparaTillbehor } from '@scout/innehall-bord/lagring';
 import { MATT } from '@scout/innehall-bord/matt';
 import type { Scenutkast } from './format.ts';
 
@@ -23,6 +23,9 @@ export function idUr(text: string): string {
 
 /** Byts texten får allt nya id:n och läggs in en gång till. */
 export const fastId = (slag: Startslag, namn: string): string => idUr(`scout/startinnehall/${slag}/${namn}`);
+
+/** Id:t på bordet `kod` med den 3D-filen. En ny fil ger alltså en ny rad, och ett bord i en låst scen byter aldrig fil. */
+export const bordMedFil = (kod: string, fil: string): string => fastId('bord', `${kod}/${fil}`);
 
 /** Docka i utkastet är Standarddealern, ur startinnehållet. */
 export const STANDARDDEALERN = fastId('dealer', 'standard');
@@ -49,13 +52,16 @@ export const ritat = <T extends Tillbehor | null>(ett: T): T => (ett && ROKIGA.i
 
 /** Den egna färgen skrivs som i studions adress: farg- och sex tecken. */
 const EGEN = /^farg-([0-9a-f]{6})$/;
+export const EGEN_FARG = 'Egen färg';
+/** En rad ur biblioteket har sitt eget id som kod. */
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /** En bakgrund utan bild: en av de fasta, eller en egen färg. */
 function utanBild(kod: string): NyBakgrund | undefined {
   const [fast, tecken] = [FASTA.find(({ id }) => id === kod), EGEN.exec(kod)?.[1]];
   if (fast) return { ...fast, id: fastId('bakgrund', kod), filer: null };
   return tecken === undefined ? undefined : {
-    id: fastId('bakgrund', kod), namn: 'Egen färg', visning: { slag: 'farg', farg: `#${tecken}` }, ursprung: null, filer: null,
+    id: fastId('bakgrund', kod), namn: EGEN_FARG, visning: { slag: 'farg', farg: `#${tecken}` }, ursprung: null, filer: null,
   };
 }
 
@@ -70,33 +76,72 @@ async function rumsbrister(db: Las, { id, namn }: Rum): Promise<string[]> {
   return borta ? [`Bilden till rummet ${namn} är borta.`] : [];
 }
 
+async function bakgrundsbrister(db: Las, kod: string): Promise<string[]> {
+  const rum = hittaRum(kod);
+  if (rum) return rumsbrister(db, rum);
+  if (utanBild(kod)) return [];
+  const egen = UUID.test(kod) ? await lasBakgrundsfiler(db, kod) : null;
+  // En rad utan bild är en färg eller studion. De väljs med sina egna koder.
+  if (!egen || egen.bild === null) return ['Bakgrunden går inte att välja längre.'];
+  if (egen.bild === 'borttagen' || egen.telefonbild === 'borttagen') return [`Bilden till bakgrunden ${egen.namn} är borta.`];
+  return egen.saknarLicens ? [`Bakgrunden ${egen.namn} saknar licens. Lägg till den i biblioteket.`] : [];
+}
+
+async function bordsbrister(db: Las, kod: string): Promise<string[]> {
+  if (hittaBord(kod)) return [];
+  const eget = UUID.test(kod) ? await lasSparatBord(db, kod) : null;
+  if (!eget) return ['Bordet går inte att välja längre.'];
+  return eget.fil === 'borttagen' ? [`Filen till bordet ${eget.bord.namn} är borta.`] : [];
+}
+
 // Utkastet ------------------------------------------------------------------------------------------------------------------
 
 /** Det som hindrar att valen blir rader, i ord. Skriver inget. */
 export async function valbrister(db: Las, { bakgrund, bord, sko, slask }: Scenutkast): Promise<string[]> {
-  const rum = hittaRum(bakgrund);
   return [
-    ...(rum ? await rumsbrister(db, rum) : utanBild(bakgrund) ? [] : ['Bakgrunden går inte att välja längre.']),
-    ...(hittaBord(bord) ? [] : ['Bordet går inte att välja längre.']),
+    ...(await bakgrundsbrister(db, bakgrund)),
+    ...(await bordsbrister(db, bord)),
     ...(hittaTillbehor('sko', sko) ? [] : ['Skon går inte att välja längre.']),
     ...(hittaTillbehor('slask', slask) ? [] : ['Slasken går inte att välja längre.']),
   ];
 }
 
+/** Bakgrundens rad. De fasta och en egen färg skrivs här. Ett rum och en rad ur biblioteket finns redan. */
+async function taBakgrunden(tx: Tx, kod: string): Promise<string> {
+  const rum = hittaRum(kod);
+  if (rum) return fastId('bakgrund', rum.id);
+  const fast = utanBild(kod);
+  if (fast) await sparaBakgrund(tx, fast);
+  else if (!(await lasBakgrundsfiler(tx, kod))) throw new SakertFel('ogiltigt', 422);
+  return fast?.id ?? kod;
+}
+
 /**
- * Sparar valen och svarar med radernas id:n. Kräver att `valbrister` är tom. `bordsfil` är bordets 3D-fil, och varje fil ger bordet
- * ett eget id. Utan fil är det startinnehållets bord.
+ * Bordets rad. Ett eget bord med egen fil används som det är, och det gör också ett utan när det inte finns någon gemensam fil. Annars
+ * får bordet den gemensamma, på en rad med ett uträknat id.
+ */
+async function taBordet(tx: Tx, kod: string, bordsfil: string | null): Promise<string> {
+  const fast = hittaBord(kod);
+  const eget = fast ? null : await lasSparatBord(tx, kod);
+  const bord = fast ?? eget?.bord;
+  if (!bord) throw new SakertFel('ogiltigt', 422);
+  if (eget && (eget.fil !== null || bordsfil === null)) return bord.id;
+  const id = bordsfil === null ? fastId('bord', bord.id) : bordMedFil(bord.id, bordsfil);
+  await sparaBord(tx, { ...bord, id }, { fil: bordsfil });
+  return id;
+}
+
+/**
+ * Sparar valen och svarar med radernas id:n. Kräver att `valbrister` är tom. `bordsfil` är den gemensamma 3D-filen, och varje fil
+ * ger bordet ett eget id. Utan fil är det startinnehållets bord.
  *
  * Har en rad redan id:t med annat innehåll blir svaret inaktuell. En fil som tas bort i samma stund ger FilFel saknas.
  */
 export async function sparaVal(tx: Tx, utkast: Scenutkast, bordsfil: string | null): Promise<{ bord: string; bakgrund: string; sko: string; slask: string }> {
-  const [bordet, sko, slask] = [hittaBord(utkast.bord), hittaTillbehor('sko', utkast.sko), hittaTillbehor('slask', utkast.slask)];
-  const [rum, bakgrunden] = [hittaRum(utkast.bakgrund), utanBild(utkast.bakgrund)];
-  const bakgrund = rum ? fastId('bakgrund', rum.id) : bakgrunden?.id;
-  if (!bordet || !sko || !slask || bakgrund === undefined) throw new SakertFel('ogiltigt', 422);
-  const bord = fastId('bord', bordsfil === null ? bordet.id : `${bordet.id}/${bordsfil}`);
-  await sparaBord(tx, { ...bordet, id: bord }, { fil: bordsfil });
-  if (!rum && bakgrunden) await sparaBakgrund(tx, bakgrunden);
+  const [sko, slask] = [hittaTillbehor('sko', utkast.sko), hittaTillbehor('slask', utkast.slask)];
+  if (!sko || !slask) throw new SakertFel('ogiltigt', 422);
+  const bord = await taBordet(tx, utkast.bord, bordsfil);
+  const bakgrund = await taBakgrunden(tx, utkast.bakgrund);
   for (const ett of [sko, slask]) await sparaTillbehor(tx, ett, { kameror: KAMEROR });
   return { bord, bakgrund, sko: sko.id, slask: slask.id };
 }

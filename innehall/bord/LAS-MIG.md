@@ -8,9 +8,9 @@ Måtten för spelbordet, var korten ligger, och formatet för bordets utseende o
 | `matt.ts` | Bordets och kamerans tal, i meter och grader |
 | `geometri.ts` | Kortets hörn, om två kort krockar, det som står i vägen, skons mynning, slaskens mitt, mittlinjen, och en punkt på bordet till bild och tillbaka |
 | `platser.ts` | Var varje kort ligger, till exempel `P2H1C1` |
-| `kontroll.ts` | Prövar ett bord och ett tillbehör. En tom lista betyder godkänt |
+| `kontroll.ts` | Prövar ett bord, ett tillbehör och bordets 3D-fil (`provaBordsfilen`). En tom lista betyder godkänt. `HOGSTA_BORDSFIL` är filens största storlek |
 | `filtar.ts` | De fyra borden som alltid finns: Grafit, Casinogrön, Vinröd och Nattblå. Grafit är förvalet |
-| `lagring.ts` | Sparar ett bord och ett tillbehör i databasen. Bara för servern |
+| `lagring.ts` | Sparar ett bord och ett tillbehör i databasen, och sparar och läser utvecklarens egna bord. Bara för servern |
 | `ta-in.ts` | Läser talen ur en kopia av games och visar vad som skiljer |
 | `delade-hander.ts` | Söker platser för hand 3 och 4. Körs bara av `ta-in.ts` |
 
@@ -26,6 +26,16 @@ De hör till bordet och kameran. Dockans mått, händer och längd ligger i rigg
 - Samma innehåll en gång till ger `fanns`. En sparad rad ändras aldrig: annat innehåll på samma id ger `inaktuell` (409).
 - Måtten räknas som innehåll. Ändras `MATT` behöver borden nya id:n i databasen.
 - En brist, och en form som `MATT` inte har mått för, ger `ogiltigt` (422) innan databasen får en fråga.
+
+## Utvecklarens egna bord
+
+- `sparaEgetBord` sparar ett bord åt kontot `skapadAv`, med 3D-fil eller utan. Samma bord från samma konto ger `fanns`. Ett annat fält, en annan fil eller ett annat konto på samma id ger `inaktuell`.
+- Id:t är ett slumpat uuid (version 4). Startinnehållets är uträknade (version 8). Kunde ett eget bord ta ett sådant id hade andras scener fått dess fil.
+- Filen ligger i det publika lagret och är högst `HOGSTA_BORDSFIL` byte enligt registret. Annars `ogiltigt`.
+- `provaBordsfilen` prövar det som den som läser filen har räknat ut: materialens namn, om filten har en egen färgbild och antalet byte. Den läser ingen fil själv och prövar inte måtten. Meningarna bär aldrig ett namn ur filen.
+- `harEgetBord` är läsningen till `redan` i `skyddad()`. Den är sann bara för kontots egen rad med samma fält och samma avtryck (`sha256`) på filen. Filens id jämförs aldrig, för det är nytt vid varje försök.
+- `lasSparatBord` ger bordet och dess fil, och `'borttagen'` när filen är raderad. Den ger null när raden inte finns eller har en annan form eller andra mått än `MATT`.
+- Bara `sparaEgetBord` och `harEgetBord` nämner kolumnen `created_by`, som kom med databasfil 073. De andra fungerar också i en databas utan den.
 
 Proven använder bara `@scout/prov-databas`. `@scout/prov-fixtur` läser bordet och hade gett en cirkel. De körs med `node prov/databas/kor.ts innehall/bord`.
 

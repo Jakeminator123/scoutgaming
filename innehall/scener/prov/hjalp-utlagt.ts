@@ -5,7 +5,8 @@ import { type Databaspool, transaktion } from '@scout/grund-databas';
 import { type Fil, filsokvag, registreraFil } from '@scout/grund-filer';
 import { ID, NU } from '@scout/prov-fixtur';
 import type { Scenutkast } from '../format.ts';
-import { skapaUtkast, sparaUtkast, stillbildsId } from '../lagring.ts';
+import { provaScen } from '../kontroll.ts';
+import { skapaUtkast, sparaScenversion, sparaUtkast, stillbildsId, type Versionssvar } from '../lagring.ts';
 import { fastId } from '../rader.ts';
 import { fixturdocka, kopiera, laggIn, medScener, publikDocka, raden } from './hjalp.ts';
 
@@ -44,3 +45,37 @@ export async function nyBild(studio: Databaspool, revision: number, tecken: stri
   };
   return transaktion(studio, (tx) => registreraFil(tx, fil));
 }
+
+// Lägg ut ------------------------------------------------------------------------------------------------------------------
+
+const TIDER = { insatsMs: 20_000, beslutMs: 15_000, ledMs: 2_000, kortMs: 1_500 };
+class Tillbaka extends Error {}
+/** Som Lägg ut: sparaScenversion och provaScen i en transaktion, och en brist rullar tillbaka allt. */
+export async function lagg(
+  studio: Databaspool, revision = 1, { scen = SCEN, handlingar = ['vila'] }: { scen?: string; handlingar?: readonly string[] } = {},
+): Promise<{ svar: Versionssvar; brister: readonly string[] }> {
+  let ut: { svar: Versionssvar; brister: readonly string[] } | undefined;
+  await transaktion(studio, async (tx) => {
+    const svar = await sparaScenversion(tx, { sceneId: scen, expectedRevision: revision, skapadAv: ID.konton.scout, nu: NU });
+    const brister = svar.utfall === 'krock' ? [] : svar.utfall === 'brister' ? svar.brister : provaScen(svar.underlag, { handlingar, tider: TIDER }).brister;
+    ut = { svar, brister };
+    if (brister.length > 0) throw new Tillbaka();
+  }).catch((fel: unknown) => {
+    if (!(fel instanceof Tillbaka)) throw fel;
+  });
+  return ut!;
+}
+/** Kräver att det gick, och ger det som är låst. */
+export async function utlagd(studio: Databaspool, revision?: number, scen?: string) {
+  const { svar, brister } = await lagg(studio, revision, scen === undefined ? {} : { scen });
+  assert.deepEqual(brister, []);
+  assert.ok(svar.utfall === 'ny' || svar.utfall === 'oforandrad', svar.utfall);
+  return svar;
+}
+
+export const versionerna = async (pool: Databaspool) => (await pool.query('SELECT * FROM studio.scene_versions WHERE scene_id = $1 ORDER BY version', [SCEN])).rows;
+/** Varje rad som en låst version skriver eller pekar på. */
+export const allt = async (pool: Databaspool): Promise<unknown> => {
+  const tabeller = ['scenes', 'scene_versions', 'table_designs', 'backgrounds', 'table_props'];
+  return Promise.all(tabeller.map(async (tabell) => (await pool.query(`SELECT to_jsonb(r) AS rad FROM studio.${tabell} r ORDER BY to_jsonb(r)::text`)).rows));
+};

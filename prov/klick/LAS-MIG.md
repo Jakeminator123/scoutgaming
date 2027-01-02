@@ -646,7 +646,7 @@ De långa fallen hos spelaren:
 | `startprogram/flaggor.ts` | Flaggorna som har ett värde efter sig. De andra läses i `start.ts` |
 | `startprogram/spelen.ts` | `laggUtSpelen` fyller lobbyn med fixturens två bolag och två spelbord hos Provbolaget. Klickprovet och `--med-spel` använder den |
 | `startprogram/egna-scener.ts` | `geEgnaScener` ger ett bolag startscenen och två stillbilder till, som går att lägga ut. Körs efter `laggUtSpelen` |
-| `startprogram/dealerbordet.ts` | `laggUtDealerbordet`: dockan, den filmade dockan, bordet med 3D-fil, scenen och Provbolagets tredje spelbord. Körs efter `laggUtSpelen` och en gång per databas |
+| `startprogram/dealerbordet.ts` | `laggUtDealerbordet`: dockan, den filmade dockan, bordet med 3D-fil, scenen och Provbolagets tredje spelbord. Grafit läggs också in med filen, på startinnehållets id: därifrån tar Lägg ut i studion 3D-filen till varje bord. Körs efter `laggUtSpelen` och en gång per databas |
 | `startprogram/filmbordet.ts` | `laggUtFilmbordet`: en låst scen med en filmdealer vid Dealerbordets bord, och ett spelbord med den. Tar vilken filmdealer som helst med en godkänd version, efter namnet. Körs efter `laggUtDealerbordet` och en gång per databas. Här står de två reglerna som startprogrammet går runt. `--film` och klickprovet använder den |
 | `startprogram/rumsscener.ts` | `geRumsscener` ger ett bolag två scener med varsitt rum och bord, och med `annat` ett annat bolag en egen bakgrund. Körs efter `laggUtDealerbordet`. Går att köra om. Bara kommandot `start.ts --med-spel` och klickprovet använder den, aldrig `startaAllt`: andra prov räknar Provbolagets scener |
 | `startprogram/dockmapp.ts` | Provdockan som en dockmapp, gjord i kod i en tillfällig mapp: en bakad fil per rad i dockans första rader |

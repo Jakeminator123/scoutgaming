@@ -172,7 +172,8 @@ export const MATRIS: Matris = {
   },
   'studio.backgrounds': {
     webb: { SELECT: true },
-    studio: { SELECT: true, INSERT: true },
+    // licence från 073: en licens som saknas fylls i en gång.
+    studio: { SELECT: true, INSERT: true, UPDATE: ['licence'] },
     dealerworker: { SELECT: true },
   },
   'studio.scenes': {

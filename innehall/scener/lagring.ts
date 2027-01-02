@@ -8,7 +8,8 @@
 import { type Las, type Rad, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { lasFilerForPekare, lasScenensFiler } from '@scout/grund-filer/pekare';
 import type { Bordsformer } from '@scout/grund-publicering';
-import type { Bakgrundsvisning, UtanFiler } from '@scout/innehall-bakgrunder/format';
+import type { EgenBakgrund } from '@scout/innehall-bakgrunder/lagring';
+import { BORDEN } from '@scout/innehall-bord/filtar';
 import type { Bord, Tillbehor } from '@scout/innehall-bord/format';
 import { text } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
@@ -19,9 +20,13 @@ import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { frysDealernsSchema } from '@scout/innehall-rorelsescheman/lagring';
-import type { Bakgrundsval, Bolagsval, Placering, Scenbyte, Scenpost, Scenunderlag, Scenutkast, Scenval, Sparadscen, Sparsvar, Spelscen } from './format.ts';
+import {
+  type Bakgrundsrad, type Biblioteksrad, biblioteketUr, efterNamn, FASTA_NAMN, finnsNamnet, type Lagerfil, medBilder, namnhinder,
+  personhinder,
+} from './biblioteket.ts';
+import type { Bakgrundsval, Bibliotek, Bolagsval, Placering, Scenbyte, Scenpost, Scenunderlag, Scenutkast, Scenval, Sparadscen, Sparsvar, Spelscen } from './format.ts';
 import { FILMBRIST, kortbrister, provaUtkast, scenbrister, tommaKort } from './kontroll.ts';
-import { fastId, sparaVal, STANDARDDEALERN, valbrister } from './rader.ts';
+import { bordMedFil, fastId, sparaVal, STANDARDDEALERN, valbrister } from './rader.ts';
 import { type Sparning, taStillbilden } from './stillbild.ts';
 import {
   bolagsvalUr, sammaUtkast, scenpostUr, scenvalUr, sparadUr, spelscenUr, underlagUr, type Filadress, type Listrad, type Postrad, type Spelrad,
@@ -222,9 +227,8 @@ export async function lasBolagsval(db: Las, operatorId: string, adress: Filadres
 
 // Studions val ----------------------------------------------------------------------------------------------------------
 
-type Lagerfil = Parameters<Filadress>[0];
 type Studiorad = {
-  bakgrunder: { id: string; namn: string; visning: UtanFiler<Bakgrundsvisning>; stor: Lagerfil | null; telefon: Lagerfil | null }[];
+  bakgrunder: Bakgrundsrad[];
   bord: { bord: Bord; fil: Lagerfil | null }[];
   tillbehor: Tillbehor[];
 };
@@ -235,8 +239,13 @@ const filen = (kolumn: string, slag: string): string => `(
     WHERE a.id = ${kolumn} AND a.kind = '${slag}' AND a.delete_requested_at IS NULL
   )`;
 
-type Namngiven = { readonly id: string; readonly namn: string };
-const efterNamn = (a: Namngiven, b: Namngiven): number => a.namn.localeCompare(b.namn, 'sv', { numeric: true }) || (a.id < b.id ? -1 : 1);
+/** Fälten i `Bakgrundsrad` ur tabellen b. Källan, licensen och kontot läses aldrig. */
+const BAKGRUNDEN = `'id', b.id, 'namn', b.label, 'visning', CASE b.kind
+          WHEN 'farg' THEN jsonb_build_object('slag', b.kind, 'farg', b.colour)
+          WHEN 'studio' THEN jsonb_build_object('slag', b.kind)
+          ELSE jsonb_build_object('slag', b.kind, 'horisont', b.horizon, 'ljusstyrka', b.brightness, 'oskarpa', b.blur, 'ljus', b.light)
+            || CASE b.kind WHEN 'rum' THEN jsonb_build_object('vridning', b.rotation, 'speglad', b.mirrored) ELSE '{}' END
+        END, 'stor', ${filen('b.asset_id', 'bakgrunder')}, 'telefon', ${filen('b.mobile_asset_id', 'bakgrunder')}`;
 
 /**
  * Allt som studion kan bygga en scen av, också det som ingen scen har än: bakgrunderna, borden med 3D-filens adress, skorna och
@@ -249,31 +258,69 @@ export async function lasStudioval(db: Las, adress: Filadress): Promise<{
 }> {
   const { rows: [rad] } = await db.query<Studiorad>(
     `SELECT
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'namn', b.label, 'visning', CASE b.kind
-          WHEN 'farg' THEN jsonb_build_object('slag', b.kind, 'farg', b.colour)
-          WHEN 'studio' THEN jsonb_build_object('slag', b.kind)
-          ELSE jsonb_build_object('slag', b.kind, 'horisont', b.horizon, 'ljusstyrka', b.brightness, 'oskarpa', b.blur, 'ljus', b.light)
-            || CASE b.kind WHEN 'rum' THEN jsonb_build_object('vridning', b.rotation, 'speglad', b.mirrored) ELSE '{}' END
-        END, 'stor', ${filen('b.asset_id', 'bakgrunder')}, 'telefon', ${filen('b.mobile_asset_id', 'bakgrunder')})), '[]')
-        FROM studio.backgrounds b) AS bakgrunder,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object(${BAKGRUNDEN})), '[]') FROM studio.backgrounds b) AS bakgrunder,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('bord', ${BORDET}, 'fil', ${filen('t.asset_id', 'bord')})), '[]')
         FROM studio.table_designs t) AS bord,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'namn', p.label, 'slag', p.kind, 'form', p.table_shape)), '[]')
         FROM studio.table_props p) AS tillbehor`,
   );
   const { bakgrunder, bord, tillbehor } = rad!;
-  const adressTill = (fil: Lagerfil | null): string | null => fil && adress(fil);
   const avSlaget = (slag: Tillbehor['slag']): readonly Tillbehor[] => tillbehor.filter((ett) => ett.slag === slag).toSorted(efterNamn);
   return {
-    bakgrunder: bakgrunder.toSorted(efterNamn).flatMap(({ id, namn, visning, stor, telefon }): Bakgrundsval[] => {
-      if (visning.slag === 'farg' || visning.slag === 'studio') return [{ id, namn, bild: null, visning }];
-      const [bild, telefonbild] = [adressTill(stor), adressTill(telefon)];
-      return bild === null ? [] : [{ id, namn, bild: telefonbild ?? bild, visning: { ...visning, bild, telefonbild } }];
+    bakgrunder: bakgrunder.toSorted(efterNamn).flatMap((en): Bakgrundsval[] => {
+      const visning = medBilder(en, adress);
+      return visning === null ? [] : [{ id: en.id, namn: en.namn, bild: 'bild' in visning ? (visning.telefonbild ?? visning.bild) : null, visning }];
     }),
-    bord: bord.toSorted((a, b) => efterNamn(a.bord, b.bord)).map(({ bord: ett, fil }) => ({ bord: ett, fil: adressTill(fil) })),
+    bord: bord.toSorted((a, b) => efterNamn(a.bord, b.bord)).map(({ bord: ett, fil }) => ({ bord: ett, fil: fil && adress(fil) })),
     skor: avSlaget('sko'),
     slaskar: avSlaget('slask'),
   };
+}
+
+/**
+ * Biblioteket: raderna som en utvecklare har lagt till, i namnens ordning. Startinnehållet och det som Lägg ut har räknat fram är inte
+ * med. En bakgrund vars ena bild är borta har `visning` null, för då går den inte att lägga ut. Bara för studion: rollen webb nekas.
+ * Källan, licensens text och kontot följer aldrig med.
+ *
+ * Bara den här och `kravBiblioteksnamn` nämner created_by, som kom med databasfil 073. Det andra i filen går också utan den.
+ */
+export async function lasBiblioteket(db: Las, adress: Filadress): Promise<Bibliotek> {
+  const { rows: [rad] } = await db.query<Biblioteksrad>(
+    `SELECT
+      (SELECT coalesce(jsonb_agg(jsonb_build_object(${BAKGRUNDEN}, 'harTelefon', b.mobile_asset_id IS NOT NULL,
+          'saknarLicens', b.kind IN ('rum', 'platt') AND b.licence IS NULL)), '[]')
+        FROM studio.backgrounds b WHERE b.created_by IS NOT NULL) AS bakgrunder,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('bord', ${BORDET}, 'egenFil', t.asset_id IS NOT NULL, 'fil', ${filen('t.asset_id', 'bord')})), '[]')
+        FROM studio.table_designs t WHERE t.created_by IS NOT NULL) AS bord`,
+  );
+  return biblioteketUr(rad!, adress);
+}
+
+/**
+ * Nämner en text som ska sparas i biblioteket en person i listan, med hela namnet, blir felet personens_namn. En sparad rad ändras
+ * aldrig, så raderingen hade inte nått den. Körs i samma transaktion som sparningen: före `sattLicens` med licensen, och för en ny rad
+ * genom `kravBiblioteksnamn`. Felet bär aldrig texten.
+ */
+export async function kravUtanPerson(tx: Tx, { texter, nu }: { texter: readonly string[]; nu: Date }): Promise<void> {
+  const hinder = personhinder(await lasPersoner(tx, nu), texter);
+  if (hinder) throw hinder;
+}
+
+/**
+ * Får en ny rad i biblioteket heta så? Körs i samma transaktion som sparningen. Namnet ska redan vara rensat med `renatNamn`, annars
+ * är det ogiltigt. `ursprung` är bakgrundens källa och licens, och null för ett bord. Nämner namnet, källan eller licensen en person
+ * i listan blir felet personens_namn, och ett namn som redan går att välja i samma lista ger namnet_finns. Raden med samma id räknas
+ * inte, för då är det samma sparning en gång till. Felet bär aldrig namnet.
+ */
+export async function kravBiblioteksnamn(
+  tx: Tx, { slag, id, namn, ursprung, nu }: { slag: 'bakgrund' | 'bord'; id: string; namn: string; ursprung: EgenBakgrund['ursprung'] | null; nu: Date },
+): Promise<void> {
+  if (renatNamn(namn) !== namn || !UUID.test(id) || (ursprung === null) !== (slag === 'bord')) throw new SakertFel('ogiltigt', 422);
+  await kravUtanPerson(tx, { texter: [namn, ursprung?.kalla, ursprung?.licens].filter((text) => typeof text === 'string'), nu });
+  const egna = await fraga<{ namn: string }>(tx, slag === 'bakgrund'
+    ? 'SELECT label AS namn FROM studio.backgrounds WHERE created_by IS NOT NULL AND id <> $1'
+    : 'SELECT label AS namn FROM studio.table_designs WHERE created_by IS NOT NULL AND id <> $1', [id]);
+  if (finnsNamnet([...FASTA_NAMN[slag], ...egna], namn)) throw new SakertFel('namnet_finns', 409);
 }
 
 // Får scenen läggas ut? ------------------------------------------------------------------------------------------------
@@ -567,15 +614,6 @@ const gallerPersonen = (personer: readonly Personkort[], person: string | null):
   person === null || personer.some(({ id, lage }) => id === person && lage !== 'raderas' && lage !== 'raderad');
 
 /**
- * Heter någon i listan så? Raderingen når bara scener som har visat personen eller vars utkast nämner dealern, och scenens namn
- * följer med till bolagens spel.
- */
-function namnhinder(personer: readonly Personkort[], namn: string): SakertFel | null {
-  const jamfort = (ett: string): string => (renatNamn(ett) ?? ett).toLowerCase();
-  return personer.some((en) => en.namn !== null && jamfort(en.namn) === jamfort(namn)) ? new SakertFel('personens_namn', 409) : null;
-}
-
-/**
  * Går dealern i utkastet att välja? Docka och film är inga rader och går alltid. En filmdealer får personens lås delat och sedan
  * sitt eget delat, och allt läses efter väntan: då hinner ingen radering emellan. Fick dealern en person under väntan är den
  * personen inte låst, och då blir svaret inaktuell.
@@ -741,6 +779,19 @@ export type Versionssvar =
     readonly underlag: Scenunderlag; readonly harBordsfil: boolean; readonly nyttNamn: boolean; readonly anmarkningar: readonly string[];
   };
 
+/** Namnen på de rader ur biblioteket som utkastet har valt. En kod som inte är ett uuid är ingen sådan rad. */
+async function lasEgnaNamn(tx: Tx, utkast: Scenutkast | null): Promise<readonly string[]> {
+  const koder = utkast ? [utkast.bakgrund, utkast.bord].filter((kod) => UUID.test(kod)) : [];
+  if (koder.length === 0) return [];
+  const rader = await fraga<{ namn: string }>(
+    tx,
+    `SELECT label AS namn FROM studio.backgrounds WHERE id = ANY ($1::uuid[])
+    UNION ALL SELECT label FROM studio.table_designs WHERE id = ANY ($1::uuid[])`,
+    [koder],
+  );
+  return rader.map(({ namn }) => namn);
+}
+
 /** Går dealern att lägga ut nu? Kräver dealerns lås. En stillbild har ingen dealer. */
 async function dealerbrister(tx: Tx, dealerId: string | null, personer: readonly Personkort[]): Promise<readonly string[]> {
   if (dealerId === null) return [];
@@ -796,18 +847,19 @@ async function provaSparat(
 }
 
 /**
- * 3D-filen ur det senast sparade bordet med samma form, om spelaren kan hämta den. Borden i listan har ingen egen, och alla har
- * formen i MATT.
+ * Den gemensamma 3D-filen: den ur startinnehållets senast sparade bord med samma form, om spelaren kan hämta den. Ett sådant bord
+ * känns igen på sitt id, som räknas ur koden i BORDEN och filen. Ett eget bord i biblioteket räknas aldrig, och inte heller en rad
+ * som `sparaVal` har gjort åt det: annars hade varje scen fått dess fil.
  */
 async function senasteBordsfil(tx: Tx): Promise<string | null> {
-  const [fil] = await fraga<{ id: string }>(
+  const rader = await fraga<{ bord: string; fil: string }>(
     tx,
-    `SELECT a.id FROM studio.table_designs t JOIN studio.assets a ON a.id = t.asset_id
+    `SELECT t.id AS bord, a.id AS fil FROM studio.table_designs t JOIN studio.assets a ON a.id = t.asset_id
     WHERE t.table_shape = $1 AND a.kind = 'bord' AND a.store = 'public' AND a.delete_requested_at IS NULL
-    ORDER BY t.created_at DESC, t.id LIMIT 1`,
+    ORDER BY t.created_at DESC, t.id`,
     [MATT.form],
   );
-  return fil?.id ?? null;
+  return rader.find(({ bord, fil }) => BORDEN.some(({ id }) => bordMedFil(id, fil) === bord))?.fil ?? null;
 }
 
 /** En publik fil kan inte bära en person. Därför får bara en dealer utan person en bild, vad grinden för personfiler än säger. */
@@ -857,8 +909,8 @@ async function lasUtkastet(
  * Anroparen har redan tagit bolagens lås. Här tas personernas delat, dealrarnas ensamt och sist scenens rad, och allt läses efter
  * väntan. Sedan kör anroparen `provaScen` på underlaget: först då är scenen prövad.
  *
- * En okänd och en raderad scen ger saknas, och en scen som heter som en person ger personens_namn. Inaktuell betyder att något
- * ändrades i samma stund: gör om hela transaktionen.
+ * En okänd och en raderad scen ger saknas. Heter scenen som en person, eller nämner namnet på en rad ur biblioteket en, blir det
+ * personens_namn. Inaktuell betyder att något ändrades i samma stund: gör om hela transaktionen.
  */
 export async function sparaScenversion(
   tx: Tx, { sceneId, expectedRevision, skapadAv, nu }: { sceneId: string; expectedRevision: number; skapadAv: string; nu: Date },
@@ -872,8 +924,9 @@ export async function sparaScenversion(
   const scen = sparadUr(rad);
   if (scen.revision !== expectedRevision) return { utfall: 'krock', scen };
   const personer = await lasPersoner(tx, nu);
-  const hinder = namnhinder(personer, scen.namn);
-  if (hinder) throw hinder;
+  // Också raderna ur biblioteket, och före bristerna: de skriver ut radens namn, och bolaget ser det. Källan och licensen gör det inte.
+  const namnen = namnhinder(personer, scen.namn) ?? personhinder(personer, await lasEgnaNamn(tx, scen.utkast));
+  if (namnen) throw namnen;
 
   const [senaste] = await fraga<Senaste>(
     tx,

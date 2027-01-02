@@ -42,7 +42,7 @@ test('ett bord sparas med måtten och filen, och samma bord en gång till är in
   const { created_at: _, ...rad } = rows[0]!;
   assert.deepEqual(rad, {
     id: BORD.id, label: BORD.namn, table_shape: BORD.form, felt: BORD.filt, print: BORD.tryck, surface: BORD.tra,
-    measures: structuredClone(MATT), asset_id: FIL.bordet, replaces_id: null,
+    measures: structuredClone(MATT), asset_id: FIL.bordet, replaces_id: null, created_by: null,
   });
 });
 
