@@ -9,13 +9,14 @@ import { enRad } from './allt.ts';
 import { provaFragan } from './bolagen.ts';
 import { valdI } from './gra-studio.ts';
 import { brister } from './lobbyn.ts';
+import { oppetSteg, steget } from './nytt-spel.ts';
 
 type Startord = {
   start: { andra: string; sparat: { oppet(namn: string): string; pausat(namn: string): string } };
   lagesbyte: { oppna: string; pausa: { knapp: string; fraga(namn: string): string; foljder: readonly string[] } };
 };
 type Andringsord = { andra: { rubrik: string; spara: string; adressen: string } };
-type Nyttord = { nytt: { namn: { etikett: string } } };
+type Nyttord = { nytt: { namn: { etikett: string }; bord: string } };
 /** Webben är inget paket som andra läser, så orden laddas ur filerna, som i nytt-spel.ts. */
 const TEXTER = join(import.meta.dirname, '../../../../ytor/webb/texter/spelbolag');
 const lasOrd = (fil: string): Promise<unknown> => import(pathToFileURL(join(TEXTER, fil)).href);
@@ -54,16 +55,23 @@ export async function provaAndraSpelet(sida: Page, adress: string, oppna: (vag: 
   const andraKnappen = kortet.getByRole('link', { name: start.andra, exact: true });
   // Länken heter likadant på varje kort. Spelets namn är beskrivningen.
   assert.equal(await sida.locator(`[id="${await andraKnappen.getAttribute('aria-describedby')}"]`).innerText(), FORE);
+  // Länken Välj bord syns bara när bordet är bytt. Den går hit, direkt till borden, utan att sidan laddas om.
+  await sida.evaluate((vag) => (globalThis as unknown as { next: { router: { push(vag: string): void } } }).next.router.push(vag), `${eraSpel}/spel/${SPELET}#bord`);
+  await oppetSteg(sida, 'bord');
+  await valdI(sida, nytt.bord).waitFor();
+  await sida.goBack();
   await andraKnappen.click();
   await sida.waitForURL(`${eraSpel}/spel/${SPELET}`);
   const spara = innehall.getByRole('button', { name: andra.spara });
   await spara.and(sida.locator(':enabled')).waitFor();
   await rymsIBada(andra.rubrik);
 
+  await steget(sida, 'namn').click();
   const namn = innehall.getByLabel(nytt.namn.etikett);
   assert.equal(await namn.inputValue(), FORE);
   await innehall.getByText(andra.adressen).waitFor();
   await namn.fill(EFTER);
+  await steget(sida, 'grans').click();
   await valdI(sida, 'Gräns').press('ArrowLeft');
   await spara.click();
   await sida.waitForURL(`${eraSpel}?sparat=${SPELET}`);
