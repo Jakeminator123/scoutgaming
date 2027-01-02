@@ -6,7 +6,9 @@ import { nyPglite } from '@scout/prov-databas';
 import { ID, INLOGGNING, laggInFixtur, NU, PROVLOSENORD } from '@scout/prov-fixtur';
 import { egetBevis, lasOmAktor } from '../aktor.ts';
 import { hittaInloggning, hittaKonto, kontonamn, lasKontoEnsamt, namnkrock, sokSpelare } from '../konto.ts';
-import type { Vy } from '../roller.ts';
+import { skapaInbjudet } from '../lank.ts';
+import type { Vy, Yta } from '../roller.ts';
+import { lasScoutnamn } from '../scoutkonton.ts';
 import { lasAktor, utfardaSession } from '../session.ts';
 import type { ScoutAktor } from '../typer.ts';
 
@@ -23,7 +25,7 @@ const { rows: [inbjuden] } = await db.pool.query<{ id: string }>(
 await db.pool.query("INSERT INTO identity.account_logins (name_key, account_id, kind) VALUES ('ny.person@bolag.example', $1, 'email')", [inbjuden!.id]);
 
 const iSkrivning = <T>(arbete: (tx: Tx) => Promise<T>): Promise<T> => transaktion(webb, arbete);
-async function huvuden(kontoId: string, yta: 'scout' | 'player'): Promise<Headers> {
+async function huvuden(kontoId: string, yta: Yta): Promise<Headers> {
   const { kaka } = await iSkrivning((tx) => utfardaSession(tx, { kontoId, yta, nu: NU }));
   return new Headers({ cookie: kaka.slice(0, kaka.indexOf(';')) });
 }
@@ -82,6 +84,51 @@ test('namnlistan kräver ett bevis med rätt rätt, och en spelares eget bevis r
     await assert.rejects(kontonamn(tx, utfardaLasbevis(tx, { slag: 'alla' }, 'bolag.lasa'), ids), nekad, 'fel rätt');
     for (const inget of [{}, undefined]) await assert.rejects(kontonamn(tx, inget as Lasbevis, ids), nekad, 'inget bevis');
   });
+});
+
+test('studion får visningsnamnen på Scouts egna konton, och ett annat id ger samma svar som ett okänt', async () => {
+  const scoutkonto = async (roll: string, namn: string, epost: string, status = 'active'): Promise<string> => {
+    const { rows } = await db.pool.query<{ id: string }>(
+      `INSERT INTO identity.accounts (role, display_name, status, closed_at, password_salt, password_hash)
+       VALUES ($1, $2, $3, CASE $3 WHEN 'closed' THEN now() END, $4, $5) RETURNING id`, [roll, namn, status, '0'.repeat(32), '0'.repeat(128)]);
+    await db.pool.query("INSERT INTO identity.account_logins (name_key, account_id, kind) VALUES ($1, $2, 'email')", [epost, rows[0]!.id]);
+    return rows[0]!.id;
+  };
+  const utvecklare = await scoutkonto('developer', 'Provkonto Ett', 'ett@scout.example');
+  const stangt = await scoutkonto('chief', 'Provkonto Två', 'tva@scout.example', 'closed');
+  const medAdress = await scoutkonto('admin', 'Kollega@scout.example', 'tre@scout.example');
+  // Inbjudna på riktigt. Den ena har valt lösenord, och heter ändå som den andra: inget konto hos Scout kan byta namn.
+  const bjudIn = async (epost: string): Promise<string> =>
+    (await iSkrivning((tx) => skapaInbjudet(tx, { epost, roll: 'admin', skapadAv: ID.konton.scout, nu: NU }))).konto.id;
+  const [vantar, harValt] = [await bjudIn('fyra@scout.example'), await bjudIn('fem@scout.example')];
+  await db.pool.query('UPDATE identity.accounts SET password_salt = $2, password_hash = $3 WHERE id = $1', [harValt, '0'.repeat(32), '0'.repeat(128)]);
+  const utanfor = [...Object.values(ID.spelare), ...Object.values(ID.konton).filter((id) => id !== ID.konton.scout), inbjuden!.id, OKANT, 'inget-id', ''];
+  const { rows: [scout] } = await db.pool.query<{ namn: string }>('SELECT display_name AS namn FROM identity.accounts WHERE id = $1', [ID.konton.scout]);
+  const vantat = {
+    [ID.konton.scout]: scout!.namn, [utvecklare]: 'Provkonto Ett', [stangt]: 'Provkonto Två',
+    [medAdress]: 'K***@scout.example', [vantar]: null, [harValt]: null,
+  };
+
+  // Som rollen studio, som inte får läsa inloggningsnamnen. Aktören läses i samma ögonblicksbild, som på en sida.
+  const studio = db.som('studio');
+  const iStudion = <T>(huvudena: Headers, vy: Vy, arbete: (tx: Tx, aktor: ScoutAktor) => Promise<T>): Promise<T> =>
+    transaktion(studio, async (tx) => arbete(tx, await lasAktor<'scout'>(tx, huvudena, { yta: 'scout', vy, nu: NU })), { lage: 'las' });
+  for (const huvudena of [chef, await huvuden(utvecklare, 'scout')]) {
+    await iStudion(huvudena, 'utvecklare', async (tx, aktor) => {
+      assert.deepEqual(Object.fromEntries(await lasScoutnamn(tx, aktor, [...utanfor, ...Object.keys(vantat)])), vantat);
+      for (const ids of [utanfor, []]) assert.equal((await lasScoutnamn(tx, aktor, ids)).size, 0);
+      await assert.rejects(lasScoutnamn(studio, aktor, [utvecklare]), kodfel, 'poolen');
+      await assert.rejects(lasScoutnamn(tx, { ...aktor }, [utvecklare]), kodfel, 'en kopia');
+    });
+  }
+  await assert.rejects(iStudion(chef, 'chef', (tx, aktor) => lasScoutnamn(tx, aktor, [utvecklare])), nekad, 'vyn Chef');
+  for (const [kontoId, yta] of [[ID.spelare.a1, 'player'], [ID.konton.aAdmin, 'operator']] as const) {
+    const aktor = await lasAktor(webb, await huvuden(kontoId, yta), { yta, nu: NU });
+    await iSkrivning(async (tx) => {
+      await lasOmAktor(tx, aktor);
+      await assert.rejects(lasScoutnamn(tx, aktor as unknown as ScoutAktor, [utvecklare]), nekad, yta);
+    });
+  }
 });
 
 test('spelarsökningen kräver spelare.lasa och en aktör läst i samma transaktion', async () => {

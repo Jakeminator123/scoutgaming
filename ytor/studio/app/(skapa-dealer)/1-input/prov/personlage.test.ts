@@ -37,7 +37,7 @@ test('vet ingen om raderingen började visas personen aldrig som orörd, men ser
 });
 
 test('i valet står beteckningen efter namnet bara när någon annan i listan heter likadant, också en som inte är klar', () => {
-  const person = (slut: string, namn: string | null, lage: Kortlage = 'klar') => ({ id: `00000000-0000-4000-8000-000000${slut}`, namn, lage });
+  const person = (slut: string, namn: string | null, lage: Kortlage = 'klar') => ({ id: `00000000-0000-4000-8000-000000${slut}`, namn, lage, leverantor: 'inte-lamnat' as const });
   const personer = [
     person('1a2b3c', 'Provperson A'), person('4d5e6f', 'Provperson A'), person('777777', 'Provperson B'),
     person('888888', 'Provperson C'), person('999999', 'Provperson C', 'bevis-saknas'), person('aaaaaa', null, 'raderad'),

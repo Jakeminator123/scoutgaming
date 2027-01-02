@@ -1,12 +1,12 @@
 // Standardschemat för blackjack, räknat ur rörelsepaketets lista. Först varje korts hela giv från skon till skon, sedan en
 // rad per tolkad film, också delarna. Inget skrivs för hand, så ett nytt paket ger ett nytt schema.
 import type { KortId } from '@scout/innehall-bord/format';
-import type { Ankare } from '@scout/innehall-rorelser/format';
 import type { Lista, Mal, Rad } from '@scout/innehall-rorelser/paket/format';
 import { grafUr, kedja, SKON } from '@scout/innehall-rorelser/paket/graf';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import type { Kedjebit, Schemarad, Uppgift } from '../format.ts';
+import type { Kedjebit, Schemarad } from '../format.ts';
 import { vagen } from '../kontroll.ts';
+import { rorelseId } from '../rorelse-id.ts';
 import { BORDETS_TIDER, HANDLINGARNAS_MAL, KRAVDA, STAMNINGAR } from './krav.ts';
 
 export { BORDETS_TIDER, HANDLINGARNAS_MAL, KRAVDA, STAMNINGAR };
@@ -77,14 +77,13 @@ export function standardUr(lista: Lista): readonly Schemarad[] {
 
 export const STANDARD_1: readonly Schemarad[] = standardUr(LISTA);
 
-/** Det som skiljer en rörelse ur paketet från de andra. */
-type Paketrorelse = Uppgift & { readonly fran: Ankare; readonly till: Ankare; readonly rutor: number };
-const radnyckel = (rorelse: Paketrorelse): string =>
-  JSON.stringify([vagen(rorelse), rorelse.fran.version, rorelse.till.version, rorelse.rutor]);
-const RADERNA: ReadonlyMap<string, Schemarad> = new Map(STANDARD_1.map((rad) => [radnyckel(rad), rad]));
+const RADERNA: ReadonlyMap<string, Schemarad> = new Map(STANDARD_1.map((rad) => [rorelseId(rad), rad]));
 
-/** Raden som en rörelse ur paketet hör till, eller null när den inte finns i dagens lista. Ankarnas versioner och antalet rutor ska stämma. */
-export const listansRad = (rorelse: Paketrorelse): Schemarad | null => RADERNA.get(radnyckel(rorelse)) ?? null;
+/**
+ * Raden i dagens lista för rörelsen med det id:t, eller null. En rörelse vars film är utbytt har kvar sitt gamla id och får null,
+ * också när en ny film på samma väg har samma ankare och är lika lång.
+ */
+export const listansRad = (id: string): Schemarad | null => RADERNA.get(id) ?? null;
 
 const helGiv = ({ fran, till }: Schemarad): boolean => fran.namn === SKON && till.namn === SKON;
 
