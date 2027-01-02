@@ -4,15 +4,16 @@ import { BYGGFILER, BYGGSTEG, type Byggfil, type Byggfilslag, gallandeFil, prova
 
 const SLAGEN = Object.keys(BYGGFILER) as Byggfilslag[];
 
-test('det som visar en person är slaget personer, och allt annat är en docka som ingen väljer utom ytan', () => {
+test('det som visar en person är slaget personer, rörelseprovet är rörelser, och allt annat är en docka som ingen väljer utom ytan', () => {
   assert.deepEqual(SLAGEN.filter((slag) => BYGGFILER[slag].filslag === 'personer'), ['vy', 'matning']);
   assert.deepEqual(SLAGEN.filter((slag) => BYGGFILER[slag].valbar), ['yta', 'vy']);
   assert.deepEqual(SLAGEN.filter((slag) => BYGGFILER[slag].vy), ['vy']);
-  for (const slag of ['yta', ...BYGGSTEG] as const) {
+  for (const slag of ['yta', ...BYGGSTEG, 'docka'] as const) {
     assert.deepEqual([BYGGFILER[slag].filslag, BYGGFILER[slag].filtyper], ['dockor', ['model/gltf-binary']], slag);
   }
   assert.deepEqual(BYGGFILER.vy.filtyper, ['image/png', 'image/jpeg', 'image/webp']);
   assert.deepEqual(BYGGFILER.matning.filtyper, ['application/json']);
+  assert.deepEqual([BYGGFILER.prov.filslag, BYGGFILER.prov.filtyper], ['rorelser', ['application/gzip']]);
 });
 
 test('bara en vy har en vinkel, och den måste ha en', () => {

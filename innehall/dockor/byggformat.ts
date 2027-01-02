@@ -6,14 +6,16 @@ export type Byggkalla = 'yta' | 'underlag';
 /** Stegen i den ordning de körs. Varje steg ger en fil. */
 export const BYGGSTEG = ['kropp', 'mun', 'tal', 'slut'] as const;
 export type Byggsteg = (typeof BYGGSTEG)[number];
-export type Byggfilslag = 'yta' | 'vy' | 'matning' | Byggsteg;
+/** `docka` är den tvättade dockan och de lätta filerna, och `prov` rörelseprovet. De hör till versionen som bygget blir. */
+export type Byggfilslag = 'yta' | 'vy' | 'matning' | Byggsteg | 'docka' | 'prov';
 
-type Filkrav = { readonly filslag: 'dockor' | 'personer'; readonly filtyper: readonly string[]; readonly vy: boolean; readonly valbar: boolean };
+type Filkrav = { readonly filslag: 'dockor' | 'personer' | 'rorelser'; readonly filtyper: readonly string[]; readonly vy: boolean; readonly valbar: boolean };
 const TREDE: Filkrav = { filslag: 'dockor', filtyper: ['model/gltf-binary'], vy: false, valbar: false };
 
 /**
  * Det enda stället som räknar upp slagen: databasen prövar bara formen. `filslag` är slaget i filregistret, `vy` säger om raden
- * ska ha en vinkel, och `valbar` om en människa väljer bland flera. En vy och en mätning är alltid en persons.
+ * ska ha en vinkel, och `valbar` om en människa väljer bland flera. En vy och en mätning är alltid en persons. En `docka` och ett `prov`
+ * står här för raderingens skull: blir det ingen version är raden i bygget det enda som säger vems filen är.
  */
 export const BYGGFILER: Readonly<Record<Byggfilslag, Filkrav>> = {
   yta: { ...TREDE, valbar: true },
@@ -23,6 +25,8 @@ export const BYGGFILER: Readonly<Record<Byggfilslag, Filkrav>> = {
   mun: TREDE,
   tal: TREDE,
   slut: TREDE,
+  docka: TREDE,
+  prov: { filslag: 'rorelser', filtyper: ['application/gzip'], vy: false, valbar: false },
 };
 
 export type Byggfil = {

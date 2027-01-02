@@ -86,7 +86,7 @@ export async function laggInStartinnehall(val: Medfiler & { pool: Databaspool; k
 }
 
 /** Det som står efter --vard och --databas. */
-type Mal = { vard: string; databas: string };
+export type Mal = { vard: string; databas: string };
 
 /**
  * En databas som redan finns: målet och raderna. Databasen svarar själv på vilken den är och vem som är inloggad, i samma
@@ -161,7 +161,7 @@ function lasMal({ vard, databas, filer, bilder, docka, lager, film, bord }: Flag
   return { vard, databas };
 }
 
-function lasAdress(adress: string | undefined, mal: Mal | null): string {
+export function lasAdress(adress: string | undefined, mal: Mal | null): string {
   if (!adress) throw new Stopp('Miljövariabeln SCOUT_STUDIO_ADRESS saknas.');
   let delar: ReturnType<typeof provaAdress>;
   try {
@@ -182,7 +182,7 @@ function lasAdress(adress: string | undefined, mal: Mal | null): string {
 }
 
 /** Bara egna meningar och fasta koder. Drivrutinens text kan bära värden ur frågan eller adressen. */
-function felrad(fel: unknown): string {
+export function felrad(fel: unknown): string {
   if (fel instanceof Stopp) return fel.message;
   if (fel instanceof SakertFel && !fel.message.includes(' ')) return `Det gick inte: ${fel.kod}`;
   if (fel instanceof SakertFel) return fel.message;

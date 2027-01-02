@@ -8,6 +8,7 @@ Dealern, dockans versioner och de bakade rörelserna sparas här. Dockans 3D-fil
 | `ta-emot.ts` | Dörren `./ta-emot`: `taEmotDocka` gör en uppladdad docka färdig att spara, `lattaVarianter` bara de två lätta filerna, `skapaDockbakare` ger bakaren som mottagningen och jobbet `baka-rorelser` delar, och `bakaRorelser` gör rörelseprovets filer med den. Se [Ta emot en färdig docka](#ta-emot-en-färdig-docka). Når aldrig webbläsaren |
 | `bakjobb.ts` | Dörren `./bakjobb`: uppgiften (`lasBakjobb`), målet (`bakmal`) och stegen för jobbet `baka-rorelser`. De valda id:na är listans eller dealerns egna rörelser. Får läsas av webbläsaren |
 | `byggformat.ts` | Dörren `./byggformat`: dockbyggets källor, steg och filslag, `provaByggfil` och `gallandeFil`. Får läsas av webbläsaren |
+| `byggjobb.ts` | Dörren `./byggjobb`: uppgiften (`lasByggjobb`), målet (`byggmal`), förloppet och svaren (`BYGGSVAR`) för jobbet `bygg-docka`, och `valjByggstart`, som säger var ett försök börjar. Får läsas av webbläsaren |
 | `lagring.ts` | Dörren `./lagring`: `skapaDealer`, `sparaDockversion`, `sparaBakning` och `godkannDockversion`, som rollen `studio`, och läsningarna `lasFilmdealrar` och `dockanKlar`. `taEmotDockversion` körs av rollen `dealerworker`. Sedan dockbyggets dörrar, se [Dockbygget](#dockbygget), [en rörelse i taget](#en-rörelse-i-taget), bibliotekets, se [Ta ur listan och radera](#ta-ur-listan-och-radera), och sist granskningens, se [Granska och godkänn](#granska-och-godkänn). Når aldrig webbläsaren |
 | `latt.ts` | Dörren `./latt`. `lattaDocka(fil, { lage })` svarar med den lätta filen och dess mått. Når aldrig webbläsaren |
 | `mapp.ts` | Dörren `./mapp`: dockmappens fil `docka.json` (`MAPPFIL`, `Dockmapp`) och `lasMappfil`, som ger `null` när något är fel |
@@ -143,7 +144,12 @@ Ett bygge håller ihop allt som finns innan dockans version finns: ytan, köpta 
 | `stangBygge` | `studio` | Stänger. Ett stängt bygge öppnas aldrig igen |
 | `lasBygge`, `lasByggen` | `studio`, `dealerworker` | Bygget med sina filer, utan dem som är begärda bort |
 
-- **Jobbets mål ska vara `dealer/<id>/bygge/<id>`.** Annars hittar raderingen inte ett jobb hos en dealer utan person.
+- **Jobbet är `bygg-docka`,** se [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md#dockan-byggs-av-en-yta). Uppgiften är `{ bygge, steg }`, där steget `kropp` är från början. Den bär ingen text, och ett fält för mycket nekas.
+- **Var ett försök börjar säger `valjByggstart`.** Har jobbet redan sparat ett steg fortsätter det efter det. Ett nytt jobb börjar på uppgiftens steg bara när bygget har precis en yta och precis en fil av varje steg före. Annars går det tillbaka. Ingen fil säger vilken yta den kom ur, så med två kroppar kan en ensam mun höra till den förra.
+- **En rad betyder inte att filen finns.** Jobbet skriver raden före filen, så ett avbrott kan lämna en rad utan fil i lagret. Den som läser en stegfil prövar det först.
+- **Slagen `docka` och `prov`** är den tvättade dockan, de lätta filerna och rörelseprovet, som jobbet gör före versionen. Raden gör att Radera dealern hittar dem också när det aldrig blir någon version. Ingen väljer dem.
+- **Byggets handprofil är bara startvärdet.** Jobbet mäter den färdiga dockans händer, och handprofilen på versionens rad gäller.
+- **Jobbets mål ska vara `dealer/<id>/bygge/<id>`** (`byggmal`). Annars hittar raderingen inte ett jobb hos en dealer utan person.
 - **Bara studion stänger ett bygge:** när dockan är godkänd, eller när någon börjar om. Dealerworkern har inte rätt till det, och en dealer har högst ett öppet bygge.
 - **En fil till ett stängt bygge sparas ändå,** men går inte att välja. Den kan vara betald, och utan rad hittar raderingen den inte.
 - **Filerna är alltid privata och bär dealerns person.** En vy och en mätning visar en person, så de kräver att dealern har en.

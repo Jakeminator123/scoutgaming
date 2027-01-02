@@ -2,7 +2,7 @@
 
 Programmet som gör studions tunga jobb på en egen dator: det hämtar ett jobb ur kön, ger det en egen mapp, gör det klart och tömmer mappen. `exports` har fem dörrar, och de läses utifrån bara av `prov/klick`: `./film/ffmpeg`, `./film/tagningen` och `./film/kapa` av dess prov, `./jobb/dockan` av startprogrammet, som prövar dockans mapp innan det bygger och lägger in rörelseprovets rader, och `./filma` av kommandot som filmar dockan och av startprogrammet, se [Filma dockan](#filma-dockan).
 
-Det finns nio jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), `kapa-tagning`, se [Klippen ur en tagning](#klippen-ur-en-tagning), `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka), `baka-rorelser`, se [Rörelserna görs klara](#rörelserna-görs-klara), och `kopa-vyer` och `kopa-yta`, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta). **Köpen är avstängda.** I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och tre kommandon körs för hand från den egna datorn: bordets fil, dockans mapp och startinnehållet, se sist.
+Det finns tio jobbkoder: `radera-person`, se [Raderingen av en person](#raderingen-av-en-person), `las-tagning`, se [Läsningen av en tagning](#läsningen-av-en-tagning), `kapa-tagning`, se [Klippen ur en tagning](#klippen-ur-en-tagning), `ta-emot-docka`, `tvatta-bild` och `latta-varianter`, se [Ta emot en docka](#ta-emot-en-docka), `baka-rorelser`, se [Rörelserna görs klara](#rörelserna-görs-klara), `bygg-docka`, se [Dockan byggs av en yta](#dockan-byggs-av-en-yta), och `kopa-vyer` och `kopa-yta`, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta). **Köpen är avstängda.** I övrigt startar programmet, prövar allt, städar en gång per dygn och vilar. Det som jobben ska starta program med finns redan, och fyra kommandon körs för hand från den egna datorn: munnens förval, bordets fil, dockans mapp och startinnehållet, se [Munnens förval](#munnens-förval) och sist.
 
 | Fil | Gör |
 |---|---|
@@ -23,6 +23,9 @@ Det finns nio jobbkoder: `radera-person`, se [Raderingen av en person](#radering
 | `jobb/latta-varianter.ts` | Gör om de två lätta filerna ur en versions källa, som en ny version med sitt eget rörelseprov |
 | `jobb/tvatta-bild.ts` | Gör en ren kopia av en bild av en person och lägger den i personens underlag |
 | `jobb/baka-rorelser.ts` | Räknar ut en dockas rörelser, en i taget: listans, och dealerns egna när de är valda. Nya sparas var och en, och de som görs om byts i ett steg |
+| `jobb/dockbygge.ts` | Bygger en docka av en färdig yta: kör kedjan, sparar filen ur varje steg i bygget och gör den färdiga filen till en version |
+| `jobb/munnens-forval.ts`, `jobb/lagg-in-forval.ts` | Munnens förval ur det privata lagret till jobbets mapp, och kommandot som lägger in dem |
+| `utanfor-git.ts` | Säger om en plats ligger i en arbetskopia, genom länkar. Läses av de kommandon som skriver det som aldrig får in i Git: `lagg-in-forval.ts` och `python/ta-in.ts` |
 | `jobb/sparkalla.ts` | Var jobben som bakar rörelser hämtar spåren: mappen på den egna datorn, annars det privata lagret |
 | `jobb/dockversion.ts`, `jobb/filer.ts` | Det som de fyra har gemensamt: dealerns person, rörelseprovet, versionen, filerna och vilket stopp ett nej blir |
 | `jobb/provets-rorelser.ts` | Rörelseprovets rader i schemat, och listans fil. Rörelsernas id kommer ur `innehall/rorelsescheman/rorelse-id` |
@@ -215,14 +218,14 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Versionens nummer räknas ut före avslutet,** för framsteget skickas innan raden skrivs. Tar någon annan numret emellan sparas inget, och jobbet görs om.
 - **Grinden för filer med en person prövas igen,** innan jobbet läser en fil av en person och före varje ny fil. Studion prövade den när jobbet köades. Är den stängd blir det `samtycke`, som för en film.
 - **Personens ja prövas när jobbet börjar, före varje fil och i transaktionen som sparar.** Låsen tas i ordningen person, dealer, filer.
-- **Filens rad skrivs före filen, i en egen transaktion** (`sparaFil`). Bryts jobbet mitt i hittar raderingen av personen filen ändå. Id:t räknas ur innehållet och den som filen hör till, så ett omförsök ger samma fil.
+- **Filens rad skrivs före filen, i en egen transaktion** (`sparaFil`). Bryts jobbet mitt i hittar raderingen av personen filen ändå. En fil utan person hittas bara genom det som pekar på den. `bygg-docka` skriver den raden i samma transaktion (`Knyt`). `ta-emot-docka`, `latta-varianter` och `baka-rorelser` gör det inte än: avbryts de före slutet hittar Radera dealern inte de nya filerna. Id:t räknas ur innehållet och den som filen hör till, så ett omförsök ger samma fil.
 - **Alla nya filer är privata** och bär personens märke. Originalet ligger kvar: bara raderingen av personen får ta bort det.
 - **En bild** tas emot som JPEG, PNG eller WebP och behåller sitt slag. Kopian är rätt vänd och högst 4 096 punkter, utan plats, kamera och tid. En SVG nekas, för den kan bära text och hämta annat.
 - **Inget namn, filnamn eller sökväg** får stå i loggen eller i ett fel. `jobb/mottagningen.test.ts` prövar det efter varje varv.
 
 ### Rörelseprovet
 
-`ta-emot-docka` och `latta-varianter` bakar de fem rörelser som den som granskar dockan ser (`RORELSEPROVET` i innehall/dockor): vila, tillbaka, till skon, ett kort till plats 4 och hem. Resten av rörelserna görs av `baka-rorelser`, se nedan.
+`ta-emot-docka`, `latta-varianter` och `bygg-docka` bakar de fem rörelser som den som granskar dockan ser (`RORELSEPROVET` i innehall/dockor): vila, tillbaka, till skon, ett kort till plats 4 och hem. Resten av rörelserna görs av `baka-rorelser`, se nedan.
 
 - **Spåren** hämtas som för `baka-rorelser`, med `oppnaSparkalla`: ur mappen i `DEALERWORKER_RORELSEPAKET`, annars ur jobbets privata lager. `skapaTaEmotDocka` och `skapaLattaVarianter` tar en annan källa som argument.
 - **Före det första jobbet** ska spåren ligga i lagret (`innehall/rorelser/lagg-i-lagret.ts`) och rörelsernas rader i databasen (startinnehållet med `--docka`). På den egna datorn gör startprogrammet båda.
@@ -231,6 +234,24 @@ Saknas `dealer` eller `fil` i payload läses id:t ur målet. `dealer` hos en bil
 - **Provet sparas i samma transaktion som versionen,** med ett enda anrop till `laggTillBakad`. Har versionen redan fler rörelser följer de med. En version som redan är underkänd, och en dealer ur bruk, får inget prov, men versionen är svaret ändå. Filerna är privata och bär personens märke.
 - **Rör sig inte ögonen eller munnen bakas inget.** Dockan får sin version men går inte att godkänna, och `baka-rorelser` nekar den innan något är sparat.
 - **Klarar dockan inte en av rörelserna** är svaret `ror-sig-inte`, och inget sparas. Dit räknas bara en hand som går under filten och inte går att lyfta. Varje annat fel i bakningen, till exempel i ett spår, fäller jobbet med `okant`. Då går samma fil att skicka igen när felet är rättat.
+
+## Dockan byggs av en yta
+
+Jobbet `bygg-docka` gör en docka av ytan som är vald i bygget, se [Dockbygget](../../innehall/dockor/LAS-MIG.md#dockbygget). Payloaden är `{ bygge, steg }` och målet `dealer/<id>/bygge/<id>`. Stegen är `kropp`, `mun`, `tal` och `slut`, och kedjan är `byggDockan` i `python/kor.ts`, se [Byggkedjan i Python](#byggkedjan-i-python).
+
+- **Ordningen:** dealerns person och hennes ja, bygget, programmen, munnens förval, ytan, kedjan och sist versionen. Programmen och förvalen frågas det efter före ytan, som kan vara 250 MB. Är munnen redan klar frågas det inte efter förvalen.
+- **Filen ur varje steg sparas så snart den är klar.** Filens rad och dess rad i bygget (`sparaByggfil`) skrivs i samma transaktion, som prövar personens ja, och sedan läggs filen i lagret. Därför skriver jobbet rader utanför `spara`. Tar hon tillbaka sitt ja mellan två steg sparas inget mer, och jobbet slutar med `samtycke`.
+- **Varje fil som jobbet sparar har en rad i bygget,** också den tvättade dockan, de lätta filerna (`docka`) och rörelseprovet (`prov`). En fil utan person har inget märke, så utan raden hittar Radera dealern den inte när jobbet avbryts före versionen. Spara en ny fil med `iBygget`.
+- **Ett omförsök gör bara det som saknas,** se `valjByggstart`. Bröts uppladdningen finns raden men inte filen: då räknas inte raden, och steget görs om (`valjStart`). Kedjan ger samma fil av samma underlag, så ett nytt jobb på samma bygge ger samma filer och inga nya rader.
+- **Ett bygge som stängs medan jobbet går** tar ändå emot filerna. Byter någon vald yta under tiden fortsätter ett omförsök med den som jobbet började med.
+- **Slutet är som för en uppladdad docka:** `taEmotDocka`, rörelseprovet och `medVersion`. Känns händerna inte igen tas den närmaste storleken. Byggets handprofil är bara startvärdet, och versionens rad gäller.
+- **Rör sig inte ögonen eller munnen sparas ingen version.** Svaret är `ror-sig-inte`. Spärren i innehall/dockor mot att godkänna en sådan läser bara jobbet `ta-emot-docka`, så ändra inte det här utan att ändra den.
+- **Ett nej om ytan är ett svar** (`BYGGSVAR`), som i [Ta emot en docka](#ta-emot-en-docka). Talen: `klara` och `alla` under arbetet, `steg` med `steget-gick-inte` (platsen i `BYGGSTEG`), och `version`, `namnBort` och ibland `narmast` med `klar`.
+- **En slutkod från Python är ett svar om ytan.** Dog programmet utan slutkod, tog tiden slut eller svarade inte lagret faller jobbet med omtag. Dör Blender inne i ett steg slutar Python ändå med en slutkod: det läses i stegets logg (`DATORNS_FEL`) och ger också omtag.
+- **Loggen ur ett steg och kedjans feltexter** kan bära en sökväg eller ett filnamn. De når aldrig framsteget, loggen eller databasen.
+- **Minnet släpps före varje steg** (`slappMinnet`). Ytan läses in en gång för att prövas, och varje stegs fil för att sparas. Uppmätt behåller Node annars hela ytan, 250 MB, så länge det väntar på Blender. En ny stor läsning före ett steg ska också släppas. Lika mycket som en fil ligger ändå kvar från det första sparade steget, se tabellen under [Blender och Python](#blender-och-python).
+- **En yta med bilder på 8 192 punkter ryms inte i maskinens 2 GB.** Linux dödar då ett program i steget kropp, och jobbet faller efter sina försök med koden `okant`. Det gäller ytan som köps med fler detaljer, se [Köpet av vyer och yta](#köpet-av-vyer-och-yta).
+- **Proven** ligger i `jobb/dockbygge.test.ts` och kör en påhittad kedja. `skapaByggDocka` tar kedjan, förvalen, programmen och spåren som argument. Hela jobbet med den riktiga kedjan är bara kört för hand, se tabellen under [Blender och Python](#blender-och-python).
 
 ## Rörelserna görs klara
 
@@ -306,7 +327,7 @@ node tjanster/dealerworker/prov/minne.ts <samma fil>
 
 ## Blender och Python
 
-De ligger i avbilden för bygget av en dealer, och startas genom `python/kor.ts`, se [Byggkedjan i Python](#byggkedjan-i-python). Ingen jobbkod gör det än. Inget hämtas från nätet när containern startar, och proven av dem går utan nät.
+De ligger i avbilden för bygget av en dealer, och startas genom `python/kor.ts`, se [Byggkedjan i Python](#byggkedjan-i-python). Jobbet [bygg-docka](#dockan-byggs-av-en-yta) gör det. Mätningen har inget jobb än. Inget hämtas från nätet när containern startar, och proven av dem går utan nät.
 
 | Vad | Plats i avbilden | Version | Källa | Lås | Licens |
 |---|---|---|---|---|---|
@@ -322,7 +343,7 @@ De ligger i avbilden för bygget av en dealer, och startas genom `python/kor.ts`
 - **Inget byggs ur källkod.** Låsfilen har avtrycket för ett enda färdigt paket per rad, för Python 3.13 på Linux x64. Avbilden går därför bara att bygga för `linux/amd64`. Saknas ett paket i listan, eller skiljer ett avtryck, stannar bygget.
 - **mediapipe skickar mätvärden till Google när en mätning körs.** Det står i paketets egna uppgifter (Privacy Notice), och dess programbibliotek har adressen `play.googleapis.com/log`. Värdena gäller prestanda och användning. Bilderna stannar på datorn, enligt samma text, och den som använder paketet svarar för samtycket. Vi har inte hittat något sätt att stänga av det i paketet. Jobbet `pythonkedjan` mäter bara en påhittad docka, utan nät.
 - **Inget som körs i miljön `matning` når nätet.** Dealerworkern har nät, för databasen, så ett program som den startar har det också. Därför går varje steg genom `python/utan_nat.py`: Linux nekar sedan varje ny socket, för programmet och allt det startar, och det går inte att ångra. Går det inte att stänga startar inget. Starta aldrig miljöns Python på ett annat sätt, inte heller för hand. Proven i containern är undantaget: den är själv utan nät.
-- **Munnens förval ligger varken i Git eller i avbilden.** Därför går steget mun inte att köra i produktionen än, se [Munnens förval](#munnens-förval).
+- **Munnens förval ligger varken i Git eller i avbilden.** Jobbet hämtar dem ur det privata lagret. Steget mun går inte att köra i produktionen förrän de ligger där, se [Munnens förval](#munnens-förval).
 - **Allt ägs av root.** `node` kan köra programmen men inte ändra dem eller installera något.
 - **Systembiblioteken** i Dockerfile är de som filerna i Blender och i paketen själva säger att de läser. Blender behöver dem också utan skärm.
 - **Lagren ligger före koden,** så att en lokal ombyggnad bara gör om det som har ändrats. CI har ingen cache och bygger allt varje gång.
@@ -361,6 +382,9 @@ python3.13 -m pip download --require-hashes --only-binary=:all: --implementation
 | Minnet när Blender läser den tunga dockan, 339 096 trianglar | Högst 1 206,8 MB i processen och 1 020,6 MB i containern, av 4 295 | Mätt i CI, raden `Blenderminne:`. På Windows, utan minnesgräns, 972 MB |
 | Steget kropp på den påhittade dockan, 325 324 trianglar | 52,7 s med en kärna och högst 958,0 MB av 2 147,5 i containern. Hela jobbet `pythonkedjan` tog 3 min 11 s, av högst tio | Mätt i CI, i första körningen av jobbet, raden `Tid och minne:`. På en hårt lastad egen Linux 2,5 till 5 minuter |
 | Stegen mun, tal och slut på samma docka | I CI: 29,1, 14,8 och 0,8 s, och högst 416,8, 561,3 och 194,9 MB i programmen. Hela dockan tog 111,9 s med en kärna, varav kropp 67,2 s, och högst 792,1 MB av 2 147,5 i containern. På en hårt lastad egen Linux: 44 till 62, 29 till 47 och 2 till 6 s, när kropp tog 180 till 258 s | Mätt i CI i första körningen med hela dockan, raden `Tid och minne:`, och två gånger på egen Linux med 2 GB och en kärna |
+| Hela jobbet `bygg-docka` på samma docka med tre bilder på 4 096 punkter, en yta på 103,7 MB | 7 min 4 s med en kärna: kropp 282,8 s, mun 82,7, tal 37,8, slut 4,7 och versionen 16,0. Högst 1 197,6 MB i containern under kropp och 1 330,8 i slutet, av 2 147,5. Node höll omkring 190 MB av det i början av kropp och 320 till 350 MB efter. Mappen blev 1,3 GB | Mätt på egen Linux med 2 GB, den riktiga kedjan och påhittade förval. Databasen gick utanför. Talen är utan filernas cache |
+| Samma jobb med en färgbild på 8 192 punkter, en yta på omkring 245 MB | **Ryms inte.** Med 2 GB dödade Linux ett program i kropp efter 145 s, och jobbet gick tillbaka till kön. Med 8 GB: högst 2 433,3 MB under kropp, 1 905,1 under mun, 1 857,8 under tal, 1 241,3 under slut och 1 918,7 när versionen gjordes. Hela jobbet tog 8 min 51 s. Node höll omkring 240 MB i början av kropp och 440 till 460 efter. Mappen blev 2,4 GB | Mätt på samma sätt |
+| Samma jobb hela vägen till en version, på en glesare påhittad yta med 196 840 trianglar | 6 min 8 s på en hårt lastad dator, och högst 956,2 MB. Svaret blev `klar` | Mätt på samma sätt, med 2 GB. De två ytorna ovan fick svaret `for-tung`: deras händer och huvud är så täta att den lätta dockan fick 130 612 trianglar, av högst 100 000 |
 | Mätningen av 15 ritade bilder, varav åtta ur två filmer | 4 till 8 s med en kärna och högst 444,9 MB i programmen | Mätt på egen Linux. CI skriver sina tal i raden `Mätningens tid och minne:` |
 | Mätningen av en film i 1080 x 1920 | 0,2 till 0,3 s per bildruta med en kärna, och högst 452 MB. En minut med 30 bilder i sekunden tar då 6 till 9 minuter. Stegets 30 minuter räcker till ungefär 6 000 bildrutor: drygt tre minuter med 30 bilder i sekunden, och hälften med 60 | Mätt på egen, hårt lastad Linux, med 150 och 600 bildrutor |
 | Mätningen av en film i 4K och HLG, som en telefon kan spara den | 0,9 s per bildruta, och högst 1 454 MB av maskinens 2 147,5. Stegets 30 minuter räcker till ungefär 2 000 bildrutor: drygt en minut med 30 bilder i sekunden | Mätt på egen Linux, med 30 bildrutor. Ett foto på 24 megapixel tog 32 s och 482 MB |
@@ -458,11 +482,22 @@ Den första raden visar bara skillnaden. Den sista skriver bara [munnens förval
 
 Filen `forval.json` säger hur stora minerna blir när personens egna bilder saknas. Den läggs aldrig i Git, för förvalen bygger på mätningar av verkliga personer.
 
-- **Vid körningen** ger den som anropar hela sökvägen i `forval`, och steget mun läser den ur `MUNNENS_FORVAL`. Avbilden byggs ur repot och kan inte bära filen. Den ska därför ligga i det privata lagret, och jobbet hämtar den till sin egen mapp.
-- **Steget mun går inte att köra i produktionen** förrän ledaren har lagt filen där, med ägarens ja, och ett jobb hämtar den.
+- **Vid körningen** ger den som anropar hela sökvägen i `forval`, och steget mun läser den ur `MUNNENS_FORVAL`. Avbilden byggs ur repot och kan inte bära filen. Den ligger därför i det privata lagret, och jobbet `bygg-docka` hämtar den till sin egen mapp (`jobb/munnens-forval.ts`), som töms med jobbet.
+- **Steget mun går inte att köra i produktionen** förrän ledaren har lagt filen där, med ägarens ja. Tills dess svarar jobbet `forval-saknas` innan något steg startar.
+- **Filens id räknas ur avtrycket,** så ingen rad pekar på den. Slaget är `rorelser`, typen JSON, och den har ingen person. Studions rutt för filer lämnar aldrig ut JSON av det slaget. Nya förval får ett nytt avtryck i kvittot, och då ett nytt id: lägg in den nya filen innan koden rullas ut.
 - **Avtrycket är låst** i `utanforGit` i `python/kvitto.ts`. Saknas filen, eller är den en annan, säger `byggDockan` nej innan något steg startar. Är munnen redan klar läses den inte.
 - **Filen görs** med `ta-in.ts` och `--utanfor`, se ovan. Bara den tvättade filen har kvittots avtryck, inte den som ligger i games.
 - **Proven gör egna förval** i `python/prov/pahittade-forval.ts`: samma nycklar och form, men tal ur en enkel formel. De ges som `{ pahittade: <sökväg> }`, och det nekas när `NODE_ENV` är `production`, som i avbilden. Ändras filens form i games ändras de med. Ta aldrig ett tal ur den riktiga filen.
+
+**Lägga in filen.** Kommandot prövar avtrycket, skriver raden och skriver aldrig ut innehållet. Det går att köra flera gånger. Adressen står i `SCOUT_STUDIO_ADRESS`, med rollen `studio`.
+
+```
+node tjanster/dealerworker/jobb/lagg-in-forval.ts --fil <forval.json> --filer <filmappen>
+node tjanster/dealerworker/jobb/lagg-in-forval.ts --fil <forval.json> --vard <värd> --databas <namn>
+```
+
+- Den första är för den egna datorn: filen läggs i filmappen. Både den och förvalen ska ligga utanför varje arbetskopia, och en länk följs innan det prövas (`utanfor-git.ts`).
+- Den andra är för en databas som redan finns. Den laddar inte upp något utan svarar med platsen som filen ska ha i det privata lagret. Mot molnet kör bara ledaren den, efter ägarens ja. Saknas filen på platsen är svaret från jobbet fortfarande `forval-saknas`.
 
 ## Utrullningen
 
@@ -506,7 +541,7 @@ Tjänsten startade på den nya disken, och kommandot före bytet fick samma vari
 
 1. Typen ska finnas i kön, se [grund/jobb](../../grund/jobb/LAS-MIG.md).
 2. Skriv koden som en `Jobbkod` i `jobb/<typen>.ts`, och lägg den i listan i `jobb/index.ts`. För `radera-person` är det en `Jobbkod<Raderingslager>`, och för `kapa-tagning` en `Jobbkod<Klipplager>`. Bara typer i listan hämtas.
-3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person`, `baka-rorelser` och `kapa-tagning` som sparar rörelserna och klippen medan det går, filernas rader i `las-tagning`, `kopa-vyer` och `kopa-yta`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
+3. Läs databasen genom `db`, men skriv bara i `las` och `spara`. `las` tar låsen på person och dealer. `spara` skriver resultatets rader, i samma transaktion som avslutet. Faller något där sparas inget. `avbryt` är redan brutet när de körs. Undantagen är `radera-person`, `baka-rorelser`, `kapa-tagning` och `bygg-docka` som sparar rörelserna, klippen och stegen medan det går, filernas rader i `las-tagning`, `kopa-vyer` och `kopa-yta`, och raden för en ny fil, som `sparaFil` i `jobb/filer.ts` skriver innan filen sparas.
 4. Skicka `avbryt` vidare till allt som tar tid, och pröva den i egna slingor. Vänta in allt du startar: faller en gren av flera fortsätter de andra tills de själva slutar.
 5. Kan jobbet inte göras: kasta `Jobbstopp` med en kod ur `FELKODER`. Sätt `omtag` bara när ett nytt försök kan gå bättre. Ett annat fel blir `okant` utan omtag, om det inte kom ur databasen eller fillagret.
 6. Ett försök kan ha avbrutits var som helst, så koden ska tåla att köras om från början. Mappen är alltid tom då.

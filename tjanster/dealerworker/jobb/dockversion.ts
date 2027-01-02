@@ -9,7 +9,7 @@ import type { Bakare } from '@scout/innehall-rigg/baka';
 import type { Rorelse } from '@scout/innehall-rorelser/format';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { Jobbstopp, type Resultat } from '../typer.ts';
-import { kravDealerperson, medStopp, skriv, sparaFil, type Val } from './filer.ts';
+import { kravDealerperson, type Knyt, medStopp, skriv, sparaFil, type Val } from './filer.ts';
 import { provenUr } from './gor-docka.ts';
 import { kravRorelserna, PROVETS_RADER, rorelseId } from './provets-rorelser.ts';
 import { arPaketfel, type oppnaSparkalla } from './sparkalla.ts';
@@ -21,8 +21,8 @@ const [GLB, GZIP] = ['model/gltf-binary', 'application/gzip'];
 export const kravDealer = ({ hamtat: { personId }, db }: Val, dealerId: string): Promise<void> =>
   skriv(db, (tx) => kravDealerperson(tx, { dealerId, personId }));
 
-export const sparaDocka = (val: Val, dealerId: string, innehall: Uint8Array): Promise<string> =>
-  sparaFil(val, { innehall, slag: 'dockor', contentType: GLB, av: dealerId });
+export const sparaDocka = (val: Val, dealerId: string, innehall: Uint8Array, knyt?: Knyt): Promise<string> =>
+  sparaFil(val, { innehall, slag: 'dockor', contentType: GLB, av: dealerId }, knyt);
 
 /** Så öppnas spårkällan för ett jobb. Proven skickar in egna. */
 export type OppnaSparkalla = typeof oppnaSparkalla;
@@ -52,10 +52,10 @@ export const bakaProvet = async (val: Val, bakare: Bakare, oppna: OppnaSparkalla
   bakaRorelser(bakare, await lasProvet(val, oppna), val.avbryt);
 
 /** Lägger de bakade rörelserna i det privata lagret, med personens märke. Tom när dockan inte får något prov. */
-export async function sparaProvet(val: Val, dealerId: string, bakade: Bakade): Promise<readonly Bakad[]> {
+export async function sparaProvet(val: Val, dealerId: string, bakade: Bakade, knyt?: Knyt): Promise<readonly Bakad[]> {
   const filer: Bakad[] = [];
   for (const [nr, { fil, rad }] of bakade.entries()) {
-    const filId = await sparaFil(val, { innehall: fil, slag: 'rorelser', contentType: GZIP, av: dealerId });
+    const filId = await sparaFil(val, { innehall: fil, slag: 'rorelser', contentType: GZIP, av: dealerId }, knyt);
     filer.push({ id: rorelseId(PROVETS_RADER[nr]!), version: 1, filId, rad });
   }
   return filer;
