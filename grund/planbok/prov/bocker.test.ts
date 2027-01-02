@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { transaktion, type Databaspool, type Roll } from '@scout/grund-databas';
+import { transaktion, type Databaspool, type Las, type Roll } from '@scout/grund-databas';
 import { ID, laggInRunda, NU } from '@scout/prov-fixtur';
-import { type Bokforingsfel, kontrolleraBocker } from '../bocker.ts';
+import { type Bokforingsfel, kontrolleraBocker, kontrolleraNastaSpelare } from '../bocker.ts';
 import { avraknad, medPlanbok, nyckel, rigga } from './hjalp.ts';
 
 const { a1, scout1, b1 } = ID.spelare;
@@ -246,4 +246,61 @@ test('med en spelare prövas bara den spelaren, och utan prövas alla', async (t
     assert.deepEqual(await kontrolleraBocker(admin, { spelarId }), alla.filter((rad) => rad.spelarId === spelarId));
   }
   assert.deepEqual(await kontrolleraBocker(admin, { spelarId: scout1 }), []);
+});
+
+/** Går genom alla, som driftkontrollen gör. */
+async function enITaget(las: Las): Promise<{ provade: string[]; fel: Bokforingsfel[] }> {
+  const provade: string[] = [];
+  const fel: Bokforingsfel[] = [];
+  for (let efter: string | null = null; ;) {
+    const svar = await kontrolleraNastaSpelare(las, efter);
+    if (svar === null) return { provade, fel };
+    provade.push((efter = svar.spelarId));
+    fel.push(...svar.fel);
+  }
+}
+
+test('en spelare i taget når alla spelare en gång och hittar samma fel som alla på en gång', async (t) => {
+  const { admin, som } = await rigga(t);
+  const glomd = await nyRunda(admin);
+  await bokfor(admin, { slag: 'stake', belopp: -1_000, runda: glomd });
+  await bokfor(admin, { slag: 'stake', belopp: -500, spelare: scout1, runda: await nyRunda(admin) });
+  await admin.query('UPDATE play.players SET balance_minor = balance_minor + 3 WHERE id = $1', [b1]);
+  const alla = await kontrolleraBocker(admin);
+  assert.deepEqual(alla.map(({ slag }) => slag).sort(), ['insats_utan_avrakning', 'saldo']);
+
+  const { provade, fel: hittade } = await enITaget(som('spelserver'));
+  const { rows } = await admin.query<{ id: string }>('SELECT id FROM play.players ORDER BY id');
+  assert.deepEqual(provade, rows.map(({ id }) => id));
+  assert.deepEqual(hittade, alla);
+});
+
+test('en spelares kontroll läser inte de andras rader, hur många de än är', async (t) => {
+  const { admin } = await rigga(t);
+  const ANDRAS = 5_000;
+  // En runda som pågår, så att också frågan om bordets senaste insats ställs. Bordet står sedan stilla.
+  await bokfor(admin, { slag: 'stake', belopp: -1_000, runda: await nyRunda(admin) });
+  // De andras rader kommer efter insatsen, vid ett annat bord. Den som söker bordets senaste insats bakifrån i hela
+  // ledgern läser då alla. Också de är insatser i en runda som pågår, så att inget av dem är ett fel.
+  await admin.query(
+    `INSERT INTO play.ledger (player_id, table_id, round_id, kind, amount_minor, balance_after_minor, currency, source_key, source_fingerprint)
+     SELECT p.id, $2, $3, 'stake', -1, p.balance_minor - n, p.currency, 'prov:' || n, $4
+     FROM play.players p, generate_series(1, $5::int) n WHERE p.id = $1 ORDER BY n`,
+    [b1, ID.bord.bOppet, await nyRunda(admin, ID.bord.bOppet), AVTRYCK, ANDRAS],
+  );
+  await admin.query('UPDATE play.players SET balance_minor = balance_minor - $2 WHERE id = $1', [b1, ANDRAS]);
+  await admin.query('ANALYZE play.ledger');
+
+  const lasta = (spelarId: string): Promise<number> => transaktion(admin, async (tx) => {
+    const raknade = async (): Promise<number> => (await tx.query<{ antal: number }>(
+      `SELECT (coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0))::int AS antal FROM pg_stat_xact_user_tables
+       WHERE schemaname = 'play' AND relname = 'ledger'`,
+    )).rows[0]!.antal;
+    const fore = await raknade();
+    assert.deepEqual(await kontrolleraBocker(tx, { spelarId }), []);
+    return (await raknade()) - fore;
+  }, { lage: 'las' });
+  assert.ok((await lasta(b1)) >= ANDRAS, 'mätningen ser rader som läses');
+  const antal = await lasta(a1);
+  assert.ok(antal > 0 && antal < 100, `${antal} rader lästes`);
 });

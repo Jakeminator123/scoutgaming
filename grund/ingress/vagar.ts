@@ -1,6 +1,6 @@
 // Vägarna som ingressen känner igen. Strängen jämförs som den kom, utan avkodning.
 
-export type Signerad = 'kommando' | 'skobevis' | 'bolagsbevis' | 'anslutning';
+export type Signerad = 'kommando' | 'skobevis' | 'bolagsbevis' | 'bocker' | 'anslutning';
 
 /** Små bokstäver, oavsett version. Databasen tar emot alla versioner. */
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
@@ -16,6 +16,8 @@ const SIGNERADE: readonly Readonly<{ slag: Signerad; metod: string; vag: RegExp 
   // Samma svar för bolagets egna bord. En egen väg, för en rutt läser bara sin egen ytas kaka.
   { slag: 'bolagsbevis', metod: 'GET', vag: new RegExp(`^/api/shared-room/${UUID}/bolagsbevis$`) },
   { slag: 'bolagsbevis', metod: 'GET', vag: new RegExp(`^/api/shared-room/${UUID}/bolagsbevis\\?sko=${UUID}$`) },
+  // Frågas bara av webbens server, för chefens driftrad. Gäller alla bord, så vägen har inget id.
+  { slag: 'bocker', metod: 'GET', vag: /^\/api\/drift\/bocker$/ },
   { slag: 'anslutning', metod: 'GET', vag: ANSLUTNING },
 ];
 

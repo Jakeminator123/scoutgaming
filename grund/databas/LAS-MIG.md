@@ -38,6 +38,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, dockbyggen | 070 |
 | Etapp 6, raderingens utkast | 071 |
 | Etapp 6, scenens senaste sparning | 072 |
+| Etapp 7, bordets senaste insats | 075 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -105,6 +106,8 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
+- `ledger_table_debits` (`075`) har ledgerns dragningar per bord, i ordning. Bokföringskontrollen läser bordets senaste insats ur det, med en rad.
+- Ett index på en tabell i drift byggs i installationens transaktion, alltså utan `CONCURRENTLY`. Tabellen går att läsa men inte att skriva i medan det byggs. Filen sätter därför en kort `lock_timeout` före bygget, som `075`, så att den ger upp i stället för att hålla dem som skriver bakom sig i kön.
 - En fil lämnar ingen trigger avstängd, ingen regel oprövad och inget index trasigt, annars sparas den inte. Byter den ut en spärr för pengar byts raden i `PENGASPARRAR` i `installera.ts`.
 - Varje fil har sin kontrollsumma i `SUMMOR` i `schemakrav.ts`. Provet faller om en fil ändras, och säger vilken summa en ny fil ska ha.
 - En körd fil ändras aldrig. Baslinjen, version 1, är fryst sedan etapp 7 och följer samma regel. En ändring blir en ny fil, och den som ändå skriver om en körd fil stoppas av installationen (`Ändrad fil`) och av tjänsterna (`kravSchema`).
