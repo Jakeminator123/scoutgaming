@@ -2,10 +2,11 @@
 //
 // Inget här hålls in av någon. Den som säger till får svaret direkt, läsningarna går i bakgrunden och en i taget för hela
 // servern, och ett fel blir en rad i loggen. Rundan, utfallet och saldot vet inte att filen finns.
+import { GLOMSKAN_SYNS_MS, type Glomska, type Glomskerad } from '@scout/grund-spelbord';
 import type { Presentation } from '@scout/spel-blackjack/kontrakt/handelser';
 import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
-import type { Bordet } from '@scout/tjanster-sprites/kontrakt';
-import { felkod } from '../logg.ts';
+import { KLOCKTOLERANS_MS, type Bordet } from '@scout/tjanster-sprites/kontrakt';
+import { felkod, skapaGlesLogg } from '../logg.ts';
 import type { Klocka, Logga, Spritesval } from '../typer.ts';
 import { innehallet, skedet } from './bilden.ts';
 import { type Sandval, skapaSandning, type Utfall } from './sandning.ts';
@@ -23,7 +24,14 @@ export type Bildportar = Readonly<{
   presentation: (bordId: string) => Promise<Presentation | null>;
   /** Bordets bolag, och dealern i den utlagda versionen. null: scenen har ingen. */
   dealern: (bordId: string, spelversion: number) => Promise<{ bolagId: string; dealerId: string | null }>;
+  /** Glömskorna som någon server har skrivit i kön de senaste minuterna. */
+  glomda: () => Promise<readonly Glomskerad[]>;
 }>;
+/**
+ * Sprites tar bort den glömda ur varje bild som inte är skickad mer än toleransen efter glömskan. En ny bild går därför när den
+ * tiden har gått, med en gång till för att klockorna får skilja lika mycket.
+ */
+export const NY_BILD_EFTER_MS = 2 * KLOCKTOLERANS_MS + 500;
 /** Förvalen står efter varje fält. Bara prov anger egna. */
 export type Bildtider = Readonly<{
   /** 5 000 mellan två nya bilder efter okant_bord, och efter en läsning som föll. */
@@ -42,6 +50,12 @@ export type Bordsbilder = Readonly<{
   andrat(bordId: string): void;
   /** Varvet är klart och har levererat presentationen. Bara ett bord som väntar på den läses om. */
   observerat(bordId: string): void;
+  /** Glömskan är skriven i kön: historiken börjar om och en bild som väntar kastas, innan anropet är tillbaka. Sedan byggs en ny. */
+  glom(glomska: Glomskerad): void;
+  /** Sprites har glömt, och behöver snart en bild som är nyare än glömskan. */
+  glomd(glomska: Glomska): void;
+  /** Gör det som en annan server har skrivit i kön. */
+  synka(): Promise<void>;
   stang(): Promise<void>;
 }>;
 
@@ -63,27 +77,13 @@ type Bord = {
 };
 
 export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> = {}): Bordsbilder {
-  const { sprites, klocka, logga, medlemmar, lage: lasLage, presentation: lasPresentation, dealern: lasDealern } = portar;
+  const { sprites, klocka, logga, medlemmar, lage: lasLage, presentation: lasPresentation, dealern: lasDealern, glomda } = portar;
   const { igenMs, sallanMs, hamta, anropMs } = { ...TIDER, ...tider };
   const spelarna = skapaSpelarna(sprites.referenshemlighet);
   const borden = new Map<string, Bord>();
   let ko: Promise<void> = Promise.resolve();
   let stangd = false;
-
-  // Loggen --------------------------------------------------------------------------------------------------------------
-
-  /** Per orsak: när raden skrevs senast, och hur många som har räknats sedan dess. */
-  const rader = new Map<string, { vid: number; antal: number }>();
-  /** Högst en rad per orsak och minut, så att en maskin som sover inte fyller loggen. */
-  function skriv(orsak: string, falt: Readonly<Record<string, string | number>>): void {
-    const nu = klocka.nu();
-    const rad = rader.get(orsak) ?? { vid: -Infinity, antal: 0 };
-    rader.set(orsak, rad);
-    rad.antal += 1;
-    if (nu - rad.vid < sallanMs && nu >= rad.vid) return;
-    logga({ slag: 'bordsbild', orsak, ...falt, antal: rad.antal });
-    Object.assign(rad, { vid: nu, antal: 0 });
-  }
+  const skriv = skapaGlesLogg('bordsbild', { logga, klocka, sallanMs });
 
   const sandning = skapaSandning({
     sprites, klocka, ...(hamta ? { hamta } : {}), ...(anropMs === undefined ? {} : { anropMs }),
@@ -96,6 +96,30 @@ export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> =
       andrat(bord);
     },
   });
+
+  // Glömskan ------------------------------------------------------------------------------------------------------------
+
+  /** Då kön senast var läst. Från början är minnet tomt, och inget i det kan vara glömt. */
+  let synkad = klocka.nu();
+  const nyaBilder = new Set<NodeJS.Timeout>();
+
+  function nyBild(glomska: Glomska): void {
+    for (const bordId of spelarna.bordenFor(glomska)) {
+      sandning.kasta(bordId);
+      andrat(bordId);
+    }
+  }
+  function glom(glomska: Glomskerad): void {
+    if (spelarna.glom(glomska)) nyBild(glomska);
+  }
+  async function synka(): Promise<void> {
+    const borjan = klocka.nu();
+    const rader = await glomda();
+    // En rad lämnar kön en stund efter att den är klar. Har servern inte kunnat läsa den på länge vet den inte vad den har missat.
+    if (borjan - synkad > GLOMSKAN_SYNS_MS / 2) spelarna.glomAlla();
+    rader.forEach(glom);
+    synkad = borjan;
+  }
 
   // Läsningen -----------------------------------------------------------------------------------------------------------
 
@@ -126,6 +150,7 @@ export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> =
 
   /** Falskt: något saknas än, och nästa varv ska försöka igen. */
   async function las(bord: Bord): Promise<boolean> {
+    const revision = spelarna.revision();
     const [tittare = bord.sittande[0]] = await medlemmar(bord.id);
     if (tittare === undefined) return true;
     const forsta = await lasLage(bord.id, tittare);
@@ -133,9 +158,11 @@ export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> =
     const lagen: Bordslage[] = [];
     for (const vem of sittande) lagen.push(vem === tittare ? forsta : await lasLage(bord.id, vem));
     const presentation = await lasPresentation(bord.id);
+    // Tiden som bilden bär. En glömska som skrivs efter den gör bilden för gammal för att sparas hos Sprites.
+    const last = klocka.nu();
     // Ett läge som sparades under läsningen hör till nästa bild.
     if (lagen.some(({ version }) => version !== forsta.version)) return false;
-    const skede = skedet(forsta, presentation, klocka.nu());
+    const skede = skedet(forsta, presentation, last);
     if (!skede) return false;
     if (skede.igen !== null) lasOmVid(bord, skede.igen);
     if (skede.fas === null) return true;
@@ -144,12 +171,19 @@ export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> =
 
     const bordet = await bordetMedDealer(bord, forsta.configVersion);
     if (!bordet) return true;
+    // Sist, så att varje glömska från före den här bilden är gjord. Går kön inte att läsa skickas ingen bild.
+    await synka();
+    if (spelarna.revision() !== revision) {
+      // Lägena kan vara äldre än glömskan, och ett gammalt kvitto hade gjort nästa till en ny hand. Bordet läses om.
+      bord.smutsigt = true;
+      return true;
+    }
     spelarna.sitter(bordet, sittande);
     bord.sittande = sittande;
     sandning.skicka(bordet, innehallet(skede.fas, skede.synligFran, forsta, lagen, ({ owners, me }) => ({
       spelare: spelarna.referens(me.id), namn: spelarna.namn(me.id, owners.indexOf(me.id)),
       historik: spelarna.historik(bordet, me.id, me.lastSettlement),
-    })));
+    })), last);
     return true;
   }
 
@@ -197,8 +231,19 @@ export function skapaBordsbilder(portar: Bildportar, tider: Partial<Bildtider> =
       const bord = borden.get(bordId);
       if (bord && bord.vantarTill !== null && klocka.nu() >= bord.vantarTill) kolas(bord);
     },
+    glom,
+    glomd(glomska) {
+      const timer = setTimeout(() => {
+        nyaBilder.delete(timer);
+        nyBild(glomska);
+      }, NY_BILD_EFTER_MS);
+      timer.unref();
+      nyaBilder.add(timer);
+    },
+    synka,
     async stang() {
       stangd = true;
+      nyaBilder.forEach(clearTimeout);
       for (const { timer } of borden.values()) clearTimeout(timer);
       await sandning.stang();
       await ko;

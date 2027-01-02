@@ -18,8 +18,10 @@ test('ytornas dörr har bara de två uppslagen', () => {
   assert.deepEqual(Object.keys(uppslag).sort(), UPPSLAG);
 });
 
-test('serverns dörr har allt ur de två andra, lagret, körningen och skounderlaget', () => {
-  const egna = ['BordskorningsFel', 'lasSkounderlag', 'skapaBordskorning', 'skapaBordslager'];
+test('serverns dörr har allt ur de två andra, lagret, körningen, skounderlaget och glömskans kö', () => {
+  const egna = [
+    'BordskorningsFel', 'FORSTA_VANTAN_MS', 'GLOMSKAN_SYNS_MS', 'lasSkounderlag', 'skapaBordskorning', 'skapaBordslager', 'skapaGlomskeko',
+  ];
   assert.deepEqual(Object.keys(server).sort(), [...RENA, ...UPPSLAG, ...egna].sort());
 });
 

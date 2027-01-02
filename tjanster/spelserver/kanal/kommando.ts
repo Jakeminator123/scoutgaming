@@ -2,6 +2,7 @@
 import type { Databaspool, Rad, SakertFel, Svar } from '@scout/grund-databas';
 import type { Kanal, SpelarAktor } from '@scout/grund-konton/kanal';
 import type { Felkod, Kommandosvar } from '@scout/spel-blackjack/kontrakt/kommandon';
+import { arGlomska } from '../glomska/kommandot.ts';
 import type { Kanaltjanst, Speltyp } from '../typer.ts';
 import { bordUrBegaran, medKod, sokUrBegaran } from './http.ts';
 
@@ -46,7 +47,7 @@ export function kommandokanal(kanal: Kanal): Kanal {
 
 /** Över HTTP blir skälet utloggad koden ej_inloggad, 401. */
 export function svaraKommando(
-  tjanst: Pick<Kanaltjanst, 'kommando'>,
+  tjanst: Pick<Kanaltjanst, 'kommando' | 'glom'>,
   felkoder: Speltyp['felkoder'],
 ): (aktor: SpelarAktor, begaran: Request) => Promise<Response> {
   return async (aktor, begaran) => {
@@ -57,6 +58,8 @@ export function svaraKommando(
       if (sokUrBegaran(begaran) !== '') throw new Nej('felformad');
       if (ANNAN_INLOGGNING.some((namn) => huvuden.has(namn))) throw new Nej('nekad');
       const kropp = await lasKropp(begaran);
+      // Glömskan är inget kommando till bordet: den har ingen plats i speltypens kontrakt och ändrar ingen runda.
+      if (arGlomska(kropp)) return Response.json(await tillsAvbrott(avbryt, () => tjanst.glom(aktor, bordId, kropp)));
       const svar = await tillsAvbrott(avbryt, () => tjanst.kommando(aktor, bordId, kropp, avbryt));
       return Response.json(tillhor(svar, bordId, kropp));
     } catch (fel) {

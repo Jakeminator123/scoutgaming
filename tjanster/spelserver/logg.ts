@@ -1,6 +1,6 @@
 // De loggrader som får skrivas, med typade fält och ett tak per timme. Ett fel i loggen når aldrig den som loggar.
 import { arBordsId } from '@scout/grund-ingress';
-import type { Logga } from './typer.ts';
+import type { Klocka, Logga } from './typer.ts';
 
 type Varde = string | number | boolean;
 /** Ger värdet som får skrivas, eller undefined när fältet ska bort. rad är hela raden, för ett fält som beror på ett annat. */
@@ -21,7 +21,7 @@ const antal = heltal(0, Number.MAX_SAFE_INTEGER);
 const tid: Falt = (varde) => (typeof varde === 'number' ? heltal(0, 31_536_000_000)(Math.round(varde), {}) : undefined);
 const ord = text(ORD);
 const anslutning = text(ANSLUTNING);
-const bolagId = text(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+const uuid = text(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const bordId: Falt = (varde) => (arBordsId(varde) ? varde : undefined);
 const sant: Falt = (varde) => (typeof varde === 'boolean' ? varde : undefined);
 /** Motpartens skäl är skrivet av en webbläsare, så det kan vara vad som helst. Koden räcker då. */
@@ -57,7 +57,13 @@ const RADER: Readonly<Record<string, Rad>> = {
   bokforing: { tak: 50, kraver: 'utfall', falt: { utfall: ord, avvikelser: antal, kod: ord, tidMs: tid } },
   // Varför en bild av bordet inte kom fram till Sprites. antal är de som har samlats sedan den förra raden med samma orsak.
   bordsbild: {
-    tak: 500, kraver: 'orsak', falt: { orsak: ord, kod: ord, falt: ord, status: heltal(100, 599), bordId, bolagId, tidMs: tid, antal },
+    tak: 500, kraver: 'orsak', falt: { orsak: ord, kod: ord, falt: ord, status: heltal(100, 599), bordId, bolagId: uuid, tidMs: tid, antal },
+  },
+  // En glömska som Sprites har gjort. Spelarens referens skrivs aldrig, inte heller i felet.
+  glomska: { tak: 500, kraver: 'form', falt: { form: ord, bolagId: uuid, dealerId: uuid, forsok: antal, tidMs: tid } },
+  glomska_fel: {
+    tak: 500, kraver: 'orsak',
+    falt: { orsak: ord, kod: ord, status: heltal(100, 599), form: ord, bolagId: uuid, dealerId: uuid, forsok: antal, tidMs: tid, antal },
   },
   karnsumma_saknas: { tak: 50, kraver: 'kod', falt: { kod: ord } },
   start: { tak: 50, kraver: 'steg', falt: { steg: ord, utfall: ord, tidMs: tid } },
@@ -83,6 +89,20 @@ function tvatta(slag: string, { kraver, falt }: Rad, handelse: Readonly<Record<s
 export function felkod(fel: unknown): string {
   const { kod, code, name } = Object(fel instanceof AggregateError ? fel.errors[0] : fel) as Record<string, unknown>;
   return [kod, code, name].find((ett): ett is string => typeof ett === 'string' && ORD.test(ett)) ?? 'okant_fel';
+}
+
+/** Högst en rad per orsak och sallanMs, så att ett fel som upprepas inte fyller loggen. antal är de som har samlats sedan den förra. */
+export function skapaGlesLogg(slag: string, { logga, klocka, sallanMs }: { logga: Logga; klocka: Klocka; sallanMs: number }) {
+  const rader = new Map<string, { vid: number; antal: number }>();
+  return (orsak: string, falt: Readonly<Record<string, string | number>>): void => {
+    const nu = klocka.nu();
+    const rad = rader.get(orsak) ?? { vid: -Infinity, antal: 0 };
+    rader.set(orsak, rad);
+    rad.antal += 1;
+    if (nu - rad.vid < sallanMs && nu >= rad.vid) return;
+    logga({ slag, orsak, ...falt, antal: rad.antal });
+    Object.assign(rad, { vid: nu, antal: 0 });
+  };
 }
 
 /** nu är väggklockan i millisekunder. skriv får en rad utan radslut. */

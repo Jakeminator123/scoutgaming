@@ -10,7 +10,7 @@ Dealerns personlighet vid bordet, på en egen maskin hos Fly.io av slaget Sprite
 | Dealerns egna tal- och reaktionsklipp | `klipp/` | Ett klipp per stämning |
 | Minnet | `minne/` | Minns en spelare i 30 dagar, se [Minnet](#minnet) |
 
-Tjänsten tar emot bordsbilden, svarar på frågor och glömmer spelare, för många bord, dealers och bolag samtidigt. Ingenting här anropar en AI-modell, ElevenLabs, RunPod eller Fly, och bara spelservern använder den: den skickar bordsbilden när den är påslagen, se [Bordsbilden](../spelserver/LAS-MIG.md#bordsbilden). **Den får inte slås på i produktens miljö förrän spelservern också skickar glömskan,** och förrän ledaren har kört rollernas fil i produktens databas, så att spelservern får läsa dealern, se samma avsnitt. Mappen har inga beroenden: den går med bara Node.
+Tjänsten tar emot bordsbilden, svarar på frågor och glömmer spelare, för många bord, dealers och bolag samtidigt. Ingenting här anropar en AI-modell, ElevenLabs, RunPod eller Fly, och bara spelservern använder den: den skickar [bordsbilden](../spelserver/LAS-MIG.md#bordsbilden) och [glömskan](../spelserver/LAS-MIG.md#glömskan) när den är påslagen. **Den får inte slås på i produktens miljö förrän ledaren har kört databasfil 76 och sedan rollernas fil i produktens databas,** så att spelservern når glömskans kö och får läsa dealern. Mappen har inga beroenden: den går med bara Node.
 
 ## Gränser som aldrig bryts
 
@@ -122,7 +122,7 @@ Formerna är bestämda i `kontrakt.ts`, med en prövare var, så att tjänsten o
 | `Samtalssvar` | Sprites | Svarets id, frågans id, en rad text med högst 300 tecken, en stämning, giltigheten, bildens version som svaret bygger på, och rundan som frågan ställdes i | |
 | `Tystnad` | Sprites | En orsak till att dealern inte svarar, se nedan | |
 | `GlomHosDealer` | Spelservern | Bolag, dealer och spelarens referens: raderar allt om spelaren hos den dealern i det bolaget | `Klart` |
-| `GlomSpelaren` | Spelservern | Spelarens referens: raderar spelaren helt, när ett konto tas bort | `Klart` |
+| `GlomSpelaren` | Spelservern | Spelarens referens: raderar spelaren helt, när spelaren ber om det eller ett konto tas bort | `Klart` |
 | `Avslag` | Sprites | En orsak: `gammal_version`, `okant_bord` eller `klockan_skiljer` | |
 | `Klart` | Sprites | Bara att det är gjort | |
 
@@ -208,7 +208,7 @@ Konstanten `MINNET` är gränsen. Varje minne är en fil med nyckeln bolag, deal
 - **Bara en ny bild skapar ett minne.** Den måste vara skickad mer än 2 sekunder efter glömskan, och efter processens start. Det andra behövs för att ingen efter en omstart vet vem som har glömts, och det ska inte heller stå på disken. Den första bilden efter en start blir därför inget minne, och av samma skäl bär en sådan bild ingen historik in i samtalet. En spelare vars konto just har tagits bort kan stå kvar i en sådan bild tills nästa bild kommer: den ligger bara i arbetsminnet och blir aldrig ett minne.
 - **Glömskan höjer spelarens revision.** Ett svar som bygger på en äldre kastas. Historiken töms i bilden som ligger i arbetsminnet, och den hela glömskan tar bort spelaren ur den.
 
-Det som har glömts får inte komma tillbaka. Sprites ser till det i ett samtal som pågår, och i en bild som är äldre än glömskan. Spelservern ser till det i de nyare bilderna: när den skickar en glömska börjar den om historiken och sittningen för spelaren, hos den dealern i det bolaget eller överallt, så att ingen senare bild bär en äldre hand.
+Det som har glömts får inte komma tillbaka. Sprites ser till det i ett samtal som pågår, och i en bild som är äldre än glömskan. Spelservern ser till det i de nyare bilderna: när begäran är skriven i dess kö börjar den om historiken och sittningen för spelaren, hos den dealern i det bolaget eller överallt, så att ingen senare bild bär en äldre hand. Fältet `skickad` är tiden då bordet var läst, så en bild som har väntat under glömskan är äldre än den. När svaret är `Klart` skickar spelservern en ny bild efter 4,5 sekunder, och då är spelaren med i bordets bild igen.
 
 ## Prova lokalt
 
@@ -233,7 +233,7 @@ Lägg en fil som `klipp/provdealer/glad.mp4` på disken, så får svaret fältet
 | Diskens mappar | Läppsynken, och valet mellan film och munlägen |
 | Cachens namn och läsning, för ljud och mun | Urvalet bland flera klipp |
 | De lokala svaren, minnet, de sparade svaren och glömskan | |
-| Proven i `prov/`, och spelserverns bordsbild | Spelserverns sida av samtalet och glömskan: anropen, deras tidsgräns och vägen vidare till spelaren |
+| Proven i `prov/`, och spelserverns bordsbild och glömska | Spelserverns sida av samtalet: anropet, dess tidsgräns och vägen vidare till spelaren |
 | | Maskinen hos Fly, och delhämtning (`Range`) och rätt huvuden för film i webbläsaren |
 
 ### Kvar per steg
@@ -242,8 +242,9 @@ Det här hör inte till samtalets kontrakt i dag. Varje rad tas i sitt steg.
 
 | Steg | Kvar |
 |---|---|
-| Spelserverns bordsbild | Glömskan: den skickas när ett konto tas bort, och skickas igen tills svaret är `Klart`, också efter en omstart. Spelservern börjar då om historiken. Tills dess är bordsbilden avstängd i produktens miljö. Känd följd: den som inte har bytt visningsnamn heter som sin inloggning, och det namnet sparas i minnet här |
-| Chatten | En ny bild direkt när en fråga får `okant_bord`, också när inget har ändrats vid bordet. Talfönstrets längd, och hur länge spelservern slutar fråga efter `taket` och `avstangt`. En öppen fråga per spelare och en minsta tid mellan frågor. En knapp vid bordet som glömmer spelaren, och repliken om «Glöm mig» pekar då på den. Rutan säger vem som ser frågan och svaret |
+| Spelserverns bordsbild | Påslagningen i produktens miljö, se ovan. Känd följd: den som inte har bytt visningsnamn heter som sin inloggning, och det namnet sparas i minnet här |
+| Chatten | En ny bild direkt när en fråga får `okant_bord`, också när inget har ändrats vid bordet. Talfönstrets längd, och hur länge spelservern slutar fråga efter `taket` och `avstangt`. En öppen fråga per spelare och en minsta tid mellan frågor. Knappen vid bordet som glömmer spelaren: spelserverns kommando finns, men webben behöver dess form i ett kontrakt den får läsa. Repliken om «Glöm mig» pekar då på knappen. Rutan säger vem som ser frågan och svaret |
+| Kontoraderingen | Den som bygger den anropar spelserverns hela glömska innan kontot stängs. Ingen gör det i dag |
 | Drift | Kostnadstakets belopp per dygn, och brytaren som ger `avstangt`. En maskin som sover städar inte: den måste väckas minst en gång per dygn, annars ligger minnen kvar längre än 30 dagar. En enda maskin per disk |
 | AI-modell | En `Samtalsdealer` som lyssnar på signalen. Ordlistan mot privata anteckningar ligger i de lokala svaren, så modellens anteckningar behöver en egen spärr. Kostnadstaket i koden, före det första betalda anropet. Frågans id skrivs till disken före anropet, så att en omstart mitt i det inte köper en gång till, och ett avbrutet betalt anrop förbrukar id:t |
 | Röst | Ljudets form med längden i ms. Ljudet görs som PCM för munnen och MP3 för webbläsaren. Filerna är öppna för den som har adressen, så ett personligt svar får ett slumpat filnamn och raderas snart |

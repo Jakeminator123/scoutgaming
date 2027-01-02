@@ -24,7 +24,11 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 | `bordsbild/bordsbilder.ts` | När en bild av bordet byggs, läsningarna och raderna i loggen, se [Bordsbilden](#bordsbilden) |
 | `bordsbild/bilden.ts` | Det bilden visar, räknat ur synliga lägen. Ren kod |
 | `bordsbild/spelarna.ts` | Spelarens referens, namn och historik, i minnet |
-| `bordsbild/sandning.ts` | Anropet till Sprites, versionen och avslagen |
+| `bordsbild/sandning.ts` | Bilden som väntar, versionen och avslagen |
+| `bordsbild/anrop.ts` | Ett anrop till Sprites, för bilden och för glömskan |
+| `glomska/kommandot.ts` | Formen på glömskans kommando och svar, se [Glömskan](#glömskan) |
+| `glomska/glomskan.ts` | Tar emot begäran: raden i kön, historiken och tiden mellan två |
+| `glomska/sandaren.ts` | Varvet som tömmer kön, omförsöken och raderna i loggen |
 
 ## Starta
 
@@ -36,7 +40,7 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 Starten går i fyra steg, och ett fel i ett steg stoppar resten:
 
 1. `miljo`: varje variabel, och att databasens adress har rätt roll, värd, namn och krav på certifikat.
-2. `databas`: en riktig anslutning, och att databasfilerna 1, 10, 11, 30, 32, 33, 40 och 75 är körda. Listan är `DATABASFILER` i `startkontroll.ts`.
+2. `databas`: en riktig anslutning, och att databasfilerna 1, 10, 11, 30, 32, 33, 40 och 75 är körda. Listan är `DATABASFILER` i `startkontroll.ts`. Med `SPRITES_ADRESS` krävs också 76, glömskans kö (`SPRITESFILER`).
 3. `korning`: bordens klocka och kanalen.
 4. `lyssna`: sju frågor till den egna servern på 127.0.0.1 och en ledig port. Sedan öppnas den publika porten.
 
@@ -84,7 +88,7 @@ Bara `start.ts` läser miljön. En tom text räknas som osatt.
 | `INGRESS_LAGE` | Osatt, eller `lokalt` när båda adresserna och databasen ligger på den egna datorn, se [ingressen](../../grund/ingress/LAS-MIG.md). Allt annat nekas. Sätts aldrig i molnet: med `NODE_ENV=production` eller ett annat tecken på molnet startar servern inte |
 | `SPELSERVER_DATABAS_URL` | Rollen `spelserver`, och `sslmode` är `require`, `verify-ca` eller `verify-full`. Certifikatet prövas alltid. Med `INGRESS_LAGE=lokalt` ska värden vara `127.0.0.1`, `localhost` eller `::1` |
 | `SPELSERVER_DATABAS_VARD`, `SPELSERVER_DATABAS_NAMN` | Det som adressen ska peka på. Krävs i `production`. Tillägget `-pooler` i värdens första led räknas inte |
-| `SPRITES_ADRESS` | Slår på [bordsbilden](#bordsbilden). Osatt skickas inga bilder. Bara ursprunget, utan väg, och `https`. `http` går bara till den egna datorn, och aldrig med `NODE_ENV=production` |
+| `SPRITES_ADRESS` | Slår på [bordsbilden](#bordsbilden) och [glömskan](#glömskan). Osatt skickas ingenting. Bara ursprunget, utan väg, och `https`. `http` går bara till den egna datorn, och aldrig med `NODE_ENV=production` |
 | `SPRITES_NYCKEL` | Krävs med `SPRITES_ADRESS`. Samma nyckel som i [Sprites](../sprites/LAS-MIG.md), minst 32 tecken utan blanksteg |
 | `SPRITES_REFERENSHEMLIGHET` | Krävs med `SPRITES_ADRESS`. Gör kontots id till spelarens referens och används till inget annat. Minst 32 tecken utan blanksteg, och aldrig samma värde som nyckeln eller `INGRESS_HEMLIGHET`. Byts den hittar glömskan inte det gamla minnet |
 | `SPELSERVER_COMMIT` | 40 hexsiffror. Är den osatt används värdens egen `RENDER_GIT_COMMIT`, och saknas båda svarar `/version` 503 |
@@ -97,7 +101,7 @@ Ingressen prövar varje anrop före allt annat. Ett nej är 421 eller 405, utan 
 |---|---|---|
 | `GET /halsa` | Alla | `{ lever, klar, commit, coreSha }`. 200 tills stoppet börjar, sedan 503. `klar` är falskt när bordens klocka har fallit eller hänger, och då tas inga kommandon emot. Det ändrar inte statusen, för annars startar värden om servern vid ett kort databasfel |
 | `GET` och `HEAD /version` | Alla | `{ schemaVersion: 1, commitSha, coreSha }`. 503 utan commit |
-| `POST /api/shared-room/<bord>/command` | Spelaren | Kommandot, högst 16 384 byte JSON. Koderna står i [blackjackens kontrakt](../../spel/blackjack/LAS-MIG.md) |
+| `POST /api/shared-room/<bord>/command` | Spelaren | Kommandot, högst 16 384 byte JSON. Koderna står i [blackjackens kontrakt](../../spel/blackjack/LAS-MIG.md). `op: 'glom'` är [glömskan](#glömskan), och når aldrig speltypen |
 | `GET /api/shared-room/<bord>/skobevis` | Scouts chef med `skobevis.lasa` | `{ skor, vald }` för alla bord. Utan fråga är `vald` `null`, och med `?sko=<sko>` är det skons redovisning |
 | `GET /api/shared-room/<bord>/bolagsbevis` | Bolagets administratör och läsare | Samma svar och samma fråga, men bara för bolagets egna bord |
 | `GET /api/drift/bocker` | Scouts chef med `oversikt.lasa` | `{ senast: { vid, avvikelser } \| null, misslyckad }`, se [Bokföringen](#bokföringen) |
@@ -145,10 +149,10 @@ Klockan räknas som fallen också när ett varv har pågått i 10 sekunder: då 
 
 När något syns vid ett bord skickar servern en bild av bordet till [Sprites](../sprites/LAS-MIG.md), så att dealern vet vad som händer. Formen är `Bordsbild` i `tjanster/sprites/kontrakt.ts`, den enda filen som läses därifrån.
 
-**Den är avstängd** tills `SPRITES_ADRESS` är satt. Två saker ska vara klara innan den slås på i produktens miljö:
+**Den är avstängd** tills `SPRITES_ADRESS` är satt. Två saker ska vara klara innan den slås på i produktens miljö, och ledaren kör dem i den här ordningen:
 
-1. **Glömskan är inne.** I dag kan ett konto som tas bort inte glömmas hos Sprites.
-2. **Rollernas fil är körd i produktens databas.** Rollen `spelserver` läser kolumnerna `scene_id`, `version`, `dealer_id` och `film_dealer_id` i `studio.scene_versions`, och inget annat i schemat `studio`. Rätten står i [03-rattigheter.sql](../../grund/databas/roller/03-rattigheter.sql), och `prov/bordsbild-databas.test.ts` prövar den med den riktiga rollen. Ledaren kör filen innan adressen sätts, annars får inget bord någon bild.
+1. **Databasfil 76 är körd i produktens databas.** Utan glömskans kö startar servern inte när adressen är satt.
+2. **Rollernas fil är körd efter den.** Rollen `spelserver` når då kön. Rollen `spelserver` läser kolumnerna `scene_id`, `version`, `dealer_id` och `film_dealer_id` i `studio.scene_versions`, och inget annat i schemat `studio`. Rätten står i [03-rattigheter.sql](../../grund/databas/roller/03-rattigheter.sql), och `prov/bordsbild-databas.test.ts` prövar den med den riktiga rollen. Utan rätten får inget bord någon bild.
 
 **Känd följd:** den som inte har bytt visningsnamn heter som sin inloggning, och det namnet går då till Sprites och sparas där.
 
@@ -163,16 +167,60 @@ När något syns vid ett bord skickar servern en bild av bordet till [Sprites](.
 - **Saldot tiger om försäkringen** tills alla har svarat. Ett ja drar halva insatsen direkt, men svaret är spelarens eget så länge, och beloppet läggs därför tillbaka i bilden.
 - **Spelaren är en referens:** HMAC-SHA256 av kontots id med `SPRITES_REFERENSHEMLIGHET`. Den är densamma vid alla bord och i alla bolag. Kontots id går aldrig över dörren.
 - **Namnet** kommer från spelarens anslutning eller kommando. En e-postadress blir `p***`, utan domän. Ett namn som inte duger, eller som servern inte har hört sedan starten, blir `Spelare` och platsens nummer.
-- **Historiken** är de tio senaste händerna och sittningens antal och netto, per spelare, dealer och bolag. Den ligger bara i minnet, börjar om tom efter en omstart och glöms när spelaren reser sig. Servern minns högst 5 000 spelare.
+- **Historiken** är de tio senaste händerna och sittningens antal och netto, per spelare, dealer och bolag. Den ligger bara i minnet, börjar om tom efter en omstart och efter glömskan, och glöms när spelaren reser sig. Servern minns högst 5 000 spelare.
 - **Dealern** är den i bordets utlagda spelversion, läst med `lasVersionensDealer` i `grund/publicering`. Går den inte att läsa, eller har scenen ingen, får bordet ingen bild, och skälet loggas en gång per bord.
 - **Spelet väntar aldrig.** Läsningarna går i bakgrunden, en i taget för hela servern. Per bord är högst ett anrop på väg, i högst 3 sekunder, och en bild väntar. En nyare ersätter den som väntar. Vid stopp bryts anropet.
 - **Versionen** är det större av den förra plus ett och klockan i ms, så den börjar aldrig om.
+- **`skickad` är tiden då bordet var läst,** inte då anropet gick. En bild som har väntat medan spelaren glömdes är då äldre än glömskan, och Sprites sparar inget ur den.
 
 | Svar | Servern |
 |---|---|
 | `gammal_version` | Höjer versionen, en minut första gången och dubbelt för varje nej i rad. Nästa bild går som vanligt |
 | `okant_bord` | Skickar en ny bild direkt, högst en gång på 5 sekunder |
 | `klockan_skiljer` och alla andra fel | En rad i loggen, högst en per orsak och minut. Inget nytt försök |
+
+## Glömskan
+
+Spelaren ber att bli glömd hos [Sprites](../sprites/LAS-MIG.md#minnet), i kanalen där bordets andra kommandon går:
+
+```text
+POST /api/shared-room/<bord>/command   { "op": "glom", "vad": "dealern" }   eller   { "op": "glom", "vad": "helt" }
+```
+
+| `vad` | Glömmer | Kräver |
+|---|---|---|
+| `dealern` | Allt hos dealern vid bordet, i bordets bolag | Att spelaren sitter vid bordet, annars 409 `NOT_SEATED` |
+| `helt` | Allt hos alla dealers i alla bolag | Bara sessionen. Bordet i adressen används inte |
+
+| Svar, 200 | Betyder |
+|---|---|
+| `{ op, utfall: "tagen" }` | Begäran är skriven i databasen, och skickas tills Sprites har glömt |
+| `{ op, utfall: "nyss", igenOmMs }` | Samma begäran togs för mindre än 10 sekunder sedan. Inget nytt är skrivet |
+| `{ op, utfall: "avstangd" }` | `SPRITES_ADRESS` är inte satt, eller så har bordets scen ingen dealer. Inget är skrivet |
+
+- **Bara den inloggade själv.** Referensen räknas ur sessionens konto, och bolaget och dealern läses ur bordet. Ett fält till i begäran ger 400 `felformad`, så den kan inte ens nämna någon annan.
+- **Ordningen:** raden skrivs, historiken och sittningen börjar om i minnet, en bild som väntar kastas, och sedan byggs en ny och spelaren får sitt svar. Tryck som kommer samtidigt delar samma rad och svar. Kan raden inte skrivas är svaret 503, och inget är glömt.
+- **Rundan vet ingenting.** Ett bord som spelar spelar klart, med samma utfall och saldo.
+- **Den som bygger kontoraderingen anropar den hela glömskan** (`helt`) medan sessionen gäller, alltså innan kontot stängs. Ingen gör det i dag.
+
+### Kön
+
+Tabellen är `play.forget_requests` (`076`), och dess SQL står i [grund/spelbord](../../grund/spelbord/LAS-MIG.md#glömskans-kö). Raden bär referensen, slaget, bolagets och dealerns id för `dealern`, när den skrevs, antalet försök och tiden för nästa. Aldrig konto, namn eller e-post.
+
+- **Varvet** går vid starten, direkt efter en begäran och sedan var femte sekund. Det tar en rad i taget, den äldsta först, och två servrar får aldrig samma rad under ett anrop.
+- **Väntan till nästa försök** skrivs när raden tas: 6 sekunder, sedan dubbelt för varje försök, högst 5 minuter. Det finns inget tak för antalet. Anropet får ta 5 sekunder.
+- **Raden är klar först när svaret är `Klart`.** Faller servern dessförinnan skickas samma glömska en gång till, och det är tillåtet.
+- **En klar rad ligger kvar i tio minuter** efter begäran, och tas sedan bort. Under tiden ser de andra servrarna den och börjar om sina egna historiker. En server som inte har kunnat läsa kön på fem minuter börjar om alla.
+- **Tas adressen bort står raderna kvar** och skickas när den är tillbaka. Den som ber om glömska så länge får `avstangd`, och det som redan ligger hos Sprites gallras då av dess egna 30 dagar.
+
+| Svar från Sprites | Servern |
+|---|---|
+| `Klart` | Raden är klar. 4,5 sekunder senare går en ny bild av spelarens bord, för Sprites släpper inte in spelaren i en bild från de första 2 sekunderna |
+| 500, inget svar, ett sent svar eller skräp | Samma glömska igen efter väntan. Resten av kön väntar till nästa varv |
+| 400, 413 eller 415 | Felet är i vår kod: `felbyggd` i loggen, och nästa försök efter 30 minuter. De andra raderna går ändå |
+| 401 eller 403 | `nyckeln_nekas` i loggen, högst en gång i minuten, och samma glömska igen efter väntan |
+
+**Bilden läser kön sist,** efter bordet. Står där något nytt läses bordet om, för annars kunde en hand från före glömskan räknas in efter den. Går kön inte att läsa skickas ingen bild.
 
 ## Stängningskoderna
 
@@ -224,6 +272,8 @@ En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och f
 | `korning_fel` | `kod`, `bordId`, `orsak` | 500 |
 | `bokforing` | `utfall` (`stammer`, `avviker` eller `gick_inte`), `avvikelser`, `kod`, `tidMs` | 50 |
 | `bordsbild` | `orsak` (ett avslag ur kontraktet, `bilden_nekad`, `tidsgrans`, `nas_inte`, `status`, `trasigt_svar`, `lasning`, `dealern_saknas` eller `dealern_gar_inte_att_lasa`), `kod`, `falt`, `status`, `bordId`, `bolagId`, `tidMs`, `antal` | 500 |
+| `glomska` | `form` (`hos_dealern` eller `helt`), `bolagId`, `dealerId`, `forsok`, `tidMs` | 500 |
+| `glomska_fel` | `orsak` (`felbyggd`, `nyckeln_nekas`, `tidsgrans`, `nas_inte`, `status`, `trasigt_svar`, `kon` när kön inte går att läsa eller skriva, eller `begaran`), `kod`, `status`, `form`, `bolagId`, `dealerId`, `forsok`, `tidMs`, `antal` | 500 |
 | `konto_fel` | `rad`, kontonas egen tvättade rad, högst 4 000 tecken | 200 |
 | `karnsumma_saknas` | `kod` | 50 |
 | `start`, `stopp` | `steg`, `utfall`, `tidMs` | 50 |
@@ -231,6 +281,7 @@ En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och f
 - Ett ord i loggen är högst 63 bokstäver, siffror och understreck. Ett id, en kaka eller en adress har aldrig den formen.
 - `skal` skrivs bara när servern stängde. Webbläsarens eget skäl är fri text.
 - `bordsbild` skrivs bara när en bild inte kom fram. `falt` är den del av formen som nekades, aldrig dess värde, och `antal` hur många som har samlats sedan den förra raden med samma orsak.
+- `glomska` skrivs när Sprites har glömt, och `glomska_fel` högst en gång per orsak och minut. Ingen av dem säger vem det gäller.
 - Ett nytt fält behöver en rad i `logg.ts` och en här.
 
 ## Proven
@@ -239,14 +290,15 @@ En rad är JSON på stdout. `logg.ts` släpper bara igenom de här raderna och f
 
 - `prov/hjalp.ts` är för prov utan databas: en signerad fråga, låtsad tid, en låtsad anslutning, en pool som nekar allt och en som bara svarar på frågan om sessionen.
 - `prov/starta.ts` är för prov med databas. `nyBas(t)` ger fixturen och prövar böckerna efter provet. `startaSpelserver(t, bas)` ger en server på en ledig port, med `fraga` och `anslut`.
-- `prov/bildhjalp.ts` är för bordsbilden: ett bord i minnet med den riktiga koordinatorn, där provet lägger skon och ser varje bild som går över dörren.
+- `prov/bildhjalp.ts` är för bordsbilden: ett bord i minnet med den riktiga koordinatorn, där provet lägger skon och ser varje bild och glömska som går över dörren. `minnesko` är kön i minnet.
+- `prov/glomskan-databas.test.ts` startar den riktiga tjänsten Sprites som en egen process på en ledig port, med en tillfällig disk.
 - `kopplaServer` tar en låtsad tjänst eller egna rutter. Bara mappens egna prov når den: dörren tar inte emot några.
 - Fixturens tid börjar 2030, och sessionerna gäller ett dygn. Därför går provserverns klocka därifrån.
 
 ## Det mappen aldrig gör
 
-- Den har ingen SQL och äger ingen tabell.
+- Den har ingen SQL och äger ingen tabell. Glömskans kö hör till `grund/spelbord`.
 - Den läser aldrig `visning/`, `innehall/`, `grund/filer`, `grund/jobb` eller en speltyps klient.
-- Den läser bara kontraktet i `tjanster/sprites`, och väntar aldrig på svaret därifrån.
+- Den läser bara kontraktet i `tjanster/sprites`. Ingen runda, ingen spelare och inget stopp väntar på ett svar därifrån.
 - Den skickar aldrig ett rått läge. Allt går genom speltypens urval, och först efter commit.
 - Den skriver aldrig en spelare, ett konto, en session, en kaka, ett belopp eller en adress i loggen.

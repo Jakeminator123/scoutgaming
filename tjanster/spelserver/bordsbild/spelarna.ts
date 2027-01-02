@@ -1,7 +1,8 @@
 // Det Sprites får veta om en spelare: referensen, namnet och den korta historiken. Allt ligger i minnet och börjar om tomt
-// efter en omstart. Kontots id är bara en nyckel här inne, och lämnar aldrig filen.
+// efter en omstart, och historiken också när spelaren har bett att bli glömd. Kontots id lämnar aldrig filen.
 import { createHmac } from 'node:crypto';
 import { maskeraEpost, visningsnamn } from '@scout/grund-konton/regler';
+import { type Glomska, GLOMSKAN_SYNS_MS, type Glomskerad } from '@scout/grund-spelbord';
 import type { Bordslage } from '@scout/spel-blackjack/kontrakt/lage';
 import { FLEST_I_HISTORIKEN, liknarEpost, type AvgjordHand, type Bordet, type Historik } from '@scout/tjanster-sprites/kontrakt';
 import { avgjordHand } from './bilden.ts';
@@ -19,6 +20,9 @@ export function namnet(namn: string | undefined, plats: number): string {
   const maskat = stadat === null ? null : visningsnamn(maskeraEpost(stadat.normalize('NFKC')).split('@')[0]);
   return maskat === null || maskat.startsWith('*') || liknarEpost(maskat) ? `Spelare ${plats + 1}` : maskat;
 }
+
+/** Spelarens avtryck hos Sprites: densamma vid alla bord, hos alla dealers och i alla bolag. */
+export const referensen = (hemlighet: string, kontoId: string): string => createHmac('sha256', hemlighet).update(kontoId).digest('hex');
 
 /** Lägger sist det som just användes, och släpper det äldsta över taket. */
 function minns<V>(karta: Map<string, V>, nyckel: string, varde: V, flest: number): void {
@@ -41,7 +45,13 @@ export function skapaSpelarna(hemlighet: string, flest = FLEST_SPELARE) {
   const sittningar = new Map<string, Sittning>();
   /** Per bord: spelarna som sitter där, och nyckeln till deras sittning. */
   const vidBorden = new Map<string, Map<string, string>>();
-  const nyckeln = ({ bolag, dealer }: Bordet, kontoId: string): string => `${bolag}:${dealer}:${kontoId}`;
+  /** Glömskorna som är gjorda här, och när var och en skrevs. De behövs så länge som kön visar dem. */
+  const glomda = new Map<string, number>();
+  let revision = 0;
+  const referens = (kontoId: string): string => referensen(hemlighet, kontoId);
+  const nyckeln = ({ bolag, dealer }: Bordet, kontoId: string): string => `${bolag}:${dealer}:${referens(kontoId)}`;
+  const galler = ({ spelare, hos }: Glomska) => (nyckel: string): boolean =>
+    hos ? nyckel === `${hos.bolag}:${hos.dealer}:${spelare}` : nyckel.endsWith(`:${spelare}`);
 
   function res(bord: string, kontoId: string, nyckel: string): void {
     const sittning = sittningar.get(nyckel);
@@ -53,8 +63,7 @@ export function skapaSpelarna(hemlighet: string, flest = FLEST_SPELARE) {
   const sitterNagonstans = (kontoId: string): boolean => [...vidBorden.values()].some((spelare) => spelare.has(kontoId));
 
   return {
-    /** Densamma vid alla bord, hos alla dealers och i alla bolag. */
-    referens: (kontoId: string): string => createHmac('sha256', hemlighet).update(kontoId).digest('hex'),
+    referens,
 
     heter: (kontoId: string, namn: string): void => minns(namnen, kontoId, namn, flest),
     namn: (kontoId: string, plats: number): string => namnet(namnen.get(kontoId), plats),
@@ -89,6 +98,33 @@ export function skapaSpelarna(hemlighet: string, flest = FLEST_SPELARE) {
       sittning.borden.set(bordet.bord, kvitto?.roundId ?? null);
       return { senaste: sittning.senaste, sittning: { hander: sittning.hander, netto: sittning.netto } };
     },
+
+    // Glömskan -----------------------------------------------------------------------------------------------------------
+
+    /**
+     * Historiken och sittningen börjar om, hos dealern i bolaget eller överallt. Falskt när samma begäran redan är gjord här.
+     * Kvittot som ligger på bordet räknas inte heller efteråt: spelaren är som ny vid bordet.
+     */
+    glom(glomska: Glomskerad): boolean {
+      const { spelare, hos, skriven } = glomska;
+      const vad = hos ? `${hos.bolag}:${hos.dealer}:${spelare}` : spelare;
+      if ((glomda.get(vad) ?? -Infinity) >= skriven) return false;
+      for (const [en, vid] of glomda) if (vid < skriven - 2 * GLOMSKAN_SYNS_MS) glomda.delete(en);
+      glomda.set(vad, skriven);
+      for (const nyckel of [...sittningar.keys()].filter(galler(glomska))) sittningar.delete(nyckel);
+      revision += 1;
+      return true;
+    },
+    /** Alla historiker börjar om, när servern inte vet vilka som har glömts. */
+    glomAlla(): void {
+      sittningar.clear();
+      revision += 1;
+    },
+    /** Ökar för varje glömska. Det som lästes före en ökning kan vara äldre än glömskan, och räknas aldrig. */
+    revision: (): number => revision,
+    /** Borden där spelaren sitter hos dem som glömskan gäller. */
+    bordenFor: (glomska: Glomska): string[] =>
+      [...vidBorden].filter(([, spelare]) => [...spelare.values()].some(galler(glomska))).map(([bord]) => bord),
 
     antal: () => ({ namn: namnen.size, sittningar: sittningar.size, bord: vidBorden.size }),
   };

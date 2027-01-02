@@ -190,6 +190,7 @@ export function latsadKanaltjanst(val: Partial<Kanaltjanst> = {}): Kanaltjanst {
     halsa: () => ({ lever: true, klar: true, commit: null, coreSha: null }),
     uppgradera: vantas('uppgradera'),
     kommando: vantas('kommando'),
+    glom: vantas('glom'),
     skobevis: vantas('skobevis'),
     bolagsbevis: vantas('bolagsbevis'),
     bokforing: vantas('bokforing'),
