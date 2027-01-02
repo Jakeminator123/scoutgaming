@@ -19,6 +19,7 @@ COPY grund/slump/package.json grund/slump/
 COPY grund/spelbord/package.json grund/spelbord/
 COPY spel/blackjack/package.json spel/blackjack/
 COPY tjanster/spelserver/package.json tjanster/spelserver/
+COPY tjanster/sprites/package.json tjanster/sprites/
 
 # Ur rotens låsfil, och bara det spelservern behöver när den kör: inga utvecklingsberoenden och inga skript.
 RUN npm ci --workspace=@scout/tjanster-spelserver --omit=dev --ignore-scripts --no-audit --no-fund --cache=/tmp/npm && rm -rf /tmp/npm
@@ -35,6 +36,7 @@ COPY grund/slump grund/slump
 COPY grund/spelbord grund/spelbord
 COPY spel/blackjack spel/blackjack
 COPY tjanster/spelserver tjanster/spelserver
+COPY tjanster/sprites tjanster/sprites
 
 # Commiten som /version svarar med. Utan argumentet är den tom, och då läser miljo.ts värdens RENDER_GIT_COMMIT.
 ARG SPELSERVER_COMMIT=""
