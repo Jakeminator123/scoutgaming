@@ -26,7 +26,12 @@
     "./maskbild": "./maskbild.ts",
     "./strecken": "./strecken.ts",
     "./filmkort": "./filmkort.ts",
-    "./mjuk-skarv": "./mjuk-skarv.ts"
+    "./mjuk-skarv": "./mjuk-skarv.ts",
+    "./kapjobb": "./kapjobb.ts",
+    "./klippid": "./klippid.ts",
+    "./ledrorelse": "./ledrorelse.ts",
+    "./generation": "./generation.ts",
+    "./kapskal": "./kapskal.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0",

@@ -68,4 +68,8 @@ export const klippval = {
       }
     }
   },
+  /** Leder till filmen som klippet är gjort av. */
+  gorOm: 'Gör om',
+  gorOmIgen: (namn: string): string => `Gör om ${namn}`,
+  gorOmRad: 'Du kommer till filmen som klippet är gjort av. Flytta strecken och gör klippen igen. Det här klippet ligger kvar.',
 } as const;

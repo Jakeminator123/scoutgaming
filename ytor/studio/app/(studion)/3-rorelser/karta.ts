@@ -136,8 +136,8 @@ export const iUrvalet = (rutor: readonly Ruta[], { bara }: Urval): readonly Ruta
 
 /** Har ingen tagit ställning till klippet? */
 export const arNytt = ({ rad }: Klipp): boolean => rad?.granskning === 'ny';
-/** Går klippet att spela och justera som det är? Listans klipp spelas ur vägens fil, och ett eget måste ha en egen. */
-export const harFil = ({ rad }: Klipp): boolean => !rad || rad.fil !== null;
+/** Går klippet att spela som det är? Listans klipp spelas ur vägens fil, och ett eget måste ha en egen. En film har den i `film`. */
+export const harFil = ({ rad }: Klipp): boolean => !rad || rad.fil !== null || Boolean(rad.film);
 /** Har klippet en rörelse att visa, och är det inte bortvalt? Ett som inte är inlagt är listans, och räknas bara som förval. */
 const garAttVisa = ({ val, rad }: Klipp): boolean => (rad ? rad.fil !== null && val !== 'bortvald' : val === 'forval');
 export const harRorelse = ({ klipp }: Vag): boolean => klipp.some(garAttVisa);

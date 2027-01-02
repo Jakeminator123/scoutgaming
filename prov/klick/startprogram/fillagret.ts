@@ -1,5 +1,6 @@
 // Studions fillager på den egna datorn, på samma adress som sidan. Protokollet står överst i ytor/studio/lager.ts.
-// Webbläsaren får bara lägga upp den fil som studion har signerat en adress för. Allt annat kräver nyckeln.
+// Webbläsaren får bara lägga upp den fil som studion har signerat en adress för. Allt annat kräver nyckeln, utom filmklippen som
+// dealerworkern har lagt i den publika delen: de lämnas ut på PUBLIKT, som i molnet.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
@@ -8,8 +9,10 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ReadableStream } from 'node:stream/web';
+import type { BlobKlient } from '@scout/grund-filer';
 import { FILTYPER, lasFilsokvag, STORSTA_FIL } from '@scout/grund-filer/format';
 import { skapaLokalKlient } from '@scout/grund-filer/lokal';
+import { type LokalaFiler, PUBLIKT } from './filerna.ts';
 
 /** Studion får den efter hela adressen, i FILLAGER. */
 export const LAGERVAG = '/lokala-filer/lager';
@@ -19,8 +22,8 @@ export type Fillager = {
   nyckel: string;
   /** Den tillfälliga mappen. Borta när lagret är stängt. */
   mapp: string;
-  /** Svarar på allt under LAGERVAG. Resten går vidare. */
-  framfor(vidare: RequestListener): RequestListener;
+  /** Svarar på allt under LAGERVAG, och på ett publikt filmklipp som inte redan finns i `iMinnet`. Resten går vidare. */
+  framfor(vidare: RequestListener, iMinnet?: Pick<LokalaFiler, 'svar'>): RequestListener;
   /** Stäng servern framför först, så att inget nytt kommer in. */
   stang(): Promise<void>;
 };
@@ -69,6 +72,12 @@ async function* raknad(fraga: IncomingMessage, { hogst, exakt }: { hogst: number
   if (antal === 0 || (exakt && antal < hogst)) throw new Nej(400);
 }
 
+/** Hela filen. */
+async function skicka(ut: ServerResponse, { stream, blob }: NonNullable<Awaited<ReturnType<BlobKlient['get']>>>): Promise<void> {
+  ut.writeHead(200, { ...HUVUDEN, 'content-type': blob.contentType, 'content-length': blob.size });
+  await pipeline(Readable.fromWeb(stream as Parameters<typeof Readable.fromWeb>[0]), ut);
+}
+
 export async function oppnaFillagret(): Promise<Fillager> {
   const mapp = await mkdtemp(join(tmpdir(), 'scout-fillager-'));
   const klient = skapaLokalKlient(mapp);
@@ -114,18 +123,28 @@ export async function oppnaFillagret(): Promise<Fillager> {
     } else if (fraga.method === 'GET') {
       const fil = await klient.get(sokvag, { ...val, access: 'private' });
       if (!fil) throw new Nej(404);
-      ut.writeHead(200, { ...HUVUDEN, 'content-type': fil.blob.contentType, 'content-length': fil.blob.size });
-      await pipeline(Readable.fromWeb(fil.stream as Parameters<typeof Readable.fromWeb>[0]), ut);
+      await skicka(ut, fil);
     } else {
       throw new Nej(405);
     }
   }
 
-  const framfor = (vidare: RequestListener): RequestListener => (fraga, ut) => {
+  /** Bara slaget filmklipp och bara den publika delen. En fil i den privata ger samma svar som en som inte finns. */
+  async function lamnaUt(fraga: IncomingMessage, ut: ServerResponse, sokvag: string, vidare: RequestListener): Promise<void> {
+    const fil = await klient.get(sokvag, { nyckel, abortSignal: ALDRIG, access: 'public' });
+    if (!fil) return vidare(fraga, ut);
+    await skicka(ut, fil);
+  }
+
+  const framfor = (vidare: RequestListener, iMinnet?: Pick<LokalaFiler, 'svar'>): RequestListener => (fraga, ut) => {
     // Adressen delas för hand. new URL() skulle städa bort "..".
     const [vag = '', sok = ''] = (fraga.url ?? '').split(/\?(.*)/s);
-    if (vag !== LAGERVAG && !vag.startsWith(`${LAGERVAG}/`)) return vidare(fraga, ut);
-    const klart = svara(fraga, ut, vag.slice(LAGERVAG.length + 1), sok).catch((fel: unknown) => {
+    const iLagret = vag === LAGERVAG || vag.startsWith(`${LAGERVAG}/`);
+    const publikt = vag.startsWith(`${PUBLIKT}/`) ? vag.slice(PUBLIKT.length + 1) : '';
+    const klipp = fraga.method === 'GET' && lasFilsokvag(publikt)?.slag === 'filmklipp' && !iMinnet?.svar.has(vag);
+    if (!iLagret && !klipp) return vidare(fraga, ut);
+    const arbete = iLagret ? svara(fraga, ut, vag.slice(LAGERVAG.length + 1), sok) : lamnaUt(fraga, ut, publikt, vidare);
+    const klart = arbete.catch((fel: unknown) => {
       // Bara felets kod: texten från disken bär sökvägen. Den som själv lade på är inget fel här.
       if (!(fel instanceof Nej) && !fraga.destroyed) console.error(`Fillagret på den egna datorn: ${(fel as NodeJS.ErrnoException).code ?? 'okänt fel'}`);
       if (ut.headersSent) ut.destroy();

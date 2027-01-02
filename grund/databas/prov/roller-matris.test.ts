@@ -112,6 +112,10 @@ test('de hårda gränserna gäller även om SQL-filen och matrisen ändras tills
   assert.deepEqual(await vilka(ALLT, `${TAGNING} OR ${SNITTET}`), ['dealerworker', 'studio'],
     'Tagningarna, stillbilderna, snitten och klippets pekare når aldrig webben eller spelservern.');
   assert.deepEqual(await vilka('INSERT', `${TAGNING} AND c.relname <> 'film_take_cuts'`), ['dealerworker'], 'Bara dealerworkern lägger till filerna.');
+  assert.deepEqual(await vilka('INSERT', SNITTET), ['dealerworker', 'studio'], 'Jobbet säger vilket snitt klippet är kapat ur.');
+  assert.deepEqual(await vilka('UPDATE', SNITTET), [], 'Klippet byter aldrig snitt.');
+  assert.deepEqual(await vilka(SKRIVA, "(n.nspname, c.relname) = ('studio', 'film_clips') AND (a.attname IN ('rights', 'remarks') OR a.attname LIKE 'review%')"), ['studio'],
+    'En person avgör rättigheten och granskar klippet i studion.');
   assert.deepEqual(await vilka('UPDATE', TAGNING), ['studio'], 'En person tar bort tagningen i studion.');
   assert.deepEqual(await vilka('UPDATE', `${TAGNING} AND a.attname NOT IN ('removed_at', 'removed_by')`), [], 'Resten är fast.');
 

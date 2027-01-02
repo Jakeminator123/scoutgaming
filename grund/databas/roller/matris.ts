@@ -320,6 +320,10 @@ export const MATRIS: Matris = {
         'film_asset_id',
         'created_at',
         'order_id',
+        // Från 069.
+        'take_id',
+        'cut_version',
+        'cut_position',
       ],
     },
   },

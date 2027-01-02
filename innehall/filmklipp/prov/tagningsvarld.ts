@@ -6,7 +6,7 @@ import { setTimeout as vanta } from 'node:timers/promises';
 import { type Databaspool, type Las, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
-import { sparaSnitt, sparaStillbilder, sparaTagning } from '../lagring.ts';
+import { type Kapatklipp, sparaSnitt, sparaStillbilder, sparaTagning, sparaTagningensKlipp } from '../lagring.ts';
 import type { Snitt, Tagningsuppgift } from '../tagning.ts';
 import { KLIPP } from './provklipp.ts';
 
@@ -33,6 +33,35 @@ export const snittet = (sista: number): Snitt => ({
     till: { namn: 'A1', version: 'v1' }, rorelse: null, knutar: [],
   }],
 });
+
+const [A1, A2] = [{ namn: 'A1', version: 'v1' }, { namn: 'A2.3', version: 'v1' }];
+const MALLOST = { plats: null, hand: null, kort: null, riktning: null, rorelse: null, knutar: [] } as const;
+/** Led 1 ger ett kort, led 2 visar inget som någon känner igen och led 3 är en handling utan kort. Alla möts i A1. */
+export const KAPSNITT: Snitt = {
+  form: 1,
+  led: [
+    { ...MALLOST, handling: 'ge-kort', plats: 4, hand: 1, kort: 1, forsta: 0, sista: 47, fran: A2, till: A1 },
+    { ...MALLOST, handling: null, forsta: 47, sista: 60, fran: A1, till: A1 },
+    { ...MALLOST, handling: 'svep', forsta: 60, sista: 99, fran: A1, till: A1 },
+  ],
+};
+/** Publika filer att kapa till: en film och ett kortspår per led, och en film och ett spår till. */
+export const KAPAT = { film1: nyttId(761), film3: nyttId(762), spar1: nyttId(763), film: nyttId(764), spar: nyttId(765) };
+/** Det som jobbet säger om klippen ur `KAPSNITT`. */
+export const LED_1: Kapatklipp = {
+  led: 1, film: KAPAT.film1, spar: KAPAT.spar1, rorelse: null, handbyte: 12, slappruta: 30, bild: KLIPP.bild, utsnitt: KLIPP.utsnitt, genomskinlighet: 'mask',
+};
+export const LED_3: Kapatklipp = { ...LED_1, led: 3, film: KAPAT.film3, spar: null, handbyte: null, slappruta: null };
+export const spar = (pool: Databaspool, id: string, andrat: Rad = {}): Promise<void> =>
+  nyFil(pool, id, { store: 'public', path: `prov/film/${id}.json`, content_type: 'application/json', ...andrat });
+export async function laggInKapat(admin: Databaspool): Promise<void> {
+  for (const id of [KAPAT.film1, KAPAT.film3, KAPAT.film]) await nyFil(admin, id, { store: 'public' });
+  for (const id of [KAPAT.spar1, KAPAT.spar]) await spar(admin, id);
+}
+type Kapval = Partial<Parameters<typeof sparaTagningensKlipp>[1]>;
+/** Sparar båda klippen ur version 1 av tagningens snitt, om inget annat sägs. */
+export const kapa = (tagningId: string, andrat: Kapval = {}) => (tx: Tx) =>
+  sparaTagningensKlipp(tx, { tagningId, dealerId: DEALER, version: 1, generation: 'prov-1', klipp: [LED_1, LED_3], ...andrat });
 
 export async function laggIn(pool: Las, tabell: string, rad: Rad): Promise<void> {
   const kolumner = Object.keys(rad);
@@ -70,7 +99,7 @@ export async function varld(t: TestContext) {
   await laggInVarld(admin);
   const [studio, arbetare] = [som('studio'), som('dealerworker')];
   return {
-    admin, studio,
+    admin, studio, som,
     tagning: (andrat: Partial<typeof NY> = {}) => gor(arbetare, (tx) => sparaTagning(tx, { ...NY, ...andrat })),
     bilder: (tagningId: string, ...bilder: readonly (readonly [ruta: number, filId: string])[]) =>
       gor(arbetare, (tx) => sparaStillbilder(tx, { tagningId, bilder: bilder.map(([ruta, filId]) => ({ ruta, filId })) })),
@@ -88,8 +117,13 @@ export const nekas = (arbete: Promise<unknown>, kod: string, vad?: string): Prom
     return true;
   }, vad);
 
-/** Den första är gjord men inte sparad när den andra börjar. Att den andra väntar läses i databasens låskö, aldrig med en paus. */
-export async function samtidigt<T>(admin: Databaspool, pool: Databaspool, forst: (tx: Tx) => Promise<T>, sedan: (tx: Tx) => Promise<T>) {
+/**
+ * Den första är gjord men inte sparad när den andra börjar. Att den andra väntar läses i databasens låskö, aldrig med en paus.
+ * Den andra kan ha en annan roll än den första.
+ */
+export async function samtidigt<T>(
+  admin: Databaspool, pool: Databaspool, forst: (tx: Tx) => Promise<T>, sedan: (tx: Tx) => Promise<T>, andraPool = pool,
+) {
   const [gjort, grind] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   const forsta = gor(pool, async (tx) => {
     const svar = await forst(tx);
@@ -98,7 +132,7 @@ export async function samtidigt<T>(admin: Databaspool, pool: Databaspool, forst:
     return svar;
   });
   await Promise.race([gjort.promise, forsta]);
-  const andra = gor(pool, sedan);
+  const andra = gor(andraPool, sedan);
   andra.catch(() => undefined);
   const sql = "SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
   for (const slut = Date.now() + 30_000; (await admin.query(sql)).rows.length !== 1; await vanta(10)) {
