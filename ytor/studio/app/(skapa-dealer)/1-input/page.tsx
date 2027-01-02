@@ -2,8 +2,8 @@ import type { Tx } from '@scout/grund-databas';
 import { lasDealrarUtanPerson } from '@scout/innehall-dockor/lagring';
 import type { Personkort } from '@scout/innehall-personer/format';
 import { lasPersoner, lasRaderingsjobb } from '@scout/innehall-personer/lagring';
-import { Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
+import { Arbetssida } from '../../../delar/arbetssida.tsx';
 import { jobbuppgift } from '../../../delar/jobblage.ts';
 import { Skal } from '../../../delar/skal.tsx';
 import { Stegnav } from '../../../delar/stegnav.tsx';
@@ -36,11 +36,14 @@ export default skyddadSida<Uppgifter>(
   '/1-input',
   ({ aktor, data }) => (
     <Skal aktor={aktor} aktuellt={1}>
-      <Sida rubrik={text.namn} ingress={text.ingress} className="py-6 sm:py-10">
-        <Personer {...data} />
-        <NyDealer personer={data.personer} />
+      <Arbetssida steg={1} rubrik={text.namn} ingress={text.ingress}>
+        {/* Personen går först: utan sitt ja får ingen dealer likna en verklig person. */}
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-20 gap-y-16 lg:grid-cols-2">
+          <Personer {...data} />
+          <NyDealer personer={data.personer} />
+        </div>
         <Stegnav id="1-input" />
-      </Sida>
+      </Arbetssida>
     </Skal>
   ),
   las,

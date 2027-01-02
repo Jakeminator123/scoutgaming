@@ -5,7 +5,7 @@ import { medDokument } from '@scout/innehall-rigg/baka';
 import type { Page } from 'playwright-core';
 import { provbord } from '../../provdocka/index.ts';
 import { DOCKFILER } from '../../startprogram/filerna.ts';
-import { bilden, nyBild, sammaBild, sparaBilden, tabbaTill } from '../sidan/gra-studio.ts';
+import { bilden, nyBild, oppnaRaden, sammaBild, sparaBilden, tabbaTill } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 import { HANDEN } from './hel-hand.ts';
 import { oppnaEnkel } from './klicka-kort.ts';
@@ -46,6 +46,7 @@ export async function provaEgetBord(sida: Page, adress: string, fel: () => reado
     await innehall.locator(`[data-eget-bord="${besked}"][data-bordet="eget"][data-laser="false"]`).waitFor();
   };
 
+  await oppnaRaden(sida, 'Bord');
   await innehall.getByText('Bordet stannar på din dator. Det laddas inte upp, och det följer inte med när du sparar.').waitFor();
   assert.equal(await innehall.locator('[data-eget-bord=""][data-bordet="vanligt"]').count(), 1);
 

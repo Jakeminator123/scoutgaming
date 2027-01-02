@@ -84,8 +84,11 @@ type Valjs = { val: Scenval; utbud: Utbud; andra: Andra; omDockan: string; omFil
 export function Valj({ val, utbud, andra, omDockan, omFilmdealern, provaDocka, provaBord, provaFilm }: Valjs) {
   // En vald filmdealer är också film. Då står dess id i valet.
   const film = val.dealer !== 'docka';
-  // En länk med en annan sko eller slask ska inte gömma det.
-  const [oppen, setOppen] = useState<Raden | null>(() => (val.sko !== utbud.skor[0]?.id || val.slask !== utbud.slaskar[0]?.id ? 'tillbehor' : 'bakgrund'));
+  // En länk med en film, eller med en annan sko eller slask, ska inte gömma det.
+  const [oppen, setOppen] = useState<Raden | null>(() => {
+    if (film) return 'dealer';
+    return val.sko !== utbud.skor[0]?.id || val.slask !== utbud.slaskar[0]?.id ? 'tillbehor' : 'bakgrund';
+  });
   const rad = (id: Raden) => ({ rubrik: true, oppen: oppen === id, onByt: () => setOppen(oppen === id ? null : id) });
   return (
     <div className="border-t border-linje">

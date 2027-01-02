@@ -5,7 +5,7 @@ import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import type { Page } from 'playwright-core';
 import { DOCKFILER } from '../../startprogram/filerna.ts';
-import { bilden, GRA_STUDION, nyBild, sparaBilden, tabbaTill, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
+import { bilden, GRA_STUDION, nyBild, oppnaRaden, sparaBilden, tabbaTill, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 
 const rutan = (plats: number): string => `ge-kort.p${plats}.h1.k1`;
@@ -119,6 +119,7 @@ export async function provaKlickaKort(sida: Page, adress: string, fel: () => rea
 
   // Resten av sidan fungerar, och allt ryms med Visa mer öppet.
   const fore = await bilden(sida);
+  await oppnaRaden(sida, 'Bord');
   await sida.getByRole('group', { name: 'Välj bord' }).getByRole('radio').nth(1).check();
   await nyBild(sida, fore, 'Bord');
   assert.equal(valen(sida).bord, BORDEN[1]!.id);

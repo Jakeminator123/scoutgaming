@@ -12,7 +12,7 @@ import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
 import { STUDION } from '../../startprogram/matris.ts';
 import type { OppenSida } from '../../webblasare.ts';
 import { extra, fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
-import { bilden, GRA_STUDION, nyBild, OKANT, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
+import { bilden, GRA_STUDION, nyBild, OKANT, oppnaRaden, sammaBild, sparaBilden, tabbaTill, valdI, valen, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 import { provaDealrarna } from './biblioteket.ts';
 import { laggInDealern } from './film-hand.ts';
@@ -41,8 +41,7 @@ test('den grå studion med bara tangentbordet: varje val byter bild och adress, 
   await sida.goto(`${adress}${GRA_STUDION}?bakgrund=finns-inte&sko=finns-inte&bord=${BORDEN[1]!.id}`);
   await vantaPaScenen(sida, FASTA[0].id);
   assert.ok(await sida.getByText(OKANT).isVisible());
-  assert.equal(await valdI(sida, 'Välj bord').count(), 1);
-  for (const namn of ['Bakgrund', 'Bord']) assert.ok(await sida.getByRole('heading', { name: namn, exact: true }).isVisible(), namn);
+  for (const namn of ['Dealer', 'Bakgrund', 'Bord', 'Sko och slask']) assert.ok(await sida.getByRole('heading', { name: namn, exact: true }).isVisible(), namn);
   let bild = await bilden(sida);
 
   const rummen = sida.getByRole('group', { name: 'Välj bakgrund' }).getByRole('radio');
@@ -59,11 +58,12 @@ test('den grå studion med bara tangentbordet: varje val byter bild och adress, 
   bild = await nyBild(sida, bild, 'Bakgrund');
   assert.equal(await sida.getByText(OKANT).count(), 0);
 
+  await oppnaRaden(sida, 'Bord');
+  assert.equal(await rummen.count(), 0, 'två rader är öppna samtidigt');
   await tabbaTill(sida, valdI(sida, 'Välj bord'), 'Borden');
   await sida.keyboard.press('ArrowDown');
   bild = await nyBild(sida, bild, 'Bord');
-  await tabbaTill(sida, sida.getByRole('button', { name: 'Fler val' }), 'Fler val');
-  await sida.keyboard.press('Enter');
+  await oppnaRaden(sida, 'Sko och slask');
   for (const [rubriken, grupp] of [['Sko', 'Skons utseende'], ['Slask', 'Slaskens utseende']] as const) {
     assert.ok(await sida.getByRole('heading', { name: rubriken, exact: true }).isVisible(), rubriken);
     await tabbaTill(sida, valdI(sida, grupp), rubriken);
@@ -122,7 +122,8 @@ test('valen i den grå studion ligger kvar efter nästa steg och en omladdning, 
   // Skon och slasken är inte de vanliga, så de står framme från början.
   assert.ok(await valdI(annan, 'Skons utseende').isVisible());
 
-  // En egen färg, och allt utfällt på en smal telefon.
+  // En egen färg, och alla bakgrunder på en smal telefon.
+  await oppnaRaden(annan, 'Bakgrund');
   await annan.getByRole('button', { name: 'Lägg till' }).click();
   await annan.getByLabel('Egen färg', { exact: true }).and(annan.locator('[type="color"]')).fill('#c86432');
   await vantaPaScenen(annan, 'farg-c86432');
@@ -148,13 +149,14 @@ test('valen i den grå studion ligger kvar efter nästa steg och en omladdning, 
 
   // På en telefon syns scenen medan man väljer, också långt ned i listan, och den täcker inte det man väljer.
   await annan.setViewportSize({ width: 390, height: 844 });
+  await oppnaRaden(annan, 'Bord');
   await annan.getByRole('group', { name: 'Välj bord' }).getByRole('radio').last().focus();
   await annan.keyboard.press('ArrowUp');
   const [scenen, valt] = [(await annan.locator('canvas[data-scen]').boundingBox())!, (await valdI(annan, 'Välj bord').boundingBox())!];
   assert.ok(scenen.y >= 0 && scenen.height > 250, `Scenen börjar på ${scenen.y} och är ${scenen.height} hög`);
   assert.ok(valt.y >= scenen.y + scenen.height && valt.y + valt.height <= 844, `Valet är på ${valt.y}, och scenen slutar på ${scenen.y + scenen.height}`);
   // Visa som, Kopiera länken och resten står efter valen där, och Tab går dit i samma ordning.
-  for (const namn of ['Prova eget bord', 'Fler val', 'Visa mer']) {
+  for (const namn of ['Prova eget bord', 'Sko och slask', 'Visa mer']) {
     await annan.keyboard.press('Tab');
     while (await annan.evaluate("document.activeElement.type === 'radio'")) await annan.keyboard.press('Tab');
     assert.equal(await annan.evaluate("document.activeElement.textContent"), namn);

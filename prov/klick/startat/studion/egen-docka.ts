@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { DOCKFILER } from '../../startprogram/filerna.ts';
-import { tabbaTill } from '../sidan/gra-studio.ts';
+import { oppnaRaden, tabbaTill } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 import { HANDEN } from './hel-hand.ts';
 import { oppnaEnkel } from './klicka-kort.ts';
@@ -33,6 +33,7 @@ export async function provaEgenDocka(sida: Page, adress: string, fel: () => read
   };
   const handen = innehall.locator('[data-hand]');
 
+  await oppnaRaden(sida, 'Dealer');
   await innehall.getByText('Filen stannar på din dator. Den laddas inte upp, och den följer inte med när du sparar.').waitFor();
   assert.equal(await innehall.locator('[data-egen=""][data-framme="vanlig"]').count(), 1);
   // Den kortaste handen, så att provet hinner se den till slutet.

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from 'playwright-core';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { STUDION } from '../../startprogram/matris.ts';
-import { GRA_STUDION, tabbaTill, valdI, valen } from '../sidan/gra-studio.ts';
+import { GRA_STUDION, oppnaRaden, tabbaTill, valdI, valen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
 
 const NAMN = 'Provscen A';
@@ -35,6 +35,7 @@ function steg4(sida: Page) {
     },
     /** Bordet intill i listan, med piltangenten. */
     bytBord: async (till: string, pil = 'ArrowDown'): Promise<void> => {
+      await oppnaRaden(sida, 'Bord');
       await tabbaTill(sida, valdI(sida, 'Välj bord'), 'Borden');
       await sida.keyboard.press(pil);
       await sida.waitForURL((nu) => nu.searchParams.get('bord') === till);

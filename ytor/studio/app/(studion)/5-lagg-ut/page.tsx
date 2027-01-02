@@ -1,5 +1,5 @@
-import { Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
+import { Arbetssida, Exempel } from '../../../delar/arbetssida.tsx';
 import { Scenbild } from '../../../delar/scenbild.tsx';
 import { Skal } from '../../../delar/skal.tsx';
 import { Stegnav } from '../../../delar/stegnav.tsx';
@@ -19,22 +19,15 @@ export default skyddadSida('/5-lagg-ut', ({ aktor }) => {
   const { bord, rum, docka } = lasFiler();
   return (
     <Skal aktor={aktor} aktuellt={5}>
-      <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
+      <Arbetssida steg={5} rubrik={text.namn} ingress={text.ingress}>
         <LaggUt
           utbud={byggUtbud(rum)}
           filer={{ bord, docka }}
           bildGarAttSpara={lasBildlager() !== null}
-          exempel={
-            <figure className="min-w-0">
-              <div className="overflow-hidden rounded-xl border border-linje [&>svg]:block [&>svg]:h-auto [&>svg]:w-full">
-                <Scenbild namn={studio.bilder.scen} />
-              </div>
-              <figcaption className="mt-2 text-sm text-svag">{studio.bildtext}</figcaption>
-            </figure>
-          }
+          exempel={<Exempel bildtext={studio.bildtext}><Scenbild namn={studio.bilder.scen} /></Exempel>}
         />
         <Stegnav id="5-lagg-ut" />
-      </Sida>
+      </Arbetssida>
     </Skal>
   );
 });

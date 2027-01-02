@@ -10,7 +10,7 @@ import { Utloggning } from './utloggning.tsx';
 const MARKE = 'h-8 min-w-8 flex-wrap overflow-hidden gap-y-2';
 // På en telefon ligger valen i en ruta som webbläsaren själv öppnar och stänger (popover). På en bredare skärm är samma ruta en rad i huvudet.
 const RUTA =
-  'max-lg:glas max-lg:fixed max-lg:inset-auto max-lg:top-17 max-lg:right-kant max-lg:m-0 max-lg:max-w-[calc(100vw-2*var(--spacing-kant))] max-lg:min-w-64 max-lg:p-2 max-lg:text-skrift ' +
+  'max-lg:glas max-lg:fixed max-lg:inset-auto max-lg:top-17 max-lg:right-kant max-lg:m-0 max-lg:max-w-[calc(100vw-2*var(--spacing-kant))] max-lg:min-w-[min(16rem,calc(100vw-2*var(--spacing-kant)))] max-lg:p-2 max-lg:text-skrift ' +
   'lg:static lg:m-0 lg:flex lg:size-auto lg:min-w-0 lg:flex-1 lg:items-center lg:gap-1 lg:overflow-visible lg:border-0 lg:bg-transparent lg:p-0 lg:text-inherit';
 const IRUTAN = 'max-lg:w-full max-lg:justify-start';
 

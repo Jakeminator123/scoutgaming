@@ -20,7 +20,7 @@ export function Stegnav({ id, lugn = false, className = '' }: { id: Stegid; lugn
         </Studiolank>
       ) : null}
       {forra ? (
-        <Studiolank till={`/${forra.id}`} className={knappklass({ slag: 'tyst', storlek: 'stor' })}>
+        <Studiolank till={`/${forra.id}`} className={knappklass({ slag: 'tyst', storlek: 'stor', className: 'first:-ml-7 max-[28rem]:-ml-7' })}>
           {studio.forra(studio.steg[forra.id].namn)}
         </Studiolank>
       ) : null}

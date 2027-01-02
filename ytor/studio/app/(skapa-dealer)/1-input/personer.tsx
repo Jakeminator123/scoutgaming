@@ -1,7 +1,7 @@
 'use client';
 
 import type { Personkort as Person } from '@scout/innehall-personer/format';
-import { Dialog, Falt, Knapp, Sektion, Tomt } from '@scout/visning-utseende';
+import { Dialog, Falt, Knapp, Sektion } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { useRouter } from 'next/navigation';
 import { type SyntheticEvent, useId, useRef, useState, useSyncExternalStore } from 'react';
@@ -72,10 +72,10 @@ export function Personer({ personer, raderingar, dealrar }: {
       }
     >
       {arUtkast ? (
-        <div className="mb-5 flex items-start gap-3 rounded-lg border border-varning/40 bg-varning/10 p-4">
+        <div className="mb-6 flex items-start gap-3.5 border-t border-linje pt-6">
           <Varningsikon aria-hidden className="mt-0.5 size-5 shrink-0 text-varning" />
-          <div className="min-w-0 text-base text-pretty">
-            <p className="text-md font-medium">{ord.utkast.rubrik}</p>
+          <div className="min-w-0 text-md text-pretty">
+            <p className="font-medium">{ord.utkast.rubrik}</p>
             {ord.utkast.rader.map((rad) => (
               <p key={rad} className="mt-1 text-svag">
                 {rad}
@@ -89,9 +89,12 @@ export function Personer({ personer, raderingar, dealrar }: {
         {sparad ? ord.ny.sparad : null}
       </output>
       {personer.length === 0 ? (
-        <Tomt rubrik={ord.tomt}>{ord.tomtRad}</Tomt>
+        <div className="border-y border-linje py-6">
+          <p className="font-rubrik text-2xl leading-tight font-medium">{ord.tomt}</p>
+          <p className="mt-1.5 text-md text-pretty text-svag">{ord.tomtRad}</p>
+        </div>
       ) : (
-        <ul aria-label={ord.rubrik} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul aria-label={ord.rubrik} className="border-t border-linje">
           {personer.map((person) => (
             <li key={person.id} className="min-w-0">
               <Personkort person={person} jobb={raderingar[person.id] ?? null} dealrar={dealrar} levande={levande} onAndrat={() => router.refresh()} />

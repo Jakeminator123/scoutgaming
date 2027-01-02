@@ -53,7 +53,7 @@ type Val = {
  */
 export function Hogerruta({ ruta, onTillKartan, ref, ...resten }: Val): ReactNode {
   return (
-    <section ref={ref} aria-label={ord.klippkortet} tabIndex={-1} data-vald={ruta?.id ?? ''} className="min-w-0 self-start rounded-lg">
+    <section ref={ref} aria-label={ord.klippkortet} tabIndex={-1} data-vald={ruta?.id ?? ''} className="min-w-0 scroll-mt-24 self-start rounded-xl lg:sticky lg:top-24">
       <Kort>
         {ruta ? <Delarna ruta={ruta} {...resten} /> : <p className="text-md text-pretty text-svag">{ord.valjRuta}</p>}
         {ruta ? (

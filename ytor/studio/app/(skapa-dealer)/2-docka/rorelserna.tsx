@@ -1,6 +1,6 @@
 'use client';
 
-import { Knapp, Sektion } from '@scout/visning-utseende';
+import { Knapp } from '@scout/visning-utseende';
 import { Klarikon } from '@scout/visning-utseende/ikoner';
 import { useRouter } from 'next/navigation';
 import { type FocusEvent, type RefObject, useEffect, useId, useRef, useState, useTransition } from 'react';
@@ -45,13 +45,14 @@ export function Rorelserna({ laget }: { laget: Rorelselaget }) {
   };
 
   return (
-    <Sektion rubrik={ord.rubrik}>
+    <section className="min-w-0 border-t border-linje pt-6">
+      <h2 className="mb-4 text-xl">{ord.rubrik}</h2>
       <fieldset
         ref={ruta}
         aria-label={ord.rubrik}
         tabIndex={-1}
         {...hallFokus}
-        className="flex min-w-0 flex-col gap-4 rounded-lg border border-linje p-4 sm:p-5"
+        className="flex min-w-0 flex-col gap-4 rounded-sm"
       >
         {/* Finns hela tiden, också tom, för skärmläsaren läser bara det som ändras i en ruta den redan känner. Därför sr-only och aldrig
             hidden medan jobbet går. Då gäller talet bredvid mätaren. */}
@@ -86,7 +87,7 @@ export function Rorelserna({ laget }: { laget: Rorelselaget }) {
         )}
         {fel === null || fel.vid !== senaste ? null : <Felmening>{ord.fel[fel.vad]}</Felmening>}
       </fieldset>
-    </Sektion>
+    </section>
   );
 }
 

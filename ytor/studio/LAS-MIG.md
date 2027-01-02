@@ -29,6 +29,8 @@ Studion är ett eget projekt under `/studio` på webbens adress. Då finns varke
 | `bestallningsrutter.ts`, `bestall-klipp.ts`, `app/api/bestallningar/` | Beställ ett klipp från kartan: kontraktet med webbläsaren, det som servern räknar och sparar, och de två rutterna. `bestall-klipp.ts` är bara för servern. Se *Beställ ett klipp* |
 | `provrundsrutter.ts`, `app/api/provrunda/` | Provrundan: kontraktet med webbläsaren och rutten. Se *Spela en hel hand* |
 | `delar/skal.tsx`, `delar/meny.ts` | Sidhuvudet med menyn på varje sida. Se *Första sidan och menyn* |
+| `delar/arbetssida.tsx` | Ramen för ett steg: stegen, rubriken, ingressen och knapparna bredvid. `Storyta` är det stora till vänster med det man väljer bredvid, och `Exempel` är en ritad bild med en text under |
+| `delar/dealervalet.tsx`, `delar/bildnat.ts` | Raden med dealrar att välja bland, och bredderna i ett bildnät. Se *Så är en sida byggd* |
 | `senaste.ts` | Vilka scener som står under *Senaste arbetet*. Ren kod |
 | `delar/utkastbild.tsx` | Scenens bild, ritad ur valen. På första sidan, i *Dina scener*, i krocken och i steg 5 tills 3D-scenen syns. Med `bild` ligger bilden från *Lägg ut* över |
 | `delar/posta.ts` | `posta` och `hamta`: en fråga till studions egna rutter, med egen klocka. Säger om svaret tappades, och bär bara serverns kod |
@@ -51,6 +53,13 @@ export default skyddadSida('/1-input', ({ aktor, data }) => …, (tx, aktor) => 
 - Det tredje argumentet läser sidans uppgifter, i samma läsning som prövar behörigheten. Säg deras typ: `skyddadSida<Mina>(…)`.
 - Vanliga länkar inom studion skrivs med `studioadress('/2-docka')`, och länkar till webben som de är: `/chef`. Next lägger själv till `/studio` i `Link` och `redirect()`.
 - `layout`, `error`, `not-found` och `forbidden` importerar aldrig `sida.ts`, `miljo.ts` eller `grund`.
+
+### Så är en sida byggd
+
+- **Ett steg ritas med `Arbetssida`.** Det man arbetar med är stort, och det man väljer står bredvid i `Storyta`. I telefonen ligger det under.
+- **En lista är rader med en linje emellan,** inte kort i kort. En rad som leder någonstans är `delar/rad.tsx`, och hela raden går att trycka på.
+- **Det som glider när man pekar är en `span` inne i länken,** aldrig länken själv. Länkens tryckyta sträcks ut med `after:inset-0`, och den krymper till ordet om länken flyttas.
+- **En sida får aldrig bli bredare än skärmen,** inte heller med dubbel textstorlek. `studion.test.ts` prövar det. Det som måste vara brett rullar i sin egen ruta.
 
 ## Första sidan och menyn
 
@@ -79,7 +88,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 
 | Fil i `app/(skapa-dealer)/1-input/` | Innehåll |
 |---|---|
-| `personer.tsx`, `personkort.tsx` | Listan med *Ny person*, och kortet med *Läs texten* och *Samtycket är lämnat* |
+| `personer.tsx`, `personkort.tsx` | Listan med *Ny person*, och personens rad med *Läs texten* och *Samtycket är lämnat* |
 | `personlage.ts` | Vad kortet visar i varje läge: ordet, färgen, knapparna och varför *Ta emot* är låst. Också personens beteckning, och de som går att välja till en docka |
 | `bevis.tsx` | *Lämna beviset*, i läget *Bevis saknas*: filen som visar att personen har sagt ja |
 | `knyt.tsx` | *Knyt en dealer*, i läget *Klar*: en dealer som finns men saknar person |
@@ -157,7 +166,7 @@ Ett kort per person i ett enda läge, *Ny person*, texten som personen läser, o
 
 ## Steg 2, Docka
 
-Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kontrolleras, och sedan i rörelseprovet, där man sätter tre bockar och godkänner. Under står hur kontrollen gick, och handstorleken när händerna inte kändes igen. Sist står kortet *Rörelserna*. Att prova fler miner och jämföra med den förra dockan kommer senare i etapp 6.
+Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kontrolleras, och sedan i rörelseprovet, där man sätter tre bockar och godkänner. Bredvid står beslutet, hur kontrollen gick, handstorleken när händerna inte kändes igen, *Rörelserna* och listan över dockorna. Att prova fler miner och jämföra med den förra dockan kommer senare i etapp 6.
 
 `?dealer=<id>&fil=<id>`
 
@@ -167,7 +176,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 | `dockan.tsx` | Scenen, kontrollen, bilden som är kvar och valet av handstorlek |
 | `docksvaret.ts` | Jobbets sista framsteg som meningar, och hur det gick med bilderna. Ren kod |
 | `stilla.ts` | Ställningen utan rörelse: dockans egen hållning, på dealerns plats. Ren kod |
-| `rorelserna.tsx`, `rorelselaget.ts` | Kortet *Rörelserna*. `rorelselaget.ts` säger vad som står och ställer frågan till rutten, utan React. Se *Rörelserna* nedan |
+| `rorelserna.tsx`, `rorelselaget.ts` | Avsnittet *Rörelserna*. `rorelselaget.ts` säger vad som står och ställer frågan till rutten, utan React. Se *Rörelserna* nedan |
 | `granska.tsx`, `granskaforsok.ts`, `lagesmarke.tsx` | Läget, bockarna, *Godkänn dealern*, *Godkänn inte* och frågan till servern |
 | `rorelseprovet.tsx`, `provscen.ts`, `narbilder.ts` | De tre närbilderna och *Spela igen*, hämtningen och spelningen, och var kamerorna står |
 
@@ -216,7 +225,7 @@ Listan över dockorna, och den valda: stilla bakom det grå bordet medan den kon
 |---|---|
 | Ingen version än | Den stilla dockan, att provet kommer, och jobbets rad |
 | En version utan prov | Den stilla dockan, varför den inte går att godkänna, jobbets rad och *Godkänn inte* |
-| Väntar, med noll till tre bockar | Provet på hela bredden, en bock under varje närbild, *Godkänn dealern* och *Godkänn inte* |
+| Väntar, med noll till tre bockar | Provet stort, med ansiktet överst, en bock under varje närbild, *Godkänn dealern* och *Godkänn inte* |
 | Godkänd | Provet, bockarna som rader, dagen och länken till steg 3 |
 | Inte godkänd | Provet, dagen och länken till steg 1 |
 
@@ -243,7 +252,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 | `underlag.ts` | Kartan ur standard-1, dealrarna att välja bland, och en dealers klipp med valen (`lasDealerkarta`). För en egen docka också filen till varje färdig rörelse, och jobbet till den som inte är det. `flyttmal` räknar var varje klipp får ligga. Bara servern, och bara `page.tsx` i steg 3 och 4 läser den |
 | `tangenter.ts` | Vart en piltangent går i rutnätet |
 | `kartan.tsx` | Håller valen (stadium, hand, filter, ruta) och sätter ihop delarna |
-| `rundan.tsx`, `filtren.tsx` | Summan och en knapp per stadium. *Det som krävs* eller *Allt*, nivån, och *Bara det som saknas* |
+| `rundan.tsx`, `filtren.tsx` | Summan, och rundan som en tidslinje med en knapp per stadium. I telefonen rullar den i sidled. *Det som krävs* eller *Allt*, nivån, och *Bara det som saknas* |
 | `rutnat.tsx`, `rutrad.tsx`, `ruta.tsx` | Tabellen plats gånger kort eller hand, rutorna utanför den, och själva rutan |
 | `utan-ruta.tsx` | Filmerna som ingen har tolkat, hopfällda |
 | `grannar.ts` | Rundans ordning, och klippet före och efter en väg. Ren kod |

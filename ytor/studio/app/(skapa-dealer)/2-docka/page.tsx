@@ -5,10 +5,13 @@ import type { Granskning, Mottagen } from '@scout/innehall-dockor/format';
 import { lasBildjobb, lasDockor, lasGranskning, lasInlamnade, lasRorelselage } from '@scout/innehall-dockor/lagring';
 import { BORDEN } from '@scout/innehall-bord/filtar';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
-import { Lankknapp, Marke, Sektion, Sida, Tomt } from '@scout/visning-utseende';
+import { Lankknapp } from '@scout/visning-utseende';
+import { PilHoger } from '@scout/visning-utseende/ikoner';
 import type { Metadata } from 'next';
+import { Arbetssida, Exempel, Storyta } from '../../../delar/arbetssida.tsx';
 import { Dockbild } from '../../../delar/dockbild.tsx';
 import { jobbuppgift } from '../../../delar/jobblage.ts';
+import { RADPIL } from '../../../delar/rad.tsx';
 import { Skal } from '../../../delar/skal.tsx';
 import { Stegnav } from '../../../delar/stegnav.tsx';
 import { lasFiler } from '../../../filer.ts';
@@ -99,48 +102,50 @@ async function lasRorelserna(tx: Tx, { dockor, vald }: Uppgifter): Promise<Rorel
   return { dealer: docka.id, klara: laget.klara.length, alla: lista.length, kanGoras: laget.kanGoras, jobb: jobb ? jobbuppgift(jobb) : null };
 }
 
-/** Bredvid listan ryms en stilla docka, men inte tre närbilder. Provet får hela bredden, och listan står under. */
-const harProv = (vald: Uppgifter['vald']): boolean => vald !== null && vald !== 'saknas' && vald.granskning !== null && vald.granskning.rorelser !== null;
-const BREDVID = 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10';
-
-export default skyddadSida<Siddata>('/2-docka', ({ aktor, data: { dockor, vald, rorelser } }) => (
-  <Skal aktor={aktor} aktuellt={2}>
-    <Sida rubrik={text.namn} ingress={text.ingress} className="gap-8 py-6 sm:py-10">
-      <div className={`grid grid-cols-[minmax(0,1fr)] gap-8 ${harProv(vald) ? '' : BREDVID}`}>
-        <div className="flex min-w-0 flex-col gap-8">
-          {vald === null || vald === 'saknas' ? (
-            <figure>
-              <div className="overflow-hidden rounded-xl border border-linje [&>svg]:block [&>svg]:h-auto [&>svg]:w-full">
-                <Dockbild namn={studio.bilder.docka} />
-              </div>
-              <figcaption className="mt-2 text-sm text-svag">{studio.bildtext}</figcaption>
-            </figure>
-          ) : (
-            <Dockan key={vald.id} docka={vald} bordet={{ bordsfil: lasFiler().bord, bord: BORDEN[0], sko: SKOR[0]!, slask: SLASKAR[0]! }} />
-          )}
-          {rorelser === null ? null : <Rorelserna key={`${rorelser.dealer} rorelser`} laget={rorelser} />}
+export default skyddadSida<Siddata>('/2-docka', ({ aktor, data: { dockor, vald, rorelser } }) => {
+  const visas = vald === null || vald === 'saknas' ? null : vald;
+  const listan = (
+    <section className="min-w-0 border-t border-linje pt-6">
+      <h2 className={visas ? 'text-xl' : 'text-2xl'}>{ord.lista}</h2>
+      {vald === 'saknas' || (vald === null && dockor.length > 0) ? (
+        <p className="mt-2 text-md text-pretty text-svag">{vald === 'saknas' ? ord.okand : ord.valj}</p>
+      ) : null}
+      {dockor.length === 0 ? (
+        <div className="mt-4 flex flex-col items-start gap-4">
+          <div>
+            <p className="text-md font-medium">{ord.tomt}</p>
+            <p className="mt-1 text-md text-pretty text-svag">{ord.tomtRad}</p>
+          </div>
+          <Lankknapp href={studioadress('/1-input')}>{ord.tillSteg1}</Lankknapp>
         </div>
-        <Sektion rubrik={ord.lista} rad={vald === 'saknas' ? ord.okand : vald === null && dockor.length > 0 ? ord.valj : undefined}>
-          {dockor.length === 0 ? (
-            <Tomt rubrik={ord.tomt} atgard={<Lankknapp href={studioadress('/1-input')}>{ord.tillSteg1}</Lankknapp>}>
-              {ord.tomtRad}
-            </Tomt>
-          ) : (
-            <ul aria-label={ord.lista} className="flex flex-col gap-2">
-              {dockor.map((docka) => (
-                <li key={docka.id}>
-                  <Lanken docka={docka} visas={vald !== null && vald !== 'saknas' && vald.id === docka.id} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Sektion>
-      </div>
-      <p className="text-base text-svag">{text.byggs}</p>
-      <Stegnav id="2-docka" />
-    </Sida>
-  </Skal>
-), async (tx, _aktor, sok) => {
+      ) : (
+        <ul aria-label={ord.lista} className="mt-3">
+          {dockor.map((docka) => (
+            <li key={docka.id}>
+              <Lanken docka={docka} visas={visas?.id === docka.id} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+  return (
+    <Skal aktor={aktor} aktuellt={2}>
+      <Arbetssida steg={2} rubrik={text.namn} ingress={text.ingress}>
+        {visas === null ? (
+          <Storyta yta={<Exempel bildtext={studio.bildtext}><Dockbild namn={studio.bilder.docka} /></Exempel>}>{listan}</Storyta>
+        ) : (
+          <Dockan key={visas.id} docka={visas} bordet={{ bordsfil: lasFiler().bord, bord: BORDEN[0], sko: SKOR[0]!, slask: SLASKAR[0]! }}>
+            {rorelser === null ? null : <Rorelserna key={`${rorelser.dealer} rorelser`} laget={rorelser} />}
+            {listan}
+          </Dockan>
+        )}
+        <p className="text-base text-svag">{text.byggs}</p>
+        <Stegnav id="2-docka" />
+      </Arbetssida>
+    </Skal>
+  );
+}, async (tx, _aktor, sok) => {
   const uppgifter = await las(tx, sok);
   return { ...uppgifter, rorelser: await lasRorelserna(tx, uppgifter) };
 });
@@ -150,18 +155,15 @@ const Lanken = ({ docka: { id, namn, version, lage, medPerson, fil }, visas }: {
   <a
     href={studioadress(`/2-docka?${new URLSearchParams(fil === null ? { dealer: id } : { dealer: id, fil })}`)}
     aria-current={visas ? 'page' : undefined}
-    className={
-      'flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-linje bg-yta p-4 transition-colors duration-150 ' +
-      'hover:border-faltkant hover:bg-upphojd aria-[current=page]:border-accent'
-    }
+    className="group flex min-h-16 items-center justify-between gap-4 border-b border-linje py-3"
   >
     <span className="min-w-0 wrap-anywhere">
-      <span className="block text-md font-medium">{namn}</span>
-      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-svag">
+      <span className="block text-md font-medium transition-colors duration-200 group-hover:text-accent group-aria-[current=page]:text-accent">{namn}</span>
+      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-svag">
         {lage === null ? null : <Lagesmarke lage={lage} />}
         {[version === null ? ord.ejKlar : ord.nummer(version), ...(medPerson ? [ord.person] : [])].join(' · ')}
       </span>
     </span>
-    {visas ? <Marke ton="accent">{ord.visas}</Marke> : null}
+    {visas ? <span className="shrink-0 text-md text-accent">{ord.visas}</span> : <PilHoger aria-hidden className={RADPIL} />}
   </a>
 );

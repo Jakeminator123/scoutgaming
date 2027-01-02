@@ -1,7 +1,7 @@
 'use client';
 
 import type { Filmval } from '@scout/innehall-filmklipp/foljdval';
-import { Knapp, Kort, Segment } from '@scout/visning-utseende';
+import { Knapp, Segment } from '@scout/visning-utseende';
 import { Varningsikon } from '@scout/visning-utseende/ikoner';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -49,11 +49,11 @@ export function LaddaUpp({ dealer, person, filmer }: { dealer: string; person: s
   }, [uppe]);
 
   return (
-    <div className="grid min-w-0 gap-8 lg:grid-cols-2">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-x-20 gap-y-12 lg:grid-cols-2">
       <section className="flex min-w-0 flex-col gap-5">
         <div>
-          <h2 className="text-xl">{ord.omFilmen.rubrik}</h2>
-          <p className="mt-1 text-base text-svag">{ord.omFilmen.rad}</p>
+          <h2 className="text-2xl">{ord.omFilmen.rubrik}</h2>
+          <p className="mt-2 text-md text-svag">{ord.omFilmen.rad}</p>
         </div>
         <div className="flex min-w-0 flex-col gap-2">
           <Segment etikett={ord.kort} val={JA_NEJ} valt={svar.kort ? 'ja' : 'nej'} onByt={(nytt) => setSvar({ ...svar, kort: nytt === 'ja' })} />
@@ -69,7 +69,7 @@ export function LaddaUpp({ dealer, person, filmer }: { dealer: string; person: s
         ) : null}
         <Foljden filmer={filmer} rader={svar.foljd} onAndra={(foljd) => setSvar({ ...svar, foljd })} />
       </section>
-      <Kort className="flex flex-col gap-5 self-start">
+      <div className="flex min-w-0 flex-col gap-5">
         <Filmottagning
           slag="filmklipp"
           rubrik={ord.filmen}
@@ -94,7 +94,7 @@ export function LaddaUpp({ dealer, person, filmer }: { dealer: string; person: s
             <Knapp ref={igen} onClick={() => void las(uppe.fil)}>{ord.igen}</Knapp>
           </div>
         ) : null}
-      </Kort>
+      </div>
     </div>
   );
 }
