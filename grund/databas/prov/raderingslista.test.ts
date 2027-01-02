@@ -146,7 +146,7 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
 });
 
 /** Filer som gick in efter en fil med högre nummer, i den ordning de gick in: filens nummer och det högsta som redan var inne. */
-const SENARE_AN: readonly (readonly [number, number])[] = [[62, 66], [64, 67], [65, 67]];
+const SENARE_AN: readonly (readonly [number, number])[] = [[62, 66], [64, 67], [65, 67], [73, 75], [74, 75]];
 
 const FORM = `
   SELECT 'funktion ' || p.oid::regprocedure || ' ' || pg_get_functiondef(p.oid) AS rad

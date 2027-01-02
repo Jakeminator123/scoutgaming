@@ -4,7 +4,8 @@ import type { Fragare } from './typer.ts';
 
 /**
  * Kontrollsumman för varje fil i schema/. Den står här och läses inte från disken, eftersom webben byggs till ett paket
- * utan SQL-filerna. En ny eller ändrad fil byter raden här. Provet faller annars och säger vilken summa som gäller.
+ * utan SQL-filerna. En ny fil får en ny rad här, och provet säger vilken summa som gäller. Raden för en körd fil ändras
+ * aldrig, inte heller baslinjens: provet faller om filens text ändras.
  */
 export const SUMMOR: Readonly<Record<number, string>> = {
   // ==== Steg 1: baslinjen (001 till 009) ====
@@ -68,6 +69,9 @@ export const SUMMOR: Readonly<Record<number, string>> = {
 
   // ==== Etapp 6: bibliotekets namn (074) ====
   74: '2807f24194e05a30f577af505019dcc1435e40ac430220b6c2a23c8564aa7727',
+
+  // ==== Etapp 7: bordets senaste insats (075) ====
+  75: '55753fa465107b7ace806b6206f1c514e188e0900a98861060b0695e45cad64c',
 };
 
 const lista = (nummer: readonly number[]): string => nummer.map((ett) => String(ett).padStart(3, '0')).join(', ');

@@ -299,6 +299,8 @@ BEGIN
   GRANT SELECT ON studio.film_take_stills TO studio;
   GRANT SELECT, INSERT ON studio.film_take_stills TO dealerworker;
   GRANT SELECT, INSERT ON studio.film_take_cuts TO studio, dealerworker;
+  -- Ett klipp ur en tagning säger vilket snitt det är kapat ur. Resten av klippets kolumner står under 061.
+  GRANT INSERT (take_id, cut_version, cut_position) ON studio.film_clips TO dealerworker;
 
   -- ==== Etapp 6: dockbyggen (070) ==============================================================================
 

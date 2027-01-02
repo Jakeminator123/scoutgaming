@@ -432,6 +432,7 @@ Ledarens avgöranden efter flyttlistan:
 
 - **B saknar tre saker som ägaren har bett om:** beställa ett klipp, varianter och bygga en dealer. De byggs direkt efter B och stryks bara av ägaren. En dealer på film kommer i stopp C.
 - **Vågen 0 är inne, alla 18 PR:er, och stopp A är nått** (#1560). Av stopp B är 28 av 32 inne. Kvar är 6.2-2, 6.2-4, 6.2-5 och sist 6.1-F4, klickprovet av hela vägen.
+- **Införandet av games och casino har en egen plan:** [inforandet/PLAN.md](inforandet/PLAN.md). Den säger vem som äger vad i de tre repona, hur en tagg tas in och i vilken ordning stegen går. Stegen i kärnan har ingen rad i etappens räkning.
 
 **7. Drift.** De gamla tjänsterna, lagren och hemligheterna raderas (GPU-workern och nycklarna till RunPod står kvar tills vidare), en återställning av databasen provas och en hand spelas online. Steget *databasen döps om* är struket: produkten fick 31 december en ny databas som redan heter `scoutgaming`, och den gamla är raderad. Läge 1 januari: det gamla är raderat utom de tre första raderna här.
 
