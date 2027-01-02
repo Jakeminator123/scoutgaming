@@ -32,7 +32,7 @@ Tar emot spelarnas kommandon, kör bordens klocka och skickar läget till dem so
 Starten går i fyra steg, och ett fel i ett steg stoppar resten:
 
 1. `miljo`: varje variabel, och att databasens adress har rätt roll, värd, namn och krav på certifikat.
-2. `databas`: en riktig anslutning, och att databasfilerna 1, 10, 11, 30, 32, 33 och 40 är körda.
+2. `databas`: en riktig anslutning, och att databasfilerna 1, 10, 11, 30, 32, 33, 40 och 75 är körda. Listan är `DATABASFILER` i `startkontroll.ts`.
 3. `korning`: bordens klocka och kanalen.
 4. `lyssna`: sju frågor till den egna servern på 127.0.0.1 och en ledig port. Sedan öppnas den publika porten.
 
@@ -116,6 +116,7 @@ Spelservern går genom alla spelare med plånbokens `kontrolleraNastaSpelare`, o
 - **Ett fel är ett utfall.** `misslyckad` är då tiden för försöket, och `senast` är kvar från kontrollen före: en avvikelse försvinner inte för att databasen var borta. Hittade den avbrutna kontrollen fler avvikelser än den före är det de som står i `senast`. Spelarna efter den som inte gick att läsa är då inte prövade.
 - **Svaret och loggen har bara antalet.** Vilken spelare, runda och summa det gäller ger `kontrolleraBocker` för den som kör den mot databasen.
 - **Rutten läser bara minnet.** Att ladda om sidan startar ingen kontroll. Efter en omstart är `senast` `null` tills den första har gått, och två servrar under en utrullning har var sitt utfall.
+- **Indexet `ledger_table_debits`, databasfil 75, krävs vid start.** Kontrollen läser bordets senaste insats ur det, med en rad. Utan indexet läser samma fråga hela ledgern för varje runda utan avräkning.
 - En runda som pågår är ingen avvikelse. Har servern stått still mer än ett dygn mitt i en runda är den det tills rundan är avräknad, se [planboken](../../grund/planbok/LAS-MIG.md).
 
 Efter ett 503 på ett kommando vet klienten inte om det sparades. Den försöker igen med samma `commandId`.
