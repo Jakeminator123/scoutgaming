@@ -5,6 +5,7 @@
 // Urvalet räknas ur koden, inte ur en lista över sökvägar. Från jobbets provfiler följs varje sträng som namnger en fil, en
 // mapp eller ett paket i repot: importer, new URL(), join() och program som startas. Ett paket som nås räknas helt, med
 // sina dependencies i alla led. Jobbet behövs när en ändrad fil ligger i något av det.
+// Undantaget är pythonkedjan, som har en egen lista: se PYTHONKEDJAN.
 //
 // Allt körs för hand, i en PR mot en annan gren än main, på main när pushen inte är precis en sammanslagning, när en ändrad
 // fil inte hör till något paket och inte är ett dokument, och vid ett fel här.
@@ -38,7 +39,16 @@ export const JOBB: Readonly<Record<string, string>> = {
   'klick-film': 'node verktyg/prov.ts prov/klick/startat/film',
   spelserver: 'node verktyg/avbild.ts',
   dealerworker: 'node tjanster/dealerworker/prov/avbild.ts',
+  pythonkedjan: 'node tjanster/dealerworker/python/prov/kedjan.ts',
 };
+/**
+ * Det enda som ger jobbet pythonkedjan: kedjan, containern, och det som kedjan läser utanför sin mapp. Resten av dealerworkern
+ * provar jobbet dealerworker i samma avbild. ci.test.ts läser kedjans filer och fäller en som saknas här.
+ */
+export const PYTHONKEDJAN = [
+  'tjanster/dealerworker/python', 'tjanster/dealerworker/Dockerfile', 'tjanster/dealerworker/Dockerfile.dockerignore', 'tjanster/dealerworker/som-node.sh',
+  'tjanster/dealerworker/steg.ts', 'innehall/rigg/leder.json', 'innehall/rigg/standard.json', 'innehall/rigg/mimik.json',
+];
 /** Prövar dokumenten, gränserna och all kod som inte behöver databas, Chrome eller docker. Körs alltid. */
 export const ALLTID = 'kod';
 
@@ -174,8 +184,10 @@ export type Last = {
   paket: ReadonlySet<string>;
   /** Paketen som jobbets egna prov ligger i. */
   egna: ReadonlySet<string>;
+  /** Filer och mappar. Finns listan är det bara de som ger jobbet, och inget annat följs. */
+  bara?: readonly string[];
 };
-type Start = { filer: readonly string[]; paket: readonly string[] };
+type Start = { filer: readonly string[]; paket: readonly string[]; bara?: readonly string[] };
 
 /** Det som ett kommando i JOBB börjar i. Kastar för ett kommando som inte känns igen. */
 export function starten(repo: Repo, kommando: string): Start {
@@ -183,6 +195,7 @@ export function starten(repo: Repo, kommando: string): Start {
   if (kommando === 'node verktyg/avbild.ts') return { filer: ['verktyg/avbild.ts'], paket: [] };
   // Paketet ger också de andra som containerfilen kopierar in: avbild.test.ts där kräver att de är dess dependencies, i alla led.
   if (kommando === 'node tjanster/dealerworker/prov/avbild.ts') return { filer: ['tjanster/dealerworker/prov/avbild.ts'], paket: ['tjanster/dealerworker'] };
+  if (kommando === 'node tjanster/dealerworker/python/prov/kedjan.ts') return { filer: ['tjanster/dealerworker/python/prov/kedjan.ts'], paket: [], bara: PYTHONKEDJAN };
   const [, program, valt = '', del] = /^node (\S+)((?: (?!--)\S+)*)(?: --del (\S+))?$/.exec(kommando) ?? [];
   const valda = valt.split(' ').slice(1);
   const alla = program === DATABASKORAREN && valda.length === 0 ? repo.databasproven() : program === 'verktyg/prov.ts' && valda.length > 0 ? valdaProv(repo.rot, valda).filer : [];
@@ -193,6 +206,7 @@ export function starten(repo: Repo, kommando: string): Start {
 
 /** Allt som nås från starten, i alla led. */
 function folj(repo: Repo, start: Start): Last {
+  if (start.bara) return { filer: new Set(start.filer), paket: new Set(), egna: new Set(), bara: start.bara };
   const filer = new Set<string>();
   const paket = new Set<string>();
   const kvar: string[] = [];
@@ -243,6 +257,7 @@ const databasprovetLaser = (repo: Repo, prov: string): Last => foljdEnGang(repo,
 
 /** Sant när den ändrade filen kan ändra vad jobbet gör. */
 function beror(repo: Repo, last: Last, fil: string): boolean {
+  if (last.bara) return last.bara.some((del) => fil === del || fil.startsWith(`${del}/`));
   if (last.filer.has(fil)) return true;
   const mapp = agare(repo.paket, fil);
   if (mapp === null) return false;

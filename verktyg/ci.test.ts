@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
 import { LANGSTA_TID as AVBILDENS_LANGSTA_TID } from './avbild.ts';
-import { ALLTID, JOBB, lasRepot, starten, valjJobb } from './ciplan.ts';
+import { ALLTID, JOBB, lasRepot, PYTHONKEDJAN, starten, valjJobb } from './ciplan.ts';
 import { lasImporter } from './granser.ts';
 import { hittaProv, langstaTid, valjDel } from './prov.ts';
 
@@ -192,7 +192,7 @@ test('delarna av samma kommando är hela: 1 till n, var och en i ett jobb', () =
   // Studions jobb räknar upp sina filer. Att varje fil har ett jobb prövas för sig, nedan.
   const utanStudion = [...perKommando.keys()].filter((grund) => !grund.includes(' prov/klick/startat/studion/'));
   assert.equal(perKommando.size - utanStudion.length, 4);
-  assert.deepEqual(utanStudion.sort(), ['node prov/databas/kor.ts', 'node tjanster/dealerworker/prov/avbild.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'npm run bygg']);
+  assert.deepEqual(utanStudion.sort(), ['node prov/databas/kor.ts', 'node tjanster/dealerworker/prov/avbild.ts', 'node tjanster/dealerworker/python/prov/kedjan.ts', 'node verktyg/avbild.ts', 'node verktyg/prov.ts prov/klick/startat/bordet', 'node verktyg/prov.ts prov/klick/startat/film', 'node verktyg/prov.ts prov/klick/startat/sidan', 'npm run bygg']);
 });
 
 // Avbryter GitHub jobbet skrivs varken filen som hängde eller de röda proven efter den ut. Köraren ska hinna först.
@@ -230,6 +230,16 @@ test('jobbet dealerworker kör skriptet för avbilden, och skriptets längsta ti
   assert.equal(jobb.match(/avbild\.ts/g)?.length, 1);
   assert.doesNotMatch(jobb, /\b(?:docker|apt-get|login|registry|env)\b/);
   // Skriptet hör till ett annat paket, så tiden läses ur texten.
+  const tid = Number(/^export const LANGSTA_TID = ([\d_]+);$/m.exec(readFileSync(join(REPOT, skriptet), 'utf8'))?.[1]?.replaceAll('_', ''));
+  const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
+  assert.ok(tid > 0 && tid <= (minuter - 1) * 60_000);
+});
+
+test('jobbet pythonkedjan kör byggkedjan i avbilden, och skriptets längsta tid är kortare än jobbets tak', () => {
+  const jobb = jobben(CI).find(([namn]) => namn === 'pythonkedjan')?.[1] ?? assert.fail('Jobbet pythonkedjan saknas.');
+  const skriptet = 'tjanster/dealerworker/python/prov/kedjan.ts';
+  assert.equal(JOBB['pythonkedjan'], `node ${skriptet}`);
+  assert.doesNotMatch(jobb, /\b(?:docker|apt-get|pip|login|registry|env)\b/);
   const tid = Number(/^export const LANGSTA_TID = ([\d_]+);$/m.exec(readFileSync(join(REPOT, skriptet), 'utf8'))?.[1]?.replaceAll('_', ''));
   const minuter = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobb)?.[1]);
   assert.ok(tid > 0 && tid <= (minuter - 1) * 60_000);
@@ -411,6 +421,28 @@ test('varje paket i dealerworkerns containerfil ger jobbet som bygger den, och w
   for (const fil of ['ytor/webb/package.json', 'ytor/studio/package.json', 'visning/scen3d/index.ts', 'grund/planbok/index.ts']) {
     assert.ok(repot.finns.has(fil), fil);
     assert.ok(!valjJobb(repot, [fil]).jobb.includes('dealerworker'), fil);
+  }
+});
+
+// Listan i ciplan.ts är skriven för hand. Börjar kedjan läsa en fil till skulle en ändring i den annars inte köra jobbet.
+test('allt som byggkedjan i Python läser i repot ger jobbet pythonkedjan, och resten av dealerworkern gör det inte', () => {
+  const kedjan = 'tjanster/dealerworker/python';
+  for (const del of PYTHONKEDJAN) assert.ok(repot.finns.has(del) || [...repot.finns].some((fil) => fil.startsWith(`${del}/`)), `${del} finns inte.`);
+  const koden = [...repot.finns].filter((fil) => fil.startsWith(`${kedjan}/`) && /\.(?:py|ts)$/.test(fil));
+  assert.ok(koden.some((fil) => fil.endsWith('.py')));
+  // Provfilerna körs av jobbet kod.
+  const laser = koden.filter((fil) => !fil.endsWith('.test.ts')).flatMap((fil) => {
+    const text = readFileSync(join(REPOT, fil), 'utf8');
+    // Python namnger filen från repots rot, TypeScript med ../ från sin egen mapp.
+    const filerna = [...text.matchAll(/["'](?:\.\.\/)*((?:innehall|grund|visning|tjanster|ytor|spel)\/[\w/-]+\.\w+)["']/g)].map(([, mal = '']) => mal);
+    const importer = fil.endsWith('.ts') ? [...text.matchAll(/^import (?!type ).*'(\.\.?\/.+)';$/gm)].map(([, mal = '']) => posix.join(posix.dirname(fil), mal)) : [];
+    return [...filerna, ...importer].filter((mal) => repot.finns.has(mal) && !mal.startsWith(`${kedjan}/`));
+  });
+  assert.ok(laser.includes('innehall/rigg/leder.json') && laser.includes('tjanster/dealerworker/steg.ts'), laser.join());
+  for (const fil of [...laser, ...koden]) assert.ok(valjJobb(repot, [fil]).jobb.includes('pythonkedjan'), fil);
+  for (const fil of ['tjanster/dealerworker/program.ts', 'tjanster/dealerworker/LAS-MIG.md', 'innehall/rigg/baka.ts', 'grund/jobb/package.json', 'ytor/webb/package.json']) {
+    assert.ok(repot.finns.has(fil), fil);
+    assert.ok(!valjJobb(repot, [fil]).jobb.includes('pythonkedjan'), fil);
   }
 });
 
