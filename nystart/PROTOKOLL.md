@@ -445,7 +445,7 @@ Kvar i etapp 7:
 | `croupier-lab-director` och `croupier-lab-openclaw` hos Render raderas, som sista steg | Pausade. Diskarna är inte lästa och går inte att få tillbaka. Ägaren vet det |
 | Mejlets två gamla namn tas bort ur Vercel | Väntar på att `MEJL_NYCKEL` och `MEJL_AVSANDARE` sätts. Nyckeln är ägarens |
 | Nycklarna hos OpenAI, ElevenLabs, Cartesia och Runway återkallas ([driftregistret](drift.md), Övriga) | Inte återkallade. Om andra projekt använder dem är inte prövat |
-| Driftkontrollen: `kontrolleraBocker` körs mot den riktiga databasen, som en del av raden *Drift* ([plan-5-3](etapp-5/plan-5-3.md)) | Inte gjord. I dag körs den bara i prov |
+| Driftkontrollen: `kontrolleraBocker` körs mot den riktiga databasen, som en del av raden *Drift* ([plan-5-3](etapp-5/plan-5-3.md)) | Koden är inne. Spelservern prövar alla spelare en gång i timmen, och chefens driftrad visar utfallet. Kvar: ledaren rullar ut spelservern. Till dess står det på driftraden att det inte går att se om bokföringen stämmer |
 | Baslinjen, `001-baslinje.sql`, fryses ([LAS-MIG](../grund/databas/LAS-MIG.md)) | Inte gjort |
 | Tre fynd om webben ur #1388: lobbyn loggar inte en saknad inställning, bolagens adresser frågar databasen utan mellanlagring, och `/lobby` svarar 200 när den inte går att läsa | Inte gjorda. Webbens hälsa svarar 503 i det sista fallet sedan #1516 |
 | Verktyget för ögonblicksbilder av databasen och avsnittet om återställning ([flyttlistan](flyttlista/LISTA.md), etapp 7) | Inte gjorda |
