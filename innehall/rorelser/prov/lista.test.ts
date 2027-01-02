@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
+import { delningsbrister, kallhand } from '../paket/delning.ts';
 import { foljerTeckenregeln, type Rad } from '../paket/format.ts';
 import { KVITTO } from '../paket/kvitto.ts';
 import { LISTA } from '../paket/lista.ts';
@@ -43,7 +44,7 @@ test('listan har bara formatets fält, och varje text följer teckenregeln', () 
   }
   for (const rad of rader) {
     falten(rad, 'avtryck kategori mapp niva fran till rutor handling mal ur start skarvar segment kort', film(rad));
-    falten(rad.mal ?? {}, 'plats hand kort riktning', film(rad));
+    falten(rad.mal ?? {}, 'plats hand kort riktning franHand', film(rad));
     for (const foljd of rad.kort ?? []) falten(foljd, 'rutor tar lagger', film(rad));
     assert.match(rad.avtryck, /^[0-9a-f]{64}$/);
     assert.ok(foljerTeckenregeln(rad.kategori) && foljerTeckenregeln(rad.mapp) && (rad.handling === undefined || foljerTeckenregeln(rad.handling)));
@@ -82,6 +83,16 @@ test('varje film med mål lägger kortet på målets plats, och ett givet kort l
   }
   for (const rad of rader.filter(({ handling }) => handling === 'ge-kort')) {
     assert.equal(rad.kort?.filter(({ lagger }) => lagger).length, 1, `${film(rad)} lägger inte precis ett kort`);
+  }
+});
+
+test('varje delning har en väg för sig, och tar kortet från den hand som den säger', () => {
+  const delningar = rader.filter(({ handling }) => handling === 'dela');
+  assert.ok(delningar.length > 0);
+  assert.deepEqual(delningsbrister(rader).map(({ film: rad, brist }) => `${film(rad)}: ${brist}`), []);
+  for (const rad of delningar) {
+    const tar = rad.kort?.flatMap((foljd) => foljd.tar ?? []);
+    assert.deepEqual(tar?.map((kort) => kort.split('C')[0]), [`P${rad.mal?.plats}H${kallhand(rad)}`], `${film(rad)} tar kortet från en annan hand`);
   }
 });
 

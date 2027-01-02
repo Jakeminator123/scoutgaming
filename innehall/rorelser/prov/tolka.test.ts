@@ -8,6 +8,9 @@ test('varje rad i tabellen ger sin handling och sitt mål', () => {
     P7H4C12: { handling: 'ge-kort', mal: { plats: 7, hand: 4, kort: 12 } },
     DC2: { handling: 'ge-kort', mal: { kort: 2 } },
     'split-P4H2': { handling: 'dela', mal: { plats: 4, hand: 2 } },
+    'split-P4H3': { handling: 'dela', mal: { plats: 4, hand: 3 } },
+    'split-P4H3-fran-H1': { handling: 'dela', mal: { plats: 4, hand: 3, franHand: 1 } },
+    'split-P4H4-fran-H2': { handling: 'dela', mal: { plats: 4, hand: 4, franHand: 2 } },
     'samla-P5': { handling: 'samla-in', mal: { plats: 5 } },
     'samla-start': { handling: 'samla-in' },
     'samla-slut': { handling: 'samla-in' },
@@ -36,8 +39,17 @@ test('varje rad i tabellen ger sin handling och sitt mål', () => {
 test('ett id utanför tabellen, eller med ett mål som formatet inte har, är okänt', () => {
   for (const id of [
     '', 'okant', 'constructor', 'vila', 'vila-okant-1', 'hem-P1H2', 'P1H1C1-prov', 'xP1H1C1', 'p1h1c1', 'P1C1',
-    'P8H1C1', 'P0H1C1', 'P1H5C1', 'P1H1C0', 'P1H1C100', 'DC0', 'split-P1', 'samla-P8', 'peka-p1', 'ratta-p1', 'marker-kant-p1', 'marker-ut-p1',
+    'P8H1C1', 'P0H1C1', 'P1H5C1', 'P1H1C0', 'P1H1C100', 'DC0', 'split-P1', 'split-P1H5-fran-H1', 'split-P1H3-fran', 'split-P1H3-fran-H', 'split-P1H3-fran-H12', 'split-P1H3-fran-P1H1', 'split-P1H3-H1', 'P1H3C1-fran-H1', 'samla-P8', 'peka-p1', 'ratta-p1', 'marker-kant-p1', 'marker-ut-p1',
   ]) assert.equal(tolka(id), null, id);
+});
+
+test('samma delning ser alltid likadan ut: säger id:t handen närmast före lämnas källhanden tom', () => {
+  for (const [lang, kort] of [['split-P6H2-fran-H1', 'split-P6H2'], ['split-P6H3-fran-H2', 'split-P6H3'], ['split-P6H4-fran-H3', 'split-P6H4']] as const) {
+    assert.deepEqual(tolka(lang), tolka(kort));
+    assert.ok(!Object.hasOwn(tolka(lang)!.mal!, 'franHand'));
+  }
+  // En källhand som inte duger står kvar, så att intaget nekar paketet. Annars hade filmen tyst fallit ur grafen.
+  assert.equal(tolka('split-P6H3-fran-H7')?.mal?.franHand, 7);
 });
 
 const poser = new Map([

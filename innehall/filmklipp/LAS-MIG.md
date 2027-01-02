@@ -41,6 +41,7 @@ Ett filmklipp är en bit film där dealern gör en sak, till exempel ger ett kor
 - **Följden** är den längsta som finns. Den börjar i vilan när klippen går runt. Har klippen för många vägar att pröva (`FLEST_LAGEN` i `foljd.ts`) kan en ännu längre följd finnas. Sedan kommer korten i givens ordning, platsernas spel, vändningen, dealerns fler kort och insamlingen. Ordningen som filerna valdes i spelar ingen roll.
 - `bilderPerSekund` ska vara ett heltal i ett klipp, som i databasen. `lasFilmfil` svarar med filens riktiga takt, som kan ha decimaler.
 - Paketets otolkade filmer ger null, eftersom listan inte vet vad de visar.
+- **En delning från en annan hand än den närmast före räknas som otolkad,** i `./paketet`, `./foljdval` och `./tagning`. Ett klipp säger bara plats och hand, så den hade blivit den vanliga delningen och tagit kortet från fel hand. Regeln är `klipprad` i `klipprad.ts`, en intern fil: läs handling och mål i listan genom den. Den tas bort när klippet kan bära handen, se [innehall/rorelser](../rorelser/LAS-MIG.md#handen-som-en-delning-tar-kortet-från).
 
 ## Så räknas kortspåret
 

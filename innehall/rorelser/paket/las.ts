@@ -41,6 +41,8 @@ export type Paketfilm = Filmpekare & {
   /** Manifestets uppgift om första och sista bilden. Att den stämmer med `bilder` och med posen prövas i kontroll.ts. */
   readonly franId: number;
   readonly tillId: number;
+  /** Manifestets uppgift om vilken hand en delning tar kortet från, när den finns. Att id:t säger samma sak prövas i kontroll.ts. */
+  readonly franHand?: number;
   /** Bildens nummer i spåret, ett per ruta. */
   readonly bilder: readonly number[];
   /** För en del: avtrycket av filmen den är kapad ur, och rutan där den börjar. */
@@ -309,7 +311,7 @@ function lasBilder(...listor: readonly unknown[]): ReadonlyMap<unknown, unknown>
 
 /** Manifestets rad för en film, prövad för sig. `kalla` är sökvägen till filmen en del är kapad ur. */
 async function lasFilm(v: unknown, vad: string, rot: string, bildnummer: ReadonlyMap<unknown, unknown>) {
-  const { fil, id, kategori, fran, till, rutor, franId, tillId, sha256, kalla, start } = post(v, vad);
+  const { fil, id, kategori, fran, till, rutor, franId, tillId, franHand, sha256, kalla, start } = post(v, vad);
   const film: Filmpekare = {
     sha256: krav(sha256, arHash, `${vad}: avtrycket`),
     kategori: kod(kategori, `${vad}: kategorin`),
@@ -328,9 +330,14 @@ async function lasFilm(v: unknown, vad: string, rot: string, bildnummer: Readonl
   if (!Array.isArray(bilder) || !bilder.every((bild) => arHeltal(bild))) return nej('bildernas nummer saknas i underlaget.');
   if (!arHeltal(rutor, 1) || rutor !== bilder.length) return nej('antalet rutor är inte detsamma i manifestet och underlaget.');
   if (!arHeltal(franId) || !arHeltal(tillId)) return nej('numret på första eller sista bilden saknas.');
+  // Null är detsamma som ingen uppgift.
+  if ((franHand ?? null) !== null && !arHeltal(franHand, 1)) return nej('uppgiften om handen som kortet tas från har fel form.');
   if (kalla !== undefined && (typeof kalla !== 'string' || !arHeltal(start))) return nej('uppgiften om var delen är kapad har fel form.');
   return {
-    film: { ...film, fil, sokvag, ...(typeof id === 'string' ? { id } : {}), mapp, rutor, franId, tillId, bilder } as Paketfilm,
+    film: {
+      ...film, fil, sokvag, ...(typeof id === 'string' ? { id } : {}), mapp, rutor, franId, tillId, bilder,
+      ...(arHeltal(franHand) ? { franHand } : {}),
+    } as Paketfilm,
     kalla: kalla as string | undefined,
     start: start as number,
   };

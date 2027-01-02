@@ -61,14 +61,19 @@ export async function sparaPaketlistan(tx: Tx, { filId }: { filId: string }): Pr
 const heltal = (v: unknown, minst: number, hogst: number = STORST): boolean => Number.isInteger(v) && (v as number) >= minst && (v as number) <= hogst;
 const kortText = (v: unknown, hogst: number): boolean => text(hogst)(v) === null;
 
-/** Samma gränser som databasens. Allt prövas före första frågan, eftersom ett fel i en fråga fäller hela transaktionen. */
+/**
+ * Samma gränser som databasens. Allt prövas före första frågan, eftersom ett fel i en fråga fäller hela transaktionen.
+ *
+ * Databasen har ingen kolumn för handen som en delning tar kortet från. En sådan rörelse nekas, här och i `laggEgenfil`: sparad
+ * hade den varit den vanliga delningen, och tagit kortet från fel hand.
+ */
 function harRattForm(r: Nyrorelse): boolean {
   const { plats, hand, kort, riktning } = r.mal;
   return UUID.test(r.id) && UUID.test(r.filId) && SLUG.test(r.slug) && heltal(r.version, 1)
     && kortText(r.namn, 120) && kortText(r.handling, 80) && kortText(r.bordsform, 40)
     && [r.fran, r.till].every(({ namn, version }) => kortText(namn, 40) && kortText(version, 100))
     && (plats === undefined || heltal(plats, 1, 7)) && (hand === undefined || heltal(hand, 1, 4)) && (kort === undefined || heltal(kort, 1))
-    && (riktning === undefined || riktning === 'ut' || riktning === 'in')
+    && (riktning === undefined || riktning === 'ut' || riktning === 'in') && !Object.hasOwn(r.mal, 'franHand')
     && heltal(r.bilderPerSekund, 1) && heltal(r.rutor, 1) && (r.handbyte === null || heltal(r.handbyte, 0, r.rutor - 1))
     && KALLOR.includes(r.kalla) && RATTIGHETER.includes(r.rattighet);
 }
@@ -215,7 +220,8 @@ async function kravRadenKvar(pool: Databaspool, lager: Egenlager, fil: Blobfil):
  * svaret saknas. Anropa aldrig inne i en transaktion: då hade filen kommit före sin rad, och det ger ogiltig_transaktion.
  *
  * Id:t räknas ur `nyckel`, som är beställningens. Samma nyckel med annat innehåll, en annan person eller en annan dealer ger
- * inaktuell. En rörelse som inte håller kontrollen, eller som inte säger vad den är gjord ur, ger ogiltigt, och en för stor for_stor.
+ * inaktuell. En rörelse som inte håller kontrollen, som inte säger vad den är gjord ur eller som bär `franHand` ger ogiltigt, och en
+ * för stor for_stor.
  * En källa som varken är paketets eller dealerns egen ger saknas. Personens nej är samma fel som ur `dealerbevis`.
  *
  * `personId` är dealerns person, eller null. Mappen får inte läsa dealern, och beviset säger inte vem det gäller. Fel person ger
@@ -231,7 +237,7 @@ export async function laggEgenfil(
   if (pagar(pool)) throw new Lagringsfel('ogiltig_transaktion');
   if (!UUID.test(nyckel) || !UUID.test(dealerId)) throw ogiltigt();
   const egen = egenUr(nyckel, dealerId, rorelse);
-  if (egen.rorelse.gjordUr === null || provaRorelse(egen.rorelse).length > 0) throw ogiltigt();
+  if (egen.rorelse.gjordUr === null || egen.rorelse.franHand !== undefined || provaRorelse(egen.rorelse).length > 0) throw ogiltigt();
   const { innehall, fil } = egenfil(egen, personId);
   if (fil.bytes > STORSTA_EGENFIL) throw new FilFel('for_stor');
 

@@ -9,6 +9,7 @@
 // ger bara steget och felets klass. Allt räknas ut i minnet innan något skrivs. Paketets mapp ändras aldrig.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { arAlternativ } from './paket/delning.ts';
 import { foljerTeckenregeln, namnlisttext, type Kvitto, type Lista, type Mal, type Rad } from './paket/format.ts';
 import { provaPaket } from './paket/kontroll.ts';
 import { lasPaket, Paketfel, type Paket } from './paket/las.ts';
@@ -150,12 +151,15 @@ function tolkaJson<T>(text: string | undefined, duger: (v: Partial<T>) => boolea
 
 // ---- Listan och kvittot ----
 
-/** Samma ordning varje gång, oberoende av manifestets. */
+/**
+ * Samma ordning varje gång, oberoende av manifestets. En delning från en annan hand än den närmast före står sist i listan, efter
+ * den vanliga. Den som bara har plats och hand prövar ändå `arAlternativ`, för den vanliga kan vara parkerad eller borta.
+ */
 const stabil = (lista: Lista): Lista => ({
   ...lista,
   poser: sorterad(lista.poser),
   rader: lista.rader.toSorted((a, b) =>
-    iOrdning(a.kategori, b.kategori) || iOrdning(a.fran, b.fran) || iOrdning(a.till, b.till) || iOrdning(a.avtryck, b.avtryck)),
+    Number(arAlternativ(a)) - Number(arAlternativ(b)) || iOrdning(a.kategori, b.kategori) || iOrdning(a.fran, b.fran) || iOrdning(a.till, b.till) || iOrdning(a.avtryck, b.avtryck)),
 });
 
 function antalPer(rader: readonly Rad[], falt: 'kategori' | 'mapp'): Record<string, number> {
@@ -196,8 +200,8 @@ function kvittoUr(paket: Paket, lista: Lista, prov: Pick<Kvitto, 'kodning' | 'fa
 
 // ---- Skillnaden mot repots lista ----
 
-const maltext = ({ plats, hand, kort, riktning }: Mal = {}): string =>
-  [plats && `P${plats}`, hand && `H${hand}`, kort && `C${kort}`, riktning && ` ${riktning}`].filter(Boolean).join('').trim();
+const maltext = ({ plats, hand, kort, riktning, franHand }: Mal = {}): string =>
+  [plats && `P${plats}`, hand && `H${hand}`, kort && `C${kort}`, riktning && ` ${riktning}`, franHand && ` ur hand ${franHand}`].filter(Boolean).join('').trim();
 
 const ankartext = ({ poser }: Lista, namn: string): string => {
   const pos = poser[namn];
