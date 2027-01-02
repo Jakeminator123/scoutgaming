@@ -9,6 +9,16 @@ export type Riggroll = "staende-dealer" | "sittande-dealer" | "sittande-spelare"
 type Ben = { thigh: number; shin: number; sole: number; hipOffset: Vector3; under: number };
 export const vilokna = [10, 14] as const;
 
+export function armbagsvinkel(axel: readonly number[], armbage: readonly number[],
+  handled: readonly number[], flytt: readonly number[]) {
+  const v = (p: readonly number[]) => new Vector3().fromArray(p);
+  const linje = v(handled).sub(v(axel)).normalize();
+  const fran = v(armbage).sub(v(axel)).projectOnPlane(linje);
+  const till = fran.clone().add(v(flytt)).projectOnPlane(linje);
+  if (!linje.lengthSq() || Math.min(fran.lengthSq(), till.lengthSq()) < 1e-12) return 0;
+  return Math.atan2(linje.dot(new Vector3().crossVectors(fran, till)), fran.dot(till));
+}
+
 export function friHandled(w:Vector3){
   const {felt,rail}=LIVE;
   if(Math.abs(w.x-felt.centre[0])>felt.widthAtEdge/2)return;
@@ -67,9 +77,11 @@ export function armbagsriktning(
   const tangent = dir.clone().cross(out);
   const e = new Vector3(), under = new Vector3();
   const kostnader: number[] = [];
-  const utstrackt=MathUtils.smoothstep(tecken*(handled.x-axel.x),.45*overarm,.85*overarm)
-    *MathUtils.smoothstep(handled.z-LIVE.felt.edgeZ,.08,.20);
+  const atSidan=tecken*(handled.x-axel.x);
+  const overBordet=MathUtils.smoothstep(handled.z-LIVE.felt.edgeZ,.08,.20);
+  const utstrackt=MathUtils.smoothstep(atSidan,.45*overarm,.85*overarm)*overBordet;
   const vridmarginal=MathUtils.lerp(1.15,.45,utstrackt);
+  const utat=MathUtils.smoothstep(atSidan,0,.35*overarm)*overBordet;
   const steg = Math.PI / 90, antal = 45;
   let min = Infinity;
   for (let j = -antal; j <= antal; j++) {
@@ -84,6 +96,7 @@ export function armbagsriktning(
       ((ned - 0.86 * overarm) / 0.10) ** 2 +
       (vinkel / vridmarginal) ** 2 +
       (Math.min(0, ut - 0.02) / 0.025) ** 2 +
+      utat * (Math.min(0, tecken*(e.x-fot.x) - .02) / .04) ** 2 +
       (Math.min(0, e.y - sarg) / 0.009) ** 2 +
       (Math.max(0, handledsvinkel - kon + 0.04) / 0.035) ** 2;
     kostnader.push(kostnad);

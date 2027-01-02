@@ -31,7 +31,9 @@
     "./klippid": "./klippid.ts",
     "./ledrorelse": "./ledrorelse.ts",
     "./generation": "./generation.ts",
-    "./kapskal": "./kapskal.ts"
+    "./kapskal": "./kapskal.ts",
+    "./framrakning": "./framrakning.ts",
+    "./raknajobb": "./raknajobb.ts"
   },
   "dependencies": {
     "@scout/grund-databas": "0.0.0",

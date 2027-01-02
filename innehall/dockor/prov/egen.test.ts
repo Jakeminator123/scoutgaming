@@ -330,7 +330,7 @@ test('en docka som vilan ställer på en annan plats, åt ett annat håll eller 
 });
 
 test('standarddockan står utan en nod som flyttar henne: det gäller den basdocka som paketet är gjort med', () => {
-  const GALLER = '485583a0c171e6aefacb21ddeae6feb96cbccd4a496d016f66dd3403d7b975f7';
+  const GALLER = '192ad25db7b928af9b99a70dccca0ec06d42aa8205f14df3f3885b03ca2ea85e';
   assert.equal(KVITTO.basdocka, GALLER, 'basdockan är utbytt: se efter om den nya har en nod ovanför skelettet som flyttar henne, rätta starSomStandarden i så fall och byt avtrycket här');
 });
 

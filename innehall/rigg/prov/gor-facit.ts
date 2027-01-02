@@ -1,8 +1,8 @@
-// Skriver facit.ts: var provdockans leder hamnar när games egen kod ställer den, i tre lägen. facit.test.ts jämför speglingen med det.
+// Skriver facit.ts: var provdockans leder hamnar när games egen kod ställer den, i fyra lägen. facit.test.ts jämför speglingen med det.
 //
 //   node innehall/rigg/prov/gor-facit.ts <mapp med games>
 //
-// Körs efter ta-in.ts, när games har ändrats. Kommandot jämför också figur/bordet.ts med källan, där två tal är riggens egna.
+// Körs efter ta-in.ts, när games har ändrats. Kommandot jämför också figur/bordet.ts med källan, där några tal är riggens egna.
 // Skiljer något skrivs inget facit. Mappen med games ändras inte: koden körs i en tillfällig kopia. Den skriver bara ut tal hit.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVSPAR, provdocka, type Provhand, type SparId } from '@scout/prov-klick/provdocka';
 import type { dealerlage, Spar } from '../figur/index.ts';
-import { CARD, LIVE, LIVE_CAMERA, liveShoeCard } from '../figur/bordet.ts';
+import { add, CARD, cross, dot, fackMitt, LIVE, LIVE_CAMERA, liveShoeCard, MARKEN, MARKERBRICKA, mul, sub, unit } from '../figur/bordet.ts';
 import handprofiler from '../handprofiler.json' with { type: 'json' };
 
 export type Ruta = Spar['frames'][number];
@@ -19,10 +19,11 @@ type Lage = ReturnType<typeof dealerlage>;
 /** En pose som facit räknas på. `lage` är det som läggs till när dockan är en person. */
 export type Provpose = { namn: string; hoft: number[]; ruta: Ruta; lage: Lage };
 /**
- * Dockan som den är, samma docka läst som en person med egna händer, och en grundperson efter games standard:
- * fingrarna slutar i ändmarkörer, handprofilen är naturlig, en pose har kantstöd och en har höger hand i stöd vid sargen.
+ * Dockan som den är, samma docka läst som en person med egna händer, en grundperson efter games standard, och samma
+ * grundperson med handprofilen m1. Grundpersonens fingrar slutar i ändmarkörer, handprofilen är naturlig, en pose har
+ * kantstöd och en har höger hand i stöd vid sargen. Handprofilen m1 har egna poser, där dess egen fingerkod slår till.
  */
-export const LAGEN = ['docka', 'person', 'grundperson'] as const;
+export const LAGEN = ['docka', 'person', 'grundperson', 'm1'] as const;
 export type Lagesnamn = (typeof LAGEN)[number];
 /** Per läge, pose och led: x, y och z i meter. */
 export type Facit = Record<Lagesnamn, Record<string, Record<string, number[]>>>;
@@ -36,6 +37,8 @@ export const FACITLEDER = [
 export const UTANFOR = [0.01, 0.01, 0.01] as const;
 /** Grundpersonen mäts också i tre fingrar på höger hand: den vilande handen böjs av egen kod, och lillfingret för sig. */
 const GRUNDPERSONENS_LEDER = [...FACITLEDER, 'RightHandThumb3', 'RightHandMiddle3', 'RightHandPinky3'] as const;
+/** Handprofilen m1 flyttar också ringfingrarna och vänster lillfinger. */
+const M1_LEDER = [...GRUNDPERSONENS_LEDER, 'RightHandRing3', 'LeftHandRing3', 'LeftHandPinky3'] as const;
 export const PERSON = { person: true, provLangdCm: 173 } as const;
 const PLATTFORM_CM = 8;
 
@@ -95,6 +98,97 @@ function vidKanten(): Ruta {
   return { ...ruta, R: { ...ruta.R, e: flyttad(ruta.R.e), w: flyttad(ruta.R.w), p: ruta.R.p.map(flyttad) } };
 }
 
+type Arm = Ruta['L'];
+type Tal3 = [number, number, number];
+const fran = (a: readonly number[], b: readonly number[]): Tal3 => sub(a as Tal3, b as Tal3);
+
+/** Hela armen från armbågen och ut, flyttad. */
+function flyttadArm(a: Arm, flytt: readonly number[]): Arm {
+  const flyttad = (p: number[]) => p.map((v, i) => v + flytt[i]!);
+  return { ...a, e: flyttad(a.e), w: flyttad(a.w), p: a.p.map(flyttad) };
+}
+
+/** Handen med nya punkter för de fyra fingrarna. `ny` får punkten, fingrets knoge, fingret (1 till 4) och leden (1 till 3). */
+const medFingrar = (a: Arm, ny: (punkt: number[], knoge: Tal3, finger: number, led: number) => number[]): Arm => ({
+  ...a, p: a.p.map((p, i) => (i < 5 || i % 4 === 1 ? p : ny(p, a.p[i - ((i - 1) % 4)]! as Tal3, Math.floor((i - 1) / 4), (i - 1) % 4))),
+});
+
+/** Handens riktning från handleden mot långfingrets knoge, och tvärs över handen mot pekfingret. */
+function riktningar({ p }: Arm): { fram: Tal3; tvars: Tal3 } {
+  const fram = unit(fran(p[9]!, p[0]!));
+  const sned = fran(p[5]!, p[17]!);
+  return { fram, tvars: unit(sub(sned, mul(fram, dot(sned, fram)))) };
+}
+
+/** Fingrarna tätt ihop, så att huden på två fingrar går in i varandra. Det är då fingrarna måste vridas isär. */
+function tatt(a: Arm): Arm {
+  const { tvars } = riktningar(a);
+  const mitt = a.p[9]! as Tal3;
+  return medFingrar(a, (p, knoge) => {
+    const mal = dot(fran(knoge, mitt), tvars) * 0.3;
+    return add(p as Tal3, mul(tvars, mal - dot(fran(p, mitt), tvars)));
+  });
+}
+
+/** Pekfingret rakt fram och de andra krökta in mot handflatan: meter framåt och nedåt från knogen, per led. */
+const PEKAR = [[0.04, 0], [0.065, 0], [0.085, 0]] as const;
+const KROKT = [[0.03, 0.025], [0.012, 0.045], [-0.008, 0.035]] as const;
+function pekande(a: Arm): Arm {
+  const { fram, tvars } = riktningar(a);
+  const normal = cross(fram, tvars);
+  const ned = normal[1] > 0 ? mul(normal, -1) : normal;
+  return tatt(medFingrar(a, (_, knoge, finger, led) => {
+    const [framat, nedat] = (finger === 1 ? PEKAR : KROKT)[led - 1]!;
+    return add(knoge, add(mul(fram, framat), mul(ned, nedat)));
+  }));
+}
+
+/**
+ * Vänster hand öppnar ett kort strax över filten, med höger hand intill. Långfingret griper under kortet och når filten om
+ * och om igen, så handen lyfts fler gånger än de tre som räcker annars.
+ */
+function oppnas(): Ruta {
+  const ruta = rutaUr('ge-kort', 31);
+  const { c, ...kort } = ruta.card!;
+  return {
+    ...ruta, mjukOppning: true, R: flyttadArm(ruta.R, [0.04, 0, 0]),
+    card: { ...kort, c: add(c as Tal3, [0, 0.016, 0]), oppningsgrepp: 0.5, tumgrepp: 0.3, langgrepp: 1 },
+  };
+}
+
+/** Ett kort nära filtens bakkant, nypt mellan höger tumme och pekfinger. `upp` är hur mycket framsidan vänder sig uppåt. */
+function nypt(upp: number): Ruta {
+  const ruta = rutaUr('vila', 0);
+  const R = flyttadArm(ruta.R, [0.11, 0.05, -0.05]);
+  const [rot, mot] = [R.p[1]! as Tal3, unit(fran(R.p[7]!, R.p[1]!))];
+  const p = R.p.map((v, i) => (i < 2 || i > 4 ? v : add(rot, mul(mot, [0.033, 0.058, 0.076][i - 2]!))));
+  return { ...ruta, R: { ...R, p }, card: { c: add(p[4]! as Tal3, [0, -0.01, 0.02]), l: [1, 0, 0], n: [0, upp, Math.sqrt(1 - upp ** 2)] } };
+}
+
+/** Poserna där handprofilen m1 styr fingrarna med egen kod. I de andra poserna står händerna som med den naturliga. */
+function m1Poser(): Provpose[] {
+  const [vila, luften, kanten, sargen, nyp] = [rutaUr('vila', 0), rutaUr('ge-kort', 24), motKanten(), vidKanten(), nypt(0)];
+  const lyft = [0, 0.1, 0.1];
+  const tillX = (a: Arm, x: number) => flyttadArm(a, [x - a.w[0]!, lyft[1]!, lyft[2]!]);
+  const spets = vila.R.p[12]!;
+  return [
+    pose('fingrarna tätt ihop', { ...luften, R: tatt(luften.R), L: tatt(luften.L) }),
+    pose('händerna nära varandra', { ...vila, R: tillX(vila.R, -0.07), L: tillX(vila.L, 0.07) }),
+    pose('vänster hand pekar', { ...vila, L: pekande(flyttadArm(vila.L, lyft)) }),
+    pose('kortet öppnas mjukt', oppnas()),
+    pose('kortet nyps med framsidan nedåt', nypt(-0.43)),
+    pose('kortet nyps med framsidan uppåt', nypt(0.6)),
+    pose('pekfingret mot kortets kant', { ...kanten, R: tatt(kanten.R) }),
+    pose('höger hand vid filtens kant', { ...sargen, R: tatt(flyttadArm(sargen.R, [0, 0, -0.01])) }),
+    pose('höger nyp bakom filtens kant', { ...nyp, R: flyttadArm(nyp.R, [0, 0, -0.1]), card: null }),
+    // Handen når två centimeter under filten, mitt i brickans sjätte fack.
+    pose('höger hand i markerbrickan', {
+      ...vila, provfack: 6,
+      R: flyttadArm(vila.R, fran([fackMitt(6), -0.02, MARKERBRICKA.z + MARKERBRICKA.djup / 2], spets)),
+    }),
+  ];
+}
+
 const pose = (namn: string, ruta: Ruta, vansterLyftCm = 0): Provpose => ({
   namn, ruta, hoft: [...PROVSPAR.vila.hoft],
   lage: { anpassning: 'individuell', roll: 'staende-dealer', plattformCm: PLATTFORM_CM, vansterLyftCm },
@@ -135,10 +229,16 @@ export function medDokument(data: Uint8Array, andra: (dokument: any) => void): U
 export const provperson = (): Uint8Array<ArrayBuffer> =>
   medDokument(provdocka(), (d) => { d.asset.extras = { handprofil: 'prov', handprofilVersion: 3 }; });
 
-/** Provdockan som en grundperson efter games standard: ändmarkörer i fingrarna, mätt hud och den naturliga handprofilen. */
-export const provgrundperson = (): Uint8Array<ArrayBuffer> =>
+/** Handprofilerna som en grundperson kan ha, så som en dockas fil säger dem. `gamesProv` 2 styr handen som pekar. */
+const GRUNDPERSONENS_HANDER = {
+  naturlig: { handprofil: 'naturlig', handprofilVersion: handprofiler.naturligVersion },
+  m1: { handprofil: 'm1', handprofilVersion: handprofiler.m1Version, gamesProv: 2 },
+} as const;
+
+/** Provdockan som en grundperson efter games standard: ändmarkörer i fingrarna, mätt hud och en av standardens handprofiler. */
+export const provgrundperson = (hander: keyof typeof GRUNDPERSONENS_HANDER = 'naturlig'): Uint8Array<ArrayBuffer> =>
   medDokument(provdocka({ andmarkorer: true }), (d) => {
-    d.asset.extras = { gamesGrundperson: true, gamesDockaHud: 1, handprofil: 'naturlig', handprofilVersion: handprofiler.naturligVersion };
+    d.asset.extras = { gamesGrundperson: true, gamesDockaHud: 1, ...GRUNDPERSONENS_HANDER[hander] };
   });
 
 /** Vad ett läge prövar: filen, om den läses som en person, poserna och lederna som mäts. */
@@ -146,6 +246,7 @@ export type Provlage = { fil: Uint8Array<ArrayBuffer>; person: boolean; poser: P
 export function provlage(lage: Lagesnamn): Provlage {
   if (lage === 'docka') return { fil: provdocka(), person: false, poser: provposer(), leder: FACITLEDER };
   if (lage === 'person') return { fil: provperson(), person: true, poser: provposer(), leder: FACITLEDER };
+  if (lage === 'm1') return { fil: provgrundperson('m1'), person: true, poser: m1Poser(), leder: M1_LEDER };
   return {
     fil: provgrundperson(), person: true, leder: GRUNDPERSONENS_LEDER,
     poser: [...provposer(), pose('pekfingret mot kortets kant', motKanten()), pose('höger hand vid filtens kant', vidKanten())],
@@ -158,8 +259,8 @@ import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { forScen } from './rorelser/rigg/glb.ts';
 import { loadFigure, poseOfFrame } from './rorelser/rigg/dockan/kropp/figure-model.ts';
-import { CARD } from './rorelser/rigg/standarden/space.ts';
-import { LIVE, LIVE_CAMERA, liveShoeCard } from './rorelser/rigg/standarden/table-live.ts';
+import { CARD, MARKEN } from './rorelser/rigg/standarden/space.ts';
+import { fackMitt, LIVE, LIVE_CAMERA, liveShoeCard, MARKERBRICKA } from './rorelser/rigg/standarden/table-live.ts';
 const { lagen, utanfor, person } = JSON.parse(readFileSync('poser.json', 'utf8'));
 const stilar = Object.values(LIVE.dealer.styles).map((s) => s.shouldersMiddle);
 const medel = [0, 1, 2].map((i) => stilar.reduce((s, p) => s + p[i], 0) / stilar.length);
@@ -175,7 +276,8 @@ for (const { lage, somPerson, poser, leder } of lagen) {
   }
 }
 process.stdout.write(JSON.stringify({ facit, bordet: {
-  CARD, LIVE_CAMERA, LIVE: { ...LIVE, dealer: { styles: { medel: { shouldersMiddle: medel } } } }, skokort: liveShoeCard(),
+  CARD, LIVE_CAMERA, LIVE: { ...LIVE, dealer: { styles: { medel: { shouldersMiddle: medel } } } }, liveShoeCard: liveShoeCard(),
+  MARKEN, MARKERBRICKA, fackMitt: Array.from({ length: MARKERBRICKA.antal }, (_, i) => fackMitt(i + 1)),
 } }));
 `;
 
@@ -220,6 +322,12 @@ function skillnader(vart: unknown, dar: any, vag = 'bordet'): string[] {
   return lika ? [] : [`Talet ${vag} är ${vart} här och ${typeof dar === 'number' ? dar : 'inget tal'} i games.`];
 }
 
+/** Talen i figur/bordet.ts under sina namn där, skrivna som läsaren ovan skriver games tal. */
+export const bordetsTal = () => ({
+  CARD, LIVE_CAMERA, LIVE, liveShoeCard: liveShoeCard(),
+  MARKEN, MARKERBRICKA, fackMitt: Array.from({ length: MARKERBRICKA.antal }, (_, i) => fackMitt(i + 1)),
+});
+
 const skrivet = (facit: Facit): string => [
   '// Var provdockans leder hamnar med games egen kod, i meter. Skriven av gor-facit.ts. Ändra aldrig för hand.',
   "import type { Facit } from './gor-facit.ts';",
@@ -246,7 +354,7 @@ if (import.meta.main) {
   try {
     if (!mapp || fler.length) throw new Kallfel('Skriv vilken mapp games ligger i: node innehall/rigg/prov/gor-facit.ts <mapp med games>');
     const { facit, bordet } = korGames(mapp);
-    const skiljer = skillnader({ CARD, LIVE_CAMERA, LIVE, skokort: liveShoeCard() }, bordet);
+    const skiljer = skillnader(bordetsTal(), bordet);
     if (skiljer.length) {
       console.log([...skiljer, 'Rätta figur/bordet.ts eller innehall/bord och kör igen. Inget facit är skrivet.'].join('\n'));
       process.exitCode = 1;

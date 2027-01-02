@@ -6,15 +6,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Databaspool, SakertFel } from '@scout/grund-databas';
 import type { BolagsAktor, Kanal, SpelarAktor } from '@scout/grund-konton/kanal';
+import { lasVersionensDealer } from '@scout/grund-publicering';
 import type { RandomPort } from '@scout/grund-slump/kvitto';
 import {
-  type Bordskorning, BordskorningsFel, type Bordslager, type Korningsdelar, type Lasplan, lasSkounderlag, skapaBordskorning,
+  type Bordskorning, BordskorningsFel, type Bordslager, type Korningsdelar, type Lasplan, lasBord, lasSkounderlag, skapaBordskorning,
 } from '@scout/grund-spelbord';
 import type { Bordskommando, Felkod, Kommandosvar } from '@scout/spel-blackjack/kontrakt/kommandon';
 import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
 import { type Bokval, skapaBokforingskontroll } from '../bokkontroll.ts';
+import { type Bildtider, skapaBordsbilder } from '../bordsbild/bordsbilder.ts';
 import { felkod } from '../logg.ts';
-import type { Kanaltjanst, Klocka, Logga, Speltyp } from '../typer.ts';
+import type { Kanaltjanst, Klocka, Logga, Speltyp, Spritesval } from '../typer.ts';
 import { type Anslutningstak, skapaAnslutning } from './anslutning.ts';
 import { arBolagetsBord } from './bolagsbord.ts';
 import { type Kanaltider, skapaBordskanal } from './bordskanal.ts';
@@ -34,11 +36,14 @@ export type Kanaldelar = Readonly<{
   tak: Partial<Anslutningstak>;
   tider: Partial<Kanaltider>;
   bokval: Partial<Bokval>;
+  skapaBordsbilder: typeof skapaBordsbilder;
+  lasVersionensDealer: typeof lasVersionensDealer;
+  bildtider: Partial<Bildtider>;
 }>;
 
 const DELAR: Kanaldelar = {
   skapaKorning: skapaBordskorning, korningsdelar: {}, skapaAnslutning, skapaBordskanal, provaBindning, gallerFortfarande, lasSkounderlag,
-  arBolagetsBord, tak: {}, tider: {}, bokval: {},
+  arBolagetsBord, tak: {}, tider: {}, bokval: {}, skapaBordsbilder, lasVersionensDealer, bildtider: {},
 };
 
 /**
@@ -81,6 +86,8 @@ export function skapaKanaltjanst(
     logga: Logga;
     commit: string | null;
     karnsumma: string | null;
+    /** Utan den byggs ingen bordsbild och inget läses för den. */
+    sprites?: Spritesval | null;
   },
   delar: Partial<Kanaldelar> = {},
 ): Kanaltjanst {
@@ -149,6 +156,8 @@ export function skapaKanaltjanst(
       bordskanal.spelareAndrad(lasta, { utom: bordId });
       if (op === 'pause') for (const annat of bordenI(resultat)) if (annat !== bordId) bordskanal.sparat(annat);
     });
+    // Ett annat bord som en paus ändrade syns i varvets observation.
+    sagTill(() => bordsbilder?.andrat(bordId));
   }
 
   /** Borden där klockan har ändrat något under varvet. De läses om när varvet har levererat presentationen. */
@@ -172,8 +181,8 @@ export function skapaKanaltjanst(
     // Ser också det som en annan server har sparat. Versionen är från varvets början, före klockans egna händelser.
     vidObservation({ bordId, version, presentationVer }) {
       const tickad = tickade.delete(bordId);
+      const andrat = sedda.get(bordId) !== version;
       sagTill(() => {
-        const andrat = sedda.get(bordId) !== version;
         sedda.set(bordId, version);
         bordskanal.observerat({ bordId, version, presentationVer });
         if (tickad) bordskanal.sparat(bordId);
@@ -181,11 +190,28 @@ export function skapaKanaltjanst(
         // ändring av ett saldo sparas tillsammans med en ny version av ett bord.
         if (andrat) bordskanal.annatBordAndrat(bordId);
       });
+      sagTill(() => (andrat || tickad ? bordsbilder?.andrat(bordId) : bordsbilder?.observerat(bordId)));
     },
     vidFel({ kod, bordId, fel }) {
       logga({ slag: 'korning_fel', kod, bordId, orsak: felkod(fel) });
     },
   }, del.korningsdelar);
+
+  // Bilden till Sprites ------------------------------------------------------------------------------------------------------
+  // Den ser samma urval som spelarna, aldrig ett rått läge, och ingen väntar på den.
+
+  const forBilden = <T>(las: () => Promise<T>): Promise<T> => lasning(livet.signal, las);
+  const bordsbilder = val.sprites ? del.skapaBordsbilder({
+    sprites: val.sprites, klocka, logga,
+    medlemmar: (bordId) => forBilden(async () => (await bordslasning?.members(bordId, { activeOnly: true }) ?? []).map(({ actorId }) => actorId)),
+    lage: (bordId, spelareId) => forBilden(async () => typ.synligtLage(await korning.lage(bordId, spelareId), { bordId, spelareId })),
+    presentation: (bordId) => forBilden(async () => typ.synligPresentation(await korning.presentation(bordId), bordId)),
+    dealern: (bordId, spelversion) => forBilden(async () => {
+      const bord = await lasBord(pool, bordId);
+      if (!bord) throw new SakertFel('saknas', 404);
+      return { bolagId: bord.bolagId, dealerId: await del.lasVersionensDealer(pool, bord.spelId, spelversion) };
+    }),
+  }, del.bildtider) : null;
 
   // Kanalen ----------------------------------------------------------------------------------------------------------------
 
@@ -213,6 +239,7 @@ export function skapaKanaltjanst(
     }),
     koppla(ws, bindning, anslutningId) {
       bordskanal.anslut(ws, bindning, anslutningId);
+      sagTill(() => bordsbilder?.heter(bindning.aktor));
       // När alla bord vilar och ingen lyssnar går varven glest.
       korning.vack();
     },
@@ -243,6 +270,7 @@ export function skapaKanaltjanst(
     try {
       const bindning = await del.provaBindning(pool, aktor, bordId, typ.slag);
       avbryt.throwIfAborted();
+      sagTill(() => bordsbilder?.heter(aktor));
       const provad = performance.now();
       const authority: Kommandobevis = { bindning, slag: typ.slag, avbryt, lasta: [], nekad: null };
       bevis = authority;
@@ -347,6 +375,7 @@ export function skapaKanaltjanst(
       async () => bordskanal.stang(),
       async () => anslutning.stang(),
       async () => bokforingen.stang(),
+      async () => bordsbilder?.stang(),
       async () => {
         while (pagar.size > 0) await Promise.all(pagar);
         await korning.stoppa();

@@ -233,7 +233,7 @@ Därtill finns en vy, `studio.scene_files`. Scenytans tabeller i avsnitt 8 komme
 | Bord, rundor, skor, kvitton, kedja, paus | 9 | `play` | `grund/spelbord` | spelserver | webb: bara öppna kolumner om bordet, aldrig `state`, sko eller kedja |
 | Tilldelning, spel, spelets adresser, spelversion | 4 | `publish` | `grund/publicering` | webb och studio genom samma funktion | spelserver |
 | Filregister, uppladdningens tillstånd | 2 | `studio` | `grund/filer` | studio, dealerworker | webb: bara filer i låsta scener, genom vyn `studio.scene_files` |
-| Studions innehåll | 15 | `studio` | `innehall/<slag>` | studio; dealerworker lägger till dockor och bakade rörelser | webb: scener med status och rättigheter, aldrig personer, samtycken eller underlag |
+| Studions innehåll | 15 | `studio` | `innehall/<slag>` | studio; dealerworker lägger till dockor och bakade rörelser | webb: scener med status och rättigheter, aldrig personer, samtycken eller underlag. spelserver: vilken dealer en fryst spelversion visar (fyra kolumner i scenversionen), och ingenting annat i schemat |
 | Jobb, köp, köptak | 3 | `studio` | `grund/jobb` | studio köar, dealerworker uppdaterar | – |
 | Schemats version | 1 | `ops` | `grund/databas` | migrator | alla |
 

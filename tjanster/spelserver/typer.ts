@@ -16,6 +16,12 @@ export type Logga = (handelse: Readonly<{ slag: string } & Record<string, string
 /** klar är bordskörningens hälsa. commit och coreSha är frysta vid start. */
 export type Halsa = Readonly<{ lever: boolean; klar: boolean; commit: string | null; coreSha: string | null }>;
 
+/**
+ * Vägen till Sprites. Nyckeln visar att det är spelservern som skickar. Referenshemligheten gör kontots id till spelarens
+ * referens och används till inget annat. Ingen av dem skrivs någonsin ut.
+ */
+export type Spritesval = Readonly<{ adress: string; nyckel: string; referenshemlighet: string }>;
+
 /** Tillträdet som är prövat. bolagId är spelets bolag, aldrig spelarens. */
 export type Bindning = Readonly<{ aktor: SpelarAktor; bolagId: string; bordId: string; spelId: string }>;
 /** Tvättade av provaIngress: värden är den publika, och inget x-scout-*, x-forwarded-* eller x-vercel-* är kvar. */

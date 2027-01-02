@@ -47,7 +47,7 @@ test('bara de listade variablerna läses, och inget annat följer med', () => {
   const last = lasMiljo(miljo);
   assert.deepEqual([...lasta].sort(), [
     'INGRESS_HEMLIGHET', 'INGRESS_LAGE', 'NODE_ENV', 'PORT', 'PUBLIK_ADRESS', 'SPELSERVER_ADRESS', 'SPELSERVER_COMMIT',
-    'SPELSERVER_DATABAS_NAMN', 'SPELSERVER_DATABAS_URL', 'SPELSERVER_DATABAS_VARD',
+    'SPELSERVER_DATABAS_NAMN', 'SPELSERVER_DATABAS_URL', 'SPELSERVER_DATABAS_VARD', 'SPRITES_ADRESS',
   ]);
   assert.deepEqual(last, {
     port: 4710, vard: '0.0.0.0', produktion: true, ingress: INGRESS, commit: COMMIT,
@@ -191,6 +191,34 @@ test('ett fel i databasen stoppar starten, och bara dess kod följer med', async
   const fel = Object.assign(new Error(`relation saknas i ${adress()}`), { code: '42P01' });
   const pool = { ...sparradPool(), query: () => Promise.reject(fel) };
   await assert.rejects(provaDatabasen(pool, lasMiljo(LOKALT)), { name: 'StartFel', kod: 'databas_onadd', message: 'databas_onadd: SPELSERVER_DATABAS_URL: 42P01' });
+});
+
+test('bordsbilden är avstängd utan adress, och med den krävs nyckeln och referensens hemlighet', () => {
+  const SPRITES = { SPRITES_ADRESS: 'https://sprites.example.test', SPRITES_NYCKEL: 'prov-nyckel-'.repeat(3), SPRITES_REFERENSHEMLIGHET: 'prov-referens-'.repeat(3) };
+  // Utan adress läses inte ens de andra två, så ett trasigt värde stoppar ingen.
+  for (const SPRITES_ADRESS of [undefined, '']) assert.deepEqual(lasMiljo({ ...PRODUKTION, ...SPRITES, SPRITES_NYCKEL: 'kort', SPRITES_ADRESS }), lasMiljo(PRODUKTION));
+  for (const bas of [LOKALT, PRODUKTION]) {
+    assert.deepEqual(lasMiljo({ ...bas, ...SPRITES, SPRITES_ADRESS: 'https://sprites.example.test/' }).sprites, {
+      adress: 'https://sprites.example.test', nyckel: SPRITES.SPRITES_NYCKEL, referenshemlighet: SPRITES.SPRITES_REFERENSHEMLIGHET,
+    });
+    for (const namn of ['SPRITES_NYCKEL', 'SPRITES_REFERENSHEMLIGHET']) {
+      for (const varde of [undefined, '']) nekas({ ...bas, ...SPRITES, [namn]: varde }, 'miljo_saknas', namn);
+      for (const varde of ['x'.repeat(31), `${'x'.repeat(32)} x`, `${'x'.repeat(32)}\n`, 'å'.repeat(32)]) nekas({ ...bas, ...SPRITES, [namn]: varde }, 'miljo_ogiltig', namn);
+    }
+    // Referensens hemlighet används till inget annat.
+    for (const varde of [SPRITES.SPRITES_NYCKEL, INGRESSMILJO.INGRESS_HEMLIGHET]) {
+      nekas({ ...bas, ...SPRITES, SPRITES_REFERENSHEMLIGHET: varde }, 'miljo_ogiltig', 'SPRITES_REFERENSHEMLIGHET');
+    }
+    for (const SPRITES_ADRESS of [
+      'sprites.example.test', 'http://sprites.example.test', 'https://sprites.example.test/vag', 'https://sprites.example.test?a=1', 'https://a:b@sprites.example.test',
+      'https://', 'ftp://127.0.0.1', ' https://sprites.example.test', 'http://127.0.0.1.example.test',
+    ]) nekas({ ...bas, ...SPRITES, SPRITES_ADRESS }, 'miljo_ogiltig', 'SPRITES_ADRESS', SPRITES_ADRESS);
+  }
+  // Klartext går bara till den egna datorn, och aldrig i production.
+  for (const SPRITES_ADRESS of ['http://127.0.0.1:4900', 'http://localhost:4900', 'http://[::1]:4900']) {
+    assert.equal(lasMiljo({ ...LOKALT, ...SPRITES, SPRITES_ADRESS }).sprites?.adress, SPRITES_ADRESS);
+    nekas({ ...PRODUKTION, ...SPRITES, SPRITES_ADRESS }, 'miljo_ogiltig', 'SPRITES_ADRESS', SPRITES_ADRESS);
+  }
 });
 
 test('commiten är SPELSERVER_COMMIT, sedan värdens egen, annars null', () => {

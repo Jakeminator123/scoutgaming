@@ -1,7 +1,7 @@
 // Lyfter vänster armbåge vid skon, och räknar ut fotstödet.
 // Speglad ur games (rorelser/rigg/armbagslyft.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
-import {REFERENSHOJD_CM} from './hojd.ts';
+import {BORDSKALIBRERING_CM, REFERENSHOJD_CM} from './hojd.ts';
 import {MathUtils,Vector3} from "three";
 import {LIVE} from './bordet.ts';
 import {tillSkon} from './handmatt.ts';
@@ -16,7 +16,7 @@ export const midjeniva = LIVE.rail.above - .044;
 export function fotstod(cm:number|null) {
   const hojd=cm??REFERENSHOJD_CM;
   const stod=100*(LIVE.floor.feltOverFloor+midjeniva)-.585*hojd;
-  return Math.round(MathUtils.clamp(Math.min(stod,REFERENSHOJD_CM-hojd),0,25)*10)/10;
+  return Math.round(MathUtils.clamp(Math.min(stod,BORDSKALIBRERING_CM-hojd),0,25)*10)/10;
 }
 
 export function hojArmbage(riktning:Vector3,axel:Vector3,radie:number,cm:number) {

@@ -33,4 +33,4 @@ export { publiceraVersion } from './lagring/publicera.ts';
 export { skapaSpel } from './lagring/skapa.ts';
 export { lasSpelnamn } from './lagring/spelnamn.ts';
 export { aterkallaScen, lasTilldelade, tilldelaScen } from './lagring/tilldelning.ts';
-export { lasAktuellVersion, lasSpelstart, lasSpelversion, slaUppAdress } from './lagring/uppslag.ts';
+export { lasAktuellVersion, lasSpelstart, lasSpelversion, lasVersionensDealer, slaUppAdress } from './lagring/uppslag.ts';

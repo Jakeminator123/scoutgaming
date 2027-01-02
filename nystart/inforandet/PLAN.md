@@ -16,7 +16,7 @@ Avgjort 2 januari 2027 av en beslutande agent, på ägarens uppdrag. Ledaren utf
 | games | `scoutgaming` | `f36c21ae2fd7332102a4e2fe41bd583e150e8770` | Källa för rigg, rörelser och byggmetod |
 | casino | `scoutgaming` | `83a6bc85510c0849e14e64411629d078b2750e4d` | Förebild för utseende, scen och film |
 
-En tagg flyttas aldrig. Nästa leverans från games heter `scoutgaming-2`.
+En tagg flyttas aldrig. Nästa leverans från games, `scoutgaming-2` (commit `7f2e8f0848d70aeeddc923fa20c32e3cff3d0a0c`), togs in den 2 januari 2027: riggen och rörelselistan är ur den. Byggkedjan i Python är kvar på `scoutgaming` tills den tas in för sig. En senare leverans får en ny tagg.
 
 ## 1. Fördelningen
 

@@ -143,7 +143,7 @@ test('ingen riktig leverantör finns: mappen har sex filer, ingen når nätet, t
     assert.doesNotMatch(await readFile(join(rot, fil), 'utf8'), /\bfetch\b|\bWebSocket\b|node:(?:https?|http2|net|tls)\b|\b[a-z]+:\/\//i, fil);
   }
   // De kostnadsfria typerna. En betald typ får inte stå här, och en ny betald typ är ett köp till: den kräver ägarens ja.
-  const FRIA = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning', 'kapa-tagning'];
+  const FRIA = ['radera-person', 'ta-emot-docka', 'tvatta-bild', 'latta-varianter', 'baka-rorelser', 'filma-docka', 'red-ut-kop', 'las-tagning', 'kapa-tagning', 'rakna-kort'];
   assert.deepEqual(Object.keys(JOBBKODER).filter((typ) => !FRIA.includes(typ)), ['kopa-vyer', 'kopa-yta']);
   const filer = (await readdir(rot, { recursive: true })).filter((fil) => fil.endsWith('.ts') && !fil.startsWith('prov')).map((fil) => fil.replaceAll('\\', '/'));
   const texter = new Map<string, string>();
