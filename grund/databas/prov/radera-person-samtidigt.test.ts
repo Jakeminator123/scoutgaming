@@ -193,6 +193,29 @@ test('en rad i biblioteket som sparas medan raderingen pågår bär inte namnet 
   assert.deepEqual(rows.map(({ text }) => text), ['Ja från', 'Raderat bord', 'Raderat bord', 'Raderat bord']);
 });
 
+test('den som har skrivit ett bord och sedan skriver en bakgrund, som Lägg ut, och raderingen väntar aldrig på varandra', async (t) => {
+  const [bord, bakgrund] = [921, 922].map((nr) => A.id(nr));
+  const db = await redoAttTomma(t);
+  const [studio, arbetare] = [db.som('studio'), db.som('dealerworker')];
+  await medOppna([studio, arbetare], async (laggUt, tomning) => {
+    // En flik som inte rör personens scener delar inget rådgivande lås med raderingen. Bara ordningen på tabellerna håller isär dem.
+    await kopiera(laggUt!, 'studio.table_designs', "r.label = 'Bord 1'", { id: bord, label: `${A.namn}s bord`, created_by: ID.konton.scout });
+    const vantande = radera(tomning!, A);
+    await vantarPaTabell(db.admin);
+    // Raderingen väntar på borden och håller inte bakgrunderna, så fliken skriver sin bakgrund och sparar. Ingen av dem avbryts (40P01).
+    const [svar] = await Promise.all([vantande, (async () => {
+      await kopiera(laggUt!, 'studio.backgrounds', "r.label = 'Bakgrund 1'", { id: bakgrund, label: `Hos ${A.namn}`, created_by: ID.konton.scout });
+      await laggUt!.query('COMMIT');
+    })()]);
+    assert.deepEqual(svar, KLAR);
+    await tomning!.query('COMMIT');
+  });
+  // Båda raderna väntades in och är tvättade.
+  const { rows } = await db.admin.query(
+    'SELECT label FROM studio.table_designs WHERE id = $1 UNION ALL SELECT label FROM studio.backgrounds WHERE id = $2 ORDER BY 1', [bord, bakgrund]);
+  assert.deepEqual(rows.map(({ label }) => label), ['Raderad bakgrund', 'Raderat bord']);
+});
+
 test('två personer som raderas samtidigt tvättar biblioteket efter varandra, och ingen av dem avbryts', async (t) => {
   const db = await nyProvdatabas(t);
   await laggInFixtur(db.admin);

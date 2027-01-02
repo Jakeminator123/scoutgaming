@@ -314,9 +314,13 @@ BEGIN
   --
   -- Först väntas den in som just nu skriver i någon av tabellerna: en rad som inte är sparad än syns inte här, och hade annars
   -- burit namnet kvar. Låset hindrar också nya rader tills raderingen är sparad. Läsningar och scenversioner går som vanligt.
-  -- Här håller raderingen bolagens, personens och dealrarnas lås och raderna den har ändrat. Den som skriver i biblioteket har
-  -- tagit sådana lås före sin första rad där, annars kan de två vänta på varandra (40P01).
-  LOCK TABLE studio.backgrounds, studio.table_designs IN SHARE ROW EXCLUSIVE MODE;
+  --
+  -- Borden låses före bakgrunderna, i samma ordning som Lägg ut och startinnehållet skriver dem. Den som har skrivit ett bord
+  -- skriver då sin bakgrund medan raderingen väntar på borden. Med bakgrunderna först hade de två väntat på varandra (40P01):
+  -- en scen som inte visar personen delar inget annat lås med raderingen. Den som skriver i båda tabellerna skriver därför
+  -- alltid bordet först. Den som dessutom tar bolagens, personens eller dealrarnas lås tar dem före sin första rad här, för
+  -- raderingen håller dem redan.
+  LOCK TABLE studio.table_designs, studio.backgrounds IN SHARE ROW EXCLUSIVE MODE;
   kept_names := studio.other_name_patterns(target_person);
   UPDATE studio.backgrounds b SET
       label = studio.library_row_without(to_jsonb(b), person_names, kept_names, 'Raderad bakgrund') ->> 'label',
