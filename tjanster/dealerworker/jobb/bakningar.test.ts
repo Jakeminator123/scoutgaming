@@ -209,6 +209,30 @@ test('läget säger vad som är klart, vad som saknas, om det går att göra och
   assert.equal((await laget())?.kanGoras, false, 'den tunga filen är begärd bort');
 });
 
+test('en rörelse som dealern har raderat saknas aldrig, men en annan version, en tillbakadragen och en annan dealers gör det', async (t) => {
+  const { admin, studio, lagg } = await varld(t);
+  const lista = RORELSER.map((id) => ({ id, version: 1 }));
+  const laget = async (rorelser = lista) => {
+    const svar = await lasRorelselage(studio, { ...MIN, lista: rorelser });
+    return [svar?.klara, svar?.saknas];
+  };
+  const valet = (dealer_id: string, nr: 0 | 1 | 2, andrat: Rad): Promise<void> => laggIn(admin, 'studio.clip_choices', {
+    dealer_id, motion_id: RORELSER[nr], motion_version: 1, sha256: 'ab'.repeat(32), choice: 'bortvald', ...andrat,
+  });
+  const raderad = { removed_at: new Date(), removed_by: ID.konton.scout };
+  for (const nr of [0, 1] as const) await lagg({ rorelse: bakad(nr) });
+  await admin.query('UPDATE studio.assets SET delete_requested_at = now() WHERE id = $1', [bakad(1).filId]);
+  await valet(LAST.dealerId, 1, raderad);
+  await valet(DOCKA, 2, { withdrawn_at: new Date(), withdrawn_by: ID.konton.scout });
+  assert.deepEqual(await laget(), [[RORELSER[0]], [RORELSER[1], RORELSER[2]]]);
+
+  await valet(DOCKA, 1, raderad);
+  assert.deepEqual(await laget(), [[RORELSER[0], RORELSER[1]], [RORELSER[2]]]);
+  assert.deepEqual(await laget([{ id: RORELSER[1], version: 2 }]), [[], [RORELSER[1]]], 'en annan version av rörelsen');
+  await lagg({ rorelse: bakad(2) });
+  assert.deepEqual(await laget(), [RORELSER, []], 'allt utom den raderade är gjort');
+});
+
 test('tre som sparar samtidigt över en låst bakning ger ett nytt nummer, och samma rörelse en rad', async (t) => {
   const { admin, som } = await nyProvdatabas(t);
   await laggInVarld(admin);

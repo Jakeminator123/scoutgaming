@@ -34,7 +34,7 @@ function databasen({ alla = 74, klara = 0, kanGoras = true, version = 1, jobb }:
     granskningen: [/^SELECT FROM studio\.dealers d /, []],
     bilderna: [/ WHERE kind = 'tvatta-bild'/, []],
     listan: [/ FROM studio\.motion_schedule_items WHERE schedule_id = \$1 /, rorelser.map((en) => ({ ...en, paketets: false }))],
-    laget: [/ AS "kanGoras", j\.id AS jobb, /, [{ kanGoras, jobb: jobbet?.id ?? null, gar: jobbet ? ['queued', 'running'].includes(jobbet.lage) : null }]],
+    laget: [/ AS "kanGoras", j\.id AS jobb, /, [{ kanGoras, jobb: jobbet?.id ?? null, gar: jobbet ? ['queued', 'running'].includes(jobbet.lage) : null, raderade: [] }]],
     bakningen: [/^SELECT k\.bake_version AS bakning, /, rorelser.slice(0, klara).map((en) => ({ ...en, bakning: 1, filId: LATT, borta: false }))],
     jobbet: [/ FROM studio\.jobs j WHERE j\.id = \$1 /, jobbet ? [jobbet] : []],
   };
