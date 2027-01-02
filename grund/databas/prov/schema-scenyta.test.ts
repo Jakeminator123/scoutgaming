@@ -99,8 +99,9 @@ test('filen går in i en databas som har rader sedan tidigare: varje rad är kva
   const nytt: Record<string, Rad> = {
     dealers: { kind: 'docka' },
     dealer_versions: { dealer_kind: 'docka' },
-    table_designs: { asset_id: null, print: '#ffffff' },
-    backgrounds: { kind: 'rum', colour: null, mobile_asset_id: null, rotation: 0, mirrored: false, blur: 0, brightness: 1 },
+    // created_by kom med 073, i båda.
+    table_designs: { asset_id: null, print: '#ffffff', created_by: null },
+    backgrounds: { kind: 'rum', colour: null, mobile_asset_id: null, rotation: 0, mirrored: false, blur: 0, brightness: 1, created_by: null },
     // dealer_id kom med 062. En gammal rörelse är paketets.
     motions: { ...MAL, dealer_id: null },
     motion_versions: { derived_motion_id: null, derived_motion_version: null, derived_by: null, handover_frame: null },
@@ -329,13 +330,14 @@ test('en sko är en sko och en slask är en slask', async (t) => {
 test('bakgrundens fyra slag: rätt fält går in, och ett som saknas eller är för mycket nekas', async (t) => {
   const { pool } = await medFixtur(t);
   await fil(pool, 951, 'bakgrunder');
-  const bild = { asset_id: nyttId(951), licence: 'licens-1', source: 'källa-1', horizon: 0, blur: 0, brightness: 1 };
-  const ALLA: Rad = { colour: '#1A7f4b', mobile_asset_id: nyttId(951), light: { niva: 1 }, rotation: 0, mirrored: false, ...bild };
+  const bild = { asset_id: nyttId(951), source: 'källa-1', horizon: 0, blur: 0, brightness: 1 };
+  const ALLA: Rad = { colour: '#1A7f4b', mobile_asset_id: nyttId(951), licence: 'licens-1', light: { niva: 1 }, rotation: 0, mirrored: false, ...bild };
+  // licence får saknas sedan 073. En låst scen kräver den, se schema-biblioteket.test.ts.
   const SLAG: Record<string, { kravs: readonly string[]; far: readonly string[] }> = {
     farg: { kravs: ['colour'], far: [] },
     studio: { kravs: [], far: [] },
-    rum: { kravs: [...Object.keys(bild), 'rotation', 'mirrored'], far: ['mobile_asset_id', 'light'] },
-    platt: { kravs: Object.keys(bild), far: ['mobile_asset_id', 'light'] },
+    rum: { kravs: [...Object.keys(bild), 'rotation', 'mirrored'], far: ['mobile_asset_id', 'licence', 'light'] },
+    platt: { kravs: Object.keys(bild), far: ['mobile_asset_id', 'licence', 'light'] },
   };
   const bakgrund = (kind: string, falt: Rad): Promise<void> => laggIn(pool, 'studio.backgrounds', { label: 'Bakgrund', kind, ...falt });
   const ur = (falt: readonly string[]): Rad => Object.fromEntries(falt.map((namn) => [namn, ALLA[namn]]));

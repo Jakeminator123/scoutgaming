@@ -1,6 +1,6 @@
 // Prövar ett bord och ett tillbehör som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt.
 // Hjälparna längst upp används också av innehall/scener. innehall/bakgrunder får inte läsa bordet och har egna.
-import type { Punkt } from './format.ts';
+import type { Bordsmaterial, Punkt } from './format.ts';
 import { slaskmitt } from './geometri.ts';
 import { MATT } from './matt.ts';
 import { DEALERN, HANDER } from './platser.ts';
@@ -67,6 +67,27 @@ export function provaBord(v: unknown): readonly string[] {
 export function provaTillbehor(v: unknown): readonly string[] {
   const slag = arPost(v) && typeof v.slag === 'string' && Object.hasOwn(SLAG, v.slag) ? SLAG[v.slag] : undefined;
   return provaPost(v, slag ?? 'Tillbehöret', TILLBEHOR);
+}
+
+/** Så stor får bordets 3D-fil vara, i byte. Spelaren hämtar den på en telefon. */
+export const HOGSTA_BORDSFIL = 1_500_000;
+
+/** Det som regeln behöver veta om en 3D-fil. Den som läser filen räknar ut det. `material` är namnen på alla material. */
+export type Bordsfilsfakta = { readonly material: readonly string[]; readonly filtHarFargbild: boolean; readonly byte: number };
+
+const MATERIAL: Readonly<Record<Bordsmaterial, true>> = { filt: true, lader: true, tra: true, massing: true };
+
+/** Prövar filen mot `Bordsmaterial` i format.ts. Meningarna bär aldrig ett namn ur filen, för där kan vad som helst stå. */
+export function provaBordsfilen({ material, filtHarFargbild, byte }: Bordsfilsfakta): readonly string[] {
+  const brister: string[] = [];
+  if (!material.every((namn) => Object.hasOwn(MATERIAL, namn))) {
+    brister.push(`Bordets 3D-fil: bara materialen ${Object.keys(MATERIAL).join(', ')} får finnas.`);
+  }
+  if (!material.includes('filt')) brister.push('Bordets 3D-fil: filten saknas.');
+  if (filtHarFargbild) brister.push('Bordets 3D-fil: filten får inte ha en egen färgbild.');
+  // Också NaN nekas.
+  if (!(byte <= HOGSTA_BORDSFIL)) brister.push(`Bordets 3D-fil får vara högst ${String(HOGSTA_BORDSFIL / 1e6).replace('.', ',')} MB.`);
+  return brister;
 }
 
 // Ett eget bord i studions steg 4 ------------------------------------------------------------------------------------------

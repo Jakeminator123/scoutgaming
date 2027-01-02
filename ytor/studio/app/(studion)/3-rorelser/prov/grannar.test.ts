@@ -5,7 +5,8 @@ import type { Klippmal, Klippval, Schemarad } from '@scout/innehall-rorelseschem
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Handling } from '@scout/spel-blackjack/kontrakt/handlingar';
 import { forstaVagen, grannarna, type Vald } from '../grannar.ts';
-import { byggKarta, iUrvalet, laget, type Ruta, type Urval } from '../karta.ts';
+import type { Klipprad } from '../../../../klippvalsrutter.ts';
+import { byggKarta, iUrvalet, type Kartrad, laget, type Ruta, type Urval } from '../karta.ts';
 
 const TAKT = { bilderPerSekund: 25, metod: 'rorelse' } as const;
 const KRAVS: Urval = { bara: 'kravs', hogstaNiva: null };
@@ -73,6 +74,16 @@ test('varje ruta i rundan nås en gång, och bara den första och den sista har 
   }
 });
 
+test('markerna går före insamlingen, och rundan slutar när korten är insamlade och handen är hemma i vilan', () => {
+  const rutor = byggKarta([
+    rad('vand-kort', {}, 'A1-A1'), rad('marker', { plats: 2, riktning: 'ut' }, 'A1-A1'), rad('marker', { plats: 1, riktning: 'in' }, 'A1-A1'),
+    rad('samla-in', {}, 'A1-S1'), rad('samla-in', { plats: 1 }, 'S1-S1'), rad('samla-in', {}, 'S1-A1'),
+  ], TAKT);
+  assert.deepEqual(bada(rutor, valj(rutor, 'vand-kort')), [null, 'marker.p1.in A1-A1']);
+  assert.deepEqual(bada(rutor, valj(rutor, 'marker.p2.ut')), ['marker.p1.in A1-A1', 'samla-in A1-S1']);
+  assert.deepEqual(bada(rutor, valj(rutor, 'samla-in', 'S1-A1')), ['samla-in.p1 S1-S1', null]);
+});
+
 test('hål, bortvalda och för hög nivå hoppas över, och det valda får själv vara bortvalt', () => {
   const kort = (plats: number): Klippmal => ({ plats, hand: 1, kort: 1 });
   const rutor = byggKarta([
@@ -126,4 +137,34 @@ test('i standard-1 möts varje par från vägen till skon till spelarnas sista k
   // Vägen till skon, 49 kort till spelarna och dealerns två första.
   assert.equal(biten.length, 1 + 7 * 7 + 2);
   for (const [nr, { vag, ruta }] of biten.slice(1).entries()) assert.equal(vag.fran, biten[nr]!.vag.till, ruta.id);
+});
+
+test('ett förval utan fil och en variant med fil på en annan väg: kartan säger att rutan finns, och då spelas den som granne', () => {
+  const [ett, tva, tre] = [1, 2, 3].map((plats): Klippmal => ({ plats, hand: 1, kort: 1 }));
+  let nr = 0;
+  /** Raden som ett klipp hos dealern. Listans har en fil, och ett eget har ingen. */
+  const hos = (schemarad: Schemarad, fil: string | null): Kartrad => ({
+    ...schemarad,
+    rad: {
+      klipp: { slag: 'rorelse', id: `klipp-${++nr}`, version: 1 }, kort: { handling: schemarad.handling, mal: schemarad.mal, fran: schemarad.fran.namn, till: schemarad.till.namn },
+      namn: `Klipp ${nr}`, granskning: 'godkand', val: schemarad.val, listans: fil === null ? null : 'forval', valt: true, revision: null, fil,
+    } satisfies Klipprad,
+  });
+  const med = (...mitten: readonly Kartrad[]): readonly Ruta[] => byggKarta([hos(rad('ge-kort', ett!), 'fil-1'), ...mitten, hos(rad('ge-kort', tre!), 'fil-3')], TAKT);
+  const [forsta, mitt, sista] = ['ge-kort.p1.h1.k1', 'ge-kort.p2.h1.k1', 'ge-kort.p3.h1.k1'];
+  const eget = hos(rad('ge-kort', tva!), null);
+  const variant = hos(rad('ge-kort', tva!, 'A2M-A3', { val: 'variant' }), 'fil-2');
+
+  const rutor = med(eget, variant);
+  assert.equal(laget(rutor.find(({ id }) => id === mitt)!, ALLT), 'finns');
+  // Förvalets väg har inget att visa, så rutan spelas på vägen som har en rörelse.
+  assert.deepEqual(bada(rutor, valj(rutor, forsta!)), [null, `${mitt} A2M-A3`]);
+  assert.deepEqual(bada(rutor, valj(rutor, sista!)), [`${mitt} A2M-A3`, null]);
+
+  // Utan någon rörelse alls, och när varianten är bortvald, hoppas rutan över som förut. Ett förval med fil går alltid före.
+  for (const utan of [med(eget), med(eget, { ...variant, val: 'bortvald', rad: { ...variant.rad!, val: 'bortvald' } })]) {
+    assert.deepEqual(bada(utan, valj(utan, forsta!)), [null, `${sista} A2.3-A2.3`]);
+  }
+  const medFil = med(hos(rad('ge-kort', tva!), 'fil-2b'), variant);
+  assert.deepEqual(bada(medFil, valj(medFil, forsta!)), [null, `${mitt} A2.3-A2.3`]);
 });

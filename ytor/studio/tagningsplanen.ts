@@ -5,7 +5,7 @@ import { lasDealernsFilmer, lasFilmdealers } from '@scout/innehall-filmklipp/lag
 import { type Filmregler, type Filmuppgift, planeraTagningar } from '@scout/innehall-filmklipp/tagningsplan';
 import { type Belopp, prisFor, type Sekundpris, summera } from '@scout/innehall-filmklipp/tagningspris';
 import type { Klippkort, Klippuppgift, Kortrad, Schemarad, Uppgift } from '@scout/innehall-rorelsescheman/format';
-import { vagen } from '@scout/innehall-rorelsescheman/kontroll';
+import { uppgiftnyckel, vagen } from '@scout/innehall-rorelsescheman/kontroll';
 import { lasKlippval } from '@scout/innehall-rorelsescheman/lagring';
 import { FILMPRIS } from './filmpris.ts';
 
@@ -23,10 +23,15 @@ export type Underlag = {
 };
 
 export type Direktiv = Pick<Kortrad, 'beskrivning' | 'stamning' | 'lugn'>;
-/** Vilken del av en rörelse det är, så att två rader i samma tagning inte heter lika. `byte` är från en vila till en annan. */
+/** Vilken del av en rörelse det är. `byte` är från en vila till en annan. */
 export type Del = 'borjan' | 'slut' | 'byte';
-/** Något dealern gör: handling, mål och ägarens direktiv. Null betyder inget direktiv. */
-export type Planrad = Uppgift & { readonly id: string; readonly del: Del | null; readonly direktiv: Direktiv | null };
+/**
+ * Något dealern gör: handling, mål och ägarens direktiv. Null betyder inget direktiv. `mellan` är ankarnas namn när en annan rad i
+ * planen gör samma sak, och samma del av den, på en annan väg. Då står vägen i radens namn, så att två rader aldrig heter lika.
+ */
+export type Planrad = Uppgift & {
+  readonly id: string; readonly del: Del | null; readonly mellan: Pick<Klippkort, 'fran' | 'till'> | null; readonly direktiv: Direktiv | null;
+};
 /** `vag` är sant när dealern bara gör det för att komma vidare: uppgiften filmas i en annan tagning. */
 export type Planled = Planrad & { readonly vag: boolean };
 export type Plantagning = {
@@ -106,8 +111,6 @@ export function planenFor(underlag: Underlag, pris: Sekundpris | null = FILMPRIS
   // Ett kort som ägaren har tömt har kvar sin rad, men inget direktiv.
   const direktiven = new Map(kort.filter(({ beskrivning, stamning, lugn }) => beskrivning !== null || stamning !== null || lugn)
     .map(({ kort: dess, beskrivning, stamning, lugn }): [string, Direktiv] => [kortets(dess), { beskrivning, stamning, lugn }]));
-  const planrad = (id: string, rad: Schemarad, del: Del | null = null): Planrad =>
-    ({ id, handling: rad.handling, mal: rad.mal, del, direktiv: direktiven.get(vagen(rad)) ?? null });
 
   const { filmas, ingar, raknasFram, stilla, vagar } = filmuppgifter(filmer, rader);
   const delen = ({ fran, till, rad }: Raduppgift): Del | null => {
@@ -115,7 +118,17 @@ export function planenFor(underlag: Underlag, pris: Sekundpris | null = FILMPRIS
     if (borjar !== slutar) return borjar ? 'borjan' : 'slut';
     return rad.handling === 'vila' && fran !== till ? 'byte' : null;
   };
-  const raderna = new Map([...filmas, ...vagar].map((en) => [en.id, planrad(en.id, en.rad, delen(en))]));
+  // Handlingen, målet och delen räcker som namn så länge bara en väg i planen har dem. Listan har flera: två vilor, och en väg till skon från var och en.
+  const saken = (rad: Schemarad, del: Del | null): string => JSON.stringify([uppgiftnyckel(rad), del]);
+  const iTagning = [...filmas, ...vagar].map((en) => ({ id: en.id, rad: en.rad, del: delen(en) }));
+  const utanfor = [...ingar, ...raknasFram].map((rad) => ({ id: vagen(rad), rad, del: null }));
+  const vagarna = Map.groupBy([...iTagning, ...utanfor], ({ rad, del }) => saken(rad, del));
+  const harFlera = (rad: Schemarad, del: Del | null): boolean => new Set(vagarna.get(saken(rad, del))?.map(({ id }) => id)).size > 1;
+  const planrad = (id: string, rad: Schemarad, del: Del | null = null): Planrad => ({
+    id, handling: rad.handling, mal: rad.mal, del, mellan: harFlera(rad, del) ? { fran: rad.fran.namn, till: rad.till.namn } : null,
+    direktiv: direktiven.get(vagen(rad)) ?? null,
+  });
+  const raderna = new Map(iTagning.map(({ id, rad, del }) => [id, planrad(id, rad, del)]));
   const [uppgifter, bekanta] = [filmas, vagar].map((alla) => alla.map(({ rad: _rad, ...uppgift }) => uppgift));
   const { tagningar, onadda } = minnsPlanen(uppgifter!, stilla, bekanta!);
   const priser = tagningar.map(({ sekunder }) => prisFor(sekunder, pris));

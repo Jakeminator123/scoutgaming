@@ -283,6 +283,35 @@ test('bordets filt ligger på noll, och kortet släpps på den', async () => {
   assert.ok(x > min.x && x < max.x && z > min.z && z < max.z);
 });
 
+test('med ändmarkörer slutar varje finger i en led utan hud, i fingertoppen, och allt annat är detsamma', async () => {
+  const [utan, med] = [provdocka(), provdocka({ andmarkorer: true })];
+  assert.deepEqual(provdocka({}), utan);
+  const a = las(utan);
+  const b = las(med);
+  // Markörerna ligger sist bland lederna och bär ingen hud: nätet och hörnens leder är desamma, byte för byte.
+  assert.equal(b.dokument.skins[0]!.joints.length, PROVLEDER.length + 10);
+  assert.deepEqual(b.dokument.meshes, a.dokument.meshes);
+  const { JOINTS_0 } = a.dokument.meshes[0]!.primitives[0]!.attributes;
+  const vyn = a.dokument.bufferViews[a.dokument.accessors[JOINTS_0!]!.bufferView]!;
+  assert.deepEqual(vyn, b.dokument.bufferViews[b.dokument.accessors[JOINTS_0!]!.bufferView]);
+  assert.deepEqual(med.subarray(b.bin + vyn.byteOffset, b.bin + vyn.byteOffset + vyn.byteLength), utan.subarray(a.bin + vyn.byteOffset, a.bin + vyn.byteOffset + vyn.byteLength));
+
+  const { scene, animations } = await oppna(med);
+  const nat = scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+  const forut = (await oppna(utan)).scene.getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+  assert.deepEqual(nat.skeleton.bones.slice(0, PROVLEDER.length).map((l) => l.name), forut.skeleton.bones.map((l) => l.name));
+  assert.deepEqual(animations.map((k) => k.name), Object.keys(PROVSPAR));
+  scene.updateMatrixWorld(true);
+  for (const sida of SIDOR) {
+    for (const finger of FINGERNAMN) {
+      const markor = scene.getObjectByName(`${sida}Hand${finger}4_End`) as Bone;
+      assert.equal(markor.parent!.name, `${sida}Hand${finger}3`);
+      assert.ok(nat.skeleton.bones.includes(markor));
+      assert.ok(avstand(markor.getWorldPosition(new Vector3()).toArray(), TOPPAR[sida][finger]) < MM / 1000);
+    }
+  }
+});
+
 test('två anrop ger samma byte', () => {
   assert.deepEqual(provdocka(), provdocka());
   assert.deepEqual(provbord(), provbord());

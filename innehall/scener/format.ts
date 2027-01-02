@@ -117,6 +117,18 @@ export type Bolagsval = {
 };
 
 /**
+ * Raderna i studions bibliotek som en utvecklare har lagt till. `visning` är null när en av bakgrundens bilder är borta, och en
+ * bakgrund som `saknarLicens` går att välja men inte att lägga ut. `egenFil` är sant också när bordets 3D-fil är borta, och då är
+ * `fil` null. Bara för studion. Källan, licensens text och kontot följer aldrig med.
+ */
+export type Bibliotek = {
+  readonly bakgrunder: readonly {
+    readonly id: string; readonly namn: string; readonly visning: Bakgrundsvisning | null; readonly saknarLicens: boolean;
+  }[];
+  readonly bord: readonly { readonly bord: Bord; readonly egenFil: boolean; readonly fil: string | null }[];
+};
+
+/**
  * En rörelse som scenens docka kan spela: schemats handling och mål, och läget. `obakad` är inte gjord för dockan, `borta` har en raderad fil, och `privat` har en
  * fil utanför det publika lagret, så att den aldrig når spelaren. Bara `klar` går att spela.
  */

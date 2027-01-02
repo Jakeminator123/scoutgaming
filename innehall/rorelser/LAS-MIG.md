@@ -104,7 +104,8 @@ Spåren ligger i paketets mapp på den egna datorn och, när kommandot nedan har
 - **Id:t räknas ut, så inget pekar på filen.** Spårets id kommer ur paketets och underlagets avtryck (båda i `KVITTO`), filmens avtryck och formatets nummer. Originalets kommer bara ur filmens avtryck. Id:na går att räkna ut ur repot, så de skyddar inget. En rutt som lämnar ut filer efter id ska neka de här.
 - **Ett nytt paket ger nya spårfiler,** också för en film som är oförändrad. Det gamla paketets ligger kvar.
 - **Spårfilen är JSON:** formatets nummer, filmens avtryck, höftens punkt, numret på bilden vid skon och en rad per ruta. Bara formatets fält följer med. Bildnumren är paketets, och står aldrig i det som `lasSparUrLagret` svarar.
-- **Ändras något i hur filen skrivs höjs `SPARFORMAT`** i `paket/klippfil.ts`, också när bara ordningen på fälten är ny. Då får varje klipp ett nytt id, och kommandot körs igen. Utan ett nytt nummer stannar det med att filen redan finns med annat innehåll.
+- **`SPARFORMAT` i `paket/klippfil.ts` höjs när en fil som redan kan ligga i ett lager skulle få annat innehåll,** också när bara ordningen på fälten är ny. Då får varje klipp ett nytt id, och kommandot körs igen. Utan ett nytt nummer stannar det med att filen redan finns med annat innehåll.
+- **Ett nytt valfritt fält som utelämnas när det saknas höjer inte numret.** Filerna som redan ligger i ett lager skrivs då likadant som förut. Så kom armens `kantstod` och kortets `oppningsgrepp`, `tumgrepp` och `langgrepp` in. Fältet ställs sist i sin tabell i `paket/format.ts`.
 
 **Läs en rad i schemat i taget**, så att minnet räcker. `klipp` är filmerna i radens kedja, och bara de läses:
 
@@ -217,14 +218,15 @@ Filmerna, bilderna och spåren kommer aldrig in i Git. Hit kommer bara `paket/li
 1. Packa upp paketet i en ny tom mapp utanför Git.
 2. Se vad som skiljer: `node innehall/rorelser/ta-in.ts <mapp med uppackat paket>`. Slutkoden är 0 när inget skiljer, 1 när något gör det och 2 när paketet nekas.
 3. Skriv filerna: samma kommando med `--namnlista <fil utanför Git> --skriv`. `--skriv` kräver `--namnlista`: utan den skrivs inget, och slutkoden är 2. Kör det sedan en gång till utan `--skriv`. Det ska svara "Inget skiljer."
-4. Lägg listan och kvittot i en egen PR, före koden som använder dem.
-5. Kör [`lagg-i-lagret.ts`](#kommandot) från PR:ens gren innan den går in i `main`, mot varje lager som läses, och mot molnet först efter ägarens ja. Det är listan och kvittot på grenen som avgör vilka filer det blir. Annars svarar läsningen `saknas` tills det är gjort. Det gamla paketets spår ligger kvar, så det som körs på den gamla listan påverkas inte.
+4. Lägg listan och kvittot i samma PR som riggen ur samma version av games, inte i en egen. Följ *Ta in games på nytt* i `innehall/rigg/LAS-MIG.md`. Ett prov i `innehall/rigg` binder dem: varje speglad fil i riggen ska finnas bland kvittots avtryck i `styrkod`.
+5. Kör [`lagg-i-lagret.ts`](#kommandot) från PR:ens gren innan den går in i `main`. Tills ägaren har sagt ja till molnet gäller det bara lagret på den egna datorn. Efter hans ja gäller det varje lager som läses. Det är listan och kvittot på grenen som avgör vilka filer det blir. Annars svarar läsningen `saknas` tills det är gjort. Det gamla paketets spår ligger kvar, så det som körs på den gamla listan påverkas inte.
 6. Peka provsidan mot den nya mappen.
 
 - **En film utan handling** är en vars id inte står i `paket/tolka.ts`. Den kommer med i listan och räknas i kvittot. Ett nytt slags id får en rad i tabellen där, och ett nytt `schema` i manifestet får en egen läsare i `paket/las.ts`.
 - **Ett värde i manifestets `antal` som inte är ett heltal från 0** stoppar inte. Kvittot säger nyckeln och värdets slag i `uppgivetOtolkat`, aldrig värdet. Heter nyckeln som en av manifestets listor nekas paketet.
 - **Ett lagt kort utan både plats och hand** är dealerns. Finns bara det ena nekas paketet.
 - **Spåret får vara högst 256 MiB uppackat, med högst 64 Ki tecken per rad.** Det är säkerhetstak, så att en trasig fil inte fyller minnet. De står i `SPARGRANSER` i `paket/las.ts`.
+- **Paketets mapp `styrkod`** är dess kopia av koden som ställer dockan. Kvittot bär ett avtryck av varje fil där i `styrkod`, sorterade och utan sökvägar: sha256 av filens text med radslutet LF, samma räkning som `fore` i riggens kvitto. Saknas mappen säger kommandot det och skriver kvittot utan fältet. Då är typkontrollen och provet som binder riggen och listan röda, så ett sådant paket går inte in i `main`. Mappen får ha högst 1 024 filer och mappar och vara högst 32 MiB (`STYRKODSGRANSER` i `paket/las.ts`), och en länk i den nekar paketet.
 - **Paketet och bordet är inte överens** när ett lagt kort eller kameran skiljer sig från `innehall/bord`. Ett kort i en film med mål jämförs med målets kortplats, så ett kort på fel plats räknas som en avvikelse. Kvittot bär ett avtryck av kamerans tal och kortplatserna som användes. Ändras de blir `prov/lista.test.ts` rött, också när versionen inte är höjd, och kommandot körs igen med samma paket. Listan skrivs ändå, så att paketet går att se på den egna datorn. `prov/lista.test.ts` är rött tills de är överens, och till dess går listan inte in i `main`.
 - **Paketets id:n och filnamn visas aldrig**, inte heller i ett fel, för de kan bära personnamn. En film pekas ut med de tolv första tecknen i sitt avtryck, sin kategori och sina ställningar.
 

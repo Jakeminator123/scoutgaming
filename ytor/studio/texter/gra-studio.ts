@@ -105,6 +105,10 @@ export const graStudio = {
   valjHand: kartan.valjHand,
   hand: kartan.hand,
   valjVag: 'Välj rörelse',
+  // Under dealerns egna rörelser, när listan har fler vägar till kortet. Rubriken är kartans: Andra vägar.
+  listansVagar: 'Dealern har inga klipp på de här än. Här spelas listans rörelse.',
+  // På en väg som syns men inte går att spela.
+  vagenSpelasInte: { bortvald: 'bortvald', ofardig: 'inte färdig än' },
   bordetInteFramme: 'Bordet är inte framme. Vänta tills det syns och tryck igen.',
   valjDocka: 'Välj Docka för att dela ett kort.',
   dockanInteHar: DOCKAN_INTE_HAR,

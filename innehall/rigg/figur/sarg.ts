@@ -11,38 +11,53 @@ import type {Handplan} from './handplan.ts';
 type Par=[number,number];
 type Bild=(n:number)=>{f:Spar["frames"][number];spar:Spar};
 
-export function sargkurva(vinklar:readonly Par[],fps:number) {
+function sargfonster(antal:number,krav:(i:number)=>Par,fps:number,vilor:readonly number[]) {
   const radie=Math.max(1,Math.round(fps*.2));
-  const mal:Par[]=vinklar.map(()=>[0,0]);
-  for(const [i,par] of vinklar.entries()){
-    for(const sida of [0,1] as const){
-      const krav=par[sida];
-      if(!krav)continue;
-      for(let j=Math.max(1,i-radie);j<Math.min(mal.length-1,i+radie+1);j++){
-        const v=krav*(1-MathUtils.smoothstep(Math.abs(i-j),0,radie));
-        if(Math.abs(v)>Math.abs(mal[j]![sida]))mal[j]![sida]=v;
+  const fri=new Float64Array(antal).fill(1);
+  for(const n of vilor){
+    for(let i=Math.max(0,n-radie);i<=Math.min(antal-1,n+radie);i++){
+      fri[i]=Math.min(fri[i]!,MathUtils.smoothstep(Math.abs(i-n),0,radie));
+    }
+  }
+  return (n:number):Par=>{
+    const mal:Par=[0,0];
+    if(n===0||n===antal-1||!fri[n])return mal;
+    for(let i=Math.max(0,n-radie+1);i<=Math.min(antal-1,n+radie-1);i++){
+      const par=krav(i);
+      const vikt=1-MathUtils.smoothstep(Math.abs(i-n),0,radie);
+      for(const sida of [0,1] as const){
+        const v=par[sida]*vikt;
+        if(Math.abs(v)>Math.abs(mal[sida]))mal[sida]=v;
       }
     }
-  }
-  return mal;
+    return [mal[0]*fri[n],mal[1]*fri[n]];
+  };
 }
 
-function passerar(w:number[],fore:number[],fps:number){
-  return w[1]!<.10 && Math.abs(w[2]!-LIVE.felt.edgeZ)<.06 &&
-    Math.hypot(w[0]!-fore[0]!,w[1]!-fore[1]!,w[2]!-fore[2]!)*fps>.20;
+export function sargkurva(vinklar:readonly Par[],fps:number,vilor:readonly number[]=[]) {
+  const vid=sargfonster(vinklar.length,i=>vinklar[i]!,fps,vilor);
+  return vinklar.map((_,n)=>vid(n));
 }
 
-export function planeraSarg(figur:Figure,bild:Bild,lyft:readonly number[],fps:number,stod:number,hand?:Handplan){
-  const vinklar:Par[]=lyft.map(()=>[0,0]);
-  for(let i=1;i<lyft.length-1;i++){
-    const {f,spar}=bild(i),fore=bild(i-1).f;
-    const pass=[passerar(f.R.w,fore.R.w,fps),passerar(f.L.w,fore.L.w,fps)];
-    if(!pass.some(Boolean))continue;
+function naraKant(w:number[]){
+  return w[1]!<.115 && Math.abs(w[2]!-LIVE.felt.edgeZ)<.11;
+}
+
+export function sargVidRuta(figur:Figure,bild:Bild,lyft:readonly number[],fps:number,stod:number,hand?:Handplan,vilor:readonly number[]=[]){
+  const cache:Par[]=[];
+  function mat(i:number):Par{
+    if(!i||i===lyft.length-1)return [0,0];
+    const {f,spar}=bild(i);
+    const pass=[naraKant(f.R.w),naraKant(f.L.w)];
+    if(!pass.some(Boolean))return [0,0];
     figur.pose({...poseOfFrame(f,spar.hip),...dealerlage(lyft,i,stod),handlage:hand?.(i)});
     const {sargRad}=figur.measure();
-    for(const sida of [0,1] as const){
-      if(pass[sida]&&Math.abs(sargRad[sida])>MathUtils.degToRad(6))vinklar[i]![sida]=sargRad[sida];
-    }
+    return [pass[0]?sargRad[0]:0,pass[1]?sargRad[1]:0];
   }
-  return sargkurva(vinklar,fps);
+  return sargfonster(lyft.length,i=>cache[i]??=mat(i),fps,vilor);
+}
+
+export function planeraSarg(...args:Parameters<typeof sargVidRuta>){
+  const vid=sargVidRuta(...args);
+  return args[2].map((_,n)=>vid(n));
 }

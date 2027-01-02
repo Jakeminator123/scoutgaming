@@ -10,15 +10,21 @@ const TILL = 'nagon@mottagare.example';
 const BREV: Brev = { till: TILL, slag: 'reset', lank: KOD, mottagare: 'operator' };
 const NYCKEL = ['pahittad', 'nyckel'].join('-');
 const HEL = { MEJL_NYCKEL: NYCKEL, MEJL_AVSANDARE: 'post@prov.example' };
+const GAMMAL_NYCKEL = ['gammal', 'nyckel'].join('-');
+/** Nyckeln under sitt gamla namn, som i produktionen. Avsändaren har bara det nya. */
+const GAMMAL = { RESEND_API_KEY: GAMMAL_NYCKEL, MEJL_AVSANDARE: HEL.MEJL_AVSANDARE };
 const WEBBEN = { ursprung: 'https://prov.example', lankvag: '/logga-in/valj-losenord' };
 const DATORN = { ursprung: 'http://localhost:4820', lankvag: WEBBEN.lankvag };
 const LOKALT = { INGRESS_LAGE: 'lokalt', VERCEL: '' };
 
-/** En leverantör som samlar breven i stället för att skicka dem. */
-function leverantor(status = 200): { breven: { adress: string; kropp: Record<string, unknown> }[]; hamta: typeof fetch } {
-  const breven: { adress: string; kropp: Record<string, unknown> }[] = [];
+type Samlat = { adress: string; nyckel: string | null; kropp: Record<string, unknown> };
+
+/** En leverantör som samlar breven i stället för att skicka dem. nyckel är den som brevet gick med. */
+function leverantor(status = 200): { breven: Samlat[]; hamta: typeof fetch } {
+  const breven: Samlat[] = [];
   const hamta = (async (adress: string, init: RequestInit) => {
-    breven.push({ adress, kropp: JSON.parse(init.body as string) as Record<string, unknown> });
+    const nyckel = new Headers(init.headers).get('authorization')?.replace(/^Bearer /, '') ?? null;
+    breven.push({ adress, nyckel, kropp: JSON.parse(init.body as string) as Record<string, unknown> });
     return new Response(null, { status });
   }) as typeof fetch;
   return { breven, hamta };
@@ -46,15 +52,39 @@ test('bolagets inbjudan skriver rollen på svenska, i texten och i html', async 
   }
 });
 
-test('en halv, trasig eller osäker inställning är ingen avsändare, och kastar aldrig', () => {
+test('nyckeln under sitt gamla namn ger samma mejl, och det nya namnet går alltid före', async () => {
+  const { breven, hamta } = leverantor();
+  const fall: [Miljo, string][] = [
+    [GAMMAL, GAMMAL_NYCKEL],
+    [{ ...GAMMAL, MEJL_NYCKEL: '' }, GAMMAL_NYCKEL],
+    [HEL, NYCKEL],
+    [{ ...GAMMAL, ...HEL }, NYCKEL],
+    [{ ...HEL, RESEND_API_KEY: '' }, NYCKEL],
+  ];
+  for (const [miljo] of fall) assert.deepEqual(await lasMejl(miljo, { ...WEBBEN, hamta })?.skicka(BREV), { skickat: true }, Object.keys(miljo).join());
+  assert.deepEqual(breven.map(({ nyckel }) => nyckel), fall.map(([, nyckel]) => nyckel));
+  for (const { kropp } of breven) assert.deepEqual([kropp.from, kropp.to], ['Scout Gaming <post@prov.example>', [TILL]]);
+});
+
+test('en halv, trasig eller osäker inställning är ingen avsändare, och kastar aldrig', (t) => {
+  const loggar = (['log', 'info', 'warn', 'error'] as const).map((slag) => t.mock.method(console, slag, () => {}));
   const fel: Miljo[] = [
     {}, { MEJL_NYCKEL: '', MEJL_AVSANDARE: '' }, { MEJL_NYCKEL: NYCKEL }, { MEJL_AVSANDARE: HEL.MEJL_AVSANDARE },
     { ...HEL, MEJL_NYCKEL: `${NYCKEL}\n` }, { ...HEL, MEJL_AVSANDARE: 'Scout <post@prov.example>' }, { ...HEL, MEJL_AVSANDARE: 'post' },
+    // Det gamla namnet gäller bara nyckeln: utan avsändaren under sitt nya namn skickas inget.
+    { RESEND_API_KEY: GAMMAL_NYCKEL }, { RESEND_API_KEY: '', MEJL_AVSANDARE: HEL.MEJL_AVSANDARE }, { MEJL_NYCKEL: '', RESEND_API_KEY: '', MEJL_AVSANDARE: HEL.MEJL_AVSANDARE },
+    { ...GAMMAL, RESEND_API_KEY: `${GAMMAL_NYCKEL}\n` }, { ...GAMMAL, MEJL_AVSANDARE: 'Scout <post@prov.example>' }, { ...GAMMAL, MEJL_AVSANDARE: 'post' },
+    // Det nya namnet går före också när det är trasigt. En hel nyckel under det gamla räddar det inte.
+    { ...GAMMAL, MEJL_NYCKEL: `${NYCKEL}\n` },
   ];
   for (const miljo of fel) assert.equal(lasMejl(miljo, WEBBEN), null, Object.keys(miljo).join());
-  assert.equal(lasMejl(HEL, { ...WEBBEN, ursprung: 'http://prov.example' }), null);
-  // På den egna datorn går aldrig ett riktigt mejl, också om nyckeln finns där.
-  assert.equal(lasMejl(HEL, DATORN), null);
+  for (const miljo of [HEL, GAMMAL]) {
+    assert.equal(lasMejl(miljo, { ...WEBBEN, ursprung: 'http://prov.example' }), null, Object.keys(miljo).join());
+    // På den egna datorn går aldrig ett riktigt mejl, också om nyckeln finns där.
+    assert.equal(lasMejl(miljo, DATORN), null, Object.keys(miljo).join());
+  }
+  // Ett trasigt värde är bara ett null. Ingen rad skrivs, så nyckeln kan inte stå i någon.
+  for (const { mock } of loggar) assert.equal(mock.callCount(), 0);
 });
 
 test('den lokala brevlådan ger hela adressen till startprogrammet, och skriver den aldrig i loggen', async (t) => {
@@ -128,7 +158,9 @@ test('ett brev som inte går är samma ja, och en rad i loggen utan namn, adress
   const fall: [string, () => Mejl | null, string][] = [
     ['ingen inställning', () => null, 'inte_kopplat'],
     ['leverantören nekar', () => lasMejl(HEL, { ...WEBBEN, hamta: leverantor(500).hamta }), 'gick_inte'],
-    ['avsändaren kastar', () => kastar(`${NYCKEL} ${TILL}`), 'gick_inte'],
+    ['leverantören nekar nyckeln under det gamla namnet', () => lasMejl(GAMMAL, { ...WEBBEN, hamta: leverantor(500).hamta }), 'gick_inte'],
+    ['nyckeln under det gamla namnet är trasig', () => lasMejl({ ...GAMMAL, RESEND_API_KEY: `${GAMMAL_NYCKEL}\n` }, WEBBEN), 'inte_kopplat'],
+    ['avsändaren kastar', () => kastar(`${NYCKEL} ${GAMMAL_NYCKEL} ${TILL}`), 'gick_inte'],
     ['brevet kastar', () => ({ skicka: async () => kastar(`${TILL} ${KOD}`) }), 'gick_inte'],
   ];
   for (const [vad, hamtaMejl, skal] of fall) {

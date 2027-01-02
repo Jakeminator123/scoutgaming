@@ -1,6 +1,7 @@
 import { Bock, Kryss } from '@scout/visning-utseende/ikoner';
 import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { kartan as ord, rutnamn } from '../../../texter/kartan.ts';
+import { useRutljus } from './dra.tsx';
 import type { Lage, Ruta as Kartruta } from './karta.ts';
 
 /** Det som finns är fyllt med en bock. Ett hål är tomt med streckad kant, och ett bortvalt klipp har dessutom ett kryss. */
@@ -28,12 +29,15 @@ type Val = {
 
 export function Ruta({ ruta, lage, vald, medNamn = false, tabIndex, onVal, onFocus }: Val) {
   const namn = rutnamn(ruta);
+  // Medan ett klipp är lyft lyser korten där det passar, och de andra tonas ned.
+  const ljus = useRutljus(ruta.id);
   return (
     <button
       type="button"
       data-ruta={ruta.id}
       data-lage={lage}
-      aria-label={ord.upplast(namn, lage)}
+      data-passar={ljus ? (ljus.passar ? 'ja' : 'nej') : undefined}
+      aria-label={ljus?.passar ? `${ord.upplast(namn, lage)}, ${ord.flytta.lyser}` : ord.upplast(namn, lage)}
       aria-pressed={vald}
       tabIndex={tabIndex}
       onClick={() => onVal(ruta.id)}
@@ -42,6 +46,9 @@ export function Ruta({ ruta, lage, vald, medNamn = false, tabIndex, onVal, onFoc
         'flex min-h-11 w-full min-w-11 items-center gap-2 rounded-md border text-base font-medium transition-colors duration-150 hover:border-accent',
         medNamn ? 'justify-between px-3 py-2 text-left' : 'justify-center',
         utseende(lage, vald),
+        ljus?.passar && 'ring-2 ring-accent ring-offset-2 ring-offset-bakgrund',
+        ljus?.passar && ljus.over && 'scale-105 shadow-lg',
+        ljus && !ljus.passar && 'opacity-35',
       )}
     >
       {medNamn ? <span className="min-w-0 wrap-break-word">{namn}</span> : null}

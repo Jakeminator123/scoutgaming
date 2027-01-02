@@ -108,6 +108,14 @@ test('kvittots antal är listans', () => {
   assert.match(KVITTO.paket, /^[0-9a-f]{64}$/);
 });
 
+test('kvittot bär avtrycken av paketets styrkod, sorterade', () => {
+  // Typen kräver fältet, men filen skrivs av kommandot: ett paket utan mappen styrkod ger ett kvitto utan det.
+  const styrkod: readonly string[] | undefined = KVITTO.styrkod;
+  assert.ok(styrkod?.length, 'paketet bär inte sin styrkod: ta in ett paket som har mappen styrkod');
+  assert.ok(styrkod.every((ett) => /^[0-9a-f]{64}$/.test(ett)));
+  assert.deepEqual(styrkod, styrkod.toSorted());
+});
+
 test('kvittot är räknat mot bordets tal som de är nu, också när versionen inte är höjd', () => {
   assert.equal(KVITTO.bordet.avtryck, bordsavtryck(), 'bordets kamera eller kortplatser är ändrade sedan paketet jämfördes: kör ta-in.ts igen');
 });

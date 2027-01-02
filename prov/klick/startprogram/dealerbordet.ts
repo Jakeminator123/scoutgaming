@@ -15,6 +15,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { sparaBord } from '@scout/innehall-bord/lagring';
 import { provaScen } from '@scout/innehall-scener/kontroll';
 import { frysDocka, lasScenunderlag, skapaScen } from '@scout/innehall-scener/lagring';
+import { bordMedFil } from '@scout/innehall-scener/rader';
 import { STARTSCEN } from '@scout/innehall-scener/startscen';
 import { ID } from '@scout/prov-fixtur';
 import { HANDLINGAR } from '@scout/spel-blackjack/kontrakt/handlingar';
@@ -111,6 +112,9 @@ async function lasScenen(tx: Tx, fil: Fil): Promise<void> {
   await registreraFil(tx, fil);
   const { filt, tryck, tra, form } = BORDEN.find(({ id }) => id === 'casinogron')!;
   await sparaBord(tx, { id: BORD_ID, namn: BORDETS_NAMN, form, filt, tryck, tra }, { fil: fil.id });
+  // Lägg ut tar bara filen ur startinnehållets bord. Just Grafit, för egna-scener.ts slår upp två av de andra på namnet.
+  const grafit = BORDEN.find(({ id }) => id === 'grafit')!;
+  await sparaBord(tx, { ...grafit, id: bordMedFil(grafit.id, fil.id) }, { fil: fil.id });
 
   const delar = await lasDelarna(tx);
   // Schemat är det som dockans egna rörelser står i. Fixturen har ett annat med samma namn.

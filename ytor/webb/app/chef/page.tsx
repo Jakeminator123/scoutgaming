@@ -1,6 +1,7 @@
 import { type Roll, vyerFor } from '@scout/grund-konton/regler';
 import { antal, belopp } from '@scout/visning-utseende/belopp';
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { Arbetsrad, Radlista } from '../../delar/arbetsrad.tsx';
 import { Arbetsuppslag, SIST } from '../../delar/arbetssida.tsx';
 import { Hopplank } from '../../delar/hopplank.tsx';
@@ -9,7 +10,7 @@ import { menyFor } from '../../delar/meny.ts';
 import { lasVal } from '../../delar/rapport.ts';
 import { Olast, Radtal, Talnot } from '../../delar/rapportvy.tsx';
 import { Skal } from '../../delar/skal.tsx';
-import { spelservernSvarar } from '../../delar/spelservern.ts';
+import { hamtaBokkontroll, spelservernSvarar } from '../../delar/spelservern.ts';
 import { Storttal, Talrad } from '../../delar/talen.tsx';
 import { Valvaxel } from '../../delar/valutavaxel.tsx';
 import { skyddadSida } from '../../sida.ts';
@@ -17,6 +18,7 @@ import { studionsAdress } from '../../studion.ts';
 import { meny } from '../../texter/chef/meny.ts';
 import { oversikt } from '../../texter/chef/oversikt.ts';
 import { rapportord } from '../../texter/rapport.ts';
+import { type Driftuppgift, driftraden } from './driften.ts';
 import { bolagslank, lasOversikten, type Oversikt, talen } from './oversikten.ts';
 import { lasVantar, type Vantarad, vantebesked } from './vantar.ts';
 
@@ -31,9 +33,11 @@ const tillStudion = (roll: Roll) =>
 
 // En sak per skärm: resultatet, det som väntar och bolagen. Kameran flyger mellan dem när man rullar.
 export default skyddadSida('/chef', async ({ aktor, sok }) => {
+  const huvuden = await headers();
   // Var för sig: går pengarna inte att läsa står Väntar kvar, och tvärtom.
-  const [svarar, pengarna, vantande] = await Promise.all([
+  const [svarar, bokforingen, pengarna, vantande] = await Promise.all([
     spelservernSvarar(),
+    hamtaBokkontroll(huvuden),
     lasKalla('Översiktens pengar', (tx) => lasOversikten(tx, aktor, { val: lasVal(sok), nu: new Date() })),
     lasKalla('Det som väntar', (tx) => lasVantar(tx, aktor)),
   ]);
@@ -52,7 +56,7 @@ export default skyddadSida('/chef', async ({ aktor, sok }) => {
           {besked === null ? (
             <Hopplank till={VANTAR} className="mt-1.5 self-start">{oversikt.vantar.visa(vantande?.length ?? 0)}</Hopplank>
           ) : null}
-          <Driften svarar={svarar} vid={new Date()} vantar={besked} />
+          <Driften uppgifter={driftraden({ svarar, bokforingen, nu: Date.now() })} vantar={besked} />
         </Arbetsuppslag>
         {vantande !== null && besked === null ? <Vantelista rader={vantande} sist={bolagen === null} /> : null}
         {bolagen === null ? null : <Bolagen oversikten={bolagen} />}
@@ -61,20 +65,26 @@ export default skyddadSida('/chef', async ({ aktor, sok }) => {
   );
 });
 
-const KLOCKAN = new Intl.DateTimeFormat('sv-SE', { timeStyle: 'short', timeZone: 'Europe/Stockholm' });
+/** Ordet säger läget, och pricken gör att det hittas. */
+const DRIFTFARG = {
+  bra: { prick: 'bg-godkant', ord: 'text-skrift' },
+  oklart: { prick: 'bg-varning', ord: 'font-medium text-varning' },
+  fel: { prick: 'bg-fel', ord: 'font-medium text-fel' },
+} as const;
 
-/** Raden om driften, och om det som väntar när det inte har en egen skärm. */
-function Driften({ svarar, vid, vantar }: { svarar: boolean; vid: Date; vantar: string | null }) {
-  const { driften } = oversikt;
+/** Raden om driften, och om det som väntar när det inte har en egen skärm. På en smal skärm bryts den mellan uppgifterna. */
+function Driften({ uppgifter, vantar }: { uppgifter: readonly Driftuppgift[]; vantar: string | null }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-svag">
-      <span className="inline-flex items-center gap-2.5">
-        <span aria-hidden className={`size-2 rounded-full ${svarar ? 'bg-godkant' : 'bg-fel'}`} />
-        <span className={svarar ? 'text-skrift' : 'font-medium text-fel'}>{svarar ? driften.svarar : driften.tyst}</span>
-      </span>
-      {vantar ? <span>{vantar}</span> : null}
-      <span>{driften.kontrollerat(KLOCKAN.format(vid).replace(':', '.'))}</span>
-    </p>
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-base text-svag">
+      {uppgifter.map(({ lage, ord, kontrollerat }) => (
+        <p key={ord} className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${DRIFTFARG[lage].prick}`} />
+          <span className={DRIFTFARG[lage].ord}>{ord}</span>
+          {kontrollerat === null ? null : <span>{kontrollerat}</span>}
+        </p>
+      ))}
+      {vantar ? <p>{vantar}</p> : null}
+    </div>
   );
 }
 

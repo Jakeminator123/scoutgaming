@@ -2,15 +2,16 @@
 // Speglad ur games (rorelser/rigg/glb.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import standard from './leder.json' with { type: "json" };
+import games from './standard.json' with { type: "json" };
 
 type Nod = { name?: string; mesh?: number; skin?: number; children?: number[] };
 type Dokument = {
-  asset?: {extras?: {gamesGrundperson?:unknown}};
+  asset?: {extras?: {gamesGrundperson?:unknown;gamesDocka?:number;gamesDockaHud?:number}};
   accessors?: {type:string;componentType:number;count:number;normalized?:boolean;
     bufferView:number;byteOffset?:number;sparse?:unknown}[];
   bufferViews?: {buffer:number;byteLength:number;byteStride?:number;byteOffset?:number}[];
   nodes: Nod[];
-  meshes?: { primitives: { attributes: Record<string, number>;targets?:unknown[] }[] }[];
+  meshes?: { extras?:{targetNames?:string[]}; primitives: { attributes: Record<string, number>;targets?:{POSITION?:number}[] }[] }[];
   skins?: { joints: number[] }[];
   buffers?: { uri?: string }[];
   images?: { uri?: string }[];
@@ -83,6 +84,35 @@ export function kontrolleraHud(data:Uint8Array) {
     }
   }
   return {leder:antal,ytor,former,exporterbar:!!doc.asset?.extras?.gamesGrundperson};
+}
+
+export function kontrolleraStandard(data:Uint8Array, grunddocka=false) {
+  const {doc}=kontrolleraLeder(data);
+  const info=doc.asset?.extras;
+  const ben=doc.skins?.[0]?.joints;
+  if(!info?.gamesGrundperson || doc.skins?.length!==1 || ben?.length!==games.leder.length)
+    throw Error("Välj en grundperson med Games fullständiga rigg.");
+  if(grunddocka && (info.gamesDocka!==games.version || !info.gamesDockaHud))
+    throw Error("Bygg Games-grunddockan med npm run docka.");
+  const index=new Set(ben);
+  const foralder=new Map<number,number>();
+  for(const i of ben)for(const barn of doc.nodes[i]!.children??[])foralder.set(barn,i);
+  for(const [j,[namn,pappa]] of games.leder.entries()){
+    const i=ben[j],p=foralder.get(i!);
+    if(index.size!==ben.length || doc.nodes[i!]!.name!==namn ||
+        (p===undefined?null:doc.nodes[p]!.name)!==pappa)
+      throw Error("Kontrollera ledens namn, ordning och förälder i Games-standarden vid "+namn+".");
+  }
+  const mesh=doc.meshes?.[0],former=mesh?.extras?.targetNames;
+  if(doc.meshes?.length!==1 || !mesh || former?.length!==games.mimik.length ||
+     games.mimik.some((namn,i)=>former[i]!==namn) ||
+     mesh.primitives.some(p=>p.targets?.length!==games.mimik.length))
+    throw Error("Mimikens namn eller ordning avviker från Games-standarden.");
+  const vanster=former.indexOf("eyeBlinkLeft"), hoger=former.indexOf("eyeBlinkRight");
+  if(!mesh.primitives.some(p=>{
+    const v=p.targets![vanster]?.POSITION, h=p.targets![hoger]?.POSITION;
+    return v!=null && h!=null && v!==h && doc.accessors?.[v] && doc.accessors[h];
+  }))throw Error("Vänster och höger blinkning behöver skilda positionsfält.");
 }
 
 export function kontrolleraLeder(data: Uint8Array) {

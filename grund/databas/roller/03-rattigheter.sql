@@ -317,6 +317,16 @@ BEGIN
   -- Studion sparar scenen. Kolumnen läses med resten av raden, som bara studion gör.
   GRANT UPDATE (saved_at) ON studio.scenes TO studio;
 
+  -- ==== Etapp 6: biblioteket (073) =============================================================================
+
+  -- Studion fyller i en licens som saknas. Spärren låter bara ett tomt värde fyllas.
+  GRANT UPDATE (licence) ON studio.backgrounds TO studio;
+
+  -- ==== Etapp 6: bibliotekets namn (074) =======================================================================
+
+  -- Inga rättigheter. Raderingen tvättar biblioteket med ägarens rätt, och spärrarna släpper bara den. Ingen roll kör funktionerna
+  -- som räknar tvätten.
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;

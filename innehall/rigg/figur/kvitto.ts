@@ -4,7 +4,7 @@ export const KVITTO: {
   readonly fran: string;
   readonly filer: Readonly<Record<string, { readonly ur: string; readonly fore: string; readonly efter: string }>>;
 } = {
-  fran: 'dbeffa6',
+  fran: 'f36c21ae2fd7332102a4e2fe41bd583e150e8770',
   filer: {
     'leder.json': {
       ur: 'gemensamt/rigg/leder.json',
@@ -18,18 +18,23 @@ export const KVITTO: {
     },
     'handprofiler.json': {
       ur: 'gemensamt/rigg/handprofiler.json',
-      fore: '7b95c921fcee6fbe1a5940c4b3917774d59989b7a5e622167762a42eca9e2aa5',
-      efter: '7b95c921fcee6fbe1a5940c4b3917774d59989b7a5e622167762a42eca9e2aa5',
+      fore: 'e08cbc94ee5d3cbca5ca08f4d537ef48ed70a906f5503453471509c8235e3138',
+      efter: 'e08cbc94ee5d3cbca5ca08f4d537ef48ed70a906f5503453471509c8235e3138',
+    },
+    'standard.json': {
+      ur: 'gemensamt/rigg/standard.json',
+      fore: '0d64aa4caf7759a1d64fda6f65c3b7e3c245643d801d5dc33343e20d5518667e',
+      efter: '0d64aa4caf7759a1d64fda6f65c3b7e3c245643d801d5dc33343e20d5518667e',
     },
     'glb.ts': {
       ur: 'rorelser/rigg/glb.ts',
-      fore: '40cee2c1a17c5df970072acdb7fdf4caa69ebf8054d1379d168d6349b985663b',
-      efter: 'bf3ad30b9f5de3ecca9b993ad1cf7ea64139dc84579216c63d2d85145be81876',
+      fore: 'f270f56462216bbccb74841a8a398a376fdfb288d1679a62e7980c33c8a41d9a',
+      efter: '177e6ea61d7673043f99c2b94a6f8c1bd38fdbc468e48f500f2abeb690336dac',
     },
     'figur/figure-model.ts': {
       ur: 'rorelser/rigg/dockan/kropp/figure-model.ts',
-      fore: '25cc08726465d8e9227ce006d689c4bf11d1e082970ca4b8e2ce46167ee76ae4',
-      efter: 'b4b77fdc9b96410ec47915dd2b0e543785ba43c3edfdb0a312ac419152c28b50',
+      fore: 'dbc55c7434392b866dd6e9d6998f7a21d907e7512c13c98271852f364bf425a1',
+      efter: 'a1f7816e24cb69a669e83c662d90c1729a7d30043031e750de676c80400bba85',
     },
     'figur/doll.ts': {
       ur: 'rorelser/rigg/dockan/kropp/doll.ts',
@@ -48,8 +53,8 @@ export const KVITTO: {
     },
     'figur/armbage.ts': {
       ur: 'rorelser/rigg/dockan/kropp/armbage.ts',
-      fore: '19bf0cda0a0b6e727d3e8e30709106d1ba5f56e537cf22603fb9b2a05f765ab5',
-      efter: '2d8e754eec607a05a54b1346f7509f96a2df7135f25177022aa2d8d8b36cd53e',
+      fore: '3c3f717d39bf1e2a940b408c4b14e4b90a6c1235691d49ccd881772fbae70189',
+      efter: 'b3cf57f3bd84d7de2ecb868fdd4b97c68ffa1986b03a06e1d1b6526d4f3c2ec8',
     },
     'figur/korttumboj.ts': {
       ur: 'rorelser/rigg/dockan/kropp/korttumboj.ts',
@@ -61,6 +66,11 @@ export const KVITTO: {
       fore: '20315b22358bc0a269c62232460adf5584eb0689e4088ed38a66fb6ce1f56f07',
       efter: '93b0ccf8a8bca29e4387bd779a2cc87d6b790c52f1cda50e59e6d15b7e958be1',
     },
+    'figur/vilohand.ts': {
+      ur: 'rorelser/rigg/dockan/kropp/vilohand.ts',
+      fore: 'f9d8655734fe076021f42228ab605cee2f5bba0d17da8eee6fbea5e5b03fdcf2',
+      efter: '2a0577784f19a3aebb86166056ffffbefefdd4f2568cf388470a992e953208a0',
+    },
     'figur/armbagslyft.ts': {
       ur: 'rorelser/rigg/armbagslyft.ts',
       fore: 'a6025c0456461b4c4c65f500e09e96be6f4ef8e88d61b682c9da9207f656041f',
@@ -68,18 +78,23 @@ export const KVITTO: {
     },
     'figur/bordskontakt.ts': {
       ur: 'rorelser/rigg/bordskontakt.ts',
-      fore: '8e7433d71e7f718049bd450af9cc67ae7f9906a0e85184b4dae1b48fd2816759',
-      efter: '5a6d10e0153cc1d41f23629c9d2445852b2075139a97336cc82e316b09070aac',
+      fore: '7b59f7f81564dfff4c17c70fac8389787ef221b160a28cc1836355c4941f6007',
+      efter: '90622756270d11450f6bde0286b83e5d198fb13692b3972c87b1f97a2da07629',
     },
     'figur/fingergrepp.ts': {
       ur: 'rorelser/rigg/fingergrepp.ts',
-      fore: '7dc6ff5416e6ba06c653ad86bc71169a72288839bd5d4d47b8addfec0598fcaf',
-      efter: 'c1af80e28b8d90d8e7e01cb841996724ffdae8b9ad1964a829c743e5210870ef',
+      fore: '0f491294cc563e0b552679cbe46071ead3ea914c1248a540c88ad9ea3c001092',
+      efter: 'e858059c4ac47d0b1328b2595b694fefc5b4d3b2bc8e2e1b0e6f6a5f836fa96b',
+    },
+    'figur/kortgrepp.ts': {
+      ur: 'rorelser/rigg/kortgrepp.ts',
+      fore: 'aaed1e8c4550848506511ca4c57c1cc50bd3ede28fbe742a523410386127e4cb',
+      efter: '3002dc925adc61815ec985959011ed4204cecf192dbb51f2c8b8b06fd36bda9e',
     },
     'figur/individuell.ts': {
       ur: 'rorelser/rigg/individuell.ts',
-      fore: '34caa3f303752bfcd4c18ea9fb7e8ea163f9b6e32f103c3576a158fcf3f8a160',
-      efter: '5f0e483be3a80259e1704473c1cbbdc13a6e8b46b3f85602d90201f2a86aa316',
+      fore: '76471e41665463b31910234bc77daa3ca373ac22eea97322d3a9d1a57aa9f493',
+      efter: '71c0b0622d68b8abab75b78cf38a7bcf57766bd64283f8b626737f927245561a',
     },
     'figur/handmatt.ts': {
       ur: 'rorelser/rigg/handmatt.ts',
@@ -88,8 +103,8 @@ export const KVITTO: {
     },
     'figur/sarg.ts': {
       ur: 'rorelser/rigg/sarg.ts',
-      fore: '5b169738c6bff18a6cee801743cb7d83b5253c22b5d64344d11bffff444d7a08',
-      efter: '0828c9e62af55826932521670dac6b474ece3479a7e36c6f133e9f726b596cfd',
+      fore: '27a0c92229afd527355eb07dc5980db4410912c57f5ea4e1a4073d2041880ded',
+      efter: 'e9c50cf9cc68099c55c6897e229c7db0eee43e0ed3e29930c363b7eae99e98b4',
     },
     'figur/handplan.ts': {
       ur: 'rorelser/rigg/handplan.ts',
@@ -108,13 +123,13 @@ export const KVITTO: {
     },
     'figur/hand.ts': {
       ur: 'gemensamt/rigg/hand.ts',
-      fore: 'c517c977d009d967e9103edeeca82bc0c3a842bfb0c1aa7e0d212adf578357e3',
-      efter: '7caedfc3aee69651eb088be18729b5c5396aa2e6d213f9dc57921c4dd8388de0',
+      fore: '3a45dc594b4ed468701b1ade4da93f2ea7921f4973e129b5dcd45c58f4e6533c',
+      efter: 'f9ed524f5525409af01fbb8063a88a562cb70d0d7fb65ae11e89ca2d66fb54e4',
     },
     'figur/rigg.ts': {
       ur: 'rorelser/rigg/standarden/rigg.ts',
-      fore: 'be14340d4e2e995a3dd4c2bd1491322d9fd012b06b538078797f980320c70c6a',
-      efter: 'd0a4f1f3727da8ba540d4d0c955a7186d31e0b0562bcb726bd267a7b34b22b81',
+      fore: 'd26a451b164fa828d9c82c7896a632fe66cc2f6171d6a48e2a73b18742d5bab9',
+      efter: 'bcb3a3ca5a83144bd4548cdfeef615514e3abaebb7a6ac34065802242bbcd896',
     },
     'figur/hojd.ts': {
       ur: 'gemensamt/hojd.ts',

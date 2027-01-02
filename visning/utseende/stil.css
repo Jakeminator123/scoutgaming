@@ -30,6 +30,15 @@
   src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
 }
 
+/* Namnet står också i visning/scen3d/tryck.ts, som ritar bordets tryck med det: ändra båda. */
+@font-face {
+  font-family: 'Big Shoulders Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/big-shoulders/files/big-shoulders-latin-wght-normal.woff2') format('woff2');
+}
+
 /* En telefon på sidan: bred men låg. */
 @custom-variant liggande (@media (orientation: landscape) and (max-height: 500px));
 
@@ -90,6 +99,10 @@
   --font-rubrik: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
   --font-text: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-tal: 'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace;
+  /* Det som ska se tryckt ut, som texten på filten: smalt och fett. Reserven är datorns smala typsnitt. */
+  --font-tryck: 'Big Shoulders Variable', 'Arial Narrow', 'Roboto Condensed', ui-sans-serif, sans-serif;
+  /* Sidans drag i Inter (body) finns inte här. */
+  --font-tryck--font-feature-settings: normal;
   --default-font-family: var(--font-text);
   --default-mono-font-family: var(--font-tal);
 

@@ -4,6 +4,8 @@
 import standard from '../leder.json' with {type:"json"};
 
 export const hand = standard.hand;
+export const fingerleder = ["Grundled (MCP)", "Mellanled (PIP)", "Ytterled (DIP)"] as const;
+export const tumleder = ["Tumbas (CMC)", "Grundled (MCP)", "Tumled (IP)"] as const;
 export const fingrar = hand.fingrar.map((namn,i)=>
   [namn,1 + i * (hand.styrleder.length + 1)] as const);
 export const handpunkter = 1 + fingrar.length * (hand.styrleder.length + 1);

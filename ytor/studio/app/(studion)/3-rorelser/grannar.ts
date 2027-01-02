@@ -18,6 +18,16 @@ export const forstaVagen = (ruta: Ruta, urval: Urval): Vag | null => spelbara(ru
 const spelbara = (ruta: Ruta, urval: Urval): readonly Vag[] =>
   dealernsVagar(ruta.vagar).filter((vag) => halskal({ ...ruta, vagar: [vag] }, urval) === null);
 
+/**
+ * Vägarna som har något att spela. Har förvalet ingen fil spelas dealerns första väg som har en rörelse, som i en hel hand: kartan
+ * säger att rutan finns, och då hoppar grannarna inte över den.
+ */
+function attSpela(ruta: Ruta, urval: Urval): readonly Vag[] {
+  const medForval = spelbara(ruta, urval);
+  const fardiga = medForval.filter(harRorelse);
+  return fardiga.length > 0 || medForval.length === 0 ? fardiga : dealernsVagar(ruta.vagar).filter(harRorelse).slice(0, 1);
+}
+
 /** Tal för tal: det första som skiljer avgör. */
 type Nyckel = readonly number[];
 /** Dealern kommer efter plats 7. */
@@ -48,9 +58,10 @@ const ORDNINGEN: Readonly<Record<Handling, (mal: Klippmal, vag: Vag) => Nyckel>>
   dela: ({ plats = 0, hand = 1 }) => [11, plats, hand, 1, 0],
   'fran-skon': () => [12],
   'vand-kort': () => [13],
-  // Utan plats är insamlingen två klipp i samma ruta: från vilan först, och till vilan sist.
-  'samla-in': ({ plats }, { till }) => [15, plats ?? (till === VILAN ? DEALERN : 0)],
-  marker: (mal) => [16, riktningen(mal), mal.plats ?? 0],
+  // Händerna görs upp innan korten samlas in: spelet flyttar markerna när rundan avgörs, och tar korten först när nästa runda öppnas.
+  marker: (mal) => [15, riktningen(mal), mal.plats ?? 0],
+  // Utan plats är insamlingen två klipp i samma ruta: från vilan först, och till vilan sist. Rundan slutar där.
+  'samla-in': ({ plats }, { till }) => [16, plats ?? (till === VILAN ? DEALERN : 0)],
 };
 
 const nyckeln = ({ ruta, vag }: Vald): Nyckel => ORDNINGEN[ruta.handling](ruta.mal, vag);
@@ -70,8 +81,7 @@ export function grannarna(rutor: readonly Ruta[], vald: Vald, urval: Urval): { r
   const { ruta: { handling, mal }, vag: { fran, till } } = vald;
   const har = nyckeln(vald);
   // Ett förval utan rörelse har inget att visa. Utan filtret hade `planera` tagit ett bortvalt klipp på samma väg.
-  const alla = (bland: readonly Ruta[]): readonly Vald[] =>
-    bland.flatMap((ruta) => spelbara(ruta, urval).filter(harRorelse).map((vag) => ({ ruta, vag })));
+  const alla = (bland: readonly Ruta[]): readonly Vald[] => bland.flatMap((ruta) => attSpela(ruta, urval).map((vag) => ({ ruta, vag })));
   const hela = alla(iUrvalet(rutor, urval).filter((ruta) => !KORTETS_DELAR.has(ruta.handling)));
   // Hemvägen krävs aldrig, men hör till kortet. Därför söks delarna bland alla rutor, också när bara det som krävs är valt.
   const delen = (sokt: Handling, moter: (vag: Vag) => boolean): Vald | undefined =>

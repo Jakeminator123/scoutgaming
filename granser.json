@@ -218,6 +218,7 @@
     "innehall/rigg/leder.json",
     "innehall/rigg/mimik.json",
     "innehall/rigg/handprofiler.json",
+    "innehall/rigg/standard.json",
     "innehall/rorelser/paket/lista.json"
   ]
 }

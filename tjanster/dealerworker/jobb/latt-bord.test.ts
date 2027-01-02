@@ -9,9 +9,10 @@ import { promisify } from 'node:util';
 import { Document, type Material, NodeIO, type vec3 } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { tillBild } from '@scout/innehall-bord/geometri';
+import { HOGSTA_BORDSFIL } from '@scout/innehall-bord/kontroll';
 import { MATT } from '@scout/innehall-bord/matt';
 import sharp from 'sharp';
-import { HOGST_BYTE, lasBord, lattaBord, provaBordsfil } from './latt-bord.ts';
+import { lasBord, lattaBord, provaBordsfil } from './latt-bord.ts';
 
 const { filt: FILT, sarg: SARG } = MATT;
 const [MX, , MZ] = FILT.mitt;
@@ -184,7 +185,7 @@ test('en färdig fil med kort eller sko kvar, fel bilder eller för många byte 
   assert.match(await brister((dok) => material(dok, 'tra').setName('lader')), /fler än ett nät/);
   assert.match(await brister((dok) => material(dok, 'filt').setBaseColorTexture(dok.getRoot().listTextures()[0]!)), /egen färgbild/);
   assert.match(await brister(async (dok) => dok.getRoot().listTextures()[0]!.setImage(new Uint8Array(await bild(64))).setMimeType('image/png')), /ska vara WebP/);
-  assert.match(await brister((dok) => dok.getRoot().setExtras({ fyll: 'x'.repeat(HOGST_BYTE) })), /får vara högst 1\.5 MB/);
+  assert.match(await brister((dok) => dok.getRoot().setExtras({ fyll: 'x'.repeat(HOGSTA_BORDSFIL) })), /får vara högst 1\.5 MB/);
 });
 
 test('kommandot vägrar skriva i repot', async () => {

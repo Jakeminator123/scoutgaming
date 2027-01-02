@@ -18,6 +18,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { sparaBord } from '@scout/innehall-bord/lagring';
 import { lasDealernsRorelser } from '@scout/innehall-rorelsescheman/lagring';
 import { lasDockansLista } from '@scout/innehall-scener/lagring';
+import { bordMedFil } from '@scout/innehall-scener/rader';
 import { ID, INLOGGNING, laggInFixtur, PROVLOSENORD } from '@scout/prov-fixtur';
 import { provaktor } from '@scout/prov-fixtur/aktor';
 import { kravEgenDator, startaDatabas } from '../../startprogram/databasen.ts';
@@ -602,11 +603,11 @@ test('förkontrollen skriver inget, och säger det som trycket sedan gör', asyn
   assert.deepEqual(await laggUt('utvecklare', id, tryck([b], 2)), [422, { kod: 'ofullstandig', brister }]);
   assert.deepEqual(await allt(), fore);
 
-  // Bordets fil läggs in, och ett bord med samma form får den vid nästa utläggning.
+  // Startinnehållets bord läggs in med en fil, och scenen får den vid nästa utläggning.
   const [filId, sha256, contentType] = [randomUUID(), 'b'.repeat(64), 'model/gltf-binary'];
   await transaktion(studionsPool(), async (tx) => {
     await registreraFil(tx, { id: filId, slag: 'bord', store: 'public', path: filsokvag('bord', filId, sha256, contentType), sha256, bytes: 1, contentType, personId: null });
-    await sparaBord(tx, { ...BORDEN[0]!, id: randomUUID() }, { fil: filId });
+    await sparaBord(tx, { ...BORDEN[0]!, id: bordMedFil(BORDEN[0]!.id, filId) }, { fil: filId });
   });
   await lagg('utvecklare', id, { undanlagd: false });
   const revision = await bytBord(id, 'förkontroll', KLART.bord, 2);

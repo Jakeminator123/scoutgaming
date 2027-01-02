@@ -7,8 +7,8 @@ import { valjRorelser } from '@scout/spel-blackjack-klient/valj-rorelse';
 import { provhand } from '@scout/spel-blackjack/spelbord/provhand';
 import type { Dealerkarta, Klipprad } from '../../../../klippvalsrutter.ts';
 import { kartunderlag } from '../../3-rorelser/underlag.ts';
-import { handrader } from '../handrader.ts';
-import { bortvalda, dealernsKarta, ledkorten, spelarListans } from '../ledklipp.ts';
+import { dealernsHandrader, handrader } from '../handrader.ts';
+import { bortvalda, dealernsKarta, handensBort, ledkorten, spelarListans } from '../ledklipp.ts';
 
 const HANDENS = handrader(kartunderlag().rutor);
 let nr = 0;
@@ -51,9 +51,9 @@ test('ledets klipp är kortets: samma handling och mål, det som spelades först
 });
 
 /** Klippens filer i given av handen på plats 2, när handen går utan det bortvalda, och korten som servern gav. */
-function given(rader: readonly Klipprad[]) {
-  const bort = bortvalda(rader, HANDENS);
-  const { bord, steg } = valjRorelser({ ...provhand({ id: 'dealerns-blackjack', steg: 1, startAt: 1_000_000 }), rader: HANDENS.filter(({ fil }) => !bort.has(fil)), ligger: [] });
+function given(rader: readonly Klipprad[], handens = HANDENS) {
+  const bort = bortvalda(rader, handens);
+  const { bord, steg } = valjRorelser({ ...provhand({ id: 'dealerns-blackjack', steg: 1, startAt: 1_000_000 }), rader: handens.filter(({ fil }) => !bort.has(fil)), ligger: [] });
   return { filer: steg.flatMap(({ klipp }) => klipp?.fil ?? []), korten: [bord, steg.flatMap(({ lagger, tar }) => (lagger || tar.length > 0 ? [{ lagger, tar }] : []))] };
 }
 
@@ -89,4 +89,59 @@ test('har dealern bara den hela given till ett kort och väljer bort den, tar ha
     assert.deepEqual(utan.korten, fore.korten);
   }
   assert.deepEqual(med('variant'), fore);
+});
+
+// Ett klipp som ligger på ett annat kort än listans -----------------------------------------------------------------------
+
+/** Given som ligger på vägen hem för samma kort, där regeln tar emot den. */
+const HEMMA = { ...GIVEN.kort, handling: 'hand-hem' };
+
+test('ett bortvalt flyttat klipp lämnar kortet det kom ifrån i fred: bara dess egen rörelse uteblir, och listans andra vägar dit spelas', () => {
+  // Dealern har bara den hela given till kortet. Väljs den bort där går handen utan listans andra vägar dit.
+  const inlagda = LISTANS.filter(({ kort: { handling, fran, till } }) => handling !== 'ge-kort' || (fran === SKON && till === SKON));
+  const med = (falt: Partial<Klipprad>) => inlagda.map((rad) => (rad === GIVEN ? { ...rad, ...falt } : rad));
+  const tillKortet = ({ filer }: ReturnType<typeof given>) => filer.filter((fil) => fil.startsWith('ge-kort.p2.h1.k2.'));
+  const fore = given(med({}));
+  assert.deepEqual(tillKortet(given(med({ val: 'bortvald' }))), []);
+
+  // Flyttad och bortvald på sitt nya kort: raden följer med dit, och kortet som den kom ifrån har kvar listans vägar.
+  const flyttat = med({ kort: HEMMA, val: 'bortvald' });
+  const handens = dealernsHandrader(HANDENS, flyttat);
+  assert.deepEqual([...bortvalda(flyttat, handens)], [GIVEN.fil]);
+  const efter = given(flyttat, handens);
+  assert.ok(tillKortet(efter).length > 0 && !efter.filer.includes(GIVEN.fil!), 'kortet som klippet kom ifrån blev utan rörelse');
+  assert.deepEqual(efter.korten, fore.korten);
+
+  // Har handen inte hunnit följa flytten ligger raden kvar på det gamla kortet. Klippet ligger inte där, så rörelsen spelas inte där.
+  assert.deepEqual([...bortvalda(med({ kort: HEMMA, val: 'forval' }), HANDENS)], [GIVEN.fil]);
+  assert.deepEqual(given(med({ kort: HEMMA, val: 'forval' })).korten, fore.korten);
+});
+
+test('det räknas per kort och fil: på varje kort spelas förvalet, och utan ett förval med fil den första som inte är bortvald', () => {
+  const grannen = LISTANS.find(({ kort: { handling, mal } }) => handling === 'ge-kort' && mal.plats === 3 && mal.kort === 2)!;
+  // Två av listans klipp på samma kort, som efter en flytt. Raderna följer med.
+  const pa = (givens: Klipprad['val'], flyttats: Klipprad['val']) => {
+    const rader = LISTANS.map((rad) => (rad === GIVEN ? { ...rad, val: givens } : rad === grannen ? { ...rad, kort: GIVEN.kort, val: flyttats } : rad));
+    return [...bortvalda(rader, dealernsHandrader(HANDENS, rader))].sort();
+  };
+  const [givens, flyttats] = [GIVEN.fil!, grannen.fil!];
+  assert.deepEqual(pa('forval', 'variant'), [flyttats]);
+  assert.deepEqual(pa('variant', 'forval'), [givens]);
+  assert.deepEqual(pa('bortvald', 'variant'), [givens]);
+  assert.deepEqual(pa('forval', 'bortvald'), [flyttats]);
+  assert.deepEqual(pa('bortvald', 'bortvald'), [givens, flyttats].sort());
+  // Utan förval spelas en enda, den första i dealerns ordning.
+  assert.equal(pa('variant', 'variant').length, 1);
+  // Inget annat kort berörs.
+  for (const val of ['forval', 'variant', 'bortvald'] as const) assert.ok(pa('forval', val).every((fil) => fil === flyttats), val);
+});
+
+test('handens bortvalda följer dealern som är vald: en filmdealer och en dealer som inte är inlagd ändrar ingenting', () => {
+  const rader = LISTANS.map((rad) => (rad === GIVEN ? { ...rad, val: 'bortvald' as const } : rad));
+  const karta: Dealerkarta = { dealer: { id: 'dockans-id', namn: 'Docka', slag: 'docka' }, rader };
+  assert.deepEqual([...handensBort({ karta, medFilm: false, rader: HANDENS })], [GIVEN.fil]);
+  assert.deepEqual(handensBort({ karta, medFilm: false, rader: HANDENS }), bortvalda(rader, HANDENS));
+  // Filmdealerns klipp ändras först när en ny version är låst, och utan inlagd dealer finns inget val.
+  assert.deepEqual([handensBort({ karta, medFilm: true, rader: HANDENS }).size, handensBort({ karta: null, medFilm: false, rader: HANDENS }).size], [0, 0]);
+  assert.equal(handensBort({ karta: { ...karta, rader: LISTANS }, medFilm: false, rader: HANDENS }).size, 0);
 });

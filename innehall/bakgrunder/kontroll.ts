@@ -113,3 +113,35 @@ export function provaBakgrund(v: unknown): readonly string[] {
   }
   return brister;
 }
+
+// En egen bakgrund -------------------------------------------------------------------------------------------------
+
+/** Filerna har ingen adress än när en egen bakgrund prövas, så visningen har inga fält för dem. */
+function utanBilder(falt: Falt): Falt {
+  const { bild: _, telefonbild: _t, ...resten } = falt;
+  return resten;
+}
+const EGEN_VISNING: Readonly<Record<string, Falt>> = { rum: utanBilder(RUM), platt: utanBilder(BILD) };
+const licens = text(200);
+const EGET_URSPRUNG: Falt = { ...URSPRUNG, licens: ['licensen', (v) => (v === null ? null : licens(v))] };
+
+/**
+ * Prövar en egen bakgrund till biblioteket, `EgenBakgrund` i lagring.ts, utan sina filer. Det är alltid en bild, och källan
+ * krävs. Licensen får vara null och fyllas i senare, men aldrig vara tom text. Startinnehållet går genom `provaBakgrund`.
+ */
+export function provaEgenBakgrund(v: unknown): readonly string[] {
+  if (!arPost(v)) return provaPost(v, {});
+  const { visning, ursprung, ...resten } = v;
+  const brister = provaPost(resten, { id: ['id', id], namn: ['namnet', text(120)] });
+  const slag = arPost(visning) ? visning.slag : undefined;
+  const falt = typeof slag === 'string' && Object.hasOwn(EGEN_VISNING, slag) ? EGEN_VISNING[slag] : undefined;
+  brister.push(...(falt ? provaPost(visning, falt) : ['Bakgrunden: en egen bakgrund ska vara ett rum eller en platt bild.']));
+  brister.push(...provaPost(arPost(ursprung) ? ursprung : {}, EGET_URSPRUNG));
+  return brister;
+}
+
+/** Licensen som fylls i efteråt: 1 till 200 tecken. */
+export function provaLicens(v: unknown): readonly string[] {
+  const fel = licens(v);
+  return fel === null ? [] : [`Bakgrunden: licensen ${fel}.`];
+}

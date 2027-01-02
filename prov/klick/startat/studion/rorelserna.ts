@@ -32,7 +32,7 @@ async function hallInne3d(sida: Page): Promise<void> {
  * Sidan frågar om jobbet efter 1 sekund och sedan var tredje. De två väntorna går fyra gånger fortare, så att fallet blir kort. Inget
  * steg räknar med det, och frågornas egen tidsgräns är orörd. Hur ofta sidan frågar prövas i ytor/studio.
  */
-const fragaTatare = (sida: Page): Promise<unknown> =>
+export const fragaTatare = (sida: Page): Promise<unknown> =>
   sida.addInitScript(() => {
     const fonstret = globalThis as unknown as { setTimeout(gor: () => void, ms?: number, ...resten: unknown[]): number };
     const vanlig = fonstret.setTimeout.bind(globalThis);

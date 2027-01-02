@@ -1,4 +1,4 @@
-// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>] [--film <mapp>] [--paket <mapp>]
+// Allt på den egna datorn: node prov/klick/start.ts [--med-spel] [--egen-docka] [--utan-bygge] [--filer <mapp>] [--bilder <mapp>] [--docka <mapp>] [--port <nr>] [--film <mapp>] [--paket <mapp>]
 // Bygger webben och studion, startar en egen databas med två provkonton, spelservern och realtidskanalen, och öppnar allt
 // bakom en adress. Rör aldrig molnet.
 import { randomBytes } from 'node:crypto';
@@ -24,6 +24,8 @@ import { lasRegler, skapaFordelare, skapaUppgradering } from './startprogram/for
 import { startaKanalen } from './startprogram/kanalen.ts';
 import { LANGSTA_VANTAN, vantaPaKlar } from './startprogram/klar.ts';
 import { PROVBOLAG, skapaProvkonton } from './startprogram/konton.ts';
+import { laggInKartdockan } from './startprogram/kartdocka.ts';
+import { medPool } from './startprogram/konton.ts';
 import { laggInProvklipp } from './startprogram/provklipp.ts';
 import { laggInRorelseprovet } from './startprogram/rorelseprovet.ts';
 import { geRumsscener } from './startprogram/rumsscener.ts';
@@ -101,15 +103,17 @@ export async function oppnaWebben(
  * medSpel fyller lobbyn med påhittade spelbord, lägger ut Dealerbordet med dockan ur docka eller provdockan, ger Provbolaget
  * scener till Nytt spel och lägger in en filmdealer i studions tagningsplan och två klipp att granska på kartan. Studions karta
  * visar samma docka, också utan medSpel. film är mappen med den filmade dockan, som blir en filmdealer i studions scen och delar vid
- * Filmbordet. Den kräver medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den
+ * Filmbordet. Den kräver medSpel. egenDocka lägger in en egen docka på kartan, där ett klipp går att beställa, och kräver också
+ * medSpel. avbryt stoppar starten mellan två steg. visaBrev får länken till ett nytt lösenord. Utan den
  * skrivs länken aldrig ut, och den ligger bara i breven: så hamnar den aldrig i loggen från CI. paket är mappen med rörelsepaketet,
  * och bara dealerworkern får veta den. filmapp i svaret är studions fillager, som försvinner när allt stängs.
  */
 export async function startaAllt(
-  val: { bygg?: boolean; medSpel?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
+  val: { bygg?: boolean; medSpel?: boolean; egenDocka?: boolean; avbryt?: AbortSignal; visaBrev?: (brev: LokaltBrev) => void } & Omit<Startval, 'port'> & Portval = {},
 ): Promise<Startat & { filmapp: string }> {
-  const { bygg = true, medSpel = false, avbryt, visaBrev, port, film, paket, ...mappar } = val;
+  const { bygg = true, medSpel = false, egenDocka = false, avbryt, visaBrev, port, film, paket, ...mappar } = val;
   if (film !== undefined && !medSpel) throw new Error(FILM_UTAN_SPEL);
+  if (egenDocka && !medSpel) throw new Error(DOCKA_UTAN_SPEL);
   // Före bygget: en mapp som saknas eller inte duger ska sägas på en gång.
   const filer = await oppnaFiler(mappar);
   const dockmapp = mappar.docka === undefined ? undefined : await oppnaMapp(mappar.docka, '--docka');
@@ -169,6 +173,7 @@ export async function startaAllt(
       await geEgnaScener({ databas: igang.databas, bolag: PROVBOLAG.slug });
       await laggInFilmdealern(igang);
       await laggInProvklipp(igang);
+      if (egenDocka) await medPool(databas.studio, databas.ca, async (pool) => void (await laggInKartdockan(pool)));
     }
     avbryt?.throwIfAborted();
     return { ...igang, filmapp: filmapp!, ytor, dealerworker, spelserver, kanal, breven, slut, stang };
@@ -180,16 +185,20 @@ export async function startaAllt(
 
 /** Filmdealern läggs in ihop med Dealerbordets docka. */
 const FILM_UTAN_SPEL = 'Flaggan --film går bara ihop med --med-spel.';
+/** Kartdockan får rörelserna ur listan som läggs in med Dealerbordet. */
+const DOCKA_UTAN_SPEL = 'Flaggan --egen-docka går bara ihop med --med-spel.';
 
-export type Flaggor = { bygg: boolean; medSpel: boolean } & Startval;
+export type Flaggor = { bygg: boolean; medSpel: boolean; egenDocka?: true } & Startval;
 
 /** Kastar vid en flagga som inte finns eller saknar sitt värde. */
 export function lasFlaggor(alla: readonly string[]): Flaggor {
   const { ovriga: flaggor, val } = taVarden(alla);
-  const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel');
-  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --film, --paket, --med-spel och --utan-bygge.`);
+  const okand = flaggor.find((flagga) => flagga !== '--utan-bygge' && flagga !== '--med-spel' && flagga !== '--egen-docka');
+  if (okand !== undefined) throw new Error(`Flaggan ${okand} finns inte. Välj bland --filer, --bilder, --docka, --port, --film, --paket, --egen-docka, --med-spel och --utan-bygge.`);
   if (val.film !== undefined && !flaggor.includes('--med-spel')) throw new Error(FILM_UTAN_SPEL);
-  return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...val };
+  const egenDocka = flaggor.includes('--egen-docka');
+  if (egenDocka && !flaggor.includes('--med-spel')) throw new Error(DOCKA_UTAN_SPEL);
+  return { bygg: !flaggor.includes('--utan-bygge'), medSpel: flaggor.includes('--med-spel'), ...(egenDocka && { egenDocka }), ...val };
 }
 
 /**

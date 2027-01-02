@@ -5,7 +5,7 @@ import { BORDEN } from '@scout/innehall-bord/filtar';
 import { bakningUr, packaBakning } from '@scout/innehall-rigg/bakfil';
 import type { Bordsbild, Docka, Dockled, Uppspelare, Uppspelarval } from '@scout/visning-scen3d';
 import { SKOR, SLASKAR } from '@scout/visning-scen3d/tillbehorslista';
-import { skapaDockscen, type Spellage } from '../dockscen.ts';
+import { skapaDockscen, type Spellage, type Spelunderlag } from '../dockscen.ts';
 import type { Vald } from '../grannar.ts';
 import { filnamn, VILANS_FIL } from '../leden.ts';
 import { kartunderlag } from '../underlag.ts';
@@ -190,4 +190,32 @@ test('delar som inte möts spelas efter varandra på samma bord, och stang mitt 
   await pagar;
   await stangd.scen.spela([FYRAN]);
   assert.deepEqual([stangd.scener.filter((scen) => !scen.stangd), stangd.spelningar, stangd.lagen], [[], [], [{ slag: 'hamtar' }]]);
+});
+
+test('en egen docka hämtas ur sin egen fil och står i sin egen vila, och Scouts docka som förut', async () => {
+  const oppnad = async (egen: Partial<Spelunderlag>) => {
+    const [hamtat, dockor]: [string[], string[]] = [[], []];
+    const uppspelare = {
+      klar: Promise.resolve(), bytTillbehor() {}, lagg() {}, stang() {},
+      docka: ({ fil }: { fil: string }) => (dockor.push(fil), Promise.resolve({ spela() {} } as Partial<Docka> as Docka)),
+    } as Partial<Uppspelare> as Uppspelare;
+    const scen = skapaDockscen(
+      {} as HTMLCanvasElement,
+      { bordsfil: '/filer/bord.glb', dockfiler: '/filer/docka/', bord: BORDEN[0]!, sko: SKOR[0]!, slask: SLASKAR[0]!, ...egen },
+      () => {},
+      {
+        async hamta(adress) {
+          hamtat.push(String(adress));
+          return new Response((await bakad(VILANS_FIL)) as Uint8Array<ArrayBuffer>);
+        },
+        ladda: async () => ({ skapaUppspelare: () => uppspelare }),
+      },
+    );
+    await scen.spela([TREAN]);
+    return { hamtat: new Set(hamtat), dockor };
+  };
+  assert.deepEqual(await oppnad({}), { hamtat: new Set([`/filer/docka/${VILANS_FIL}`, `/filer/docka/${filnamn(TREAN)}`]), dockor: ['/filer/docka/docka.glb'] });
+  // Hennes filer ligger under egna id:n: dockans fil har hela adressen, och vilan är en av hennes rörelser.
+  assert.deepEqual(await oppnad({ dockfiler: '/studio/api/fil/', docka: '/studio/api/fil/telefonen', vila: 'vilan' }),
+    { hamtat: new Set(['/studio/api/fil/vilan', `/studio/api/fil/${filnamn(TREAN)}`]), dockor: ['/studio/api/fil/telefonen'] });
 });

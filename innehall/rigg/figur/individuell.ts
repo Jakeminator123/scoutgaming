@@ -67,6 +67,9 @@ export function armbagsriktning(
   const tangent = dir.clone().cross(out);
   const e = new Vector3(), under = new Vector3();
   const kostnader: number[] = [];
+  const utstrackt=MathUtils.smoothstep(tecken*(handled.x-axel.x),.45*overarm,.85*overarm)
+    *MathUtils.smoothstep(handled.z-LIVE.felt.edgeZ,.08,.20);
+  const vridmarginal=MathUtils.lerp(1.15,.45,utstrackt);
   const steg = Math.PI / 90, antal = 45;
   let min = Infinity;
   for (let j = -antal; j <= antal; j++) {
@@ -79,7 +82,7 @@ export function armbagsriktning(
     const kostnad =
       ((ut - 0.23 * overarm) / 0.09) ** 2 +
       ((ned - 0.86 * overarm) / 0.10) ** 2 +
-      (vinkel / 1.15) ** 2 +
+      (vinkel / vridmarginal) ** 2 +
       (Math.min(0, ut - 0.02) / 0.025) ** 2 +
       (Math.min(0, e.y - sarg) / 0.009) ** 2 +
       (Math.max(0, handledsvinkel - kon + 0.04) / 0.035) ** 2;

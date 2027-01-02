@@ -3,10 +3,17 @@ import { GRANSER, type Egetklipp, type Klippfel } from '../egna-klipp.ts';
 
 const mb = (antal: number): string => `${antal / 1024 / 1024} MB`;
 
-type Mal = Pick<Egetklipp, 'plats' | 'hand' | 'kort'>;
+/** `riktning` är `ut` till spelaren eller `in` till dealern. Ett eget klipp säger ingen. */
+type Mal = Pick<Egetklipp, 'plats' | 'hand' | 'kort'> & { readonly riktning?: 'ut' | 'in' | null };
 const platsen = ({ plats, hand }: Mal): string => `plats ${plats}${hand !== null && hand > 1 ? `, hand ${hand}` : ''}`;
 /** Meningen med platsen i, när klippet säger en plats. */
 const medPlats = (med: (plats: string) => string, utan: string) => (mal: Mal): string => (mal.plats === null ? utan : med(platsen(mal)));
+/** Meningen med riktningen i, så att vägen ut och vägen in på samma plats aldrig heter lika. Utan riktning gäller `annars`. */
+const medRiktning = (ut: string, hem: string, annars: (mal: Mal) => string) => (mal: Mal): string => {
+  if (mal.riktning == null) return annars(mal);
+  const [gor, ord] = mal.riktning === 'ut' ? [ut, 'till'] : [hem, 'från'];
+  return mal.plats === null ? gor : `${gor} ${ord} ${platsen(mal)}`;
+};
 
 /** En mening för varje handling i spelets lista. En annan handling heter En annan rörelse. */
 const RORELSER: Readonly<Record<string, string | ((mal: Mal) => string)>> = {
@@ -24,8 +31,8 @@ const RORELSER: Readonly<Record<string, string | ((mal: Mal) => string)>> = {
   peka: medPlats((plats) => `Pekar på ${plats}`, 'Pekar'),
   'vand-kort': 'Vänder sitt dolda kort',
   'erbjud-forsakring': 'Erbjuder försäkring',
-  forsakring: medPlats((plats) => `Försäkringen på ${plats}`, 'Försäkringen'),
-  marker: medPlats((plats) => `Marker på ${plats}`, 'Marker'),
+  forsakring: medRiktning('Betalar ut försäkringen', 'Tar in försäkringen', medPlats((plats) => `Försäkringen på ${plats}`, 'Försäkringen')),
+  marker: medRiktning('Betalar ut marker', 'Tar in marker', medPlats((plats) => `Marker på ${plats}`, 'Marker')),
   'samla-in': medPlats((plats) => `Samlar in korten på ${plats}`, 'Samlar in korten'),
 };
 
