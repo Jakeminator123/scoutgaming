@@ -33,7 +33,8 @@ export type Urval = {
   readonly tomma: readonly Urvalsrad[];
 };
 
-const klippnyckel = (klipp: Klippref): string => JSON.stringify([klipp.slag, klipp.id, klipp.slag === 'rorelse' ? klipp.version : null]);
+/** Två likadana nycklar är samma klipp. */
+export const klippnyckel = (klipp: Klippref): string => JSON.stringify([klipp.slag, klipp.id, klipp.slag === 'rorelse' ? klipp.version : null]);
 const egetKort = ({ handling, mal, fran, till }: Klippuppgift): Klippkort => ({ handling, mal, fran: fran.namn, till: till.namn });
 /** Samma nyckel som `vagen` ger raden på kortet. */
 const kortnyckel = ({ handling, mal, fran, till }: Klippkort): string =>

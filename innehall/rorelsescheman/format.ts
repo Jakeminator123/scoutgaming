@@ -186,6 +186,31 @@ export type Borttagning = {
 /** Varje ändrad rad som den var och som den blev, klippet först. */
 export type Borttagen = { readonly utfall: 'sparat' | 'oforandrat'; readonly andrade: readonly Andrad<Valrad>[]; readonly foljd: Klippfoljd };
 
+/**
+ * Klippet som ett utbytt val läggs på. `till` bär revisionen på dealerns rad, och null när hon inte har någon. `nytt`: dealern har
+ * aldrig haft ett val på klippet. `vacks`: hon har ett bortval som vilar, och det skrivs över. `valt`: klippet har redan ett val, ägarens eller
+ * ett annat förslags. Det ändras inte, och bara det gamla läggs i vila.
+ */
+export type Flyttforslag = { readonly till: Visatforval; readonly lage: 'nytt' | 'vacks' | 'valt' };
+
+/** Ett val som inte spelas längre, fast ägaren inte har tagit bort det. */
+export type Vilandeval = {
+  /** Dealerns egen rad: kortet och det som ägaren valde. */
+  readonly rad: Valrad;
+  /** Klippet som låg där. */
+  readonly uppgift: Klippuppgift;
+  /** `utbytt`: dagens lista har inte klippets film. `vilar`: klippet finns kvar, men någon har lagt valet i vila. */
+  readonly orsak: 'utbytt' | 'vilar';
+  /** Klippen som ligger på kortet i dag, i kartans ordning. */
+  readonly nu: readonly Kartklipp[];
+  /** Null när kortet inte har fått något nytt klipp, och alltid för ett som `vilar`. */
+  readonly forslag: Flyttforslag | null;
+};
+/** Ett förslag som skärmen visade: valet med sin revision, och klippet som det läggs på. */
+export type Overflytt = { readonly klipp: Klippref; readonly revision: number; readonly till: Visatforval };
+/** Varje ändrad rad som den var och som den blev, det nya klippet före det gamla. `nya` är klippen som dealern aldrig har haft ett val på. */
+export type Overflyttsvar = { readonly utfall: 'sparat' | 'oforandrat'; readonly andrade: readonly Andrad<Valrad>[]; readonly nya: readonly Klippref[] };
+
 /** Varför dealerns val inte går att låsa, ett kort i taget. `vag` står med när uppgiften har klipp på en annan väg: då gäller bristen bara den. */
 export type Kortbrist = {
   readonly slag: 'utan-klipp' | 'utan-forval' | 'gar-inte-hem' | 'for-langt'; readonly uppgift: Uppgift; readonly vag?: Pick<Klippkort, 'fran' | 'till'>;

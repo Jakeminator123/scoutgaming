@@ -729,7 +729,7 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 
 | Rutt under `/studio` | Rätt | Gör |
 |---|---|---|
-| `PUT /api/klippval`, med `Klippvalsbegaran` | `innehall.skriva` | Sparar ett av fyra slag: `val`, `flytt`, `aterstall` eller `direktiv`. Svaret bär raderna som de var och som de blev |
+| `PUT /api/klippval`, med `Klippvalsbegaran` eller `Overflyttsbegaran` | `innehall.skriva` | Sparar ett av fem slag: `val`, `flytt`, `aterstall`, `direktiv` eller `flytta-over`. Svaret bär raderna som de var och som de blev |
 | `POST /api/klipp/[id]/granska`, med `Granskningsbegaran` | `innehall.skriva` | Ägarens ja eller nej till ett filmklipp. `sag` är det som stod på skärmen: har någon annan svarat något annat blir det `inaktuell`. Det som är utlagt ändras inte. En dockas rörelse har ingen egen granskning: där är valet ägarens ja |
 
 | Svar | När |
@@ -747,11 +747,12 @@ Värdet skrivs aldrig i en fil i Git. Det sätts bara i miljön, av den som får
 - **Ångra och Godkänn byter aldrig ett förval som någon annan har valt.** *Godkänn* skickar `visatForval: null` när klippet ska bli förval, och då är ett nyare förval en krock och står kvar. *Ångra* är en enda `aterstall`, också efter en flytt: har någon annan ändrat en av raderna är det en krock, och inget skrivs. Ett *Ångra* som prövas igen efter ett tappat svar räknas som gjort när raderna redan är som förut. Bär en av raderna en stämning som rutten inte tar emot finns ingen *Ångra*.
 - **`visatForval` är förvalet som skärmen visade** på kortet där klippet hamnar: klippet och dess revision, eller null när kortet inte hade något. Det går att ha med i `val` och `flytt`. Utan fältet blir det gamla förvalet variant utan fråga. *Förval* och flytten skickar det alltid.
 - **`aterstall` lägger tillbaka ett helt tryck, eller inget.** Begäran bär en eller två rader ur svaret, som de var före trycket och med revisionen de fick av det, och varje fält utskrivet. Hade klippet ingen rad före trycket bär den kortet och valet som skärmen visade, och tomma fält. Samma begäran igen är `oforandrat`. Den väcker aldrig en rad som är tillbakadragen eller raderad. *Ångra* skickar den.
+- **`flytta-over` är *Flytta över valen*** efter ett nytt rörelsepaket: varje förslag ur `lasVilande`, alla eller inget. Bara paketets rörelser går att skicka. Har något ändrats sedan skärmen visade dem är det en krock. Begäran går inte att dela upp, så rutten tar emot fyra hela listor (`HOGST_FORSLAG`), och kroppen får vara större än i de andra rutterna. Ingen skärm skickar den än. Se [Ett nytt paket](../../innehall/rorelsescheman/LAS-MIG.md#ett-nytt-paket).
 - **En text ligger i försöket tills servern har den,** på sitt eget kort. Byter man ruta, dealer eller sida skickas den dit den hör. Försöken går i kö, så ett val väntar på texten före.
 - **Laddas sidan om innan servern har svarat** lägger fliken undan det som är kvar, text och val på kort och varianter, i `sessionStorage`. Nästa sida visar texten direkt och skickar allt igen. Har allt eller en del redan gått fram är det ingen krock.
 - **Krock i en text:** det skrivna ligger kvar och det sparade står bredvid, med *Behåll min text* och *Ta den sparade*. Ett tappat svar prövas en gång till. Sedan säger rutan att det är oklart, med *Spara texten igen*.
 - **Ett klipp utan färdig rörelse** får vara förval eller variant, och raden säger att scenen då inte går att lägga ut förrän klippet är bortvalt. Undantaget är en egen dockas egen rörelse som inte är färdig för hennes senaste version, alltså ett klipp som är beställt: den går inte att välja, bara att välja bort. Annars hade ett klipp som görs kunnat låsas i en scen. Scouts docka prövas inte: hon får aldrig en beställd rörelse.
-- **Reglerna står i lagringen,** `sparaKlippval`, `aterstallKlippval` och `sparaDirektiv`. `indata.ts` prövar bara formen, längderna och att stämningen är en av spelets (`kontrakt/onskan`), för den når spelaren.
+- **Reglerna står i lagringen,** `sparaKlippval`, `aterstallKlippval`, `sparaDirektiv` och `flyttaOverValen`. `indata.ts` prövar bara formen, längderna och att stämningen är en av spelets (`kontrakt/onskan`), för den når spelaren.
 - **Ingen rad i journalen:** valen är utkast tills de läggs ut.
 
 ## Vem som kommer in
