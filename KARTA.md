@@ -189,7 +189,7 @@ Det som inte finns än:
 
 ## 3. Sprites 2: dealerns personlighet
 
-**Det mesta i det här avsnittet är planerat och inte byggt.** Det som finns i mappen `tjanster/sprites` är kontraktet (bordsbilden, samtalet och glömskan) och en tjänst som svarar själv med lokala repliker på svenska och engelska, utan AI-modell, och som minns en spelare i 30 dagar på sin disk. Platserna för tal, mun och klipp är tomma. Inget annat använder tjänsten än: spelservern skickar ingen bordsbild, och i dag finns ingen chatt vid bordet och inget tal.
+**Det mesta i det här avsnittet är planerat och inte byggt.** Det som finns i mappen `tjanster/sprites` är kontraktet (bordsbilden, samtalet och glömskan) och en tjänst som svarar själv med lokala repliker på svenska och engelska, utan AI-modell, och som minns en spelare i 30 dagar på sin disk. Platserna för tal, mun och klipp är tomma. Spelservern kan skicka bordsbilden och föra spelarens begäran om att bli glömd vidare, genom en kö i databasen som tål en omstart. Båda är avstängda tills tjänsten är utrullad och `SPRITES_ADRESS` är satt. I dag finns ingen chatt vid bordet och inget tal.
 
 Sprites 2 är en maskin hos Fly.io med egen disk. Den ska bli dealerns personlighet. Den ersätter tjänsten OpenClaw från det gamla repot, som var ett lager ovanpå automatiken: den skrev chattsvar och önskade tysta vilo- och reaktionsklipp, men valde aldrig givklipp och rörde aldrig utfall eller saldo.
 
@@ -228,7 +228,7 @@ För att det ska stämma behöver Sprites samma uppgifter som en webbläsare:
 | Sprites behöver | Finns i dag |
 |---|---|
 | Planen från servern: händelserna, start- och sluttiden, det utlagda spelets version, sändningens nummer och insatsfönstrets id | Ja, men den skickas bara till dem som sitter vid bordet. En väg till Sprites ska byggas |
-| Bordet så som det syns: rundans id, korten som har visats, spelarnas visningsnamn, saldon och insatser, och en kort historik | Delvis. Sprites får ett eget urval. Formen finns i [kontraktet](tjanster/sprites/kontrakt.ts) (`Bordsbild`), men spelserverns urval är inte byggt än |
+| Bordet så som det syns: rundans id, korten som har visats, spelarnas visningsnamn, saldon och insatser, och en kort historik | Ja. Sprites får ett eget urval, `Bordsbild` i [kontraktet](tjanster/sprites/kontrakt.ts), som spelservern skickar när `SPRITES_ADRESS` är satt. Det är avstängt i dag |
 | Klipplistan i den frysta kopian | Ja, men bara webben läser den i dag. Spelservern får inte läsa innehållet, så listan behöver en egen väg |
 | Samma kod som webbläsarna kör | Koden finns, men Sprites får inte läsa den. `granser.json` nekar `tjanster/sprites` att läsa `spel`, `visning`, `innehall` och `grund`. Ska förslaget byggas måste det lösas först |
 | Samma önskan, när en sådan gäller | Nej, se ovan |
@@ -356,7 +356,7 @@ Ett repo är en samling kod med sin historia. Det här repot har en mapp för va
 | `tjanster/spelserver` | Tar emot tryck, kör bordens klocka och är den enda som ändrar ett saldo | Hos Render, rullas ut för hand |
 | `tjanster/realtidskanal` | Bordets öppna lina mellan webbläsaren och spelservern | Hos Vercel, tillsammans med webben |
 | `tjanster/dealerworker` | Studions tunga jobb, och raderingen av en persons filer | Hos Render, rullas ut för hand |
-| `tjanster/sprites` | Grundstrukturen för Sprites 2. Resten är planerat, se avsnitt 3 | *Planerat:* hos Fly.io |
+| `tjanster/sprites` | Kontraktet och en tjänst med lokala repliker och minne. Resten är planerat, se avsnitt 3 | *Planerat:* hos Fly.io |
 | `spel/blackjack` | Reglerna, orden som server och klient delar, bordet på servern och bordets klient | I spelservern och i webbläsaren |
 | `innehall/` | Personer, dockor, rigg, rörelser, rörelsescheman, filmklipp, bord, bakgrunder och scener | I studion och i dealerworkern |
 | `visning/` | Klippväljaren, 3D-bilden och utseendet | I webbläsaren |
