@@ -1,10 +1,11 @@
 // Kroppen till rutten för klippval: exakt fälten i klippvalsrutter.ts, med databasens längder och spelets stämningar. Ett nej
 // säger aldrig vad som stod i dem. Om klippet, kortet och dealern finns avgör lagringen.
 import { arPost, text } from '@scout/innehall-bord/kontroll';
-import type { Aterstalld, Klippkort, Klippmal, Klippref, Klippval, Valfalt, Visatforval } from '@scout/innehall-rorelsescheman/format';
+import type { Aterstalld, Klippkort, Klippmal, Klippref, Klippval, Overflytt, Valfalt, Visatforval } from '@scout/innehall-rorelsescheman/format';
+import { HOGST_FORSLAG } from '@scout/innehall-rorelsescheman/lagring';
 import { SLUTORD } from '@scout/innehall-rorelsescheman/lasbar-rad';
 import { STAMNINGAR } from '@scout/spel-blackjack/kontrakt/onskan';
-import type { Klippvalsbegaran } from '../../../klippvalsrutter.ts';
+import type { Klippvalsbegaran, Overflyttsbegaran } from '../../../klippvalsrutter.ts';
 
 type Prov = (v: unknown) => boolean;
 type Falt = Readonly<Record<string, Prov>>;
@@ -62,7 +63,18 @@ const ATERSTALLD = { klipp: arKlipp, revision: arRevision, kort: arKort, val: ar
 const arRader: Prov = (v) => Array.isArray(v) && (v.length === 1 || v.length === 2) && v.every((rad) => harForm(rad, ATERSTALLD) && baraVariant(rad));
 const ATERSTALL: Falt = { slag: nagotAv('aterstall'), dealerId: arId, rader: arRader };
 
-export function lasKlippvalsbegaran(ra: unknown): Klippvalsbegaran | null {
-  const godkand = ((harForm(ra, VAL, KAN) || harForm(ra, FLYTT, KAN)) && baraVariant(ra)) || harForm(ra, ATERSTALL) || harForm(ra, DIREKTIV);
-  return godkand ? (ra as Klippvalsbegaran) : null;
+/** Bara paketets rörelser byts ut, så ett filmklipp är aldrig ett förslag. */
+const arRorelse: Prov = (v) => harForm(v, RORELSE);
+const TILL = { klipp: arRorelse, revision: ellerNull(arRevision) } satisfies Record<keyof Visatforval, Prov>;
+const FORSLAG = { klipp: arRorelse, revision: arRevision, till: (v) => harForm(v, TILL) } satisfies Record<keyof Overflytt, Prov>;
+/** Ett förslag är högst 251 byte med sitt komma. */
+export const STORSTA_VALKROPP = (HOGST_FORSLAG + 1) * 256;
+const OVERFLYTT: Falt = {
+  slag: nagotAv('flytta-over'), dealerId: arId,
+  forslag: (v) => Array.isArray(v) && v.length > 0 && v.length <= HOGST_FORSLAG && v.every((ett) => harForm(ett, FORSLAG)),
+} satisfies Record<keyof Overflyttsbegaran, Prov>;
+
+export function lasKlippvalsbegaran(ra: unknown): Klippvalsbegaran | Overflyttsbegaran | null {
+  const godkand = ((harForm(ra, VAL, KAN) || harForm(ra, FLYTT, KAN)) && baraVariant(ra)) || harForm(ra, ATERSTALL) || harForm(ra, DIREKTIV) || harForm(ra, OVERFLYTT);
+  return godkand ? (ra as Klippvalsbegaran | Overflyttsbegaran) : null;
 }
