@@ -58,7 +58,13 @@ const hand: Prov = (v) => {
   return Array.from(v).every(arPunkt) ? null : 'har en punkt som inte är tre tal';
 };
 
-const ARM: Falt = { s: ['axeln', punkt], e: ['armbågen', punkt], w: ['handleden', punkt], p: ['handen', hand] };
+const ARM: Falt = {
+  s: ['axeln', punkt],
+  e: ['armbågen', punkt],
+  w: ['handleden', punkt],
+  p: ['handen', hand],
+  kantstod: ['stödet mot kortets kant', valfritt(tal)],
+};
 const KORT: Falt = {
   c: ['mitten', punkt],
   l: ['långsidans riktning', punkt],
@@ -67,6 +73,9 @@ const KORT: Falt = {
   tumfas: ['tummens läge', valfritt(tal)],
   stack: ['antalet i bunten', valfritt(tal)],
   pinch: ['tummens grepp', valfritt(tal)],
+  oppningsgrepp: ['greppet i vändningen', valfritt(tal)],
+  tumgrepp: ['tummens grepp i vändningen', valfritt(tal)],
+  langgrepp: ['långfingrets grepp i vändningen', valfritt(tal)],
 };
 const SAK: Falt = {
   slag: ['slaget', text(40)],
