@@ -4,12 +4,12 @@ Ett rörelseschema säger vilket klipp som fyller var och en av dealerns handlin
 
 | Dörr | Ger |
 |---|---|
-| `./format` | `Ankarnamn`, `Klippmal` och `Moment` (en sak dealern ska göra, med mål, ankare och tider). `Schemarad`: ett klipp på en väg. `Kedjebit`, `Uppgift` och `Klipptider`. För klippvalen: `Klippkort`, `Klippref`, `Klippuppgift`, `Kortkrav`, `Besked`, `Valrad`, `Kortrad` och svaren. För det som låses: `Granskning`, `Kartklipp`, `Kortbrist` och `Schemasvar` |
+| `./format` | `Ankarnamn`, `Klippmal` och `Moment` (en sak dealern ska göra, med mål, ankare och tider). `Schemarad`: ett klipp på en väg. `Kedjebit`, `Uppgift` och `Klipptider`. För klippvalen: `Klippkort`, `Klippref`, `Klippuppgift`, `Kortkrav`, `Besked`, `Valrad`, `Kortrad`, `Visatforval`, `Aterstalld`, `Klippfoljd`, `Borttagning`, `Borttagen` och svaren. För det som låses: `Granskning`, `Kartklipp`, `Kortbrist` och `Schemasvar` |
 | `./blackjack/standard-1` | `STANDARD_1`, `FORSTA_RADERNA`, `standardUr(lista)`, `listansRad(rorelse)`, `KRAVDA`, `HANDLINGARNAS_MAL`, `STAMNINGAR` och `BORDETS_TIDER`. Läser hela paketlistan, så webbläsaren ska inte hämta den |
 | `./kontroll` | `provaSchema`, `uppgifter`, `saknas`, `ospelbara`, `forLanga`, `vagen`, `uppgiftnyckel` och `hogstMs`. För klippvalen: `passar`, `nyttVal` och `arUppgift`, samma regler på skärmen och servern. `arStamning`: är ordet en av spelets stämningar? |
-| `./urval` | `urvalet`: dealerns val och direktiv lagda över en lista. `provaUrvalet`: bristerna som valen ger. Ren kod, också för webbläsaren |
+| `./urval` | `urvalet`: dealerns val och direktiv lagda över en lista. `provaUrvalet`: bristerna som valen ger. `radenGarAttValja`: regeln bakom `Kartklipp.garAttValja`. `eftertradaren`: vilket klipp som blir förval när ett annat tas bort. Ren kod, också för webbläsaren |
 | `./lasbar-rad` | `lasbarRad` och `tolkaRad` |
-| `./lagring` | `lasKlippval`, `sparaKlippval`, `sparaDirektiv`, `frysSchema`, `frysDealernsSchema`, `lasDealernsRorelser` och `schematFinns`, som rollen `studio`, och läsningen `lasListansRorelser`, också som `dealerworker`. Når aldrig webbläsaren |
+| `./lagring` | `lasKlippval`, `kortkravet`, `sparaKlippval`, `aterstallKlippval`, `taBortKlipp`, `sparaDirektiv`, `frysSchema`, `frysDealernsSchema`, `lasDealernsRorelser` och `schematFinns`, som rollen `studio`, och läsningen `lasListansRorelser`, också som `dealerworker`. Når aldrig webbläsaren |
 
 - Mappen läser aldrig `spel`. Speltypen fyller i sina handlingar: `Moment<Handling>`. Vilka mål en handling har står i speltypens `kontrakt/handlingar.ts`.
 - Ett moment bär bara kortets dragnummer, aldrig valören.
@@ -49,20 +49,65 @@ Valet hör till klippet och direktivet till kortet, i var sin tabell. Kortet är
 |---|---|
 | `lasKlippval(db, dealerId)` | Alla kort och val, också vilande, tillbakadragna och raderade. Avtrycket är minnet av ett klipp som är borta |
 | `sparaKlippval(tx, ny, lasFilm)` | Ett val, en flytt (samma sak med ett annat `kort`) eller ett bortval. `lasFilm` skickas in, för `innehall/filmklipp` kommer efter den här mappen |
+| `aterstallKlippval(tx, { dealerId, rader }, lasFilm)` | Ångra: en eller två rader blir som de var, alla eller ingen |
+| `taBortKlipp(tx, val, { film, kartan })` | Drar tillbaka ett klipp eller raderar det för gott, och flyttar förvalet. `kartan` är `lasDealernsRorelser` eller `lasDealernsFilmklipp`, läst under låset |
+| `kortkravet(kort, klipp, pa)` | Det som kortet kräver av klippet, till `passar`. Ren kod, utan anslutning. `pa` är kortets klipp ur `Kartklipp` |
 | `sparaDirektiv(tx, ny)` | Hela direktivet på ett kort: beskrivning, stämning och lugn |
 
 - **Låsen:** personens delat, om dealern har en, och sedan dealerns ensamt. Allt annat läses efter dem. Fick dealern sin person under väntan blir svaret `inaktuell`. Raderas personen nekas allt: databasen släpper igenom en ändring ända tills raderingen är klar, så det prövas här.
 - **Handling och ankare är aldrig fri text.** Raderingen av en person tömmer beskrivning, stämning och slutord, men inte dem. Ett kort i en begäran ska därför finnas i `STANDARD_1`, vara en av spelets uppgifter (`arUppgift`) mellan två av listans ankare, vara klippets eget eller redan ha en rad hos dealern. Annars `saknas`. Ett hål som listan saknar klipp för går alltså bra, till exempel hand 3.
 - **En annan dealers rörelse ger `saknas`,** vid varje skrivning och också när raden redan finns. Databasen prövar det bara när dealern har en person, och aldrig i efterhand.
-- **Ett förval per kort.** Ett nytt gör det gamla till variant, också ett som vilar eller är tillbakadraget. Ett sådant spelas inte och ställer inga krav på det nya.
-- **Förval och variant kräver `passar`,** `bortvald` går alltid. Dockans ankarversioner kommer ur `STANDARD_1`. Finns kortet inte där, och för filmen, kommer de och kameran ur kortets förval.
+- **Ett förval per kort.** Ett nytt gör det gamla till variant, också ett som inte gäller.
+- **Ett förval gäller** bara när raden är kvar, inte vilar, har källans avtryck i dag och, för film, har `kanSpelas`. Det är samma regel som i `urvalet`, så servern och kartan säger samma sak. Ett som inte gäller ställer inga krav på det nya och låser inte kortet, till exempel efter ett nytt rörelsepaket.
+- **Förval och variant kräver `passar`,** `bortvald` går alltid. Kravet räknas av `kortkravet`, på servern och för kartan. Dockans ankarversioner kommer ur `STANDARD_1`. Finns kortet inte där, och för filmen, kommer de och kameran ur det andra klippet på kortet som är förval med en egen rad som gäller. Listans förval utan rad ställer inga krav. Räkna på servern och skicka bara beskeden till webbläsaren.
+- **Ett kort får bara lysa för ett klipp med `garAttValja`** i `Kartklipp`. Då tar servern emot varje kort där `passar` är tomt. Är det falskt nekar servern förval och variant på varje kort med `inaktuell`, fast `passar` inte säger något: raden är tillbakadragen eller raderad, källan är utbytt eller filmklippet är underkänt. En rad som vilar går att välja.
 - **Avtrycket** är filens. Paketets rörelser delar listans fil, så där är det filmens, eller SHA-256 av kedjans bitar. Finns rörelsen inte i dagens lista, eller har klippet ett annat avtryck än raden, blir svaret `inaktuell`.
-- **Ett underkänt filmklipp** går bara att välja bort. Förval, variant och ändrade texter på ett val som spelas ger `inaktuell`. `lasFilm` svarar med `underkant`.
+- **Ett underkänt filmklipp** går bara att välja bort. Förval, variant och ändrade texter på ett val som spelas ger `inaktuell`. `lasFilm` svarar med `underkant` och `kanSpelas`. Det andra är falskt också för ett klipp som är spärrat eller har en annan kamera eller bordsform än dealerns version.
 - **`val: null`** skriver listans val på listans kort, och `bortvald` för ett klipp som listan saknar. Listans förval blir variant när kortet har ett annat förval som gäller.
 - **Samma begäran igen** ger `oforandrat` med raden som den är, också med en gammal revision. Annars ger en gammal revision `inaktuell`.
-- **Ångra:** svaret bär varje ändrad rad före och efter, klippet först. Skicka tillbaka raderna i den ordningen, med valet, alla fält och, efter en flytt, kortet.
+- **`visatForval`** är förvalet som skärmen visade på kortet som klippet hamnar på. `null`: kortet hade inget, och då får inget annat klipp gälla som förval. Ett klipp och dess revision: inget annat får gälla, och raden ska ha samma revision, eller `null` när förvalet är listans och saknar rad. Annars `inaktuell`. Utelämnat prövas inget. Klippet självt är aldrig ett annat förval.
+- **Ordningen** är `oforandrat`, klippets revision, `visatForval` och sist `passar`. Ett omförsök från en gammal skärm är alltså ofarligt, och en krock sägs före ett klipp som inte passar.
+- **Ångra:** svaret bär varje ändrad rad före och efter, klippet först. Ge `aterstallKlippval` raderna som de var, med alla fält, kortet och revisionen som raden fick. Är `fore` null, se nedan.
 - En variant på ett kort utan förval sparas. `provaSchema` nekar den när schemat fryses.
 - Ett fel ur databasen byts mot ett utan värden, för det kan bära texten ur raden.
+
+### Ångra som allt eller inget
+
+`aterstallKlippval` prövar allt under dealerns lås före första skrivningen. Ett nej på en rad är ett nej för båda. Svaret är som för ett val, med varje rad i begärans ordning.
+
+| Svar | När |
+|---|---|
+| `oforandrat` | Varje rad är redan som begärt, också med gamla revisioner |
+| `inaktuell` | En gammal revision, en raderad rad, ett klipp utan rad, förval eller variant på ett underkänt klipp, eller ett klipp utanför begäran som har blivit förval på kortet |
+| `passar_inte` | Förval eller variant passar inte längre, mot kortet som det blir |
+| `saknas` | Ett okänt klipp, en annan dealers klipp eller ett okänt kort |
+| `ogiltigt` | Det som inte kan komma ur ett tryck: fler än två rader, samma klipp två gånger, och två förval på samma kort eller som byter plats |
+
+- **Den första flytten av ett klipp** har `fore: null`, för ett av listans klipp och ett nytt får sin rad först när de väljs eller flyttas. Skicka då `kort` och `val` som kartan visade dem före trycket, `styrs` falskt, de andra fälten null och revisionen ur `efter`. Raden finns kvar, så ett ogranskat klipp blir bortvalt och aldrig ogranskat igen.
+- **Inget väcks.** `vilande`, `lage` och avtrycket ändras aldrig. En rad som vilar, är tillbakadragen eller har en utbytt källa får bara tillbaka förvalet som den andra raden i begäran tog, med samma kort och fält.
+- **Raden som lämnar platsen skrivs först.** Databasen har aldrig två förval på samma kort.
+
+### Dra tillbaka och radera
+
+`taBortKlipp` gäller bara den dealern. Paketets rörelse och dess fil rörs aldrig, och kortets direktiv står kvar.
+
+| Svar | När |
+|---|---|
+| `oforandrat` | Klippet är redan i det begärda läget, också med en gammal revision |
+| `inaktuell` | En gammal revision, en annan följd än `vantad`, ett raderat klipp som ska dras tillbaka, eller ett klipp utan rad som kartan inte längre visar |
+| `saknas` | Ett okänt klipp eller en annan dealers, med samma svar |
+
+- **Tillbakadraget går att radera.** Raderat är slutgiltigt: klippet går aldrig att välja, flytta, ångra fram eller dra tillbaka, och raden ligger kvar som minne. Inget läge tas tillbaka.
+- **Raderingen tömmer beskrivning, stämning och slutord** i samma sats. Databasen nekar annars.
+- **Ett klipp utan rad** får den i samma ändring, på kortet och med valet som kartan visar. Ett som vilar, har en utbytt källa eller saknar plats går också att ta bort.
+- **Ett förval blir variant** i samma ändring, för databasens regel om ett förval per kort räknar också tillbakadragna och vilande rader.
+- **Efterträdaren räknas av `eftertradaren`,** både före trycket och när raderna skrivs. Den svarar `inget` när klippet inte är kartans förval. Annars:
+  1. Listans eget förval, när det bara har fått vika (`viker` i `Kartklipp`). Det kommer tillbaka av sig självt och får ingen rad. Läs aldrig det ur `listans`: en filmdealers version har låst samma klipp som variant.
+  2. Den första varianten på kortet i kartans ordning som är godkänd, har `garAttValja` och inte är spärrad.
+  3. Annars `hal`: kortet får inget förval.
+- **Skrivordningen:** klippet, sedan en rad som håller platsen fast den inte spelas, och sist efterträdaren.
+- **Mappen når varken bakningarna eller filerna.** Den som anropar begär bort dem.
+- **Låsordningen när klippet raderas ihop med sina filer:** bolagen i id-ordning, personen (delat), dealern (ensamt), filraderna i id-ordning och sist kontot. `taBortKlipp` tar personens och dealerns. Ta de andra i den ordningen, bolagen och filerna före anropet.
 
 ## Dealerns val i en låst version
 

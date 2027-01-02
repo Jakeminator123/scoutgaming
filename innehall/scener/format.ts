@@ -156,6 +156,12 @@ export type Scenunderlag = {
 };
 
 /**
+ * En låst version som har ett klipp. `valbar` säger att ett bolag kan välja scenen, och då får det just den versionen. Vilket bolag
+ * står aldrig här. Går rakt in i `lasAnvandning` i grund/publicering och `friaVersioner` i grund/filer.
+ */
+export type Klippscen = { readonly sceneId: string; readonly sceneVersion: number; readonly valbar: boolean };
+
+/**
  * Valen i studions steg 4, med samma korta koder som i adressen. En filmdealer står som sitt id, så att raderingen av en person
  * hittar utkastet. Här står aldrig ett namn.
  */

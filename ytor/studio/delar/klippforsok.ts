@@ -48,6 +48,8 @@ export type Kortfalt = Pick<Kortrad, 'beskrivning' | 'stamning' | 'lugn'>;
 export type Utkast = { readonly text: string; readonly revision: number | null; readonly lage: 'skrivs' | 'krock' | 'oklart' };
 /** Ett kort, eller ett klipp som är variant. */
 type Mal = Kortdirektiv | Klipprad;
+/** Slagen som skärmen skickar. `aterstall` använder ingen skärm än: Ångra skickar ett val per rad. */
+type Begaran = Exclude<Klippvalsbegaran, { readonly slag: 'aterstall' }>;
 /**
  * Det som servern inte hade svarat om på ett kort eller en variant när sidan stängdes. `mal` är raden som den senast var känd,
  * `andring` allt som ska sparas, och `skickad` det som redan var på väg. `krock`: texten väntar på att någon väljer.
@@ -73,6 +75,8 @@ const FEL_FOR_KOD: Readonly<Record<string, Valfel>> = {
   inaktuell: 'krock', saknas: 'borta', person_raderas: 'raderas', raderad: 'raderas', ej_inloggad: 'utloggad', nekad: 'nekad',
 };
 
+/** Skärmen visar inget förval på kortet. Har det fått ett blir svaret en krock. */
+const UTAN_FORVAL = { visatForval: null } as const;
 const INAKTUELL = { ok: false, kod: 'inaktuell', tappat: false } as const;
 
 export const klippnyckeln = ({ klipp }: Pick<Klipprad, 'klipp'>): string =>
@@ -108,22 +112,23 @@ const SOM_KORTET = { beskrivning: null, stamning: null, styrs: false } as const;
 
 /**
  * En begäran per ändrad rad, i svarets ordning. Revisionen är den som raden fick, så en rad som någon annan har ändrat sedan dess
- * skrivs inte över. Ett annat klipp som har blivit förval sedan dess syns inte i revisionen, och därför tas bara en ledig plats.
- * `visad` är raden som den var före trycket.
+ * skrivs inte över. Ett annat klipp som har blivit förval sedan dess syns inte i revisionen. Därför säger raden som blir förval igen
+ * att kortet inte har något. `visad` är raden som den var före trycket.
  *
  * Null när klippet inte hade något val förut: servern kan inte göra det nytt igen, bara bortvalt. De tre valen på raden räcker då.
  * Också när valet tog bort en stämning som rutten inte tar emot, för den går inte att ge tillbaka.
  */
-function tillbaka(dealerId: string, andrade: readonly Andrad<Valrad>[], visad: Klipprad): readonly Klippvalsbegaran[] | null {
+function tillbaka(dealerId: string, andrade: readonly Andrad<Valrad>[], visad: Klipprad): readonly Begaran[] | null {
   if (!visad.valt && andrade.some(({ fore }) => !fore)) return null;
   if (andrade.some(({ fore, efter }) => fore && fore.stamning !== efter.stamning && !garAttSkicka(fore.stamning))) return null;
-  return andrade.map(({ fore, efter: { klipp, revision } }): Klippvalsbegaran => {
-    const raden = { slag: 'val', dealerId, klipp, revision, baraLedigt: true } as const;
-    // Raden fanns inte förut. Valet som gällde är inte alltid listans: har dealern ett eget förval på kortet är listans variant.
-    if (!fore) return { ...raden, val: visad.val };
+  return andrade.map(({ fore, efter: { klipp, revision } }): Begaran => {
+    // Fanns raden inte förut är valet som gällde inte alltid listans: har dealern ett eget förval på kortet är listans variant.
+    const val = fore ? fore.val : visad.val;
+    const raden = { slag: 'val', dealerId, klipp, revision, val, ...(val === 'forval' && UTAN_FORVAL) } as const;
+    if (!fore) return raden;
     const { stamning, ...falt } = valfalten(fore);
     // Har raden en stämning som rutten inte tar emot rörde valet den inte, och den lämnas som den är.
-    return { ...raden, val: fore.val, ...falt, ...(garAttSkicka(stamning) && { stamning }) };
+    return { ...raden, ...falt, ...(garAttSkicka(stamning) && { stamning }) };
   });
 }
 
@@ -135,7 +140,7 @@ function tillbaka(dealerId: string, andrade: readonly Andrad<Valrad>[], visad: K
 export function skapaKlippforsok(dealerId: string, { hamta = fetch, osparat = [] }: { hamta?: typeof fetch; osparat?: readonly Osparat[] } = {}) {
   let lage = VILAR;
   /** Det som är kvar att ta tillbaka av det senaste. `tappat`: den första begäran är skickad en gång, men svaret kom inte. */
-  let kvar: { readonly klipp: string; readonly begaran: readonly Klippvalsbegaran[]; readonly tappat?: true } | null = null;
+  let kvar: { readonly klipp: string; readonly begaran: readonly Begaran[]; readonly tappat?: true } | null = null;
   const lyssnare = new Set<() => void>();
   const byt = (nytt: Partial<Forsokslage>): void => {
     lage = { ...lage, ...nytt, angras: kvar?.klipp ?? null };
@@ -168,7 +173,7 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch, osparat = []
     const egen = kand.get(malnyckeln(mal));
     return egen && egen.revision > (mal.revision ?? 0) ? egen : radenUr(mal);
   };
-  const lar = ({ utfall, rader }: Svaret, sagd: Klippvalsbegaran, igen: boolean): void => {
+  const lar = ({ utfall, rader }: Svaret, sagd: Begaran, igen: boolean): void => {
     for (const { nyckel, fore, efter } of rader) {
       const fran = utfall === 'sparat' ? fore : sagd.revision;
       // `oforandrat` på ett klipp gäller bara fälten i begäran. Någon annan kan ha ändrat de andra, om det inte var vår egen som gick fram.
@@ -184,7 +189,7 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch, osparat = []
 
   let passade: readonly Besked[] = [];
   /** `igen`: samma begäran kan redan ha gått fram. */
-  const spara = async (begaran: Klippvalsbegaran, { igen = false, overlever = false } = {}): Promise<Postsvar<Svaret>> => {
+  const spara = async (begaran: Begaran, { igen = false, overlever = false } = {}): Promise<Postsvar<Svaret>> => {
     passade = [];
     const svar = await posta('/api/klippval', begaran, begaran.slag === 'direktiv' ? lasDirektivsvar : lasValsvar, {
       metod: 'PUT', tid: TID, hamta, overlever,
@@ -220,7 +225,7 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch, osparat = []
   /** Valen på kort och varianter som servern inte har svarat om, i ordning, och det som är på väg just nu. */
   const obesvarade = new Map<string, { readonly mal: Mal; readonly val: readonly Falt[] }>();
   const paVag = new Map<string, Falt>();
-  const begaranFor = (mal: Mal, rad: Rad, falt: Falt): Klippvalsbegaran =>
+  const begaranFor = (mal: Mal, rad: Rad, falt: Falt): Begaran =>
     (arKlipp(mal)
       ? { slag: 'val', dealerId, klipp: mal.klipp, val: 'variant', revision: rad.revision, ...falt }
       : { slag: 'direktiv', dealerId, kort: mal.kort, revision: rad.revision, ...kortfalten({ ...TOMT_KORT, ...rad.falt, ...falt }) });
@@ -370,7 +375,7 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch, osparat = []
 
   /** Fälten som en variant hade när den blev något annat, tills någon annan ändrar raden. Servern behåller inte alla. */
   const forraFalten = new Map<string, { readonly revision: number; readonly falt: Valfalt }>();
-  const valj = async (rad: Klipprad, val: Klippval, mer: { readonly baraLedigt?: true } = {}): Promise<boolean> => {
+  const valj = async (rad: Klipprad, val: Klippval, mer: Partial<typeof UTAN_FORVAL> = {}): Promise<boolean> => {
     if (rad.valt && rad.val === val) return false;
     const klipp = klippnyckeln(rad);
     return ettForsok(klipp, async () => {
@@ -411,7 +416,7 @@ export function skapaKlippforsok(dealerId: string, { hamta = fetch, osparat = []
       const { klipp, granskning: sag } = rad;
       if (klipp.slag === 'rorelse') {
         if (svar === 'underkand') return valj(rad, 'bortvald');
-        return pa.some((en) => en.val === 'forval') ? valj(rad, 'variant') : valj(rad, 'forval', { baraLedigt: true });
+        return pa.some((en) => en.val === 'forval') ? valj(rad, 'variant') : valj(rad, 'forval', UTAN_FORVAL);
       }
       if (sag === svar) return false;
       return ettForsok(klippnyckeln(rad), async () => {

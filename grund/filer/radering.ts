@@ -3,12 +3,14 @@
 import type { Las, Tx } from '@scout/grund-databas';
 import { FilFel } from './fel.ts';
 import type { Slag } from './format.ts';
-import { type Filrad, KOLUMNER, kravId, tillFil } from './register.ts';
+import { type Filrad, KOLUMNER, kravId, tillFil, UUID } from './register.ts';
 import { sistaTillstand } from './tillstand.ts';
 import type { Fil } from './typer.ts';
 
 /** vantarTill är när sökvägens tillstånd går ut. Före den tiden kan filen läggas upp igen. */
 export type Raderingsrad = Fil & { begard: Date; vantarTill: Date | null };
+/** En låst version av en scen. */
+type Scenversion = { readonly sceneId: string; readonly sceneVersion: number };
 /** En uppladdning som aldrig fick en rad i registret. */
 export type Foraldralos = { tillstandId: string; path: string; slag: Slag; personId: string | null; gickUt: Date };
 
@@ -16,15 +18,32 @@ function kravSkriv(tx: Tx): void {
   if (tx.lage !== 'skriv') throw new FilFel('ogiltigt');
 }
 
+/** Högsta heltalet i databasens kolumn. Ett större hade fällt hela transaktionen i frågan. */
+const STORSTA_VERSION = 2_147_483_647;
+function kravVersioner(versioner: readonly Scenversion[]): void {
+  const duger = versioner.every(
+    ({ sceneId, sceneVersion }) => UUID.test(sceneId) && Number.isInteger(sceneVersion) && sceneVersion >= 1 && sceneVersion <= STORSTA_VERSION,
+  );
+  if (!duger) throw new FilFel('ogiltigt');
+}
+
 /**
  * Går inte att ångra. Prövar bara om filen används, aldrig vems den är: den som anropar prövar kontots rätt till varje fil
  * först. Körs som rollen studio och sist i transaktionen. En okänd fil ger saknas, en fil i repot ogiltigt, och en fil som
  * någon låst scen pekar på ger anvands, också när den är underlag någonstans. Nekas en fil får ingen fil i anropet en tid.
  * En redan begärd fil ändras inte.
+ *
+ * `friaVersioner` är låsta scenversioner som får mista filen. Här prövas inte att de är fria: den som anropar har i samma
+ * transaktion läst med `lasAnvandning` att inget spel och inget bord har dem, och att inget bolag kan välja dem. En enda låst
+ * version utanför listan räcker för anvands. Utan listan nekar varje låst version.
  */
-export async function begarRadering(tx: Tx, { ids }: { ids: readonly string[] }): Promise<void> {
+export async function begarRadering(
+  tx: Tx,
+  { ids, friaVersioner = [] }: { ids: readonly string[]; friaVersioner?: readonly Scenversion[] },
+): Promise<void> {
   kravSkriv(tx);
   for (const id of ids) kravId(id);
+  kravVersioner(friaVersioner);
   if (ids.length === 0) return;
   const unika = [...new Set(ids)];
 
@@ -39,8 +58,12 @@ export async function begarRadering(tx: Tx, { ids }: { ids: readonly string[] })
   // 2. Sök, i en egen fråga: bara den ser det som sparades medan låset väntade. Aldrig i studio.scene_files: den döljer en
   // fil som är underlag någonstans, även när en låst scen pekar på den.
   const { rows: anvanda } = await tx.query(
-    'SELECT 1 FROM studio.locked_scene_assets WHERE asset_id = ANY($1::uuid[]) LIMIT 1',
-    [unika],
+    `SELECT 1 FROM studio.locked_scene_assets l
+     WHERE l.asset_id = ANY($1::uuid[]) AND NOT EXISTS (
+       SELECT FROM unnest($2::uuid[], $3::integer[]) AS fri (scene_id, version)
+       WHERE fri.scene_id = l.scene_id AND fri.version = l.scene_version
+     ) LIMIT 1`,
+    [unika, friaVersioner.map(({ sceneId }) => sceneId), friaVersioner.map(({ sceneVersion }) => sceneVersion)],
   );
   if (anvanda.length > 0) throw new FilFel('anvands');
 

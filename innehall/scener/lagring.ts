@@ -17,9 +17,10 @@ import { RADERAD_DEALER, renatNamn } from '@scout/innehall-personer/kontroll';
 import type { Personkort } from '@scout/innehall-personer/format';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
+import type { Klippref } from '@scout/innehall-rorelsescheman/format';
 import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { frysDealernsSchema } from '@scout/innehall-rorelsescheman/lagring';
-import type { Bakgrundsval, Bolagsval, Placering, Scenbyte, Scenpost, Scenunderlag, Scenutkast, Scenval, Sparadscen, Sparsvar, Spelscen } from './format.ts';
+import type { Bakgrundsval, Bolagsval, Klippscen, Placering, Scenbyte, Scenpost, Scenunderlag, Scenutkast, Scenval, Sparadscen, Sparsvar, Spelscen } from './format.ts';
 import { FILMBRIST, kortbrister, provaUtkast, scenbrister, tommaKort } from './kontroll.ts';
 import { fastId, sparaVal, STANDARDDEALERN, valbrister } from './rader.ts';
 import { type Sparning, taStillbilden } from './stillbild.ts';
@@ -89,6 +90,14 @@ const hogstaGodkanda = (villkor = ''): string => `(
 // En spärrad version går aldrig att lägga ut, så den ersätter inte den förra. Är alla spärrade visas den senaste, med märket.
 const EJ_SPARRAD = `AND ${rattigheten('v')} <> 'blocked'`;
 const SENASTE_GODKANDA = `s.version = coalesce(${hogstaGodkanda(EJ_SPARRAD)}, ${hogstaGodkanda()})`;
+
+/**
+ * Det som ett bolag kan välja: tilldelningen o gäller, scenen n är i bruk, och s är versionen som listorna visar. Dealern e ska också
+ * vara klar, och saknas för en stillbild. `lasBolagsval` och `lasKlippscener` har samma villkor: det ena visar valen, och det andra
+ * säger om ett klipp kan hamna i ett nytt spel.
+ */
+const GAR_ATT_VALJA = `o.revoked_at IS NULL AND n.status = 'active' AND ${SENASTE_GODKANDA}`;
+const DEALERN_KLAR = "(e.id IS NULL OR e.status = 'ready')";
 
 /** Målet på schemats rad i, utan det som raden inte har. */
 const MALET = "jsonb_strip_nulls(jsonb_build_object('plats', i.seat, 'hand', i.hand, 'kort', i.card, 'riktning', i.direction))";
@@ -206,14 +215,14 @@ export function lasAllaScener(db: Las, adress: Filadress): Promise<readonly Scen
 export async function lasBolagsval(db: Las, operatorId: string, adress: Filadress): Promise<Bolagsval> {
   const { rows } = await db.query<Valrad>(
     `SELECT ${SCENRAD}, ${rattigheten('s')} AS rattighet, n.label AS namn, b.id AS bakgrund_id, b.label AS bakgrundsnamn,
-      e.label AS dealernamn, (e.id IS NULL OR e.status = 'ready') AS dealer_klar
+      e.label AS dealernamn, ${DEALERN_KLAR} AS dealer_klar
     FROM publish.operator_scenes o
     JOIN studio.scenes n ON n.id = o.scene_id
     JOIN studio.scene_versions s ON s.scene_id = o.scene_id
     JOIN studio.table_designs t ON t.id = s.table_design_id
     JOIN studio.backgrounds b ON b.id = s.background_id
     LEFT JOIN studio.dealers e ON e.id = coalesce(s.dealer_id, s.film_dealer_id)
-    WHERE o.operator_id = $1 AND o.revoked_at IS NULL AND n.status = 'active' AND ${SENASTE_GODKANDA}
+    WHERE o.operator_id = $1 AND ${GAR_ATT_VALJA}
     ORDER BY o.granted_at DESC, o.scene_id`,
     [operatorId],
   );
@@ -921,4 +930,175 @@ async function harBordsfil(tx: Tx, sceneId: string, version: number): Promise<bo
 export async function lasBordsformer(db: Las, bord: readonly string[]): Promise<Bordsformer> {
   const { rows } = await db.query<{ id: string; form: string }>('SELECT id, table_shape AS form FROM studio.table_designs WHERE id = ANY ($1::uuid[])', [bord]);
   return Object.fromEntries(rows.map(({ id, form }) => [id, form]));
+}
+
+// Klipp som ska bort, som rollen studio --------------------------------------------------------------------------------
+
+type Klippfraga = { readonly dealerId: string; readonly klipp: readonly Klippref[] };
+const versionen = (klipp: Klippref): number | null => (klipp.slag === 'film' ? null : klipp.version);
+const kravKlipp = ({ dealerId, klipp }: Klippfraga): void => {
+  if (!klipp.every((ett) => harRattForm(ett.id, versionen(ett) ?? 1, dealerId))) throw new SakertFel('ogiltigt', 422);
+};
+/** Dealern är $1 och klippen $2 och $3, id och version. Ett filmklipp har ingen version, så där är den null. */
+const klippvarden = ({ dealerId, klipp }: Klippfraga): readonly unknown[] => [dealerId, klipp.map(({ id }) => id), klipp.map(versionen)];
+
+/**
+ * `raderade` är varje dealers raderade klipp, och `filer` klippens egna filer hos dealern i $1: filen till en egen rörelse, de bakade
+ * i varje dockversion och bakning, och ett filmklipps film och kortspår. Är en egen rörelse gjord ur en som redan är raderad räknas
+ * också den rörelsens fil hit. Den hölls kvar för klippets skull, och ingen annan kommer att begära bort den.
+ */
+const KLIPPENS_FILER = `raderade AS (
+      SELECT c.dealer_id, coalesce(c.motion_id, c.clip_id) AS id, c.motion_version AS version FROM studio.clip_choices c WHERE c.removed_at IS NOT NULL
+    ), egna AS (
+      SELECT v.motion_id, v.version, v.asset_id, v.derived_motion_id, v.derived_motion_version
+      FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id WHERE m.dealer_id = $1
+    ), gjorda AS (
+      SELECT g.motion_id AS id, g.version, g.asset_id, g.derived_motion_id, g.derived_motion_version FROM egna g
+      UNION
+      SELECT g.id, g.version, k.asset_id, k.derived_motion_id, k.derived_motion_version FROM gjorda g
+      JOIN egna k ON k.motion_id = g.derived_motion_id AND k.version = g.derived_motion_version
+      JOIN raderade r ON r.dealer_id = $1 AND r.id = k.motion_id AND r.version = k.version
+    ), filer AS (
+      SELECT g.id, g.version, g.asset_id FROM gjorda g
+      UNION
+      SELECT b.motion_id, b.motion_version, b.asset_id FROM studio.motion_bakes b WHERE b.dealer_id = $1
+      UNION
+      SELECT c.id, NULL, d.asset_id FROM studio.film_clips c CROSS JOIN LATERAL (VALUES (c.film_asset_id), (c.track_asset_id)) AS d (asset_id)
+      WHERE c.dealer_id = $1 AND d.asset_id IS NOT NULL
+    )`;
+
+/**
+ * De låsta scenversionerna där klippet inte är bortvalt, ett svar per klipp i frågans ordning. Det är de som `studio.locked_scene_assets`
+ * räknar: schemats rader för en docka och filmdealerns klipp för en film. Också en gammal, en undanlagd och en raderad scen är med, för
+ * ett spel kan använda den. Ett okänt klipp och en annan dealers ger en tom lista, och `taBortKlipp` nekar dem.
+ *
+ * Har dealern eller en annan dealer redan raderat ett klipp med samma fil är det klippets versioner också med. De visar filen, så den
+ * blir fri först när ingen använder dem heller.
+ *
+ * Fel form ger ogiltigt. Inga lås tas: läs igen under dealerns lås innan något raderas.
+ */
+export async function lasKlippscener(db: Las, val: Klippfraga): Promise<readonly { readonly klipp: Klippref; readonly scener: readonly Klippscen[] }[]> {
+  kravKlipp(val);
+  const { rows } = await db.query<Klippscen & { nr: number }>(
+    `WITH RECURSIVE ${KLIPPENS_FILER}, visade AS (
+      SELECT r.dealer_id, r.id, r.version, b.asset_id FROM raderade r
+      JOIN studio.motion_bakes b ON b.dealer_id = r.dealer_id AND b.motion_id = r.id AND b.motion_version = r.version
+      UNION
+      SELECT r.dealer_id, r.id, r.version, d.asset_id FROM raderade r
+      JOIN studio.film_clips c ON r.version IS NULL AND c.id = r.id AND c.dealer_id = r.dealer_id
+      CROSS JOIN LATERAL (VALUES (c.film_asset_id), (c.track_asset_id)) AS d (asset_id)
+    ), sokta AS (
+      SELECT f.nr, $1::uuid AS dealer_id, f.id, f.version FROM unnest($2::uuid[], $3::integer[]) WITH ORDINALITY AS f (id, version, nr)
+      UNION
+      SELECT f.nr, v.dealer_id, v.id, v.version FROM unnest($2::uuid[], $3::integer[]) WITH ORDINALITY AS f (id, version, nr)
+      JOIN filer a ON a.id = f.id AND a.version IS NOT DISTINCT FROM f.version
+      JOIN visade v ON v.asset_id = a.asset_id
+    ), har AS (
+      SELECT k.nr, v.scene_id, v.version FROM sokta k
+      JOIN studio.motion_schedule_items i ON i.motion_id = k.id AND i.motion_version = k.version AND i.choice <> 'bortvald'
+      JOIN studio.scene_versions v ON v.schedule_id = i.schedule_id AND v.schedule_version = i.schedule_version AND v.dealer_id = k.dealer_id
+      UNION
+      SELECT k.nr, v.scene_id, v.version FROM sokta k
+      JOIN studio.film_dealer_clips i ON k.version IS NULL AND i.clip_id = k.id AND i.dealer_id = k.dealer_id AND i.choice <> 'bortvald'
+      JOIN studio.scene_versions v ON v.film_dealer_id = i.dealer_id AND v.film_dealer_version = i.dealer_version
+    )
+    SELECT h.nr::integer AS nr, h.scene_id AS "sceneId", h.version AS "sceneVersion",
+      ${DEALERN_KLAR} AND EXISTS (SELECT FROM publish.operator_scenes o WHERE o.scene_id = n.id AND ${GAR_ATT_VALJA}) AS valbar
+    FROM har h
+    JOIN studio.scene_versions s ON s.scene_id = h.scene_id AND s.version = h.version
+    JOIN studio.scenes n ON n.id = s.scene_id
+    LEFT JOIN studio.dealers e ON e.id = coalesce(s.dealer_id, s.film_dealer_id)
+    ORDER BY h.scene_id, h.version`,
+    klippvarden(val),
+  );
+  const perKlipp = Map.groupBy(rows, ({ nr }) => nr);
+  return val.klipp.map((klipp, plats) => ({
+    klipp, scener: (perKlipp.get(plats + 1) ?? []).map(({ sceneId, sceneVersion, valbar }) => ({ sceneId, sceneVersion, valbar })),
+  }));
+}
+
+/**
+ * Filerna som försvinner när dockans klipp raderas: filen till en egen rörelse, och dealerns bakade filer för rörelsen i varje
+ * dockversion och bakning. Paketets rörelse och dess fil är aldrig med, för andra dockor har dem. En rörelses referens är en
+ * originaltagning och står alltid kvar.
+ *
+ * En fil hålls kvar när något annat har den: ett filmklipp, eller en rörelse som inte är raderad, hos den här dealern eller en annan.
+ * Filen till en egen rörelse hålls också kvar så länge en rörelse som är gjord ur den finns kvar. En raderad dealer håller inget.
+ *
+ * Tar personens lås delat, dealerns ensamt och sedan filernas rader i id-ordning, i samma transaktion som klippen raderas och filerna
+ * begärs bort. Anroparen har redan tagit bolagens lås, och tar kontots sist. Här ändras inget, och låsta scener prövas inte: det gör
+ * `begarRadering`. En fil i repot och en som redan är begärd bort är inte med, så ett andra anrop går.
+ *
+ * Ett okänt klipp, en annan dealers och en okänd dealer ger samma saknas, och ett filmklipp ogiltigt: det har `taFilmklippfiler`. Fick
+ * dealern sin person under väntan blir svaret inaktuell: gör om hela transaktionen.
+ */
+export async function taKlippfiler(tx: Tx, val: Klippfraga): Promise<readonly string[]> {
+  kravKlipp(val);
+  if (val.klipp.some(({ slag }) => slag === 'film')) throw new SakertFel('ogiltigt', 422);
+  const varden = klippvarden(val);
+  const lasDealern = async (): Promise<{ id: string; person: string | null }> => {
+    const [dealer] = await fraga<{ id: string; person: string | null }>(
+      tx,
+      `SELECT d.id, d.person_id AS person FROM studio.dealers d WHERE d.id = $1 AND NOT EXISTS (
+        SELECT FROM unnest($2::uuid[], $3::integer[]) AS f (id, version)
+        LEFT JOIN studio.motion_versions v ON v.motion_id = f.id AND v.version = f.version
+        LEFT JOIN studio.motions m ON m.id = v.motion_id
+        WHERE m.id IS NULL OR m.dealer_id <> $1
+      )`,
+      varden,
+    );
+    if (!dealer) throw new SakertFel('saknas', 404);
+    return dealer;
+  };
+  // Före låset, så att ett gissat id aldrig låser en dealer.
+  const { id, person } = await lasDealern();
+  if (person !== null) await taPersonlas(tx, person, 'delat');
+  await taDealerlas(tx, id, 'ensamt');
+  if ((await lasDealern()).person !== person) throw new SakertFel('inaktuell', 409);
+
+  const egna = await fraga<{ id: string }>(
+    tx,
+    `WITH RECURSIVE ${KLIPPENS_FILER}
+    SELECT DISTINCT e.asset_id AS id FROM filer e JOIN unnest($2::uuid[], $3::integer[]) AS f (id, version) ON f.id = e.id AND f.version = e.version`,
+    varden,
+  );
+  // Dealerns lås stoppar inte en annan dealer som har samma fil. Filernas rader gör det, i samma ordning som i begarRadering.
+  const lasta = (await fraga<{ id: string }>(
+    tx,
+    "SELECT id FROM studio.assets WHERE id = ANY ($1::uuid[]) AND store <> 'repo' AND delete_requested_at IS NULL ORDER BY id FOR UPDATE",
+    [egna.map((fil) => fil.id)],
+  )).map((fil) => fil.id);
+  // I en egen fråga efter låset, så att det som sparades under väntan syns.
+  const hallna = new Set((await fraga<{ id: string }>(
+    tx,
+    `WITH RECURSIVE borta AS (
+      SELECT $1::uuid AS dealer_id, f.id, f.version FROM unnest($2::uuid[], $3::integer[]) AS f (id, version)
+      UNION
+      SELECT c.dealer_id, c.motion_id, c.motion_version FROM studio.clip_choices c WHERE c.motion_id IS NOT NULL AND c.removed_at IS NOT NULL
+    ), dealrar AS (
+      SELECT d.id FROM studio.dealers d WHERE NOT (d.status = 'retired' AND d.label = $5)
+    ), rorelser AS (
+      SELECT v.*, (m.dealer_id, v.motion_id, v.version) IN (SELECT b.dealer_id, b.id, b.version FROM borta b) AS borta
+      FROM studio.motion_versions v JOIN studio.motions m ON m.id = v.motion_id
+      WHERE m.dealer_id IS NULL OR m.dealer_id IN (SELECT d.id FROM dealrar d)
+    ), behovs AS (
+      SELECT r.asset_id, r.derived_motion_id, r.derived_motion_version FROM rorelser r WHERE r.borta IS NOT TRUE
+      UNION
+      SELECT r.asset_id, r.derived_motion_id, r.derived_motion_version FROM behovs b
+      JOIN rorelser r ON r.motion_id = b.derived_motion_id AND r.version = b.derived_motion_version
+    )
+    SELECT h.id FROM (
+      SELECT b.asset_id AS id FROM behovs b
+      UNION ALL
+      SELECT r.reference_asset_id FROM rorelser r
+      UNION ALL
+      SELECT k.asset_id FROM studio.motion_bakes k
+      WHERE k.dealer_id IN (SELECT d.id FROM dealrar d) AND (k.dealer_id, k.motion_id, k.motion_version) NOT IN (SELECT b.dealer_id, b.id, b.version FROM borta b)
+      UNION ALL
+      SELECT unnest(ARRAY[c.film_asset_id, c.track_asset_id, c.original_asset_id, c.reference_asset_id, c.processed_asset_id])
+      FROM studio.film_clips c WHERE c.dealer_id IN (SELECT d.id FROM dealrar d)
+    ) h WHERE h.id = ANY ($4::uuid[])`,
+    [...varden, lasta, RADERAD_DEALER],
+  )).map((fil) => fil.id));
+  return lasta.filter((fil) => !hallna.has(fil));
 }

@@ -5,18 +5,13 @@ import { inspect, isDeepStrictEqual } from 'node:util';
 import { MATT } from '@scout/innehall-bord/matt';
 import { ID } from '@scout/prov-fixtur';
 import { BORDETS_TIDER, STANDARD_1 } from '../blackjack/standard-1.ts';
-import type { Klippkort, Klippref, Schemarad, Valrad, Valsvar } from '../format.ts';
+import type { Besked, Klippkort, Klippref, Schemarad, Visatforval } from '../format.ts';
 import { frysSchema, lasKlippval, sparaKlippval } from '../lagring.ts';
 import {
-  ANNAN_DOCKA, arLagringsfel, avtrycket, BORTVALD, DOCKA, egen, film, FILMDEALER, gor, HEL_FILM, INAKTUELL, KEDJAN, kortet, nyttId, OGILTIGT, paketets, raden, rader, SAKNAS,
+  andrade, ANNAN_DOCKA, arLagringsfel, avtrycket, BORTVALD, DOCKA, egen, film, FILMDEALER, gor, HEL_FILM, INAKTUELL, KEDJAN, kortet, nyttId, OGILTIGT, paketets, raden, rader, SAKNAS,
   skrivDirektiv, start, valen, valj,
 } from './klippval-hjalp.ts';
 
-/** Raderna som ett svar bär. */
-function andrade(svar: Valsvar): readonly { readonly fore: Valrad | null; readonly efter: Valrad }[] {
-  assert.ok(svar.utfall !== 'passar_inte', inspect(svar));
-  return svar.andrade;
-}
 const LAGE = "SET withdrawn_at = now(), withdrawn_by = '" + ID.konton.scout + "'";
 
 test('ett nytt förval gör det gamla till variant, också när det vilar eller är tillbakadraget', async (t) => {
@@ -164,6 +159,67 @@ test('en flytt byter kort, tar platsen som förval och får med sig fälten', as
   assert.deepEqual(await valj(v, { klipp: filmen, revision: null, kort: kortet(annat), val: 'variant' }), { utfall: 'passar_inte', besked: ['fel_handling'] });
 });
 
+test('förvalet som skärmen visade ska gälla än, för ett val och för en flytt', async (t) => {
+  const v = await start(t);
+  const vinka: Schemarad = { ...KEDJAN, handling: 'vinka' };
+  const [forval, listans, annat, klipp] = [await egen(v, 201, KEDJAN), await paketets(v, 202, KEDJAN), await egen(v, 203, KEDJAN), await egen(v, 204, vinka)];
+  const visat = (dess: Klippref, revision: number | null): Visatforval => ({ klipp: dess, revision });
+  await valj(v, { klipp: forval, revision: null, val: 'forval' });
+  await valj(v, { klipp: annat, revision: null, val: 'variant' });
+  const nekas = async (falska: readonly (Visatforval | null)[]): Promise<void> => {
+    const fore = await rader(v.admin);
+    for (const visatForval of falska) {
+      await assert.rejects(valj(v, { klipp: annat, revision: 1, val: 'forval', visatForval }), INAKTUELL, `val, ${inspect(visatForval)}`);
+      // Det som klippet blir spelar ingen roll: skärmen är gammal.
+      for (const val of ['forval', 'variant'] as const) {
+        await assert.rejects(valj(v, { klipp, revision: null, kort: kortet(KEDJAN), val, visatForval }), INAKTUELL, `flytt till ${val}, ${inspect(visatForval)}`);
+      }
+    }
+    assert.deepEqual(await rader(v.admin), fore);
+  };
+  // Inget, ett annat klipp, klippet självt, en gammal revision och ett förval som sägs vara listans.
+  await nekas([null, visat(listans, null), visat(annat, 1), visat(forval, 2), visat(forval, null)]);
+  // En krock sägs före ett klipp som inte passar.
+  const langt = await egen(v, 205, KEDJAN, { rutor: 9_999 });
+  await assert.rejects(valj(v, { klipp: langt, revision: null, val: 'forval', visatForval: null }), INAKTUELL);
+  assert.equal((await valj(v, { klipp: langt, revision: null, val: 'forval', visatForval: visat(forval, 1) })).utfall, 'passar_inte');
+
+  const flytten = { klipp, revision: null, kort: kortet(KEDJAN), val: 'forval', visatForval: visat(forval, 1) } as const;
+  assert.deepEqual(andrade(await valj(v, flytten)).map(({ efter }) => [efter.klipp.id, efter.val]), [[klipp.id, 'forval'], [forval.id, 'variant']]);
+  const efter = await rader(v.admin);
+  assert.equal((await valj(v, flytten)).utfall, 'oforandrat', 'samma flytt igen, fast skärmen nu är gammal');
+  assert.deepEqual(await rader(v.admin), efter);
+  // Klippet självt är aldrig ett annat förval.
+  assert.equal((await valj(v, { klipp, revision: 1, beskrivning: 'Ler', visatForval: null })).utfall, 'sparat');
+
+  // Listans förval har ingen rad förrän någon väljer det.
+  await valj(v, { klipp, revision: 2, val: 'bortvald' });
+  await nekas([visat(listans, 1)]);
+  assert.equal((await valj(v, { klipp: annat, revision: 1, val: 'forval', visatForval: visat(listans, null) })).utfall, 'sparat');
+  await valj(v, { klipp: annat, revision: 2, val: 'variant' });
+  await valj(v, { klipp: listans, revision: null, val: 'bortvald' });
+  await assert.rejects(valj(v, { klipp: annat, revision: 3, val: 'forval', visatForval: visat(listans, null) }), INAKTUELL, 'nu har det en rad');
+});
+
+test('ett förval som inte spelas låser inte kortet: källan är utbytt, eller så kan filmen aldrig spelas', async (t) => {
+  const v = await start(t);
+  const [gammalt, listans, nytt] = [await egen(v, 201, KEDJAN), await paketets(v, 202, KEDJAN), await egen(v, 203, KEDJAN)];
+  const ledigt = { revision: null, val: 'forval', visatForval: null } as const;
+  await valj(v, { klipp: gammalt, revision: null, val: 'forval' });
+  await assert.rejects(valj(v, { klipp: nytt, ...ledigt }), INAKTUELL);
+  await v.admin.query('UPDATE studio.clip_choices SET sha256 = $1', ['c'.repeat(64)]);
+  // Utan val gäller listans igen, för det gamla förvalet spelas inte.
+  assert.deepEqual(andrade(await valj(v, { klipp: listans, revision: null, val: null })).map(({ efter }) => efter.val), ['forval', 'variant']);
+  await v.admin.query('UPDATE studio.clip_choices SET sha256 = $1', ['c'.repeat(64)]);
+  assert.equal(andrade(await valj(v, { klipp: nytt, ...ledigt })).length, 2);
+
+  const [film1, film2] = [await film(v, 204, KEDJAN), await film(v, 205, KEDJAN, { kamera: 'kamera-2' })];
+  await valj(v, { klipp: film1, revision: null, val: 'forval' });
+  await assert.rejects(valj(v, { klipp: film2, ...ledigt }), INAKTUELL);
+  v.filmer.set(film1.id, { ...v.filmer.get(film1.id)!, kanSpelas: false });
+  assert.equal(andrade(await valj(v, { klipp: film2, ...ledigt })).length, 2, 'och ställer inget krav på kameran');
+});
+
 test('utan val gäller listans, och variant när kortet har ett annat förval', async (t) => {
   const v = await start(t);
   const [klipp, bortvald, eget] = [await paketets(v, 201, KEDJAN), await paketets(v, 202, BORTVALD), await egen(v, 203, KEDJAN)];
@@ -181,7 +237,7 @@ test('utan val gäller listans, och variant när kortet har ett annat förval', 
   assert.deepEqual(await valen(v), { [klipp.id]: 'variant', [bortvald.id]: 'bortvald', [eget.id]: 'forval' });
 });
 
-test('ett bytt förval går att ångra med två begäranden ur svaret', async (t) => {
+test('ett bytt förval går också att ångra med två begäranden ur svaret, som steg 3 och 4 gör', async (t) => {
   const v = await start(t);
   const [gammalt, nytt] = [await paketets(v, 201, KEDJAN), await egen(v, 202, KEDJAN)];
   await valj(v, { klipp: gammalt, revision: null, val: 'forval', beskrivning: 'Som förut' });
@@ -223,7 +279,7 @@ test('det som inte passar skrivs inte, men går att välja bort', async (t) => {
   const fall = [
     [langt, 'for_langt'], [await egen(v, 202, nyVersion), 'fel_ankarversion'], [await egen(v, 203, KEDJAN, { rattighet: 'blocked' }), 'sparrad'],
     [await film(v, 204, KEDJAN, { bordsform: 'ett annat bord' }), 'fel_bordsform'],
-  ] as const;
+  ] as const satisfies readonly (readonly [Klippref, Besked])[];
   for (const [klipp, besked] of fall) {
     for (const val of ['forval', 'variant'] as const) assert.deepEqual(await valj(v, { klipp, revision: null, val }), { utfall: 'passar_inte', besked: [besked] });
   }
@@ -243,7 +299,7 @@ test('ett underkänt filmklipp går bara att välja bort, och ställer inga krav
   const v = await start(t);
   const [klipp, annan] = [await film(v, 201, KEDJAN), await film(v, 202, KEDJAN, { kamera: 'kamera-2' })];
   await valj(v, { klipp, revision: null, val: 'forval' });
-  v.filmer.set(klipp.id, { ...v.filmer.get(klipp.id)!, underkant: true });
+  v.filmer.set(klipp.id, { ...v.filmer.get(klipp.id)!, underkant: true, kanSpelas: false });
   const fore = await rader(v.admin);
   // Också när raden redan är det som begärs, och när bara en text ändras.
   for (const ny of [{ val: 'forval' }, { val: 'variant' }, { beskrivning: 'Ny text' }] as const) await assert.rejects(valj(v, { klipp, revision: 1, ...ny }), INAKTUELL, inspect(ny));
@@ -278,7 +334,7 @@ test('dockan väljer rörelser och filmdealern filmklipp, och fel form nekas fö
   await assert.rejects(valj(v, { klipp, dealerId: nyttId(199), revision: null, val }), SAKNAS);
   const fel: readonly Partial<Parameters<typeof valj>[1]>[] = [
     { dealerId: 'x' }, { klipp: { slag: 'film', id: 'x' } }, { klipp: { slag: 'rorelse', id: klipp.id, version: 0 } }, { revision: 0 }, { val: undefined },
-    { val: null, kort: kortet(KEDJAN) }, { slutord: 'Tappa kort' }, { beskrivning: ' ' }, { beskrivning: 'å'.repeat(501) }, { stamning: 'å'.repeat(41) },
+    { val: null, kort: kortet(KEDJAN) }, { visatForval: { klipp: { slag: 'film', id: 'x' }, revision: 1 } }, { visatForval: { klipp, revision: 0 } }, { slutord: 'Tappa kort' }, { beskrivning: ' ' }, { beskrivning: 'å'.repeat(501) }, { stamning: 'å'.repeat(41) },
   ];
   for (const andrat of fel) await assert.rejects(valj(v, { klipp, revision: null, val, ...andrat }), OGILTIGT, inspect(andrat));
   for (const andrat of [{ dealerId: 'x' }, { revision: 0 }, { beskrivning: '' }, { stamning: 'å'.repeat(41) }]) {
