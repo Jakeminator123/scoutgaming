@@ -1,5 +1,4 @@
 // Mäter fingrarnas avstånd till kortets kant, och stöder tummen när kortet vänds.
-// Speglad ur games (rorelser/rigg/kortgrepp.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils, Vector3} from "three";
 import {CARD} from './bordet.ts';

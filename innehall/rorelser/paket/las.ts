@@ -219,9 +219,8 @@ export const STYRKODSGRANSER: Styrkodsgranser = { filer: 1024, byte: 32 * 1024 *
 
 /**
  * Avtrycken av varje fil i paketets mapp styrkod, sorterade, eller undefined när mappen saknas. Ett avtryck är sha256 av
- * filens text med radslutet LF. Det är samma räkning som avtryck() i innehall/rigg/ta-in.ts, så att talen går att jämföra med
- * `fore` i riggens kvitto. Mappen är paketets kopia av koden som ställer dockan. Filernas namn och sökvägar lämnas, och
- * en länk följs aldrig.
+ * filens text med radslutet LF. Mappen är paketets kopia av koden som ställer dockan. Filernas namn och sökvägar lämnas,
+ * och en länk följs aldrig.
  */
 export async function lasStyrkod(rot: string, granser: Styrkodsgranser = STYRKODSGRANSER): Promise<readonly string[] | undefined> {
   const nej = (): never => {

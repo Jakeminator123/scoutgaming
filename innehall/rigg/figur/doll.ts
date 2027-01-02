@@ -1,5 +1,4 @@
 // Grunddockans mått, och var den sitter vid bordet.
-// Speglad ur games (rorelser/rigg/dockan/kropp/doll.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {LIVE, LIVE_CAMERA} from './bordet.ts';
 import type {Vec3} from './bordet.ts';

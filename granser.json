@@ -159,6 +159,7 @@
     "play.presentation_outbox": { "agare": "grund/spelbord", "lasare": [] },
     "play.presentation_delivery": { "agare": "grund/spelbord", "lasare": [] },
     "play.presentation_receiver": { "agare": "grund/spelbord", "lasare": [] },
+    "play.forget_requests": { "agare": "grund/spelbord", "lasare": [] },
 
     "publish.operator_scenes": { "agare": "grund/publicering", "lasare": ["innehall/scener/lagring.ts"] },
     "publish.games": { "agare": "grund/publicering", "lasare": [] },

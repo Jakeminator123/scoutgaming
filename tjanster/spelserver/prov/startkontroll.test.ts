@@ -10,6 +10,7 @@ import { nyProvdatabas } from '@scout/prov-databas';
 import { foljForbindelser, stangServern } from '../avstangning.ts';
 import { StartFel, type Startmiljo } from '../miljo.ts';
 import { DATABASFILER, fragaStatus, provaDatabasadressen, provaDatabasen, provaServern, startorsak } from '../startkontroll.ts';
+import { SPRITES } from './bildhjalp.ts';
 import { INGRESS, MOTOR, sparradPool } from './hjalp.ts';
 
 const LOSENORD = 'hemligt-provlosenord';
@@ -88,6 +89,18 @@ test('en databas utan någon av de åtta filerna nekas, och bara numret följer 
 
   const tom = await nyProvdatabas(t, { tom: true });
   await assert.rejects(provaDatabasen(tom.som('spelserver'), miljo), { kod: 'databas_fel_schema' });
+});
+
+test('glömskans kö krävs bara när Sprites är på', async (t) => {
+  const databas = await nyProvdatabas(t);
+  const pool = databas.som('spelserver');
+  const utan = miljon({ adress: databas.adress('spelserver') });
+  const med: Startmiljo = { ...utan, sprites: SPRITES };
+  await provaDatabasen(pool, med);
+  await databas.admin.query('ALTER TABLE ops.schema_migrations DISABLE TRIGGER USER');
+  await databas.admin.query('DELETE FROM ops.schema_migrations WHERE version = 76');
+  await provaDatabasen(pool, utan);
+  await assert.rejects(provaDatabasen(pool, med), { kod: 'databas_fel_schema', message: /Schemat saknar version 076\./ });
 });
 
 test('ett certifikat som ingen känner till nekas av den riktiga poolen', async (t) => {

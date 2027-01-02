@@ -1,5 +1,5 @@
 // Rollen spelserver har precis de rätter som tjänsten använder. Provet spelar en hel hand med en öppen anslutning och bordsbilden
-// påslagen, hämtar skons bevis som chefen och som bolaget, och minns varje SQL-sats. Sedan tas en rätt i taget bort, och databasen får själv säga om någon sats behövde den.
+// påslagen, ber att bli glömd hos dealern, hämtar skons bevis som chefen och som bolaget, och minns varje SQL-sats. Sedan tas en rätt i taget bort, och databasen får själv säga om någon sats behövde den.
 // Det gamla provet är tools/database-roles.mjs, rad 766. Körs av node prov/databas/kor.ts.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -149,6 +149,9 @@ test('varje rätt som rollen spelserver har används av en hel hand, eller står
   assert.equal((await server.fraga(`/api/shared-room/${bord}/command`, satsa)).status, 503, 'triggern behövde inte rätten');
   await andra(I_EN_TRIGGER, 'ger');
   assert.equal((await server.fraga(`/api/shared-room/${bord}/command`, satsa)).status, 200);
+  // Spelaren sitter kvar, och Sprites svarar inte: raden skrivs, tas och ligger kvar.
+  const glomd = await server.fraga(`/api/shared-room/${bord}/command`, { huvuden: spelaren, kropp: { op: 'glom', vad: 'dealern' } });
+  assert.deepEqual([glomd.status, glomd.json()], [200, { op: 'glom', utfall: 'tagen' }]);
   await kommando('pause');
 
   const { rows: [sko] } = await bas.admin.query<{ id: string }>('SELECT id FROM play.shoes WHERE table_id = $1', [bord]);

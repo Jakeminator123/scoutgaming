@@ -1,5 +1,4 @@
 // Håller fingrar och ärmar utanför filten och sargen.
-// Speglad ur games (rorelser/rigg/bordskontakt.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils, Matrix4, Object3D, Quaternion, SkinnedMesh, Vector3} from "three";
 import {LIVE, liveShoeCard} from './bordet.ts';

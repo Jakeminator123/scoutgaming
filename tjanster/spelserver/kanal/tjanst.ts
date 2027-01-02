@@ -10,11 +10,15 @@ import { lasVersionensDealer } from '@scout/grund-publicering';
 import type { RandomPort } from '@scout/grund-slump/kvitto';
 import {
   type Bordskorning, BordskorningsFel, type Bordslager, type Korningsdelar, type Lasplan, lasBord, lasSkounderlag, skapaBordskorning,
+  skapaGlomskeko,
 } from '@scout/grund-spelbord';
 import type { Bordskommando, Felkod, Kommandosvar } from '@scout/spel-blackjack/kontrakt/kommandon';
 import type { Skobevissvar } from '@scout/spel-blackjack/kontrakt/skoredovisning';
 import { type Bokval, skapaBokforingskontroll } from '../bokkontroll.ts';
 import { type Bildtider, skapaBordsbilder } from '../bordsbild/bordsbilder.ts';
+import { skapaGlomskan } from '../glomska/glomskan.ts';
+import { type Glomskesvar, tolkaGlomska } from '../glomska/kommandot.ts';
+import type { Sandartider } from '../glomska/sandaren.ts';
 import { felkod } from '../logg.ts';
 import type { Kanaltjanst, Klocka, Logga, Speltyp, Spritesval } from '../typer.ts';
 import { type Anslutningstak, skapaAnslutning } from './anslutning.ts';
@@ -39,11 +43,14 @@ export type Kanaldelar = Readonly<{
   skapaBordsbilder: typeof skapaBordsbilder;
   lasVersionensDealer: typeof lasVersionensDealer;
   bildtider: Partial<Bildtider>;
+  skapaGlomskeko: typeof skapaGlomskeko;
+  glomsketider: Partial<Sandartider>;
 }>;
 
 const DELAR: Kanaldelar = {
   skapaKorning: skapaBordskorning, korningsdelar: {}, skapaAnslutning, skapaBordskanal, provaBindning, gallerFortfarande, lasSkounderlag,
   arBolagetsBord, tak: {}, tider: {}, bokval: {}, skapaBordsbilder, lasVersionensDealer, bildtider: {},
+  skapaGlomskeko, glomsketider: {},
 };
 
 /**
@@ -86,7 +93,7 @@ export function skapaKanaltjanst(
     logga: Logga;
     commit: string | null;
     karnsumma: string | null;
-    /** Utan den byggs ingen bordsbild och inget läses för den. */
+    /** Utan den byggs ingen bordsbild, ingen glömska skickas, och inget läses för dem. */
     sprites?: Spritesval | null;
   },
   delar: Partial<Kanaldelar> = {},
@@ -201,17 +208,34 @@ export function skapaKanaltjanst(
   // Den ser samma urval som spelarna, aldrig ett rått läge, och ingen väntar på den.
 
   const forBilden = <T>(las: () => Promise<T>): Promise<T> => lasning(livet.signal, las);
-  const bordsbilder = val.sprites ? del.skapaBordsbilder({
-    sprites: val.sprites, klocka, logga,
-    medlemmar: (bordId) => forBilden(async () => (await bordslasning?.members(bordId, { activeOnly: true }) ?? []).map(({ actorId }) => actorId)),
-    lage: (bordId, spelareId) => forBilden(async () => typ.synligtLage(await korning.lage(bordId, spelareId), { bordId, spelareId })),
-    presentation: (bordId) => forBilden(async () => typ.synligPresentation(await korning.presentation(bordId), bordId)),
-    dealern: (bordId, spelversion) => forBilden(async () => {
-      const bord = await lasBord(pool, bordId);
-      if (!bord) throw new SakertFel('saknas', 404);
-      return { bolagId: bord.bolagId, dealerId: await del.lasVersionensDealer(pool, bord.spelId, spelversion) };
-    }),
-  }, del.bildtider) : null;
+  const synligtFor = (bordId: string, spelareId: string) => forBilden(async () => typ.synligtLage(await korning.lage(bordId, spelareId), { bordId, spelareId }));
+  const dealernVid = (bordId: string, spelversion: number) => forBilden(async () => {
+    const bord = await lasBord(pool, bordId);
+    if (!bord) throw new SakertFel('saknas', 404);
+    return { bolagId: bord.bolagId, dealerId: await del.lasVersionensDealer(pool, bord.spelId, spelversion) };
+  });
+  function skapaSpritesdelarna(sprites: Spritesval) {
+    const ko = del.skapaGlomskeko(pool);
+    const bilderna = del.skapaBordsbilder({
+      sprites, klocka, logga, lage: synligtFor, dealern: dealernVid,
+      medlemmar: (bordId) => forBilden(async () => (await bordslasning?.members(bordId, { activeOnly: true }) ?? []).map(({ actorId }) => actorId)),
+      presentation: (bordId) => forBilden(async () => typ.synligPresentation(await korning.presentation(bordId), bordId)),
+      glomda: () => forBilden(() => ko.nya()),
+    }, del.bildtider);
+    const glomskan = skapaGlomskan({
+      sprites, klocka, logga, ko, bilderna,
+      // Bolaget och dealern kommer ur bordet, aldrig ur begäran.
+      async dealern(aktor, bordId) {
+        await del.provaBindning(pool, aktor, bordId, typ.slag);
+        const { owners, configVersion } = await synligtFor(bordId, aktor.kontoId);
+        if (!owners.includes(aktor.kontoId)) throw new SakertFel('NOT_SEATED', typ.felkoder.NOT_SEATED);
+        const { bolagId: bolag, dealerId: dealer } = await dealernVid(bordId, configVersion);
+        return dealer === null ? null : { bolag, dealer };
+      },
+    }, del.glomsketider);
+    return { bordsbilder: bilderna, glomskan };
+  }
+  const { bordsbilder, glomskan } = val.sprites ? skapaSpritesdelarna(val.sprites) : { bordsbilder: null, glomskan: null };
 
   // Kanalen ----------------------------------------------------------------------------------------------------------------
 
@@ -302,6 +326,21 @@ export function skapaKanaltjanst(
     }
   }
 
+  /** Rör aldrig rundan eller saldot, så klockans hälsa prövas inte. */
+  async function glom(aktor: SpelarAktor, bordId: string, kropp: unknown): Promise<Glomskesvar> {
+    const vad = tolkaGlomska(kropp);
+    if (!glomskan) return { op: 'glom', utfall: 'avstangd' };
+    if (lage !== 'igang') throw new BordskorningsFel('inte_igang');
+    try {
+      return await glomskan.begar(aktor, vad, bordId);
+    } catch (fel) {
+      // Ett nej till spelaren loggas inte, som för de andra kommandona.
+      const { status = 503 } = Object(fel) as { status?: number };
+      if (status >= 500) logga({ slag: 'glomska_fel', orsak: 'begaran', kod: felkod(fel), form: vad === 'dealern' ? 'hos_dealern' : 'helt' });
+      throw fel;
+    }
+  }
+
   let skobevisen = 0;
   let forraSkobeviset: Promise<unknown> = Promise.resolve();
   /**
@@ -354,6 +393,7 @@ export function skapaKanaltjanst(
         if (lage !== 'startar') throw new Error('Tjänsten stängdes under starten.');
         lage = 'igang';
         bokforingen.starta();
+        glomskan?.starta();
       } catch (fel) {
         // Ett fel i stängningen får inte dölja varför starten föll.
         await stang().catch(() => {});
@@ -376,6 +416,7 @@ export function skapaKanaltjanst(
       async () => anslutning.stang(),
       async () => bokforingen.stang(),
       async () => bordsbilder?.stang(),
+      async () => glomskan?.stang(),
       async () => {
         while (pagar.size > 0) await Promise.all(pagar);
         await korning.stoppa();
@@ -393,6 +434,7 @@ export function skapaKanaltjanst(
     halsa: () => Object.freeze({ lever: lage !== 'stangd', klar: klar(), commit, coreSha: karnsumma }),
     uppgradera: (...arg: Parameters<Kanaltjanst['uppgradera']>) => anslutning.uppgradera(...arg),
     kommando: (...arg: Parameters<Kanaltjanst['kommando']>) => folj(() => kommando(...arg)),
+    glom: (...arg: Parameters<Kanaltjanst['glom']>) => folj(() => glom(...arg)),
     skobevis: (...arg: Parameters<Kanaltjanst['skobevis']>) => folj(() => skobevis(...arg)),
     bolagsbevis: (...arg: Parameters<Kanaltjanst['bolagsbevis']>) => folj(() => bolagsbevis(...arg)),
     bokforing: () => bokforingen.utfall(),

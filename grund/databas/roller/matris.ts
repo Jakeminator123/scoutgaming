@@ -240,6 +240,11 @@ export const MATRIS: Matris = {
 
   // ==== Steg 7: spelservern (inga nummer, 050 till 059 är lediga) ====
 
+  // Glömskans kö (076). Vem raden gäller går aldrig att ändra.
+  'play.forget_requests': {
+    spelserver: { SELECT: true, INSERT: true, UPDATE: ['requested_at', 'attempts', 'next_attempt_at', 'done_at'], DELETE: true },
+  },
+
   // ==== Etapp 5: scenytan (060) ====
 
   'studio.table_props': {

@@ -1,11 +1,11 @@
-// Dörren ./handprov: precis den speglade filens handprov, och spärren som håller den och figurmodellen borta från spelaren.
+// Dörren ./handprov: precis handprovet i figur/hand-rule.ts, och spärren som håller den och figurmodellen borta från spelaren.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as dorren from '@scout/innehall-rigg/handprov';
 import { HANDLED, handFaults, handledensFel } from '../figur/hand-rule.ts';
 
-test('dörren har precis tre värden, och de är den speglade filens egna', () => {
+test('dörren har precis tre värden, och de är figurmodellens egna', () => {
   assert.deepEqual(Object.keys(dorren).sort(), ['HANDLED', 'handFaults', 'handledensFel']);
   assert.equal(dorren.HANDLED, HANDLED);
   assert.equal(dorren.handFaults, handFaults);

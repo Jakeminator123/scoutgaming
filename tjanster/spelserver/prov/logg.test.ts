@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import process from 'node:process';
 import { test } from 'node:test';
-import { felkod, skapaLogg } from '../logg.ts';
+import { felkod, skapaGlesLogg, skapaLogg } from '../logg.ts';
 import type { Logga } from '../typer.ts';
 import { BORD, INGRESSMILJO, SKO, spelaren } from './hjalp.ts';
 
@@ -143,6 +143,27 @@ test('raden om bokföringen har utfallet och antalet, aldrig vem eller hur mycke
   const fallen = { slag: 'bokforing', utfall: 'gick_inte', kod: '57014', tidMs: 15_000 };
   assert.deepEqual(skriven({ ...fallen, ...HEMLIGT }), fallen);
   assert.equal(skriven({ ...rad, utfall: HEMLIGT.aktor }), null);
+});
+
+test('raderna om glömskan har slaget, bolaget och dealern, aldrig spelaren eller referensen', () => {
+  const klar = { slag: 'glomska', form: 'hos_dealern', bolagId: SKO, dealerId: BORD, forsok: 3, tidMs: 12 };
+  const fel = { slag: 'glomska_fel', orsak: 'nyckeln_nekas', kod: 'ECONNREFUSED', status: 401, form: 'helt', bolagId: SKO, dealerId: BORD, forsok: 3, tidMs: 12, antal: 4 };
+  for (const rad of [klar, fel]) {
+    assert.deepEqual(skriven({ ...rad, ...HEMLIGT, spelare: HEMLIGT.session, referens: HEMLIGT.session, text: 'glöm mig' }), rad);
+  }
+  // Referensen är 64 tecken, och går inte in i något av fälten.
+  assert.equal(skriven({ ...klar, form: HEMLIGT.session }), null);
+  assert.equal(skriven({ ...fel, orsak: HEMLIGT.session }), null);
+  const { kod: _kod, form: _form, ...kvar } = fel;
+  assert.deepEqual(skriven({ ...fel, kod: HEMLIGT.session, form: HEMLIGT.session }), kvar);
+});
+
+test('den glesa loggen skriver en rad per orsak och minut, och säger hur många som samlats', () => {
+  let nu = 0;
+  const { logga, rader } = samlare();
+  const skriv = skapaGlesLogg('glomska_fel', { logga, klocka: { nu: () => nu }, sallanMs: 60_000 });
+  for (; nu < 130_000; nu += 10_000) for (const orsak of ['status', 'tidsgrans']) skriv(orsak, {});
+  assert.deepEqual(rader(), [1, 6, 6].flatMap((antal) => ['status', 'tidsgrans'].map((orsak) => ({ slag: 'glomska_fel', orsak, antal }))));
 });
 
 test('raden om bordsbilden har orsaken och bordet, aldrig en spelare, en referens eller ett belopp', () => {

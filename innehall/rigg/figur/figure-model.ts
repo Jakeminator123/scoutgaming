@@ -1,5 +1,4 @@
 // Laddar en docka och ställer hela kroppen i en pose.
-// Speglad ur games (rorelser/rigg/dockan/kropp/figure-model.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import { type Bone, Group, LoadingManager, MathUtils, Matrix4, type Mesh, type Object3D, Quaternion, type SkinnedMesh, TextureLoader, Vector3 } from 'three';
 import {fackgolv, type Provfack} from './markerfack.ts';

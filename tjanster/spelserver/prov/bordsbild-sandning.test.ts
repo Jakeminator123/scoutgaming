@@ -35,7 +35,7 @@ function rigg(t: TestContext, svara: Svara = klart, val: Partial<Sandval> = {}) 
     ...val,
   });
   t.after(() => sandning.stang());
-  return { tid, bilder, anrop, utfall, sandning, skicka: (ett: Innehall) => sandning.skicka(BORDET, ett) };
+  return { tid, bilder, anrop, utfall, sandning, skicka: (ett: Innehall) => sandning.skicka(BORDET, ett, tid.nu()) };
 }
 const aldrig = (): Promise<Response> => new Promise(() => {});
 
@@ -62,10 +62,43 @@ test('versionen ökar för varje bild, också med en klocka som står still, och
     sprites: SPRITES, klocka: r.tid, vidUtfall: () => {}, hamta: async (_, init) => (r.bilder.push(JSON.parse(String(init!.body))), klart()),
   });
   t.after(() => ny.stang());
-  ny.skicka(BORDET, innehall());
+  ny.skicka(BORDET, innehall(), r.tid.nu());
   await varv();
   const versioner = r.bilder.map(({ version }) => version);
   assert.deepEqual(versioner, [START, START + 1, START + 2, START + 5_000]);
+});
+
+test('skickad är tiden då bordet lästes, också för en bild som har väntat på sin tur. En kastad bild skickas aldrig', async (t) => {
+  const svaren: (() => void)[] = [];
+  const r = rigg(t, () => new Promise((klar) => svaren.push(() => klar(klart()))));
+  r.skicka(innehall('SEK'));
+  r.skicka(innehall('EUR'));
+  r.tid.stega(2_500);
+  svaren.shift()!();
+  await varv();
+  // Glömdes spelaren av en annan server medan bilden väntade är den äldre än glömskan, och det ska Sprites kunna se.
+  assert.deepEqual(r.bilder.map(({ valuta, skickad }) => [valuta, skickad]), [['SEK', START], ['EUR', START]]);
+  assert.ok(r.bilder[1]!.version >= START + 2_500, 'versionen är däremot sändningens');
+  r.skicka(innehall('USD'));
+  r.sandning.kasta(BORDET.bord);
+  svaren.shift()!();
+  await varv();
+  assert.equal(r.bilder.length, 2);
+});
+
+test('ett svar på en bild från före kasta räknas inte: nästa skickas fast den visar samma sak, och bara en gång', async (t) => {
+  const svaren: (() => void)[] = [];
+  const r = rigg(t, () => new Promise((klar) => svaren.push(() => klar(klart()))));
+  r.skicka(innehall());
+  r.sandning.kasta(BORDET.bord);
+  r.skicka(innehall());
+  for (const antal of [2, 2]) {
+    svaren.shift()!();
+    await varv();
+    r.skicka(innehall());
+    await varv();
+    assert.equal(r.bilder.length, antal);
+  }
 });
 
 test('en bild i taget per bord: den nyaste väntar, och bilderna däremellan skickas aldrig', async (t) => {
@@ -74,7 +107,7 @@ test('en bild i taget per bord: den nyaste väntar, och bilderna däremellan ski
   for (const valuta of ['SEK', 'EUR', 'USD', 'NOK']) r.skicka(innehall(valuta));
   await varv();
   assert.deepEqual(r.bilder.map(({ valuta }) => valuta), ['SEK']);
-  r.sandning.skicka({ ...BORDET, bord: ID.bord.pausat }, innehall('DKK'));
+  r.sandning.skicka({ ...BORDET, bord: ID.bord.pausat }, innehall('DKK'), r.tid.nu());
   await varv();
   assert.deepEqual(r.bilder.map(({ valuta }) => valuta), ['SEK', 'DKK'], 'ett annat bord väntar inte');
   svaren[0]!();
@@ -164,7 +197,7 @@ test('över nätet: omdirigering, stängd förbindelse, skräp, fel status, för
   async function prova(listener: RequestListener): Promise<Utfall> {
     svaret = listener;
     const antal = utfall.length;
-    sandning.skicka(BORDET, innehall('SEK', { synligFran: 1 }));
+    sandning.skicka(BORDET, innehall('SEK', { synligFran: 1 }), Date.now());
     while (utfall.length === antal) await new Promise((klar) => setTimeout(klar, 5));
     return utfall.at(-1)!;
   }
@@ -185,7 +218,7 @@ test('över nätet: omdirigering, stängd förbindelse, skräp, fel status, för
   assert.deepEqual(await prova(json(200, { klart: true })), { orsak: 'klart' });
   server.closeAllConnections();
   await new Promise((klar) => server.close(klar));
-  sandning.skicka(BORDET, innehall('EUR', { synligFran: 1 }));
+  sandning.skicka(BORDET, innehall('EUR', { synligFran: 1 }), Date.now());
   const antal = utfall.length;
   while (utfall.length === antal) await new Promise((klar) => setTimeout(klar, 5));
   // ECONNREFUSED, eller ECONNRESET när en gammal förbindelse hann återanvändas. Koden är allt som sägs.

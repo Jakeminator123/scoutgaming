@@ -78,4 +78,4 @@ Numren är frågans nummer i [målbilden](../MALBILD.md), avsnitt 14.
 | 17 | Vem får säga ja till köp? | Bara ditt eget konto |
 | 18 | Får bolagens spelnamn bytas om de bär namnet på en person som raderas? | **Avgjord 31 december:** ja, alltid, hos alla bolag och utan kryssruta |
 | 19 | Får handmått ur två filmade förlagor användas? Rätten är oklar | De används, och byts utan ny kod om du säger nej |
-| 13 | Hand 3 och 4 i rörelserna? | Dealern står kvar och visningen gör resten |
+| 13 | Hand 3 och 4 i rörelserna? | Avgjort 2 januari: rörelserna kom med games-taggen `scoutgaming-2`, och hand 3 och 4 är inne (5.1 PR 5c) |

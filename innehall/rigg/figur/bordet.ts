@@ -1,8 +1,7 @@
-// Bordets mått med de namn som de speglade filerna läser. Filen är skriven för hand och ersätter två filer i games,
-// standarden/space.ts och standarden/table-live.ts. Bara de fält som läses finns här.
+// Bordets mått med de namn som figurmodellen läser. Bara de fält som läses finns här.
 //
 // Talen kommer ur @scout/innehall-bord, så att bordet har ett enda ställe för sina mått. Tre saker är riggens egna och står
-// här: SITS_OVER_GOLVET, AXLARNAS_MITT och MARKERBRICKA. prov/gor-facit.ts jämför alla tal i filen med games.
+// här: SITS_OVER_GOLVET, AXLARNAS_MITT och MARKERBRICKA.
 //
 // Meter. x går mot bildens höger (dealerns vänster), y upp från filten och z mot spelarna.
 import { skomynning } from '@scout/innehall-bord/geometri';
@@ -20,7 +19,7 @@ export const unit = (a: Vec3): Vec3 => mul(a, 1 / (length(a) || 1));
 
 /** Sitsens höjd över golvet. Den hör till hur figuren sitter, inte till bordet. */
 const SITS_OVER_GOLVET = 0.67;
-/** Punkten mitt emellan axlarna, som medelvärde av de mätningar som ligger bakom games grunddocka. */
+/** Punkten mitt emellan axlarna, som medelvärde av de mätningar som ligger bakom grunddockan. */
 const AXLARNAS_MITT: Vec3 = [0.0395, 0.314, -1.738];
 
 const { kort, kamera, filt, sarg, golv, marker } = MATT;
@@ -42,7 +41,7 @@ export const LIVE = {
 /** En marker, i meter. */
 export const MARKEN = { radie: marker.radie, hojd: marker.hojd };
 
-/** Husets markerbricka vid filtens raka kant: tolv fack i rad mellan två kantväggar. Den finns bara i games och inte i MATT. */
+/** Husets markerbricka vid filtens raka kant: tolv fack i rad mellan två kantväggar. Den är riggens egen och finns inte i MATT. */
 export const MARKERBRICKA = { x: -0.3, z: filt.bakkant, bredd: 0.54, djup: 0.1, vagg: 0.004, antal: 12 };
 /** Mitten av ett fack i x. Facken räknas från 1. */
 export const fackMitt = (nr: number): number =>

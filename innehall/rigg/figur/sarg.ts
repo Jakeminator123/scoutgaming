@@ -1,5 +1,4 @@
 // Planerar armens väg över sargen i förväg.
-// Speglad ur games (rorelser/rigg/sarg.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils} from "three";
 import {LIVE} from './bordet.ts';

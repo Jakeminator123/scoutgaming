@@ -1,10 +1,8 @@
 // Vägen till Sprites: ett anrop åt gången per bord, och högst en bild som väntar. En nyare bild ersätter den som väntar.
 // Ingen väntar på svaret, och ett svar som uteblir ändrar ingenting vid bordet. Inga andra omförsök görs.
-import {
-  lasJson, provaAvslag, provaBordsbild, provaKlart, STORSTA_KROPP, type Avslagsorsak, type Bordet,
-} from '@scout/tjanster-sprites/kontrakt';
-import { felkod } from '../logg.ts';
+import { provaBordsbild, type Bordet } from '@scout/tjanster-sprites/kontrakt';
 import type { Klocka, Spritesval } from '../typer.ts';
+import { type Anropsutfall, skapaAnrop } from './anrop.ts';
 import type { Innehall } from './bilden.ts';
 
 /** Så länge får ett anrop ta. Under tiden byts den väntande bilden ut, så att nästa alltid är den senaste. */
@@ -14,9 +12,7 @@ const HOPP_MS = 60_000;
 const FLEST_DUBBLINGAR = 14;
 
 /** Varför bilden inte togs emot. falt är den del av formen som nekades, aldrig dess värde. */
-export type Utfall =
-  | { orsak: 'klart' }
-  | { orsak: Avslagsorsak | 'bilden_nekad' | 'tidsgrans' | 'nas_inte' | 'status' | 'trasigt_svar'; kod?: string; falt?: string; status?: number };
+export type Utfall = Anropsutfall | { orsak: 'bilden_nekad'; falt: string };
 export type Sandval = Readonly<{
   sprites: Spritesval;
   klocka: Klocka;
@@ -30,62 +26,27 @@ type Lage = {
   version: number;
   /** Antal gammal_version i rad. */
   hopp: number;
-  vantar: { bordet: Bordet; innehall: Innehall } | null;
+  vantar: { bordet: Bordet; innehall: Innehall; skickad: number } | null;
   /** Det Sprites senast tog emot, utan versionen och tiderna. null: nästa bild skickas vad den än visar. */
   mottaget: string | null;
+  /** Bilden som är på väg, på samma sätt. null efter kasta: svaret på den räknas inte. */
+  paVag: string | null;
   skickar: boolean;
 };
 
 /** Prövarens mening börjar med fältet: platser[0].namn blir platser_0_namn. Resten av meningen loggas inte. */
 const faltet = (fel: string): string => fel.split(' ')[0]!.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 63);
 
-/** Kroppen, eller null när den är större än ett svar får vara. Resten läses då aldrig. */
-async function litenKropp(svar: Response): Promise<string | null> {
-  const delar: Uint8Array[] = [];
-  let byte = 0;
-  for await (const del of svar.body ?? []) {
-    byte += del.length;
-    if (byte > STORSTA_KROPP) return null;
-    delar.push(del);
-  }
-  return Buffer.concat(delar).toString();
-}
-
 export type Sandning = ReturnType<typeof skapaSandning>;
 
-export function skapaSandning({ sprites, klocka, vidUtfall, hamta = fetch, anropMs = LANGSTA_ANROP_MS }: Sandval) {
+export function skapaSandning({ sprites, klocka, vidUtfall, hamta, anropMs = LANGSTA_ANROP_MS }: Sandval) {
   const borden = new Map<string, Lage>();
   const pagar = new Set<Promise<void>>();
   const livet = new AbortController();
 
-  async function anropa(kropp: string): Promise<Utfall> {
-    const avbrott = new AbortController();
-    const klockan = setTimeout(() => avbrott.abort(), anropMs);
-    try {
-      const svar = await hamta(`${sprites.adress}/bordsbild`, {
-        method: 'POST', body: kropp, redirect: 'manual', signal: AbortSignal.any([avbrott.signal, livet.signal]),
-        headers: { authorization: `Bearer ${sprites.nyckel}`, 'content-type': 'application/json' },
-      });
-      const { status } = svar;
-      if (status !== 200 && status !== 409) {
-        await svar.body?.cancel();
-        return { orsak: 'status', status };
-      }
-      const text = await litenKropp(svar);
-      if (text === null) return { orsak: 'trasigt_svar', status };
-      if (status === 200) return lasJson(text, STORSTA_KROPP, provaKlart).ok ? { orsak: 'klart' } : { orsak: 'trasigt_svar', status };
-      const avslag = lasJson(text, STORSTA_KROPP, provaAvslag);
-      return avslag.ok ? { orsak: avslag.varde.orsak } : { orsak: 'trasigt_svar', status };
-    } catch (fel) {
-      if (avbrott.signal.aborted) return { orsak: 'tidsgrans' };
-      // Nodes egen text bär adressen. Koden räcker.
-      return { orsak: 'nas_inte', kod: felkod((fel as { cause?: unknown }).cause ?? fel) };
-    } finally {
-      clearTimeout(klockan);
-    }
-  }
+  const anropa = skapaAnrop({ sprites, livet: livet.signal, anropMs, ...(hamta ? { hamta } : {}) });
 
-  /** Skickar det som väntar tills inget gör det. Versionen och tiden sätts först här. */
+  /** Skickar det som väntar tills inget gör det. Versionen sätts först här. */
   async function tom(lage: Lage): Promise<void> {
     lage.skickar = true;
     try {
@@ -95,39 +56,47 @@ export function skapaSandning({ sprites, klocka, vidUtfall, hamta = fetch, anrop
       lage.skickar = false;
     }
   }
-  async function skickaEn(lage: Lage, { bordet, innehall }: NonNullable<Lage['vantar']>): Promise<void> {
+  async function skickaEn(lage: Lage, { bordet, innehall, skickad }: NonNullable<Lage['vantar']>): Promise<void> {
     lage.vantar = null;
     const { synligFran: _tid, ...visat } = innehall;
     const avtryck = JSON.stringify([bordet, visat]);
     if (avtryck === lage.mottaget) return;
-    const skickad = klocka.nu();
     // Klockan gör att räknaren aldrig börjar om, heller inte efter en omstart. Den ökar med minst ett om klockan står still.
-    lage.version = Math.max(lage.version + 1, skickad);
+    lage.version = Math.max(lage.version + 1, klocka.nu());
     const bilden = provaBordsbild({ ...bordet, version: lage.version, skickad, ...innehall });
     if (!bilden.ok) {
       vidUtfall(bordet, { orsak: 'bilden_nekad', falt: faltet(bilden.fel) }, 0);
       return;
     }
+    lage.paVag = avtryck;
     const borjan = performance.now();
-    const utfall = await anropa(JSON.stringify(bilden.varde));
+    const utfall = await anropa('/bordsbild', JSON.stringify(bilden.varde));
     if (livet.signal.aborted) return;
-    lage.mottaget = utfall.orsak === 'klart' ? avtryck : null;
+    lage.mottaget = utfall.orsak === 'klart' ? lage.paVag : null;
     if (utfall.orsak === 'gammal_version') lage.version += HOPP_MS * 2 ** Math.min(lage.hopp++, FLEST_DUBBLINGAR);
     else lage.hopp = 0;
     vidUtfall(bordet, utfall, performance.now() - borjan);
   }
 
   return {
-    /** Svarar direkt. Visar bilden samma sak som Sprites redan har skickas den inte. */
-    skicka(bordet: Bordet, innehall: Innehall): void {
+    /**
+     * Svarar direkt. Visar bilden samma sak som Sprites redan har skickas den inte. skickad är tiden då bordet var läst, aldrig då
+     * anropet gick: en bild som har väntat medan spelaren glömdes är då äldre än glömskan, och Sprites sparar inget ur den.
+     */
+    skicka(bordet: Bordet, innehall: Innehall, skickad: number): void {
       if (livet.signal.aborted) return;
       const nyckel = `${bordet.bolag}:${bordet.bord}`;
-      const lage: Lage = borden.get(nyckel) ?? { version: 0, hopp: 0, vantar: null, mottaget: null, skickar: false };
+      const lage: Lage = borden.get(nyckel) ?? { version: 0, hopp: 0, vantar: null, mottaget: null, paVag: null, skickar: false };
       borden.set(nyckel, lage);
-      lage.vantar = { bordet, innehall };
+      lage.vantar = { bordet, innehall, skickad };
       if (lage.skickar) return;
       const arbete: Promise<void> = tom(lage).finally(() => pagar.delete(arbete));
       pagar.add(arbete);
+    },
+
+    /** Bilden som väntar skickas inte, och nästa skickas vad den än visar, också när en bild är på väg och får sitt svar efteråt. */
+    kasta(bord: string): void {
+      for (const [nyckel, lage] of borden) if (nyckel.endsWith(`:${bord}`)) Object.assign(lage, { vantar: null, mottaget: null, paVag: null });
     },
 
     /** Bryter det som är på väg. Det som väntar skickas aldrig. */

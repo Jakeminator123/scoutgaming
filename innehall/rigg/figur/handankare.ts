@@ -1,5 +1,4 @@
 // Fingrarnas justering i varje handpose, i millimeter.
-// Speglad ur games (rorelser/rigg/standarden/handankare.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {skogrepp} from './skogrepp.ts';
 

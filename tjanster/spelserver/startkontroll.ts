@@ -11,6 +11,8 @@ import { type Startmiljo, StartFel } from './miljo.ts';
  * för varje runda utan avräkning, i samma databas som spelet.
  */
 export const DATABASFILER: readonly number[] = [1, 10, 11, 30, 32, 33, 40, 75];
+/** Glömskans kö. Den krävs bara när Sprites är på: annars rör servern den aldrig, och startar också innan filen är körd. */
+export const SPRITESFILER: readonly number[] = [76];
 const ROLL = 'spelserver';
 const ADRESS = 'SPELSERVER_DATABAS_URL';
 
@@ -39,7 +41,7 @@ export function provaDatabasadressen({ databas }: Pick<Startmiljo, 'databas'>): 
 export async function provaDatabasen(pool: Databaspool, miljo: Startmiljo): Promise<void> {
   provaDatabasadressen(miljo);
   try {
-    await kravSchema(pool, DATABASFILER);
+    await kravSchema(pool, miljo.sprites ? [...DATABASFILER, ...SPRITESFILER] : DATABASFILER);
   } catch (fel) {
     // Texten till saknar_schema har bara filernas nummer. Alla andra fel säger bara sin kod.
     if (fel instanceof Lagringsfel && fel.kod === 'saknar_schema') throw new StartFel('databas_fel_schema', ADRESS, fel.message);

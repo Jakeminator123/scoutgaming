@@ -6,7 +6,7 @@ Bordets sparade läge, låsen runt varje händelse, klockans körning och bevise
 
 | Dörr | Släpper ut | Läses av |
 |---|---|---|
-| `@scout/grund-spelbord` | Allt i de två andra dörrarna, `skapaBordslager`, `skapaBordskorning`, `lasSkounderlag` och `BordskorningsFel` | Bara `tjanster/spelserver` |
+| `@scout/grund-spelbord` | Allt i de två andra dörrarna, `skapaBordslager`, `skapaBordskorning`, `lasSkounderlag`, `skapaGlomskeko` och `BordskorningsFel` | Bara `tjanster/spelserver` |
 | `@scout/grund-spelbord/portar` | Portarnas typer, `TableError`, `LockSetExceeded`, kedjans och nycklarnas funktioner. Ren kod | Speltypen och minneslagret |
 | `@scout/grund-spelbord/uppslag` | `lasBord` och `lasBordForSpel`. Bara läsning | Ytorna, på servern |
 
@@ -23,6 +23,7 @@ Vem som får läsa mappen står i [granser.json](../../granser.json). Proven av 
 | `table_audit` | Spelets journal med hashkedja. Raderna är fasta |
 | `player_breaks` | Spelarens paus, som bara kan förlängas |
 | `presentation_outbox`, `presentation_delivery`, `presentation_receiver` | Utkorgen till visningen. Bort i steg 8 |
+| `forget_requests` | Glömskans kö, se [nedan](#glömskans-kö) |
 
 `tables.state` och `shoes.proof` är `json` och `table_audit.payload` är text. Fältens ordning ingår i det som hashas, så spara dem aldrig om i en annan form.
 
@@ -30,7 +31,7 @@ Bordets rad skapas av databasen när ett spel får sin första version. Spelserv
 
 ## Enheten
 
-`runLocked(plan, slag, gor)` är den enda vägen till en skrivning, utom närvaron och utkorgens kvittens.
+`runLocked(plan, slag, gor)` är den enda vägen till en skrivning, utom närvaron, utkorgens kvittens och glömskans kö.
 
 1. **Låsen** tas i en bestämd ordning: det globala låset `spel`, borden sorterade med `FOR NO KEY UPDATE`, spelarna med `taSpelarlas`, och sist kedjans lås. Alla är tagna innan arbetet börjar: behörigheten låser kontot, och det kommer efter kedjan.
 2. **Behörigheten** svarar före allt annat i ett kommando. Tills svaret är exakt `true` kastar varje skrivning, `receipts.get` och `savepoint`.
@@ -46,6 +47,24 @@ Klockans enhet har varken kvitton eller behörighet, och plånboken tar där bar
 - **`lagesunderlag(bord, spelare)` ger bordets rad, medlemmarna och spelarens pengar ur samma ögonblick.** Det är en transaktion med `lage: 'las'`. Ska insatser och saldo visas tillsammans läses de här, aldrig med `room` och `funds` var för sig: en insats som sparas mellan två frågor syns annars bara i den ena.
 - **Den låser ingen rad,** så ett kommando väntar aldrig på en läsning.
 - **Den håller en av poolens anslutningar tills den är klar.** Lägg bara till det som måste höra ihop, och aldrig något annat än frågor till databasen.
+
+## Glömskans kö
+
+`skapaGlomskeko(pool)` är kön med spelare som Sprites ska glömma (`glomskeko.ts`). Den ligger här för att spelservern inte får bära SQL. Vad kön är till för, när den töms och vad ett svar betyder står hos [spelservern](../../tjanster/spelserver/LAS-MIG.md#glömskan).
+
+| Anrop | Gör |
+|---|---|
+| `lagg` | Skriver begäran. En rad per spelare, slag och dealer: en till ger raden en ny tid, och den behåller sin plats i omförsöken |
+| `ta` | Den äldsta raden vars tid har kommit, med `FOR UPDATE SKIP LOCKED`. Nästa försök skrivs i samma sats, så ingen annan server tar raden under anropet |
+| `klar` | Raden är gjord, och tiden för det skrivs. Har spelaren bett en gång till under anropet står den kvar |
+| `vanta` | Skjuter upp nästa försök |
+| `nya` | Begärandena från de senaste tio minuterna, klara eller inte |
+| `gjorda` | De som har blivit klara de senaste tio minuterna, hur gammal begäran än är |
+| `stada` | Bort med dem som blev klara tidigare än så. En rad som väntar tas aldrig bort |
+
+- Varje anrop är en egen sats direkt på poolen. Kön delar aldrig en transaktion eller ett lås med ett bord.
+- Alla tider är databasens, i hela millisekunder. `requested_at` skiljer en begäran från nästa.
+- Raden pekar inte på kontot, bolaget eller dealern. Den som tas bort ska ändå bli glömd.
 
 ## Felen
 

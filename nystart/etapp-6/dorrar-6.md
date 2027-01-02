@@ -176,7 +176,7 @@ Svaren på det som bara ledaren kan ta, också punkterna under `till_ledaren` i 
 | 9 | Nya rättigheter i databasen (6.3-F1) | Ja, med två granskare |
 | 10 | Livslängden på publika filer för en dealer med person | En timme. Talet skrivs i samtyckets text. Det är inte mätt |
 | 11 | Grinden: dealerworkern i molnet, 25 till 85 USD i månaden (skattat) | Ägaren sa ja 1 januari, och dealerworkern körs i molnet sedan samma dag. 6.3-2 är inne. Grinden är fortfarande stängd: den öppnas först när en påhittad person har raderats där |
-| 12 | Hand 3 och 4 (fråga 13 i [målbildens](../MALBILD.md) avsnitt 14) | Målbildens förval gäller tills ägaren svarar: dealern står kvar och visningen gör resten |
+| 12 | Hand 3 och 4 (fråga 13 i [målbildens](../MALBILD.md) avsnitt 14) | Avgjort 2 januari: rörelserna kom med games-taggen `scoutgaming-2`, och hand 3 och 4 är inne (5.1 PR 5c) |
 | 13 | Handmått ur två filmade förlagor | Ägarens fråga. Förval: de används, och byts utan ny kod om svaret är nej |
 | 14 | Våg 0 | Väntar inte på etapp 4 och 5 och får börja nu. 6.7-0 (#1391) och 6.8-1 (#1412) gick först och är inne |
 | 15 | GPU-workern och läppsynkkedjan | Rörs inte av någon leverans (ägarens ord 29 och 30 december) |

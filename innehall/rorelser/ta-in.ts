@@ -255,7 +255,7 @@ function skillnader(lista: Lista, kvitto: Skrivet, gammalLista: Lista | null, ga
     ...(falt.length ? [`Kvittot skiljer i: ${falt.join(', ')}.`] : []),
   ];
   if (!svar.length) svar.push('Filerna är skrivna på ett annat sätt, men säger samma sak.');
-  if (!kvitto.styrkod) svar.push('Paketet har ingen mapp styrkod. Kvittot får inget fält styrkod, och provet som binder riggen och listan blir rött.');
+  if (!kvitto.styrkod) svar.push('Paketet har ingen mapp styrkod. Kvittot får inget fält styrkod, och provet av kvittot blir rött.');
   if (utanfor || kamerafalt.length) {
     svar.push(`Paketet och bordet är inte överens: ${utanfor} av ${kort} kort ligger fel, som mest ${storstaMm} mm, och ${kamerafalt.length} av kamerans fält skiljer.`);
   }

@@ -1,5 +1,4 @@
 // Skiljer vänster hands fingrar åt när de vilar.
-// Speglad ur games (rorelser/rigg/vansterfingrar.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils,Object3D,Quaternion,SkinnedMesh,Vector3} from "three";
 import {spretning} from './handmatt.ts';
