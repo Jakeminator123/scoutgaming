@@ -63,6 +63,11 @@
   --color-varning: #ffc46b;
   --color-fel: #ffb4ac;
   --color-bordsgron: #123a30; /* bara bord och bilder */
+  --color-glas: #0d1012; /* glasytans botten, se glas nedan */
+
+  /* Så tät är glasytan. Med 90 % går text och fältkant att läsa också när det ljusaste ligger bakom: prov/farger.test.ts räknar. */
+  --glas-tathet: 90%;
+  --blur-glas: 14px;
 
   /* 11, 12, 13, 14, 15, 17, 20 och 26 px. I rem, så att de följer läsarens egen textstorlek. */
   --text-2xs: 0.6875rem;
@@ -105,9 +110,35 @@
   /* Luften vid sidan av en bred sida. Över 2300 px växer den, så att innehållet inte gör det. */
   --spacing-kant: max(clamp(1rem, 5.6vw, 7.5rem), calc(50vw - 72rem));
 
-  /* Dialogen, kvittot och listan rör sig in. Ut går de direkt. */
-  --animate-tona-in: tona-in 150ms ease-out;
-  --animate-upp-in: upp-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Djupet under det som ligger över sidan, och skenet kring det som är valt. Skenet är prydnad: med tvingade färger finns det inte. */
+  --shadow-djup: 0 18px 44px -14px rgb(0 0 0 / 0.75), 0 2px 8px rgb(0 0 0 / 0.35);
+  --shadow-sken:
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent), 0 0 24px color-mix(in srgb, var(--color-accent) 40%, transparent);
+
+  /* Kurvorna. ut: det kommer fort och bromsar in. studs: det landar och går en aning förbi. */
+  --ease-ut: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-studs: cubic-bezier(0.2, 1.5, 0.4, 1);
+
+  /* Tiderna. snabb: färg och kant under pekaren. lugn: en yta som flyttar sig. langsam: en bild som kommer fram. */
+  --transition-duration-snabb: 150ms;
+  --transition-duration-lugn: 240ms;
+  --transition-duration-langsam: 500ms;
+
+  /*
+   * Rörelserna. Allt rör sig in, och ut går det direkt. Inga nyckelbilder har ett slut (to eller 100 %): rörelsen slutar alltid i det
+   * som redan gäller. Då ändrar en avbruten rörelse ingenting, och med mindre rörelse står allt på plats genast.
+   * En rörelse flyttar, tonar eller skalar. Den räknar aldrig upp ett tal, och den bär aldrig ett besked ensam.
+   */
+  --animate-tona-in: tona-in 150ms ease-out; /* slöjan bakom en dialog, en tipstext */
+  --animate-fram: tona-in 500ms ease-out; /* en bild eller scenen, när den är hämtad */
+  --animate-upp-in: upp-in 200ms var(--ease-ut); /* en dialog på telefon, ett kvitto */
+  --animate-poppa-in: poppa-in 160ms var(--ease-ut); /* en meny, en dialog på dator */
+  --animate-sida-in: sida-in 240ms var(--ease-ut); /* en panel från högerkanten */
+  --animate-studs-in: studs-in 360ms var(--ease-studs) backwards; /* det som landar: en mark, en skylt */
+  --animate-skaka: skaka 400ms ease-in-out; /* ett nej, bredvid felets text */
+  --animate-puls: puls 1200ms ease-in-out infinite alternate; /* det som väntar på ett tryck */
+  --animate-skimmer: skimmer 1600ms linear infinite; /* se skimmer nedan */
+  --animate-svep: svep 1500ms ease-in-out infinite; /* se svep nedan */
 
   @keyframes tona-in {
     from {
@@ -119,6 +150,59 @@
     from {
       opacity: 0;
       translate: 0 1rem;
+    }
+  }
+
+  @keyframes poppa-in {
+    from {
+      opacity: 0;
+      translate: 0 0.25rem;
+      scale: 0.98;
+    }
+  }
+
+  @keyframes sida-in {
+    from {
+      translate: 100% 0;
+    }
+  }
+
+  @keyframes studs-in {
+    from {
+      opacity: 0;
+      scale: 0.6;
+    }
+  }
+
+  @keyframes skaka {
+    25% {
+      translate: -9px 0;
+    }
+
+    50% {
+      translate: 7px 0;
+    }
+
+    75% {
+      translate: -4px 0;
+    }
+  }
+
+  @keyframes puls {
+    from {
+      opacity: 0.35;
+    }
+  }
+
+  @keyframes skimmer {
+    from {
+      background-position: 150% 0;
+    }
+  }
+
+  @keyframes svep {
+    50% {
+      top: calc(100% - 2px);
     }
   }
 
@@ -179,6 +263,53 @@
 @utility prickar {
   background: radial-gradient(color-mix(in srgb, var(--color-skrift) 9%, transparent) 1px, transparent 1px) 0 0 / 24px 24px;
   mask-image: linear-gradient(to right, black, transparent 60%);
+}
+
+/*
+ * Glasytan: en panel över en bild eller över scenen, där det bakom syns suddigt igenom. Den är ytans bakgrund, så ge inte samma yta
+ * en bg-färg. Ramen ger ytan själv, med border border-skrift/15. Med tvingade färger är det ramen som syns.
+ */
+@utility glas {
+  background-color: color-mix(in srgb, var(--color-glas) var(--glas-tathet), transparent);
+  /* Safari före 18 kan bara det första namnet. */
+  -webkit-backdrop-filter: blur(var(--blur-glas)) saturate(1.4);
+  backdrop-filter: blur(var(--blur-glas)) saturate(1.4);
+}
+
+/* En plats där något hämtas: en ljus strimma som går över ytan. Ytan ska vara tom, och ordet om väntan står bredvid. */
+@utility skimmer {
+  background:
+    linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--color-skrift) 9%, transparent) 50%, transparent 65%) -50% 0 / 200% 100%
+      no-repeat,
+    var(--color-upphojd);
+  animation: var(--animate-skimmer);
+
+  /* Bakgrunden är borta, så platsen får en ram. */
+  @media (forced-colors: active) {
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
+}
+
+/*
+ * Ytan läses: ett streck i accentfärgen sveper ned över den och upp igen. Ytan ska ha en ram, en egen plats (relative) och ordet om
+ * vad som händer.
+ */
+@utility svep {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background-color: var(--color-accent);
+    box-shadow: var(--shadow-sken);
+    animation: var(--animate-svep);
+    pointer-events: none;
+
+    @media (forced-colors: active) {
+      background-color: Highlight;
+    }
+  }
 }
 
 /* Reglerna nedan ligger utanför lagren, så att ingen klass råkar stänga av dem. */

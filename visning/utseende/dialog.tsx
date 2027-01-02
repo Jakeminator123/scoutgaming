@@ -10,7 +10,7 @@ import { Ikonknapp, Knapp } from './knapp.tsx';
 import { ord } from './ord.ts';
 
 /**
- * Rutan bakom Dialog och Bekrafta: nederst på telefon, mitt på sidan på dator.
+ * Rutan bakom Dialog och Bekrafta: nederst på telefon, mitt på sidan på dator. Sidan bakom blir mörk och suddig.
  * Hela rutan rullar och knapparna ligger fast i nederkanten. Då rullar piltangenterna en lång text också när fokus står på en knapp.
  */
 function Ruta({
@@ -40,7 +40,7 @@ function Ruta({
   return (
     <Radix.Root open={oppen} onOpenChange={onOpenChange}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-40 animate-tona-in bg-bakgrund/80" />
+        <Radix.Overlay className="fixed inset-0 z-40 animate-tona-in bg-bakgrund/70 backdrop-blur-xs" />
         <Radix.Content
           {...stoppar}
           role={roll ?? 'dialog'}
@@ -61,8 +61,8 @@ function Ruta({
           }}
           className={
             'fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-2rem)] animate-upp-in flex-col overflow-y-auto overscroll-contain scroll-pb-24 ' +
-            'rounded-t-xl border border-faltkant bg-yta text-skrift ' +
-            'sm:inset-4 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-xl'
+            'rounded-t-xl border border-faltkant bg-yta text-skrift shadow-djup ' +
+            'sm:inset-4 sm:m-auto sm:h-fit sm:max-w-md sm:animate-poppa-in sm:rounded-xl'
           }
         >
           <div className="flex flex-col gap-3 px-5 pt-5 pb-4">

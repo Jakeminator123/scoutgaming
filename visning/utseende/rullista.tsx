@@ -62,8 +62,9 @@ export function Rullista<T extends string>({
             sideOffset={6}
             collisionPadding={12}
             className={
-              'z-60 max-h-[min(var(--radix-select-content-available-height),24rem)] w-(--radix-select-trigger-width) min-w-48 animate-tona-in ' +
-              'overflow-hidden rounded-lg border border-faltkant bg-yta text-skrift'
+              'z-60 max-h-[min(var(--radix-select-content-available-height),24rem)] w-(--radix-select-trigger-width) min-w-48 ' +
+              'origin-(--radix-select-content-transform-origin) animate-poppa-in overflow-hidden rounded-lg border border-skrift/15 text-skrift ' +
+              'shadow-djup glas'
             }
           >
             <Radix.Viewport className="p-1">

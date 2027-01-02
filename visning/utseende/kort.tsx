@@ -1,12 +1,20 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { klassnamn } from './klassnamn.ts';
 
-/** En yta med tunn ram, för en sak som står för sig själv. Vald får en ram i lime. */
-export function Kort({ vald = false, className, ...resten }: ComponentPropsWithRef<'div'> & { vald?: boolean }) {
+/**
+ * En yta med tunn ram, för en sak som står för sig själv. Vald får en ram i lime och ett sken. Med glas är den en panel över en bild
+ * eller över scenen, och det bakom syns suddigt igenom.
+ */
+export function Kort({ vald = false, glas = false, className, ...resten }: ComponentPropsWithRef<'div'> & { vald?: boolean; glas?: boolean }) {
   return (
     <div
       {...resten}
-      className={klassnamn('min-w-0 rounded-lg border border-linje bg-yta p-4 sm:p-5', vald && 'border-accent ring-1 ring-accent', className)}
+      className={klassnamn(
+        'min-w-0 rounded-lg border p-4 sm:p-5',
+        glas ? 'glas border-skrift/15 shadow-djup' : 'border-linje bg-yta',
+        vald && 'border-accent shadow-sken ring-1 ring-accent',
+        className,
+      )}
     />
   );
 }

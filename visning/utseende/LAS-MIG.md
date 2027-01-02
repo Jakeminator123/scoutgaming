@@ -17,7 +17,7 @@ Det gemensamma utseendet för webben, studion och spelbordets klient: färger, t
 | `./ordlista` | `hittaForbjudnaOrd(text, yta?)`: orden som en användare inte ska behöva läsa. Prova varje textfil mot den. Studion skickar `'studio'` och får säga ankare, stadium, överlapp och tagning |
 | `./ikoner` | Ikonerna, med svenska namn. En ny ikon läggs till här |
 | `./csp` | `csp(val)`: säkerhetsregeln som `proxy.ts` i varje app sätter på sina svar. En sida som behöver 3D, bordets kanal eller lagrets filer ber om det med ett val. `unsafe-inline` för skript finns aldrig |
-| `./stil.css` | Tailwind, färger, storlekar, typsnitt och fokus |
+| `./stil.css` | Tailwind, färger, storlekar, typsnitt, rörelser och fokus |
 
 De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov läser alltså `./belopp`, aldrig `.`.
 
@@ -30,10 +30,10 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | `Falt` | Fält med etikett, hjälp och fel |
 | `Rullista` | Ett val av fem eller fler, eller ett filter. Samma etikett, hjälp och fel som `Falt` |
 | `Bekrafta` | En fråga innan något händer: rubrik, följderna rad för rad och två knappar. Börjar på *Avbryt*. Medan `arbetar` är sant går den inte att stänga. `fara` är bara för det som inte går att ångra |
-| `Dialog` | En ruta över sidan med eget innehåll. Nederst på telefon, mitt på sidan på dator |
+| `Dialog` | En ruta över sidan med eget innehåll. Nederst på telefon, mitt på sidan på dator. Sidan bakom blir mörk och suddig |
 | `Kvittoplats`, `useKvitto` | Ett kort besked nederst när något har hänt. Platsen ligger en gång i appens layout, runt sidorna. Ett godkänt kvitto går efter 5 sekunder, ett fel ligger kvar. Kan två besked säga emot varandra, som *pausat* och *öppet*: ge dem samma `sak`, så ersätter det nya det förra |
 | `Tipstext` | En kort text vid pekare och fokus. Syns inte vid tryck på telefon, så inget viktigt får stå bara där |
-| `Kort`, `Sektion` | En yta med ram, och en del av sidan med rubrik |
+| `Kort`, `Sektion` | En yta med ram, och en del av sidan med rubrik. `vald` ger kortet en ram i lime och ett sken. `glas` gör det till en panel över en bild eller över scenen |
 | `Valkort` | Ett stort kort att välja, som länk eller knapp |
 | `Bildkort` | En sak med bild: läget i hörnet, namnet och högst en knapp |
 | `Bildval` | Samma kort att välja. Korten med samma `grupp` hör ihop och ligger i ett `<fieldset>` med `<legend>` |
@@ -64,8 +64,33 @@ De rena filerna har egna dörrar, eftersom Node inte kan köra `.tsx`. Ett prov 
 | Textstorlek | `2xs` 11, `xs` 12, `sm` 13, `base` 14, `md` 15, `lg` 17, `xl` 20, `2xl` 26 px, `nyckeltal` 36 till 48, `sidrubrik` 40 till 56 och `storrubrik` 50 till 148 |
 | Typsnitt | `font-rubrik`, `font-text`, `font-tal`, och `font-tryck` för det som ska se tryckt ut |
 | Hörn | `rounded-sm` 6, `md` 8, `lg` 12, `xl` 16 px, och `full` |
+| Glas | `glas` är bakgrunden på en panel över en bild eller över scenen. Ramen ger ytan själv: `border border-skrift/15` |
+| Skugga | `shadow-djup` under det som ligger över sidan, och `shadow-sken` kring det som är valt |
+| Kurvor | `ease-ut` bromsar in, `ease-studs` går en aning förbi |
+| Tider | `duration-snabb` 150, `lugn` 240 och `langsam` 500 ms |
 
 Tailwinds egna färger och storlekar är avstängda, så `text-white` och `text-3xl` gör ingenting.
+
+## Rörelserna
+
+| Klass | Tid och kurva | Till |
+|---|---|---|
+| `animate-tona-in` | 150 ms, ease-out | Slöjan bakom en dialog, en tipstext |
+| `animate-fram` | 500 ms, ease-out | En bild eller scenen, när den är hämtad |
+| `animate-upp-in` | 200 ms, ut | En dialog på telefon, ett kvitto |
+| `animate-poppa-in` | 160 ms, ut | En meny, en dialog på dator |
+| `animate-sida-in` | 240 ms, ut | En panel från högerkanten |
+| `animate-studs-in` | 360 ms, studs | Det som landar: en mark, en skylt |
+| `animate-skaka` | 400 ms, ease-in-out | Ett nej, bredvid felets text |
+| `animate-puls` | 1,2 s fram och åter | Det som väntar på ett tryck |
+| `skimmer` | 1,6 s runt | En tom plats där något hämtas. Klassen ger också ytan |
+| `svep` | 1,5 s runt | En yta som läses. Klassen ritar strecket, och ytan ska ha `relative` och en ram |
+
+- **Allt rör sig in, och ut går det direkt.** Ingen rörelse har ett slut, så den slutar alltid i det som redan gäller. En avbruten rörelse ändrar därför ingenting, och den får aldrig fördröja ett beslut.
+- **En rörelse bär aldrig ett besked ensam.** Ordet står bredvid: felets text vid `animate-skaka`, *Din tur* vid `animate-puls`.
+- **Ett belopp räknas aldrig upp.** Saldot visas som servern har sagt det, i ett steg.
+- **Mindre rörelse och tvingade färger** gäller varje rörelse. `stil.css` ställer allt på plats genast för den som har bett om mindre rörelse. Med tvingade färger finns varken sken, skugga eller glasets bakgrund: ramen är det som syns, och `skimmer` och `svep` har egna ersättningar.
+- **En ny rörelse** läggs i `stil.css` och i listan i `klassnamn.ts`. `prov/rorelser.test.ts` prövar reglerna ovan.
 
 En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan av en bred sida, och `prickar` är mönstret bakom entréns text.
 
@@ -73,7 +98,8 @@ En telefon på sidan har villkoret `liggande:`. `px-kant` är luften vid sidan a
 
 - En fylld knapp per vy. Tryckytan är minst 44 px.
 - En scen, dealer, bakgrund eller ett bord väljs på bild, med `Bildval`, aldrig i en rullista.
-- En komponent skriver aldrig en färg direkt. En ny färg läggs i `stil.css`, och `prov/farger.test.ts` räknar kontrasten.
+- En komponent skriver aldrig en färg direkt. En ny färg läggs i `stil.css`, och `prov/farger.test.ts` räknar kontrasten, också på glasytan: över svart och över vitt, eftersom vad som helst kan ligga bakom den.
+- `glas` är ytans bakgrund. Ge inte samma yta en `bg-`färg, och lägg inte en glaspanel i en glaspanel.
 - En ny textstorlek läggs i `stil.css`. Har den ett eget namn, som `sidrubrik`, läggs den också i `klassnamn.ts`.
 - Fokus, mindre rörelse och tvingade färger sköts av `stil.css`. En knapp utan synlig ram behöver en genomskinlig (`border border-transparent`), så att den syns med tvingade färger.
 - Ord som en komponent själv skriver ligger i `ord.ts`, på svenska och engelska. Komponenten tar `sprak`, annars blir det svenska.

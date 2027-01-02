@@ -49,8 +49,8 @@ function Kvitto({
       onBlur={() => setFokus(false)}
       // Måtten i vw gör att texten får plats på en smal telefon med dubbel textstorlek.
       className={
-        'pointer-events-auto flex w-full max-w-md animate-upp-in items-start gap-[min(0.75rem,2.5vw)] rounded-lg border border-faltkant ' +
-        'bg-upphojd py-1 pr-1 pl-[min(1rem,4vw)]'
+        'pointer-events-auto flex w-full max-w-md animate-upp-in items-start gap-[min(0.75rem,2.5vw)] rounded-lg border border-skrift/15 ' +
+        'py-1 pr-1 pl-[min(1rem,4vw)] shadow-djup glas'
       }
     >
       <span className={klassnamn('mt-3 shrink-0', ton === 'fel' ? 'text-fel' : 'text-godkant')}>
