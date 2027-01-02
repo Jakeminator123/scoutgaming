@@ -79,14 +79,27 @@ export function laggBord(scen: Scene, modell: Group, bord: Bord): Bordsdel & { r
 
 export const laddaBord: LaddaBord = async (scen, adress, bord, avbryt) => {
   provaForm(bord);
-  // Typsnittet hämtas medan filen läses. Trycket ritas när båda finns.
-  const [modell] = await Promise.all([lasModell('Bordets 3D-fil', adress, avbryt), vantaPaTypsnitt()]);
+  // Typsnittet hämtas medan filen läses. Trycket ritas när båda finns. Väntan på typsnittet slutar också när den som väntar
+  // avbryter och när filen inte går att läsa, så att ingen klocka går kvar.
+  const slut = new AbortController();
+  const sluta = (): void => slut.abort();
+  if (avbryt?.aborted) sluta();
+  avbryt?.addEventListener('abort', sluta);
+  const typsnitt = vantaPaTypsnitt(undefined, slut.signal);
+  let modell: Group | null = null;
   try {
+    modell = await lasModell('Bordets 3D-fil', adress, avbryt);
+    await typsnitt;
+    // Filen är läst, så hämtningen kan inte längre neka. Avbrottet nekar här, med samma skäl.
+    if (avbryt?.aborted) throw avbryt.reason;
     const lagt = laggBord(scen, modell, bord);
     if (!lagt.fargas) throw new Error('Bordets 3D-fil saknar filten.');
     return lagt;
   } catch (fel) {
-    slappModell(modell);
+    if (modell) slappModell(modell);
     throw fel;
+  } finally {
+    sluta();
+    avbryt?.removeEventListener('abort', sluta);
   }
 };
