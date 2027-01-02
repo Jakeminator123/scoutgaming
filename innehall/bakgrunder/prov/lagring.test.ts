@@ -48,7 +48,7 @@ test('ett av varje slag sparas i rätt kolumner, och en gång till är ingen ny 
   }
   const tom = {
     colour: null, asset_id: null, mobile_asset_id: null, licence: null, source: null, light: null, horizon: null, rotation: null,
-    mirrored: null, blur: null, brightness: null, replaces_id: null,
+    mirrored: null, blur: null, brightness: null, replaces_id: null, created_by: null,
   };
   const ursprung = { licence: URSPRUNG.licens, source: URSPRUNG.kalla };
   const { rows } = await pool.query(`SELECT to_jsonb(b) - 'created_at' AS rad FROM studio.backgrounds b ORDER BY id`);
@@ -93,6 +93,8 @@ test('en brist nekas innan databasen får en fråga, så att transaktionen går 
   const felaktiga: readonly (readonly [string, NyBakgrund])[] = [
     ['ett id som inte är databasens', { ...FARG, id: FASTA[0].id }],
     ['rum utan ursprung', { ...RUM, ursprung: null }],
+    // Databasen godtar en bild utan licens sedan 073, för utvecklarens egna. Startinnehållet får aldrig sakna den.
+    ['rum utan licens', { ...RUM, ursprung: { ...URSPRUNG, licens: null as unknown as string } }],
     ['rum utan bild', { ...RUM, filer: null }],
     ['färg med bild', { ...FARG, filer: RUM.filer }],
     ['studio med ursprung', { ...STUDIO, ursprung: URSPRUNG }],

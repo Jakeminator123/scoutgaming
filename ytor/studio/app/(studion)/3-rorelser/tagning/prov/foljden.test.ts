@@ -63,6 +63,19 @@ test('en rad flyttas ett steg men aldrig utanför listan, och raderna som inte m
   assert.deepEqual([motsInte(hem(0)), motsInte(hem(2))], [[], [1]]);
 });
 
+test('vägen ut och vägen in på samma plats heter olika, i listan, i frågan och i den delade filmen', () => {
+  for (const handling of ['marker', 'forsakring']) {
+    const [ut, hem] = (['ut', 'in'] as const).map((riktning) => film(handling, 'vila', 'vila', { plats: 3, riktning }));
+    assert.notEqual(ord.foljd.vad(ut!), ord.foljd.vad(hem!), handling);
+    assert.notEqual(ord.foljd.delar.plats.svar(ut!), ord.foljd.delar.plats.svar(hem!), handling);
+    assert.equal(fraga([ut!, hem!], { plats: '3/1/in' }).film, hem, handling);
+    assert.notEqual(ord.ledet({ handling, plats: 3, riktning: 'ut' }), ord.ledet({ handling, plats: 3, riktning: 'in' }), handling);
+  }
+  const marker = (riktning?: 'ut' | 'in') => ord.ledet({ handling: 'marker', plats: 3, hand: 2, ...(riktning && { riktning }) });
+  // Utan riktning, som i ett eget klipp, står bara platsen.
+  assert.deepEqual([marker('ut'), marker('in'), marker()], ['Betalar ut marker till plats 3, hand 2', 'Tar in marker från plats 3, hand 2', 'Marker på plats 3, hand 2']);
+});
+
 test('varje film i listan går att välja, och två olika heter aldrig lika', () => {
   const filmer = valbaraFilmer();
   const namn = new Set<string>();

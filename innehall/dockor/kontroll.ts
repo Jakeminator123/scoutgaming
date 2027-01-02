@@ -431,6 +431,8 @@ const MED_HUD_LANGS = /^(?:Spine|Head|(?:Left|Right)(?:Shoulder|Arm|UpLeg|Leg|Fo
  * axlar skiljer oftast 90 eller 180. Närmare leden än `kortast`, som del av vägen till nästa led, har huden inget håll.
  */
 const HUDEN = { grader: 45, kortast: 0.25 };
+/** En ändmarkör visar var en led slutar, som hjässan och fingertoppen. Den är ingen nästa led, och huden ligger inte mot den. */
+const ANDMARKOR = /_End$/;
 
 /** Ledens namn som scenen hittar den: ett namn bland de extra uppgifterna går före ledens eget. */
 const scennamn = ({ name, extras }: NonNullable<Fritt['nodes']>[number]): unknown => extras?.name ?? utanPrefix(name);
@@ -474,7 +476,8 @@ function hudenLangsLederna(fil: Uint8Array, dok: Dokument, vila: Stallning): boo
   }
   return [...hud].every(([nod, [x, y, z, vikt]]) => {
     if (vikt === 0 || !MED_HUD_LANGS.test(String(scennamn(nodes[nod]!)))) return true;
-    const nasta = (nodes[nod]!.children ?? []).map((barn) => vila.leder[String(scennamn(nodes[barn]!))]?.lage).filter((lage) => lage !== undefined);
+    const under = (nodes[nod]!.children ?? []).map((barn) => String(scennamn(nodes[barn]!))).filter((namn) => !ANDMARKOR.test(namn));
+    const nasta = under.map((namn) => vila.leder[namn]?.lage).filter((lage) => lage !== undefined);
     const mot = [0, 1, 2].map((del) => nasta.reduce((a, lage) => a + lage[del]! / nasta.length, 0)) as unknown as Punkt;
     const ligger = skala([x!, y!, z!], 1 / vikt!);
     const [ut, vagen] = [langden(ligger), langden(mot)];
@@ -484,16 +487,11 @@ function hudenLangsLederna(fil: Uint8Array, dok: Dokument, vila: Stallning): boo
 
 /** Så långt från standardens plats får en led hamna, i meter. I provspårets vila är händerna 5 till 8 mm över filten, och mer syns. */
 const HOGST_IFRAN = 0.005;
-/**
- * Standarddockans fil har en nod ovanför skelettets översta led, `rot`, som flyttar henne så här, i meter. En bakad ruta bär bara
- * leder, så vilan säger inget om den. Mätt i basdockan i paketets kvitto: byts hon ut ska talen mätas om.
- */
-const STANDARDENS_NOD = { under: 'rot', lage: [0.0379, 0, -0.2] };
 
 /**
  * Hamnar lederna på standardens plats när vilan är ställd? Scenen skriver bara över lederna i vilan. En annan nod ovanför eller
- * mellan dem behåller filens vridning, skala och läge, och jämförs därför med en docka som bara har standardens nod. Nätets egen
- * nod spelar ingen roll: en yta som följer ett skelett ritas där lederna är.
+ * mellan dem behåller filens vridning, skala och läge, och jämförs därför med en docka utan sådana noder: standarddockan har ingen
+ * nod som flyttar henne. Nätets egen nod spelar ingen roll: en yta som följer ett skelett ritas där lederna är.
  */
 function starSomStandarden({ nodes, skins }: Dokument, { leder }: Stallning): boolean {
   const iSkelett = new Set(skins.flatMap(({ joints }) => joints));
@@ -506,8 +504,7 @@ function starSomStandarden({ nodes, skins }: Dokument, { leder }: Stallning): bo
       return { children, translation: led.lage ?? translation, rotation: led.vridning ?? rotation, scale: led.skala ?? scale };
     }));
   const [star, ska] = [stallda((nod) => nod), stallda(({ children = [] }) => ({ children }))];
-  const plats = STANDARDENS_NOD.under in leder ? STANDARDENS_NOD.lage : [0, 0, 0];
-  return lagen.every((led, nr) => !led || Math.hypot(...plats.map((tal, k) => star[nr]![12 + k]! - ska[nr]![12 + k]! - tal)) <= HOGST_IFRAN);
+  return lagen.every((led, nr) => !led || Math.hypot(...[12, 13, 14].map((k) => star[nr]![k]! - ska[nr]![k]!)) <= HOGST_IFRAN);
 }
 
 /**

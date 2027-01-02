@@ -3,6 +3,7 @@
 
 import standard from '../leder.json' with { type: "json" };
 import mimik from '../mimik.json' with { type: "json" };
+import games from '../standard.json' with {type:"json"};
 export const RIGGVERSION = standard.version;
 const sidor = ['Left', 'Right'];
 const par = (...namn: string[]) => namn.flatMap(n => sidor.map(s => n + s));
@@ -13,7 +14,7 @@ export const LAPPSYNK = ['mouthFunnel', ...par('mouthStretch', 'mouthUpperUp', '
   'mouthRollLower', 'mouthRollUpper', 'tongueUp', 'teethLowerDown'];
 export const GEMENSAM_MIMIK = mimik.gemensam;
 export const PERSONEXTRA = mimik.personextra;
-export const PERSONFORMER = [...GEMENSAM_MIMIK, ...PERSONEXTRA];
+export const PERSONFORMER = games.mimik;
 
 export const RESERV: Readonly<Record<string, string>> = {eyeSquintLeft: 'cheekSquintLeft', eyeSquintRight: 'cheekSquintRight'};
 export function sattMimik(index: Record<string, number>, vikter: number[], signal: Record<string, number>) {

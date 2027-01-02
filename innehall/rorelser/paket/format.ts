@@ -68,9 +68,10 @@ export type Kvitto = {
   readonly basdocka: string;
   /**
    * Avtrycken av varje fil i paketets mapp `styrkod`, sorterade och utan sökvägar. Ett avtryck är sha256 av filens text med
-   * radslutet LF, som `fore` i riggens kvitto. Saknas när paketet inte bär sin styrkod.
+   * radslutet LF, som `fore` i riggens kvitto. Ett prov i innehall/rigg kräver att varje speglad fil har ett av dem: så är
+   * riggen och listan ur samma version av games. Ett paket utan mappen ger ett kvitto utan fältet, och det går inte in i main.
    */
-  readonly styrkod?: readonly string[];
+  readonly styrkod: readonly string[];
   readonly bilderPerSekund: number;
   readonly bild: { readonly bredd: number; readonly hojd: number };
   readonly kodning: { readonly profil: number; readonly niva: number };

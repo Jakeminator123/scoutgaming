@@ -58,10 +58,26 @@ test('samma ruta har samma kort för dockan, en filmdealer och standardlistan, o
   }
 });
 
-test('bara försäkring och marker saknar kort: listan säger inte var handen börjar och slutar', () => {
-  const utan = kartunderlag().rutor.filter(({ fast }) => !fast).map(({ handling }) => handling);
-  assert.deepEqual([...new Set(utan)].toSorted(), ['forsakring', 'marker']);
-  assert.ok(kartunderlag().rutor.every(({ handling, fast }) => !fast || !utan.includes(handling)));
+test('en ruta saknar kort bara när listan inte har någon rad för handlingen: då säger inget var handen börjar och slutar', () => {
+  const iListan = new Set(STANDARD_1.map(({ handling }) => handling));
+  // Väntan vid skon lånar ankaret av vägen dit.
+  const harRad = (handling: string): boolean => iListan.has(handling) || (handling === 'vanta-vid-skon' && iListan.has('till-skon'));
+  const { rutor } = kartunderlag();
+  assert.ok(rutor.length > 0);
+  for (const { id, handling, fast } of rutor) assert.equal(Boolean(fast), harRad(handling), id);
+
+  // Utan en enda rad för marker har ingen av dess rutor ett kort, och med en rad för en annan plats har alla det.
+  const [ut, hem] = [{ plats: 3, riktning: 'ut' as const }, { plats: 3, riktning: 'in' as const }];
+  const annat = [rad('vila', {}, 'A', 'A'), rad('forsakring', ut, 'B', 'B')];
+  assert.deepEqual([ut, hem].map((mal) => ankarna('marker', mal, { listan: annat })), [null, null]);
+  assert.deepEqual([ut, hem].map((mal) => ankarna('marker', mal, { listan: [...annat, rad('marker', { plats: 1, riktning: 'ut' }, 'C', 'D')] })), [['C', 'D'], ['C', 'D']]);
+});
+
+test('marker och försäkring har egen början och eget slut för varje plats och riktning, när listan säger det', () => {
+  for (const handling of ['marker', 'forsakring']) {
+    const listan = [1, 2].flatMap((plats) => (['ut', 'in'] as const).map((riktning) => rad(handling, { plats, riktning }, `${riktning}${plats}`, `${riktning}${plats}S`)));
+    for (const { mal, fran, till } of listan) assert.deepEqual(ankarna(handling, mal, { listan }), [fran.namn, till.namn], `${handling} ${fran.namn}`);
+  }
 });
 
 test('en text på varje ruta som en ny dealer ska filma kommer fram i tagningsplanen', () => {

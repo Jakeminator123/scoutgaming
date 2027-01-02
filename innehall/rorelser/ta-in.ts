@@ -21,6 +21,12 @@ export const STORSTA_LISTA = 1024 * 1024;
 export type Val = { readonly namnlista?: string; readonly skriv?: boolean; readonly listfil?: string; readonly kvittofil?: string };
 export type Svar = { readonly rader: string[]; readonly kod: 0 | 1 | 2 };
 
+/**
+ * Kvittot som det skrivs. Ett paket utan mappen styrkod ger ett kvitto utan fältet, så att paketet går att se på den egna
+ * datorn. Då är typkontrollen och provet som binder riggen och listan röda, och listan går inte in i main.
+ */
+type Skrivet = Omit<Kvitto, 'styrkod'> & Partial<Pick<Kvitto, 'styrkod'>>;
+
 /** Intaget nekas, och varje mening går att visa som den är. */
 class Nekat extends Error {
   readonly rader: string[];
@@ -85,7 +91,7 @@ function* strangar(varde: unknown, falt: string, namn = ''): Generator<readonly 
 }
 
 /** Fälten med en sträng som inte får skrivas, vart och ett en gång. */
-function faltMed(lista: Lista, kvitto: Kvitto, brister: (text: string) => boolean): string[] {
+function faltMed(lista: Lista, kvitto: Skrivet, brister: (text: string) => boolean): string[] {
   const { rader, ...huvud } = lista;
   const alla = function* () {
     yield* strangar(huvud, 'listan');
@@ -95,7 +101,7 @@ function faltMed(lista: Lista, kvitto: Kvitto, brister: (text: string) => boolea
   return [...new Set([...alla()].flatMap(([falt, text]) => (brister(text) ? [falt] : [])))];
 }
 
-function provaStrangar(lista: Lista, kvitto: Kvitto, uttryck: readonly RegExp[] | null): void {
+function provaStrangar(lista: Lista, kvitto: Skrivet, uttryck: readonly RegExp[] | null): void {
   // Läsaren prövar varje text för sig. Det här är nätet under: ett avtryck och paketets version får vara 64 tecken.
   const fel = faltMed(lista, kvitto, (text) => !/^[A-Za-z0-9._-]{1,64}$/.test(text));
   if (fel.length) throw new Nekat(...fel.map((falt) => `Fältet ${falt} har en text med otillåtna tecken, eller en som är för lång.`));
@@ -117,7 +123,7 @@ export function listtext({ bilderPerSekund, bild, poser, rader }: Lista): string
 `;
 }
 
-export const kvittotext = (kvitto: Kvitto): string => `// Kvittot för rörelsepaketet som lista.json är gjord ur. ta-in.ts skriver det. Ändra det aldrig för hand.
+export const kvittotext = (kvitto: Skrivet): string => `// Kvittot för rörelsepaketet som lista.json är gjord ur. ta-in.ts skriver det. Ändra det aldrig för hand.
 import type { Kvitto } from './format.ts';
 
 export const KVITTO: Kvitto = ${JSON.stringify(kvitto, null, 2)};
@@ -158,7 +164,7 @@ function antalPer(rader: readonly Rad[], falt: 'kategori' | 'mapp'): Record<stri
   return sorterad(Object.fromEntries(antal));
 }
 
-function kvittoUr(paket: Paket, lista: Lista, prov: Pick<Kvitto, 'kodning' | 'farg'>, bordet: Kvitto['bordet'], namnlista: boolean): Kvitto {
+function kvittoUr(paket: Paket, lista: Lista, prov: Pick<Kvitto, 'kodning' | 'farg'>, bordet: Kvitto['bordet'], namnlista: boolean): Skrivet {
   const visade = new Set(paket.filmer.flatMap((film) => film.bilder));
   return {
     paket: paket.avtryck,
@@ -229,10 +235,10 @@ function jamfor(rubrik: string, har: ReadonlyMap<string, string>, nu: ReadonlyMa
 
 const TOM: Lista = { bilderPerSekund: 0, bild: { bredd: 0, hojd: 0 }, poser: {}, rader: [] };
 
-function skillnader(lista: Lista, kvitto: Kvitto, gammalLista: Lista | null, gammaltKvitto: Kvitto | null): string[] {
+function skillnader(lista: Lista, kvitto: Skrivet, gammalLista: Lista | null, gammaltKvitto: Skrivet | null): string[] {
   const har = gammalLista ?? TOM;
   // Också det gamla kvittots fält: ett valfritt fält som har fallit bort är en skillnad.
-  const alla = [...new Set([...Object.keys(kvitto), ...Object.keys(gammaltKvitto ?? {})])] as (keyof Kvitto)[];
+  const alla = [...new Set([...Object.keys(kvitto), ...Object.keys(gammaltKvitto ?? {})])] as (keyof Skrivet)[];
   const falt = alla.filter((namn) => JSON.stringify(gammaltKvitto?.[namn]) !== JSON.stringify(kvitto[namn]));
   const { kort, utanfor, storstaMm, kamerafalt } = kvitto.bordet;
   const svar = [
@@ -242,6 +248,7 @@ function skillnader(lista: Lista, kvitto: Kvitto, gammalLista: Lista | null, gam
     ...(falt.length ? [`Kvittot skiljer i: ${falt.join(', ')}.`] : []),
   ];
   if (!svar.length) svar.push('Filerna är skrivna på ett annat sätt, men säger samma sak.');
+  if (!kvitto.styrkod) svar.push('Paketet har ingen mapp styrkod. Kvittot får inget fält styrkod, och provet som binder riggen och listan blir rött.');
   if (utanfor || kamerafalt.length) {
     svar.push(`Paketet och bordet är inte överens: ${utanfor} av ${kort} kort ligger fel, som mest ${storstaMm} mm, och ${kamerafalt.length} av kamerans fält skiljer.`);
   }
@@ -285,7 +292,7 @@ export async function taIn(mapp: string, { namnlista, skriv = false, listfil = L
 
     steg = 'att jämföra med repots lista';
     const [gammalLista, gammaltKvitto] = [lasText(listfil), lasText(kvittofil)];
-    const forra = tolkaJson<Kvitto>(/KVITTO: Kvitto = (\{[^]*\});\s*$/.exec(gammaltKvitto ?? '')?.[1], () => true);
+    const forra = tolkaJson<Skrivet>(/KVITTO: Kvitto = (\{[^]*\});\s*$/.exec(gammaltKvitto ?? '')?.[1], () => true);
     // Utan namnlista går det inte att säga något om den, så då jämförs allt utom det fältet.
     const jamfort = uttryck || !forra ? kvitto : { ...kvitto, namnlista: forra.namnlista };
     if (nyLista === gammalLista && kvittotext(jamfort) === gammaltKvitto) return { rader: ['Inget skiljer.'], kod: 0 };

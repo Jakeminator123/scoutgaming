@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Bakgrund } from '../format.ts';
-import { filadress, provaBakgrund, provaBakgrundsvisning } from '../kontroll.ts';
+import { filadress, provaBakgrund, provaBakgrundsvisning, provaEgenBakgrund, provaLicens } from '../kontroll.ts';
+import type { EgenBakgrund } from '../lagring.ts';
 
 const LJUS = { riktning: [0.6, 0, -0.8], andel: 0.04, bakom: 1.2, niva: 0.78 } as const;
 const PLATT = { slag: 'platt', bild: '/filer/bild-1.jpg', telefonbild: null, horisont: -5.5, ljusstyrka: 0.8, oskarpa: 5, ljus: LJUS } as const;
@@ -115,4 +116,33 @@ test('okända fält, okända slag och annat än en post nekas', () => {
     assert.deepEqual(provaBakgrund(v), ['Bakgrunden saknas eller har fel form.']);
     assert.deepEqual(provaBakgrundsvisning(v), ['Bakgrunden saknas eller har fel form.']);
   }
+});
+
+test('en egen bakgrund är ett rum eller en platt bild, med källa men kanske utan licens', () => {
+  const { bild: _, telefonbild: _t, ...platt } = PLATT;
+  const rum = { ...platt, slag: 'rum', vridning: 30, speglad: true } as const;
+  const egen: EgenBakgrund = { id: 'egen-1', namn: 'Min sal', visning: rum, ursprung: { kalla: 'Egen', licens: null } };
+  for (const visning of [rum, platt]) for (const licens of [null, 'Egen bild']) {
+    assert.deepEqual(provaEgenBakgrund({ ...egen, visning, ursprung: { kalla: 'Egen', licens } }), []);
+  }
+  for (const licens of ['', ' ', undefined]) {
+    assert.deepEqual(provaEgenBakgrund({ ...egen, ursprung: { kalla: 'Egen', licens } }), ['Bakgrunden: licensen saknas.']);
+  }
+  assert.deepEqual(provaEgenBakgrund({ ...egen, ursprung: { kalla: ' ', licens: null } }), ['Bakgrunden: källan saknas.']);
+  assert.equal(provaEgenBakgrund({ ...egen, ursprung: null }).length, 2);
+  for (const visning of [FARG.visning, STUDIO.visning, { slag: 'constructor' }, undefined]) {
+    assert.deepEqual(provaEgenBakgrund({ ...egen, visning }), ['Bakgrunden: en egen bakgrund ska vara ett rum eller en platt bild.']);
+  }
+  assert.deepEqual(provaEgenBakgrund({ ...egen, visning: VISNING }), ['bild', 'telefonbild'].map((falt) => `Bakgrunden: "${falt}" får inte finnas här.`));
+  assert.deepEqual(provaEgenBakgrund({ ...egen, visning: { ...rum, vridning: 181 } }), ['Bakgrunden: vridningen ska vara ett tal från -180 till 180.']);
+  assert.deepEqual(provaEgenBakgrund({ ...egen, namn: '' }), ['Bakgrunden: namnet saknas.']);
+  assert.deepEqual(provaEgenBakgrund({ ...egen, skapadAv: 'x' }), ['Bakgrunden: "skapadAv" får inte finnas här.']);
+  assert.deepEqual(provaEgenBakgrund(null), ['Bakgrunden saknas eller har fel form.']);
+});
+
+test('licensen som fylls i efteråt är 1 till 200 tecken', () => {
+  for (const licens of ['C', 'l'.repeat(200)]) assert.deepEqual(provaLicens(licens), []);
+  for (const licens of ['', '  ', null, undefined]) assert.deepEqual(provaLicens(licens), ['Bakgrunden: licensen saknas.']);
+  assert.deepEqual(provaLicens('l'.repeat(201)), ['Bakgrunden: licensen får ha högst 200 tecken.']);
+  assert.deepEqual(provaLicens(7), ['Bakgrunden: licensen ska vara text.']);
 });

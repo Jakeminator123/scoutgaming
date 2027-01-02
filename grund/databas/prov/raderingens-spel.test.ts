@@ -22,9 +22,9 @@ test('filen går in sist i en databas som används: den ändrar ingen rad, och r
   const migrator = som('migrator');
   const filer = await lasSchemafiler();
   const kor = async (dessa: readonly Schemafil[]) => installera(migrator, { mal: (await planera(migrator)).mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // Databasen har 067. 071 ersätter samma funktion och hålls också ute, annars körs 068 sist och provet prövar den gamla.
+  // Databasen har 067. 071 och 074 ersätter samma funktion och hålls också ute, annars körs 068 sist och provet prövar den gamla.
   // Rättigheterna i dag nämner vyn som 068 skapar, så de läggs först i nästa körning.
-  await assert.rejects(kor(filer.filter(({ version }) => ![68, 71].includes(version))), /Rättigheterna/);
+  await assert.rejects(kor(filer.filter(({ version }) => ![68, 71, 74].includes(version))), /Rättigheterna/);
   await laggInFixtur(pool);
   await laggInPersoner(pool);
   for (const p of [A, B]) await laggInKlippval(pool, p);
@@ -32,7 +32,7 @@ test('filen går in sist i en databas som används: den ändrar ingen rad, och r
   await borjaRadera(pool, A, { payload: JSON.stringify({ spel: [A.spel.bolagA] }) });
   const fore = await bild(pool);
   assert.equal((await kor(filer)).klar, true);
-  assert.deepEqual(skillnad(fore, await bild(pool)), { 'ops.schema_migrations 68': 'ny', 'ops.schema_migrations 71': 'ny' });
+  assert.deepEqual(skillnad(fore, await bild(pool)), { 'ops.schema_migrations 68': 'ny', 'ops.schema_migrations 71': 'ny', 'ops.schema_migrations 74': 'ny' });
 
   await taBortFilerna(pool, A);
   const utlovade = await ivyn(som('studio'), A);

@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { type Databaspool, transaktion } from '@scout/grund-databas';
 import { type BlobKlient, FilFel, registreraFil } from '@scout/grund-filer';
 import { BORDEN } from '@scout/innehall-bord/filtar';
+import { HOGSTA_BORDSFIL } from '@scout/innehall-bord/kontroll';
 import { sparaBord } from '@scout/innehall-bord/lagring';
-import { HOGST_BYTE, provaBordsfil } from '../latt-bord.ts';
+import { provaBordsfil } from '../latt-bord.ts';
 import { bordMedFil } from './bord.ts';
 import { avtryck, InteILagret, type Lagerfil, skrivFil, tillLagerfil } from './lagret.ts';
 import { sparaMedRad, Stopp } from './rad.ts';
@@ -22,7 +23,7 @@ export async function lasBordsfil(vag: string): Promise<Lagerfil> {
   const fil = posten.isDirectory() ? join(vag, 'bord.glb') : vag;
   // Storleken först, så att en helt annan och mycket stor fil aldrig läses in.
   const { size } = await stat(fil).catch(saknas);
-  if (size > HOGST_BYTE) throw new Stopp('Bordets 3D-fil är för stor. Gör om den med latt-bord.ts.');
+  if (size > HOGSTA_BORDSFIL) throw new Stopp('Bordets 3D-fil är för stor. Gör om den med latt-bord.ts.');
   const innehall = await readFile(fil).catch(saknas);
   const brister = await provaBordsfil(innehall).catch(() => {
     throw new Stopp('Bordets 3D-fil är trasig.');

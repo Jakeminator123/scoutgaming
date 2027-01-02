@@ -5,26 +5,29 @@ import { type Bone, Group, LoadingManager, MathUtils, Matrix4, type Mesh, type O
 import {REFERENSHOJD_CM} from './hojd.ts';
 import {fingrar as FINGERS,fingertoppar,hand as handstandard,handpunkter} from './hand.ts';
 import {blinkaMedFormer, OGONFORMER, ogonpar, sattMimik} from './rigg.ts';
-import {fingergrepp} from './fingergrepp.ts';
+import {falangplan,fingergrepp} from './fingergrepp.ts';
+import {stodForTumme} from './kortgrepp.ts';
 import {ankarmal,naraSkon,skostod,spretning,vansterkort} from './handmatt.ts';
 import {skogrepp} from './skogrepp.ts';
 import {fingerlage,type Handlage} from './handplan.ts';
-import {bordskontakt, vilovikt} from './bordskontakt.ts';
+import {bordskontakt, hudmatt, relingsdjup, stodVidReling, vilovikt} from './bordskontakt.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {CARD, type Vec3} from './bordet.ts';
 import {dollFrame, dollNamed, GRUND, LIVE_DOLLS} from './doll.ts';
 import {HANDLED} from './hand-rule.ts';
 import {LIVE, LIVE_CAMERA} from './bordet.ts';
 import {fingertopp} from './fingertopp.ts';
+import {stodhand,vilohand} from './vilohand.ts';
 import {pappretsHojd} from './korttumboj.ts';
 import {armbagslagen, armvridning, bandvridning, bojaxel, type Armbagsband} from './armbage.ts';
 import {fotstod, hojArmbage, midjeniva} from './armbagslyft.ts';
 import {armbagsriktning, fotplan, friHandled, grundhoft, hallning, vilokna, type Riggroll} from './individuell.ts';
 
-type HeldCard = {c: number[]; l: number[]; n: number[]; b?: number[]; tumfas?: number; stack?: number; pinch?: number};
+type HeldCard = {c: number[]; l: number[]; n: number[]; b?: number[]; tumfas?: number; stack?: number; pinch?: number;
+  oppningsgrepp?: number; tumgrepp?: number; langgrepp?: number};
 type TableItem = {slag: string; plats?: string; yaw?: number; antal: number; c: number[]; tumgrepp?: number};
-export type FigurePose = {handlage?: Handlage; anpassning?: 'individuell'; roll?: Riggroll; plattformCm?: number; vansterLyftCm?: number; sargRad?: readonly [number,number]; huvud?: Vec3; card?: HeldCard | null; hip: Vec3; shoulders: [Vec3, Vec3]; arms: {shoulder: Vec3; elbow: Vec3; wrist: Vec3}[]; hands: ({forward: Vec3; palm: Vec3; points?: Vec3[]} | null)[]; looks: Vec3; lookAt?: Vec3; headAt?: Vec3; headLate?: Vec3; headTilt?: number; face?: Record<string, number>; seated?: boolean};
-type FrameArm = {s: number[]; e: number[]; w: number[]; p: number[][]};
+export type FigurePose = {handlage?: Handlage; anpassning?: 'individuell'; roll?: Riggroll; plattformCm?: number; vansterLyftCm?: number; sargRad?: readonly [number,number]; huvud?: Vec3; card?: HeldCard | null; hip: Vec3; shoulders: [Vec3, Vec3]; arms: {shoulder: Vec3; elbow: Vec3; wrist: Vec3}[]; hands: ({forward: Vec3; palm: Vec3; points?: Vec3[]; kantstod?:number} | null)[]; looks: Vec3; lookAt?: Vec3; headAt?: Vec3; headLate?: Vec3; headTilt?: number; face?: Record<string, number>; seated?: boolean};
+type FrameArm = {s: number[]; e: number[]; w: number[]; p: number[][]; kantstod?:number};
 export function poseOfFrame(f: {bord?: TableItem[]; card?: HeldCard | null; R: FrameArm; L: FrameArm; h: number[]; g: number[]; hv?: number[]; hvSen?: number[]; ht?: number; a?: Record<string, number> | null}, hip: number[]): FigurePose {
   const s3 = (p: number[], q: number[]): Vec3 => [p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!];
   const hand = (p: number[][], side: 1 | -1) => { const a = s3(p[5]!, p[0]!), b = s3(p[17]!, p[0]!), n: Vec3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -33,7 +36,7 @@ export function poseOfFrame(f: {bord?: TableItem[]; card?: HeldCard | null; R: F
   const stack = f.bord?.find(b => b.plats === 'hand' && b.slag === 'kortbunt'), yaw = stack?.yaw ?? 0;
   const card = stack ? {c: stack.c, l: [Math.sin(yaw), 0, Math.cos(yaw)], n: [0, 1, 0], stack: stack.antal, pinch: stack.tumgrepp} : f.card;
   return {card, huvud: f.h as Vec3, hip: hip as Vec3, shoulders: [f.R.s as Vec3, f.L.s as Vec3], arms: [f.R, f.L].map(x => ({shoulder: x.s as Vec3, elbow: x.e as Vec3, wrist: x.w as Vec3})),
-    hands: [hand(f.R.p, 1), hand(f.L.p, -1)], looks: [l[0] / n, l[1] / n, l[2] / n], lookAt: f.g as Vec3, face: f.a ?? {},
+    hands: [{...hand(f.R.p, 1),kantstod:f.R.kantstod}, hand(f.L.p, -1)], looks: [l[0] / n, l[1] / n, l[2] / n], lookAt: f.g as Vec3, face: f.a ?? {},
     ...(f.hv ? {headAt: f.hv as Vec3} : {}), ...(f.hvSen ? {headLate: f.hvSen as Vec3} : {}), ...(f.ht ? {headTilt: f.ht} : {})};
 }
 export type Figure = {fingerHud(): Vec3[]; armsnitt(): Vector3[]; root: Group; scale: number; triangles: number; about: Record<string, unknown>; pose(p: FigurePose): void; seat(): Vec3; measure(): {sargRad: [number,number]; wristTargets: Vec3[]; roll: number[]; elbow: number[]; wrist: number[]; wristAsked: number[]; twist: number[]; wristTwist: number[]; gazeShort: number; headDir: number[]; eyeDir: number[]}};
@@ -115,11 +118,11 @@ function uprightShare(p: FigurePose, arm: number): number {
   const fade = (x: number, [from, to]: readonly [number, number]) => { const t = Math.min(1, Math.max(0, (x - from) / (to - from))); return 1 - t * t * (3 - 2 * t); };
   return p.arms.reduce((share, a) => share * fade(v(a.wrist).distanceTo(v(a.shoulder)) / arm, UPRIGHT.reach) * fade(a.wrist[1], UPRIGHT.hand), 1);
 }
-function liftOut(out: Vector3, dir: Vector3, off: number, high: number, side: 'Left' | 'Right' | null): void {
+function liftOut(out: Vector3, dir: Vector3, off: number, high: number, side: 'Left' | 'Right'): void {
   const round = new Vector3().crossVectors(dir, out), top = Math.hypot(out.y, round.y) * off;
   if (out.y * off >= high || top < 1e-6) return;
   const mid = Math.atan2(round.y, out.y), half = Math.acos(Math.min(1, high / top));
-  const outward = side && dir.z > 0 && out.y < 0 ? side === 'Left' : round.y > 0;
+  const outward = dir.z > 0 && out.y < 0 ? side === 'Left' : round.y > 0;
   const t = outward ? mid - half : mid + half;
   out.multiplyScalar(Math.cos(t)).addScaledVector(round, Math.sin(t));
 }
@@ -288,6 +291,8 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
       about.handmatt = arms.every((a,i)=>!!handensMatt(mesh,SIDES[i]!,a.hand));
     }
   }
+  const gamesHand=person && !!gltf.parser.json.asset?.extras?.gamesGrundperson;
+  const mattSpets=!!gltf.parser.json.asset?.extras?.gamesDockaHud;
   const toppar: number[] = [];
   const tipOf = (b2: Object3D, b3: Object3D): Vector3 | null => { const which = mesh.skeleton.bones.indexOf(b3 as Bone), idx = mesh.geometry.attributes.skinIndex, wt = mesh.geometry.attributes.skinWeight, moln: Vec3[] = [], index:number[] = [], q = new Vector3();
     for (let i = 0; i < idx!.count; i++) for (let k = 0; k < 4; k++) if (idx!.getComponent(i, k) === which && wt!.getComponent(i, k) >= 0.5) { mesh.getVertexPosition(i, q).applyMatrix4(mesh.matrixWorld); moln.push([q.x, q.y, q.z]); index.push(i); }
@@ -301,7 +306,9 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
     return tip ? v(tip.punkt) : null; };
   const fingerLengths = fingers.map(side => side?.map(() => [] as number[]));
   const fingerWays = fingers.map((side, i) => side && side.map((f, j) => f.bones.map((b, n) => { const tip = n === 2 ? tipOf(f.bones[1]!, f.bones[2]!) : null;
-    const line = tip ? tip.sub(at(b)) : at(f.bones[Math.min(n, 1) + 1]!).sub(at(f.bones[Math.min(n, 1)]!));
+    const markor=n===2&&gamesHand?b.children.find(c=>c.name===b.name.slice(0,-1)+handstandard.spets):null;
+    const slut=markor && (mattSpets || !tip) ? at(markor) : tip;
+    const line = slut ? slut.sub(at(b)) : at(f.bones[Math.min(n, 1) + 1]!).sub(at(f.bones[Math.min(n, 1)]!));
     fingerLengths[i]![j]!.push(line.length());
     return line.normalize().applyQuaternion(b.getWorldQuaternion(new Quaternion()).invert()); })));
   const neck = gltf.scene.getObjectByName('neck') ?? bone('Neck'), head = bone('Head');
@@ -360,17 +367,26 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
     const basis = (x: Vector3, y: Vector3) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y)));
     const turn = basis(fwd, palm).multiply(basis(handAxes[i]!.forward, handAxes[i]!.palm).invert());
     const correction = new Vector3();
+    const kantstod=p.hands[i]?.kantstod;
     let sum = 0;
     side.forEach(({start}, j) => {
       const tip = v(pts[start + 3]!), rel = tip.clone().sub(c);
       const distance = Math.hypot(rel.dot(n), Math.max(0, Math.abs(rel.dot(l)) - CARD.height / 2), Math.max(0, Math.abs(rel.dot(across)) - CARD.width / 2));
-      const weight = 1 - MathUtils.smoothstep(distance, 0.008, 0.035);
+      const weight = kantstod===undefined ? 1 - MathUtils.smoothstep(distance, 0.008, 0.035)
+        : j===1 ? kantstod : 0;
       if (!weight) return;
       const offset = knuckles[i]![j]!.clone().applyQuaternion(turn);
       fingerLengths[i]![j]!.forEach((len, k) => offset.addScaledVector(v(pts[start + k + 1]!).sub(v(pts[start + k]!)).normalize(), len * scale));
+      if(kantstod!==undefined)correction.x+=weight*.003;
       correction.addScaledVector(tip.sub(wrist).sub(offset), weight); sum += weight;
     });
-    return wrist.addScaledVector(correction, 1 / Math.max(1, sum));
+    wrist.addScaledVector(correction, 1 / Math.max(1, sum));
+    if(gamesHand&&i===1&&kantstod===undefined&&!card.stack){
+      const tumrot=knuckles[i]![0]!.clone().applyQuaternion(turn);
+      const tumlangd=scale*fingerLengths[i]![0]!.reduce((a,b)=>a+b,0);
+      stodForTumme(wrist,v(pts[4]!),tumrot,tumlangd,card);
+    }
+    return wrist;
   }
   about.eyes = eyes.length ? 'bones' : EYE_SHAPES.every(n => (about.faceShapes as string[]).includes(n)) ? 'shapes' : 'none';
   mesh.skeleton.update();
@@ -459,23 +475,35 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
     }
     return out;
   }
-  function contact(card: HeldCard, side: number, points: Vector3[], stod:number) {
+  function contact(card: HeldCard, side: number, points: Vector3[], stod:number,kantstod?:number) {
     const n = v(card.n as Vec3).normalize(), l = v(card.l as Vec3).normalize(), a = n.clone().cross(l), c = v(card.c as Vec3);
     const stack = card.stack ?? 0;
+    const oppning = side===1 && !stack && card.oppningsgrepp!==undefined;
+    if(oppning){
+      const djup=(CARD.width*Math.abs(a.y)+CARD.thickness*Math.abs(n.y)+CARD.height*Math.abs(l.y))/2;
+      c.y=Math.max(djup+.00005,c.y+CARD.thickness/2);
+    }
     for (const [j, {bones, start}] of fingers[side]!.entries()) {
       const plant = n.y > 0.99 || (egenHand && n.y < -0.99);
-      const slide = j === 2 && !stack && about.handmatt && plant && c.y >= 0 && c.y < 0.003 && points[start+3]!.y > c.y;
+      if(kantstod!==undefined&&j!==1)continue;
+      const slide = j === (kantstod===undefined?2:1) && !stack && about.handmatt && plant && c.y >= 0 && c.y < 0.003 && points[start+3]!.y > c.y;
       const vidSko=stod>0 && (j===1||j===2);
-      if (stack ? side || j > 1 : j !== 0 && !slide && !vidSko) continue;
+      const vandgrepp=oppning && (j===0||j===2);
+      const fas=j===0?card.tumgrepp:card.langgrepp;
+      const grepp=vandgrepp?MathUtils.clamp(fas??card.oppningsgrepp!,0,1):0;
+      if (stack ? side || j > 1 : j !== 0 && !slide && !vidSko && !vandgrepp) continue;
       const src = points[start + 3]!.clone().sub(c), x = src.dot(a), z = src.dot(l), y = src.dot(n);
-      const sign = y < 0 ? -1 : 1, height = stack ? (j ? 0 : stack * CARD.thickness) : sign * CARD.thickness / 2;
+      const sign = vandgrepp && grepp>0 ? (j===0?1:-1) : y < 0 ? -1 : 1;
+      const height = stack ? (j ? 0 : stack * CARD.thickness) : sign * CARD.thickness / 2;
       const distance = Math.hypot(y - height, Math.max(0, Math.abs(x) - CARD.width / 2), Math.max(0, Math.abs(z) - CARD.height / 2));
-      const weight = vidSko ? stod*(1-MathUtils.smoothstep(distance,.035,.060))
-        : (1 - MathUtils.smoothstep(distance, 0.010, 0.016)) * (stack ? card.pinch ?? 0 : 1);
+      const weight = vandgrepp ? grepp : vidSko ? stod*(1-MathUtils.smoothstep(distance,.035,.060))
+        : (1 - MathUtils.smoothstep(distance, 0.010, 0.016)) * (stack ? card.pinch ?? 0 : kantstod??1);
       const skin = pads.get(bones[2]!);
       if (!skin?.length || weight <= 0) continue;
       const joint = at(bones[0]!), q = new Vector3(), nearest = new Vector3();
-      const rx = CARD.width / 2 - (stack || slide ? 0 : 0.003), rz = CARD.height / 2 - (slide ? 0 : 0.003);
+      const kortande=naturlig && side===1 && j===0 && card.tumfas!==undefined;
+      const rx = CARD.width / 2 - (stack || slide || vandgrepp ? 0 : 0.003);
+      const rz = CARD.height / 2 - (slide || vandgrepp || kortande ? 0 : 0.003);
       let axis: Vector3 | undefined, angle = 0, speed = 0;
       let inside: {angle: number; gap: number} | undefined, outside: typeof inside;
       for (let pass = 0; pass < (stack ? 3 : 8); pass++) {
@@ -497,12 +525,13 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
             poly = clip(poly, 'z', edge, rz);
           }
           for (const pt of poly) {
-            const d = sign * (pt.y - pappretsHojd(pt.x, pt.z, card.tumfas, card.b) - height);
+            const yta=vandgrepp ? 0 : pappretsHojd(pt.x, pt.z, card.tumfas, card.b);
+            const d = sign * (pt.y - yta - height);
             if (d < gap) { gap = d; nearest.copy(pt); }
           }
         }
         const radius = (pt: Vector3) => c.clone().addScaledVector(a, pt.x).addScaledVector(n, pt.y).addScaledVector(l, pt.z).sub(joint);
-        if (!Number.isFinite(gap) && !stack && !slide && !vidSko && pass < 2 && !axis) {
+        if (!Number.isFinite(gap) && !stack && (!slide||vandgrepp) && !vidSko && pass < 2 && !axis) {
           let best = Infinity;
           const shift = new Vector3();
           for (const pt of vertices.values()) {
@@ -534,7 +563,7 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
           : angle - MathUtils.clamp(gap / Math.max(0.015, speed), -0.1, 0.1);
         const maxBoj = handprofilVersion>=3 ? MathUtils.degToRad(9) : 0.045;
         const limit = vidSko ? MathUtils.degToRad(skogrepp.knogbojGrader[j===2?"Middle":"Index"])*weight
-          : slide ? maxBoj * weight * (1 - MathUtils.smoothstep(c.y, 0.001, 0.003)) : 0.3;
+          : slide && !vandgrepp ? maxBoj * weight * (1 - MathUtils.smoothstep(c.y, 0.001, 0.003)) : 0.3;
         const next = MathUtils.clamp(angle + (goal - angle) * weight, -limit, limit);
         if (next === angle) break;
         turned(bones[0]!, new Quaternion().setFromAxisAngle(axis, next - angle));
@@ -632,39 +661,49 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
   });
   const egenHand = person && !!gltf.parser.json.asset?.extras?.handprofil;
   const handprofilVersion = egenHand ? gltf.parser.json.asset.extras.handprofilVersion ?? 1 : 0;
-  const kontakt = person ? arms.map((arm,i)=>bordskontakt(mesh,arm,fingers[i]!,handprofilVersion)) : [];
+  const kontakt = arms.map((arm,i)=>person
+    ? bordskontakt(mesh,arm,fingers[i]!,handprofilVersion)
+    : bordskontakt(mesh,arm,null,0,0));
+  const djupVidKant = upright ? arms.map(arm=>relingsdjup(mesh,arm,person ? .0005 : 0)) : [];
+  const handmat = handhud.map(h=>hudmatt(mesh,h));
+  const naturlig=gltf.parser.json.asset?.extras?.handprofil==="naturlig";
+  const hogerVila=gamesHand&&fingers[0]?vilohand(mesh,arms[0]!.hand,fingers[0],naturlig):null;
   function handledsvinkel(i:number) {
     const {hand,fore}=arms[i]!;
     return degrees(at(hand).sub(at(fore)).angleTo(handAxes[i]!.forward.clone().applyQuaternion(worldQ0(hand))));
   }
   function underFilten(i: number, hud=handhud[i]) {
     const q = new Vector3(), {centre,radius,edgeZ} = LIVE.felt;
+    const mat=hud===handhud[i]?handmat[i]:null;
+    mat?.uppdatera();
     let djup=0;
     for (const n of hud!) {
-      mesh.getVertexPosition(n,q).applyMatrix4(mesh.matrixWorld);
+      if(mat)mat.punkt(n,q);
+      else mesh.getVertexPosition(n,q).applyMatrix4(mesh.matrixWorld);
       if (q.y < -djup && q.z>=edgeZ && (q.x-centre[0])**2+(q.z-centre[2])**2<=radius**2) djup=-q.y;
     }
     return djup;
   }
-  const tumhud = fingers.map(f=>[...new Set(f ? pads.get(f[0]!.bones[2]!)?.flat() : [])]);
-  function greppVidFilt(kort: HeldCard, i:number, pts:Vector3[], stod:number) {
-    const tumme=fingers[i]![0]!.bones[0], hud=tumhud[i];
-    if (!hud!.length || kort.stack || kort.c[1]!>0.05) return contact(kort,i,pts,stod);
-    const fore=tumme!.quaternion.clone();
-    contact(kort,i,pts,stod);
+  const kontakthud = fingers.map(f=>[0,1].map(j=>[...new Set(f ? pads.get(f[j]!.bones[2]!)?.flat() : [])]));
+  function greppVidFilt(kort: HeldCard, i:number, pts:Vector3[], stod:number,kantstod?:number) {
+    const k=kantstod===undefined?0:1;
+    const knoge=fingers[i]![k]!.bones[0], hud=kontakthud[i]![k];
+    if (!hud!.length || kort.stack || kort.c[1]!>0.05) return contact(kort,i,pts,stod,kantstod);
+    const fore=knoge!.quaternion.clone();
+    contact(kort,i,pts,stod,kantstod);
     if (underFilten(i,hud)<=0.00001) return;
-    const efter=tumme!.quaternion.clone();
-    const stallTumme=(t:number)=>{
-      tumme!.quaternion.slerpQuaternions(fore,efter,t);
-      tumme!.updateMatrixWorld(true);
+    const efter=knoge!.quaternion.clone();
+    const stallFinger=(t:number)=>{
+      knoge!.quaternion.slerpQuaternions(fore,efter,t);
+      knoge!.updateMatrixWorld(true);
     };
     let lo=0, hi=1;
     for(let n=0;n<10;n++){
       const mitt=(lo+hi)/2;
-      stallTumme(mitt);
+      stallFinger(mitt);
       if(underFilten(i,hud)>0) hi=mitt; else lo=mitt;
     }
-    stallTumme(lo);
+    stallFinger(lo);
   }
   function pose(p: FigurePose) {
     last.sargRad.fill(0);
@@ -698,24 +737,36 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
       p={...p,arms:[{...p.arms[0]!,wrist},p.arms[1]!]};
       igen();
     }
+    const fri = djupVidKant.map((_,i)=>((!person&&!p.anpassning)||p.roll==='staende-dealer') &&
+      p.hands[i]?.kantstod===undefined &&
+      (!p.card || !p.hands[i]?.points?.some(q=>v(q).distanceTo(v(p.card!.c as Vec3))<.115)));
+    const stod=hogerVila&&fri[0]?stodhand(p):0;
+    if(stod)hogerVila!.bojFingrar(stod);
     for (let steg=0; steg<3; steg++) {
       mesh.skeleton.update();
       let flytta=false;
       for (let i=0; i<2; i++) {
         if (!p.hands[i]?.points || last.wristTargets[i]![1]>0.25) continue;
-        const djup=underFilten(i);
-        if (djup>0.00001) {
-          lyft[i]!+=djup+0.00005;
+        const djup=Math.max(underFilten(i),fri[i]?djupVidKant[i]!():0);
+        const sank=!i&&stod&&!steg?stod*MathUtils.clamp(hogerVila!.avstand()-.00055,0,.010):0;
+        if (djup>0.00001||sank>.00005) {
+          lyft[i]!+=djup>0.00001?djup+.00005:-sank;
           flytta=true;
         }
       }
       if(!flytta) break;
       igen();
+      if(stod)hogerVila!.bojFingrar(stod);
     }
-    if(kontakt.length && p.anpassning==='individuell' && (p.roll==='staende-dealer'||p.roll==='sittande-dealer')){
+    if(!person && upright && !p.anpassning){
       root.updateMatrixWorld(true);
       kontakt.forEach((justera,i)=>{
-        last.sargRad[i]=justera(vilovikt(p,i),p.sargRad?.[i]);
+        if(!stodVidReling(p.arms[i]!.wrist))last.sargRad[i]=justera(0);
+      });
+    }else if(person && p.anpassning==='individuell' && (p.roll==='staende-dealer'||p.roll==='sittande-dealer')){
+      root.updateMatrixWorld(true);
+      kontakt.forEach((justera,i)=>{
+        last.sargRad[i]=justera(vilovikt(p,i)*(i?1:1-stod),p.sargRad?.[i]);
         if(p.hands[i])last.wrist[i]=handledsvinkel(i);
       });
     }
@@ -739,7 +790,8 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
     const want = p.shoulders.map(s => v(s).add(step));
     const wrists = arms.map((_, i) => grip(p, i));
     if(roll==='staende-dealer')wrists.forEach((w,i)=>{
-      if(egenHand)w.y=MathUtils.lerp(w.y,Math.min(w.y,.019),vilovikt(p,i));
+      if(naturlig && !i && p.hands[i]?.kantstod===undefined)w.z+=.008*stodhand(p);
+      if(egenHand)w.y=MathUtils.lerp(w.y,Math.min(w.y,.019),vilovikt(p,i)*(1-stodVidReling(p.arms[i]!.wrist)));
       friHandled(w);
     });
     if (roll === 'neutral') wrists.forEach((w, i) => {
@@ -790,7 +842,7 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
           hojArmbage(out,dir,off,p.vansterLyftCm);
       } else if (upright && (share > 0 || headroom > 0)) {
         const was = bow(s.clone().sub(step)), high = was.foot.y + was.out.y * was.off;
-        liftOut(out, dir, off, high - foot.y, person ? SIDES[i]! : null);
+        liftOut(out, dir, off, high - foot.y, SIDES[i]!);
       }
       const elbow = foot.clone().addScaledVector(out, off);
       aimAt(a.upper, a.fore, elbow);
@@ -813,9 +865,11 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
       const palmWay = bent ? new Vector3().crossVectors(bent[5]!.clone().sub(bent[0]!), bent[17]!.clone().sub(bent[0]!)).multiplyScalar(i ? -1 : 1) : v(hand.palm);
       const forward = (bent ? bent[9]!.clone().sub(bent[0]!) : v(hand.forward)).normalize();
       const vila = egenHand && roll==='staende-dealer' ? vilovikt(p,i) : 0;
+      const reling = vila*stodVidReling(p.arms[i]!.wrist);
       if(vila>0){
         const tak=Math.sin(MathUtils.degToRad(5));
-        forward.y=MathUtils.lerp(forward.y,Math.min(forward.y,tak),vila);
+        forward.y=MathUtils.lerp(forward.y,Math.min(forward.y,tak),vila)
+          -reling*Math.sin(MathUtils.degToRad(6));
         forward.normalize();
       }
       if(handprofilVersion>=3 && roll==='staende-dealer' && bent && lyft?.[i]){
@@ -872,14 +926,16 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
       if (bent) { const pts = bent;
         fingers[i]!.forEach((f, k) => {
           const riktning=k===2 ? Math.max(vila,stod) : vila;
-          const eget = person && roll==="staende-dealer"
-            ? fingergrepp(at(f.bones[0]!),pts,f.start,fingerLengths[i]![k]!,scale,riktning,egenHand?referensspets[i]![k]:0) : null;
+          const grepp = person && roll==="staende-dealer"
+            ? fingergrepp(at(f.bones[0]!),pts,f.start,fingerLengths[i]![k]!,scale,riktning,egenHand?referensspets[i]![k]:0,
+              gamesHand && kort && hand.kantstod===undefined ? kort : undefined) : null;
+          const eget=grepp&&k!==0&&gamesHand?falangplan(grepp,want):grepp;
           f.bones.forEach((b,n)=>{
             const to=eget?.[n] ?? pts[f.start+n+1]!.clone().sub(pts[f.start+n]!);
             if(to.lengthSq()>1e-10) swing(b, fingerWays[i]![k]![n]!.clone().applyQuaternion(b.getWorldQuaternion(new Quaternion())), to);
           });
         });
-        if (fit && !p.seated && kort && !restingOnFelt(kort, hand.points!)) greppVidFilt(kort, i, kort.stack ? pts : hand.points!.map(v),stod);
+        if (fit && !p.seated && kort && !restingOnFelt(kort, hand.points!)) greppVidFilt(kort, i, kort.stack ? pts : hand.points!.map(v),stod,hand.kantstod);
         if (vidSko){
           const nara=naraSkon(hand.points!);
           if(nara)platsVidSkon(v(kort.n as Vec3).normalize(),nara);
@@ -916,9 +972,22 @@ export async function loadFigure(url: string | ArrayBuffer, {person = false, twi
       const look = (name: string, angle: number) => { for (const m of shaped) { const i = m.morphTargetDictionary![name]; if (i !== undefined && p.face?.[name] === undefined) m.morphTargetInfluences![i] = Math.min(1, Math.max(0, angle / EYES)); } };
       for (const [side, out] of [['Left', yaw], ['Right', -yaw]] as const) { look('eyeLookOut' + side, out); look('eyeLookIn' + side, -out); look('eyeLookUp' + side, pitch); look('eyeLookDown' + side, -pitch); } }
     if (formogon && p.face) for (const m of shaped) blinkaMedFormer(m.morphTargetDictionary!, m.morphTargetInfluences!, formogon);
-    const faces = headForward.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion())), toGoal = goal.clone().sub(gazeFrom).normalize();
+    const faces = headForward.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion()));
     const looks = eyes.length ? eyes.reduce((s, e, k) => s.add(eyeForward[k]!.clone().applyQuaternion(e.getWorldQuaternion(new Quaternion()))), new Vector3()).normalize()
-      : about.eyes === 'shapes' && faces.angleTo(toGoal) > 1e-6 ? faces.clone().applyQuaternion(new Quaternion().slerp(new Quaternion().setFromUnitVectors(faces, toGoal), Math.min(1, EYES / faces.angleTo(toGoal)))) : faces.clone();
+      : faces.clone();
+    if (about.eyes === 'shapes') {
+      const vikt = (namn: string) => {
+        const m = shaped.find(m => m.morphTargetDictionary![namn] !== undefined)!;
+        return m.morphTargetInfluences![m.morphTargetDictionary![namn]!];
+      };
+      looks.set(0, 0, 0);
+      for (const sida of SIDES) {
+        const yaw = (vikt('eyeLookOut' + sida)! - vikt('eyeLookIn' + sida)!) * (sida === 'Left' ? EYES : -EYES);
+        const pitch = (vikt('eyeLookUp' + sida)! - vikt('eyeLookDown' + sida)!) * EYES;
+        looks.add(new Vector3().setFromSphericalCoords(1, Math.PI / 2 - pitch, yaw));
+      }
+      looks.normalize().applyQuaternion(headRest.clone().invert()).applyQuaternion(head.getWorldQuaternion(new Quaternion()));
+    }
     last.headDir = round(faces); last.eyeDir = round(looks);
   }
   const seat = (): Vec3 => { const [r, l] = arms.map(a => at(a.thigh)); return [(r!.x + l!.x) / 2, Math.min(r!.y, l!.y) - Math.max(legs[0]!.under, legs[1]!.under), (r!.z + l!.z) / 2]; };

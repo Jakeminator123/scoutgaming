@@ -34,6 +34,18 @@ export async function vantarPaRad(admin: Fragare): Promise<void> {
   }
 }
 
+/** Väntar tills någon i den här databasen står i kö på en hel tabell, som den som skriver i biblioteket medan raderingen tvättar det. */
+export async function vantarPaTabell(admin: Fragare): Promise<void> {
+  for (let forsok = 0; ; forsok += 1) {
+    const { rows } = await admin.query(
+      `SELECT FROM pg_locks WHERE locktype = 'relation' AND NOT granted
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
+    if (rows.length > 0) return;
+    assert.ok(forsok < 1200, 'ingen väntade på en tabell');
+    await vanta(25);
+  }
+}
+
 /** Egna anslutningar med var sin öppna transaktion. De stängs när arbetet är slut, också om det faller. */
 export async function medOppna(pooler: readonly Databaspool[], arbete: (...tx: Klient[]) => Promise<void>): Promise<void> {
   const klienter: Klient[] = [];

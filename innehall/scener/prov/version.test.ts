@@ -8,49 +8,17 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { ID, NU } from '@scout/prov-fixtur';
 import type { Scenutkast } from '../format.ts';
-import { FILMBRIST, provaScen } from '../kontroll.ts';
-import { lasBordsformer, lasPublikScen, lasScenunderlag, skapaUtkast, sparaScenversion, type Versionssvar } from '../lagring.ts';
-import { fastId } from '../rader.ts';
-import { DEALERN, LISTAN, medUtkast, nyDocka, SCEN, sparaUtkastet as spara, VALEN } from './hjalp-utlagt.ts';
+import { FILMBRIST } from '../kontroll.ts';
+import { lasBordsformer, lasPublikScen, lasScenunderlag, skapaUtkast, sparaScenversion } from '../lagring.ts';
+import { bordMedFil, fastId } from '../rader.ts';
+import { allt, DEALERN, lagg, LISTAN, medUtkast, nyDocka, SCEN, sparaUtkastet as spara, utlagd, VALEN, versionerna } from './hjalp-utlagt.ts';
 import {
   baraPublikt, FILMDEALER, fixturdocka, granska, kopiera, laggIn, laggInFilm, nyFil, nyScen, nyttBord, nyttId, nyttRum, raden,
   rorelsensRatt, SOM_STILLBILD, somFilm, taBortFil,
 } from './hjalp.ts';
 
 const { scen1 } = ID.scener;
-const TIDER = { insatsMs: 20_000, beslutMs: 15_000, ledMs: 2_000, kortMs: 1_500 };
 const ETT_ID = /[0-9a-f]{8}-[0-9a-f]{4}/;
-
-class Tillbaka extends Error {}
-/** Som Lägg ut: sparaScenversion och provaScen i en transaktion, och en brist rullar tillbaka allt. */
-async function lagg(
-  studio: Databaspool, revision = 1, { scen = SCEN, handlingar = ['vila'] }: { scen?: string; handlingar?: readonly string[] } = {},
-): Promise<{ svar: Versionssvar; brister: readonly string[] }> {
-  let ut: { svar: Versionssvar; brister: readonly string[] } | undefined;
-  await transaktion(studio, async (tx) => {
-    const svar = await sparaScenversion(tx, { sceneId: scen, expectedRevision: revision, skapadAv: ID.konton.scout, nu: NU });
-    const brister = svar.utfall === 'krock' ? [] : svar.utfall === 'brister' ? svar.brister : provaScen(svar.underlag, { handlingar, tider: TIDER }).brister;
-    ut = { svar, brister };
-    if (brister.length > 0) throw new Tillbaka();
-  }).catch((fel: unknown) => {
-    if (!(fel instanceof Tillbaka)) throw fel;
-  });
-  return ut!;
-}
-/** Kräver att det gick, och ger det som är låst. */
-async function utlagd(studio: Databaspool, revision?: number, scen?: string) {
-  const { svar, brister } = await lagg(studio, revision, scen === undefined ? {} : { scen });
-  assert.deepEqual(brister, []);
-  assert.ok(svar.utfall === 'ny' || svar.utfall === 'oforandrad', svar.utfall);
-  return svar;
-}
-
-const versionerna = async (pool: Databaspool) => (await pool.query('SELECT * FROM studio.scene_versions WHERE scene_id = $1 ORDER BY version', [SCEN])).rows;
-/** Varje rad som en låst version skriver eller pekar på. */
-const allt = async (pool: Databaspool): Promise<unknown> => {
-  const tabeller = ['scenes', 'scene_versions', 'table_designs', 'backgrounds', 'table_props'];
-  return Promise.all(tabeller.map(async (tabell) => (await pool.query(`SELECT to_jsonb(r) AS rad FROM studio.${tabell} r ORDER BY to_jsonb(r)::text`)).rows));
-};
 
 test('utkastet låses med dockans senaste godkända version, och samma innehåll en gång till ger ingen ny', async (t) => {
   const { pool, webb, studio } = await medUtkast(t);
@@ -172,11 +140,15 @@ test('varje kod blir sin egen rad, och två scener med samma val delar den', asy
   assert.deepEqual(await antal(), fore);
 });
 
-test('bordet får filen ur det senast sparade bordet med samma form, om spelaren kan hämta den', async (t) => {
+test('bordet får filen ur startinnehållets senast sparade bord med samma form, om spelaren kan hämta den', async (t) => {
   const { pool, webb, studio } = await medUtkast(t);
   const medFil = async (nr: number, minuter: number, andrat: { store?: string; form?: string } = {}): Promise<string> => {
-    await nyFil(pool, nyttId(nr + 1), 'bord', `prov/${nr}.glb`, andrat.store ?? 'public');
-    return nyttBord(pool, nr, { asset_id: nyttId(nr + 1), created_at: new Date(NU.getTime() + minuter * 60_000), ...(andrat.form && { table_shape: andrat.form }) });
+    const fil = nyttId(nr + 1);
+    // Id:t som startinnehållet ger bordet. Just Nattblå: scenen har Grafit, och dess rad måste ha Grafits egna färger.
+    const id = bordMedFil('nattbla', fil);
+    await nyFil(pool, fil, 'bord', `prov/${nr}.glb`, andrat.store ?? 'public');
+    await nyttBord(pool, nr, { id, asset_id: fil, created_at: new Date(NU.getTime() + minuter * 60_000), ...(andrat.form && { table_shape: andrat.form }) });
+    return id;
   };
   await utlagd(studio);
   await medFil(2110, 2);

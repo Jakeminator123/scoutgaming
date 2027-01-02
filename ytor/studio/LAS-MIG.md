@@ -268,7 +268,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Rutnätet är ett enda stopp för Tab:** rutan man stod på senast, annars den valda, annars den första. Pilarna, Home och End flyttar, och Enter väljer.
 - **Under 1 024 px** ligger klippkortet under kartan. Fokus går dit vid ett val, och *Till kartan* går tillbaka till rutan. Tabellen rullar i sin egen ram.
 - **Klickprovet läser** `data-ruta`, `data-lage`, `data-stadium`, `data-finns`, `data-av`, `data-summan` och `data-vald`.
-- **Rundans ordning är inte rutnätets.** Dealern ger kort 1 till varje plats och sig själv, sedan kort 2. `ORDNINGEN` i `grannar.ts` har en rad per handling, och en ny handling utan rad fälls av typkontrollen.
+- **Rundans ordning är inte rutnätets.** Dealern ger kort 1 till varje plats och sig själv, sedan kort 2. Markerna går före insamlingen, som i spelet, och rundan slutar när korten är insamlade. `ORDNINGEN` i `grannar.ts` har en rad per handling, och en ny handling utan rad fälls av typkontrollen.
 - **Grannen** är närmaste klipp som finns i urvalet, så hål hoppas över. Har förvalet ingen rörelse att visa men en variant på en annan väg har det, spelas den vägen, så att kartan och grannarna svarar lika (`attSpela`). Har ingen väg en rörelse hoppas rutan över. Grannen spelas på vägen som möter det valda, annars på sin första. Har dealern klipp på rutan gäller bara hennes vägar, så en ruta som hon har valt bort hoppas över fast listan har fler. *Dra kort* och vägen hem är bara grannar till ett klipp som börjar eller slutar mitt i samma kort.
 - **Filens namn** räknas ur rutan och vägen: `ge-kort.p2.h1.k3.A2.3-A2.3`. Ett klipp som är flyttat till ett annat kort behåller sin egen fil och sitt spår, medan korten på bordet följer det nya målet. `klippfil` i `leden.ts` svarar för alla: *Spela*, grannarna, *Justera* och *Korten* i steg 4. Avtryck och nycklar når aldrig sidan.
 - **Möts två klipp inte** delas följden i `delaDarDeInteMots`, med samma regel som dockspelaren, som annars kastar.
@@ -289,7 +289,7 @@ Kartan över klippen: rundan stadium för stadium, rutorna i det valda stadiet o
 - **Klickprovet av filmen läser** `data-scen`, `data-spelning`, `data-filmfel` och `data-varv`.
 - **Vägarna heter som i steg 4,** med `vagtext`, aldrig som en kod. Dealerns egna vägar står överst, och bara när det finns något att välja. De hon inte har klipp till ligger under *Mer*.
 - **Direktivet hör till kortet, inte till klippet.** Ett hål har inget klipp, så servern ger rutan ett fast kort: första raden som tagningsplanen räknar med, annars listans. Därför står samma text i *Tagningsplanen*. Ankarna kommer alltid från servern.
-- **Det skrivna försvinner aldrig från rutan.** Fyller ett klipp hålet och börjar på ett annat ställe står texten under, som *Skrivet på rutan*. På *Försäkring* och *Marker* säger listan inte var handen börjar, så där finns inget fält, och rutan säger att det inte går än.
+- **Det skrivna försvinner aldrig från rutan.** Fyller ett klipp hålet och börjar på ett annat ställe står texten under, som *Skrivet på rutan*. Har listan ingen rad alls för en handling säger inget var handen börjar, så där finns inget fält, och rutan säger att det inte går än. Med dagens lista har varje ruta ett kort, också *Försäkring* och *Marker*.
 - **Ingen Spara-knapp.** En text sparas när fältet lämnas eller försvinner, ett val direkt, och *Ångra* tar tillbaka det senaste. Det styr inget som spelas förrän nästa *Lägg ut*, och det står i rutan.
 - **Hur ofta och det under *Fler val* finns bara på en variant.** Tom text och stämning är kortets. Utan eget värde är *Hur ofta* *Ibland*. Blir varianten förval tas dess egen text, stämning och *Får styras* bort, för annars vinner de osynligt över kortets. Blir den variant igen i samma flik kommer fälten tillbaka.
 - **Stämningarna** är spelets, ur `kontrakt/onskan`, och deras ord står bara i `texter/stamningar.ts`. En sparad stämning som spelet inte har visas som den är.
@@ -355,6 +355,7 @@ På ett hål i kartan står *Beställ*, och på ett klipp som inte är färdigt 
 
 - **Dealern väljs med en länk,** `?dealer=<id>`. Utan den visas *En ny dealer*, där inget är filmat.
 - **Alla direktiv syns.** En rörelse som ligger inne i en annan filmas inte för sig. Har den ett direktiv står den under *Ingår i andra rörelser*.
+- **Två rader heter aldrig lika.** Början och slutet av en rörelse skiljs av `del`. Gör två rader i planen samma sak på var sin väg, som de två vilorna och vägen till skon från var och en, bär raden `mellan`, och vägen står efter namnet med `vagtext`. Vilka rader som hamnar i samma tagning ändras med listan, så namnet får aldrig hänga på det.
 - **Två lägen utan tagningar:** *Alla tagningar är filmade* när korten som räknas fram är kvar, och *Allt är klart* först när de också finns.
 - **Ett okänt pris heter *Okänt*,** aldrig 0. Går en uppgift inte att planera är hela summan okänd.
 - **Räkningen** står i [filmklipp](../../innehall/filmklipp/LAS-MIG.md): vad som behövs, hur det läggs i tagningar och priset.
@@ -391,6 +392,7 @@ På ett hål i kartan står *Beställ*, och på ett klipp som inte är färdigt 
 - **En film som inte blev läst står kvar hos dealern,** också utan `jobb` i adressen: avbruten, eller fel av något annat än filmen. *Försök igen* läser samma fil med samma svar. En ny uppladdning är en annan fil, och så länge en film är oläst går dealern inte att knyta till en person. Gäller en dealer utan person.
 - **En dealer som är en verklig person** får ett besked i stället för uppladdningen när grinden är stängd eller personens ja saknas.
 - **Följden är frivillig.** Utan den, eller när rörelserna inte går ihop, sparas tagningen utan snitt och sidan säger det.
+- **Två filmer i följden heter aldrig lika.** *Marker* och *Försäkring* säger riktningen: *Betalar ut* till platsen eller *Tar in* från den. Orden står i `texter/film.ts`, och ett eget klipp i steg 4, som inte säger någon riktning, heter som förut.
 - **Webbläsarens prov är en hjälp.** Jobbet i [dealerworkern](../../tjanster/dealerworker/LAS-MIG.md) prövar filmen igen, och är det som gäller.
 
 ### Flytta strecken
