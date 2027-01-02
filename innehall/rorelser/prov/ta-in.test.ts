@@ -145,6 +145,29 @@ test('ett paket med annan form går igenom utan ändrad kod, och skillnaden räk
   assert.deepEqual(m.kvitto().uppgivetOtolkat, { antal: 0, slag: {} });
 });
 
+test('en delning från en annan hand är en egen väg i utskriften och står sist i listan, och ett brutet paket skriver inget', async (t) => {
+  const m = mal(t);
+  const med = (id: string) => minipaket(t, {
+    kalla: (kalla) => {
+      const dela = filmen(kalla, FILMER.dela);
+      dela.id = 'split-P2H3';
+      // Kategorin kommer först i ordningen, så utan regeln hade den här filmen stått före den vanliga.
+      kalla.filmer.unshift({ ...dela, fil: 'L1/prov/film-0.mp4', kategori: 'a-forst', id });
+    },
+  });
+  const val = { ...m.filer, namnlista: m.namnlista, skriv: true };
+  const nekat = await taIn(med('split-P2H3-fran-H3'), val);
+  assert.deepEqual([nekat.kod, nekat.rader.length, m.skrivna()], [2, 1, []]);
+  assert.match(nekat.rader[0]!, /^Filmen [0-9a-f]{12}: handen som kortet tas från ska vara lägre än handen som får det\./);
+
+  const { rader, kod } = await taIn(med('split-P2H3-fran-H1'), val);
+  assert.equal(kod, 0, rader.join('\n'));
+  assert.deepEqual(rader.filter((rad) => rad.includes('dela ')), ['  Tillkommen: dela P2H3, från A1 till A2.3', '  Tillkommen: dela P2H3 ur hand 1, från A1 till A2.3']);
+  const lista = m.lista();
+  assert.deepEqual(lista.rader.flatMap(({ handling, mal: ett }) => (handling === 'dela' ? [ett] : [])), [{ plats: 2, hand: 3 }, { plats: 2, hand: 3, franHand: 1 }]);
+  assert.equal(lista.rader.at(-1)!.kategori, 'a-forst');
+});
+
 /** Ett namn i id och filnamn, som i paketets parkerade filmer. */
 const medNamn = (kalla: Kalla): void => {
   const film = filmen(kalla, FILMER.parkerad);

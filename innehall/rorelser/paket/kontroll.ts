@@ -3,9 +3,11 @@
 // Varje uppgift för sig, som tecknen i ett namn och var en del är kapad, har redan prövats i las.ts. Filerna öppnas en i
 // taget, och bilderna i dem läses bara för avtryckets skull. Felen säger aldrig ett id, ett filnamn eller ett namn på en
 // ställning.
+import { delningsbrister, kallhand } from './delning.ts';
 import type { Kvitto } from './format.ts';
 import { filavtryck, Paketfel, type Paket, type Paketfilm } from './las.ts';
 import { Filmfel, lasFilmhuvud, type Filmhuvud } from './mp4.ts';
+import { tolkaFilm } from './tolka.ts';
 
 /** Paketets egna antal. Ett antal som ingen lista i manifestet heter som stoppar inte. */
 function provaAntalen({ antal, langder, poster }: Paket): void {
@@ -23,6 +25,18 @@ function provaBilderna(film: Paketfilm, { spar, poser }: Paket): void {
   const sista = poser.get(film.till)?.bild;
   if (film.bilder[0] !== forsta || film.franId !== forsta) throw new Paketfel('den börjar inte i sin ställning.', film);
   if (film.bilder.at(-1) !== sista || film.tillId !== sista) throw new Paketfel('den slutar inte i sin ställning.', film);
+}
+
+/** Handen som varje delning tar kortet från: manifestets uppgift mot id:t, när den finns, och sedan regeln i delning.ts. */
+function provaDelningarna({ filmer, poser }: Paket): void {
+  const tolkade = filmer.map((film) => ({ film, ...tolkaFilm(film, poser) }));
+  for (const { film, ...vad } of tolkade) {
+    const ur = kallhand(vad);
+    if (film.franHand === undefined || film.franHand === ur) continue;
+    throw new Paketfel(ur === undefined ? 'manifestet säger en hand att ta kortet från, men filmen är ingen delning.' : 'manifestet och filmens id säger inte samma hand att ta kortet från.', film);
+  }
+  const [forst] = delningsbrister(tolkade);
+  if (forst) throw new Paketfel(forst.brist, forst.film.film);
 }
 
 /** Vad som är fel med filmens lådor mot manifestet. */
@@ -58,6 +72,7 @@ async function provaFilen(film: Paketfilm, paket: Paket): Promise<Filmhuvud> {
 export async function provaPaket(paket: Paket): Promise<Pick<Kvitto, 'kodning' | 'farg'>> {
   provaAntalen(paket);
   for (const film of paket.filmer) provaBilderna(film, paket);
+  provaDelningarna(paket);
   let forst: Filmhuvud | undefined;
   for (const film of paket.filmer) {
     const huvud = await provaFilen(film, paket);

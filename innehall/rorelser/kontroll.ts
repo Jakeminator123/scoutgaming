@@ -34,6 +34,7 @@ const RORELSE: Falt = {
   handling: ['handlingen', text(80)],
   plats: ['platsen', tomt(heltal(1, 7))],
   hand: ['handen', tomt(heltal(1, 4))],
+  franHand: ['handen som kortet tas från', valfritt(heltal(1, 3))],
   kort: ['kortets nummer', tomt(heltal(1, 99))],
   riktning: ['riktningen', nagot('ut, in eller tom', 'ut', 'in', null)],
   bordsform: ['bordets form', text(40)],
@@ -92,6 +93,7 @@ const RUTA: Falt = {
   hvSen: ['huvudets sena riktning', valfritt(punkt)],
   ht: ['huvudets lutning', valfritt(tal)],
   a: ['ansiktet', valfritt(ansikte)],
+  mjukOppning: ['den mjuka öppningen', valfritt(nagot('ja eller nej', true, false))],
 };
 const SPAR: Falt = {
   hip: ['höften', punkt],
@@ -183,11 +185,14 @@ function provaMarkern(rutor: readonly Ruta[], landning: number, riktning: 'ut' |
 }
 
 /** Hur rutnumren och fälten hänger ihop. Körs bara när varje fält för sig är rätt. */
-function provaSamband({ plats, hand: handen, kort, riktning, bilderPerSekund, landning, handbyte, gjordUr, spar }: Rorelse): readonly string[] {
+function provaSamband(rorelse: Rorelse): readonly string[] {
+  const { handling, plats, hand: handen, franHand, kort, riktning, bilderPerSekund, landning, handbyte, gjordUr, spar } = rorelse;
   const { frames, rests, leavesShoe, synligt }: Spar = spar;
   const brister: string[] = [];
   const sist = frames.length - 1;
   if (handen !== null && plats === null) brister.push('Rörelsen: en hand kräver en plats.');
+  if (franHand !== undefined && handling !== 'dela') brister.push('Rörelsen: bara en delning tar kortet från en annan hand.');
+  else if (franHand !== undefined && (handen === null || franHand >= handen)) brister.push('Rörelsen: handen som kortet tas från ska vara lägre än handen som får det.');
   if (synligt && synligt.length !== frames.length) brister.push('Spåret: listan över när kortet syns har inte lika många rutor som spåret.');
   if (leavesShoe !== undefined && leavesShoe > sist) brister.push('Spåret: rutan där kortet lämnar skon finns inte i spåret.');
   if (rests !== undefined && rests !== landning) brister.push('Spåret: rutan där kortet ligger är inte samma ruta som landningen.');

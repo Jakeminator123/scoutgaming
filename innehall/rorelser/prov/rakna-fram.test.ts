@@ -11,7 +11,7 @@ import { provaRorelse } from '../kontroll.ts';
 import type { Lista, Mal, Rad } from '../paket/format.ts';
 import { Paketfel } from '../paket/las.ts';
 import type { Paketspar } from '../paket/spar.ts';
-import { type Filmrad, franSkon, provaFramrakning, rorelsenUr } from '../rakna-fram.ts';
+import { type Filmrad, franSkon, Nekat, provaFramrakning, rorelsenUr } from '../rakna-fram.ts';
 import type { Kalla } from '../vagar.ts';
 import { helGiv, kallkort, markerUt } from './provspar.ts';
 
@@ -19,7 +19,8 @@ type Radkalla = Kalla & { readonly rad: Filmrad };
 /** En påhittad film: kallans rad i databasen, filmens rad i listan och rörelsen som spåret ger. */
 type Film = { readonly kalla: Radkalla; readonly rad: Rad; readonly rorelse: Rorelse };
 
-const malet = ({ plats, hand, kort, riktning }: Rorelse): Mal => ({
+const malet = ({ plats, hand, franHand, kort, riktning }: Rorelse): Mal => ({
+  ...(franHand && { franHand }),
   ...(plats === null ? {} : { plats }), ...(hand === null ? {} : { hand }), ...(kort === null ? {} : { kort }), ...(riktning === null ? {} : { riktning }),
 });
 let nummer = 0;
@@ -166,6 +167,17 @@ test('en kortbunt i handen går inte att visa, så källan duger inte', async ()
   });
   assert.deepEqual((await prova(P2C3, [bunt])).svar, nej('saker-pa-bordet'));
   assert.deepEqual((await prova(P2C3, [bunt, giv('P2H2C1', utanByte)])).svar, nej('saker-pa-bordet'));
+});
+
+test('en delning bär sin källhand in i rörelsen, och en rad som säger en annan hand beskriver den inte', async () => {
+  const delning = (franHand?: 1): Film =>
+    film({ ...helGiv(kallkort('P2H3C1')), handling: 'dela', hand: 3, ...(franHand && { franHand }), kort: null, landning: null, handbyte: null });
+  for (const [en, ur, fel] of [[delning(1), 1, {}], [delning(), undefined, { franHand: 1 }]] as const) {
+    const { lista, paket } = await prova(P2C3, [en]);
+    const { rorelse } = rorelsenUr(en.kalla.rad, lista, paket, 'Delning');
+    assert.deepEqual([rorelse.franHand, Object.hasOwn(rorelse, 'franHand'), provaRorelse(rorelse)], [ur, ur !== undefined, []]);
+    assert.throws(() => rorelsenUr({ ...en.kalla.rad, mal: { plats: 2, hand: 3, ...fel } }, lista, paket, 'Delning'), Nekat);
+  }
 });
 
 test('in är ut baklänges, mellan samma ankare i omvänd ordning, och stoppas bara av markern på bordet', async () => {

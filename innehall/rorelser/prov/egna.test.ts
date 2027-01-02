@@ -11,7 +11,7 @@ import { borjaRadera, lamnaSamtycke, raderingsfoljd, skapaPerson } from '@scout/
 import { ID, laggInFixtur, NU } from '@scout/prov-fixtur';
 import type { GjordUr, Rorelse } from '../format.ts';
 import { baklanges } from '../harled.ts';
-import { type Egenrad, type Egenrorelse, laggEgenfil, lasEgenfil, lasEgna, sparaEgen, STORSTA_EGENFIL } from '../lagring.ts';
+import { type Egenrad, type Egenrorelse, laggEgenfil, lasEgenfil, lasEgna, sparaEgen, sparaRorelse, STORSTA_EGENFIL } from '../lagring.ts';
 import { Paketfel } from '../paket/las.ts';
 import { oppnaLagring } from './lagret-hjalp.ts';
 import { helGiv, kallkort, markerUt } from './provspar.ts';
@@ -253,6 +253,22 @@ test('fel person, fel rörelse, fel roll och ett anrop i en transaktion nekas in
   for (const [vad, kod, andrat] of fallen) await assert.rejects(v.lagg({ nyckel: nyttId(207), ...andrat }), nej(kod), vad);
   await assert.rejects(v.gor(() => v.lagg()), nej('ogiltig_transaktion'));
   assert.deepEqual([await v.egnaFiler(), await v.egnaRorelser()], fore);
+});
+
+test('en delning från en annan hand nekas innan något är sparat: databasen har ingen kolumn för den', async (t) => {
+  const v = await varld(t);
+  const delning = { ...v.rorelse, handling: 'dela', hand: 3 } as const;
+  const fore = [await v.egnaFiler(), await v.egnaRorelser()];
+  await assert.rejects(v.lagg({ nyckel: nyttId(209), rorelse: { ...delning, franHand: 1 } }), nej('ogiltigt'));
+  assert.deepEqual([await v.egnaFiler(), await v.egnaRorelser()], fore);
+  assert.equal(await v.spara(await v.lagg({ nyckel: nyttId(209), rorelse: delning })), 'ny', 'den vanliga delningen går att spara');
+
+  const paketets = (mal: object): Parameters<typeof sparaRorelse>[1] => ({
+    id: nyttId(210), slug: 'prov-delning', namn: 'Delning', version: 1, filId: nyttId(211), handling: 'dela', mal: { plats: 2, hand: 3, ...mal },
+    fran: v.rorelse.fran, till: v.rorelse.till, bilderPerSekund: 30, rutor: 9, handbyte: null, bordsform: v.rorelse.bordsform, kalla: 'film', rattighet: 'cleared',
+  });
+  await assert.rejects(v.gor((tx) => sparaRorelse(tx, paketets({ franHand: 1 }))), nej('ogiltigt'));
+  await assert.rejects(v.gor((tx) => sparaRorelse(tx, paketets({}))), nej('saknas'), 'utan källhand prövas filen, som inte finns');
 });
 
 test('en fil med fel form, en för stor och en annan rads nekas, och felet bär ingen text ur filen', async (t) => {
