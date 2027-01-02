@@ -56,14 +56,26 @@ type Val = {
   liten?: boolean;
 };
 
-const Delar = ({ delar }: { delar: readonly (string | null)[] }) =>
-  delar
-    .filter((del) => del !== null)
-    .map((del, nr, alla) => (
-      <Fragment key={del}>
-        <span className="inline-block max-w-full wrap-anywhere">{nr < alla.length - 1 ? `${del} ·` : del}</span>{' '}
-      </Fragment>
-    ));
+/**
+ * Delarna med en punkt emellan. Punkten står i luften före sin del, och luften längst till vänster är bortklippt. Bryts raden
+ * börjar den därför med ordet, och ingen rad slutar med en ensam punkt.
+ */
+const Delar = ({ delar }: { delar: readonly (string | null)[] }) => (
+  <span className="block overflow-x-clip">
+    <span className="-ml-[0.65em] block">
+      {delar
+        .filter((del) => del !== null)
+        .map((del, nr) => (
+          <Fragment key={del}>
+            <span className="relative inline-block max-w-full pl-[0.65em] wrap-anywhere">
+              {nr > 0 ? <><span className="absolute left-[0.05em]">·</span>{' '}</> : null}
+              {del}
+            </span>{' '}
+          </Fragment>
+        ))}
+    </span>
+  </span>
+);
 
 /** En rad i en lista: namnet stort, det som skiljer raden från de andra under, och läget som ord till höger. */
 export function Arbetsrad({ namn, id, href, hel = false, lage, fakta, knapp, knappar, rum, andel, liten = false }: Val) {
