@@ -196,7 +196,7 @@ Sprites 2 är en maskin hos Fly.io med egen disk. Den ska bli dealerns personlig
 ```mermaid
 flowchart LR
   server["Spelservern<br/>avgör"] --> auto["Automatiken<br/>i webbläsaren visar"]
-  server -. "det öppna, och spelarens fråga" .-> sprites["Sprites 2<br/>planerat"]
+  server -. "det dörren visar, och spelarens fråga" .-> sprites["Sprites 2<br/>planerat"]
   sprites -. "svar och önskad stämning" .-> server
   sprites -. "färdiga filer: ljud, mun, talklipp" .-> auto
   sprites -.-> ai["AI-modell<br/>skriver svaret"]
@@ -228,9 +228,9 @@ För att det ska stämma behöver Sprites samma uppgifter som en webbläsare:
 | Sprites behöver | Finns i dag |
 |---|---|
 | Planen från servern: händelserna, start- och sluttiden, det utlagda spelets version, sändningens nummer och insatsfönstrets id | Ja, men den skickas bara till dem som sitter vid bordet. En väg till Sprites ska byggas |
-| Det öppna läget: rundans id och korten som ligger, utan saldon | Delvis. Dagens urval är gjort för en spelare och bär spelarens saldo. Sprites behöver ett eget urval |
+| Bordet så som det syns: rundans id, korten som har visats, spelarnas visningsnamn, saldon och insatser, och en kort historik | Delvis. Sprites får ett eget urval. Formen finns i [kontraktet](tjanster/sprites/kontrakt.ts) (`Bordsbild`), men spelserverns urval är inte byggt än |
 | Klipplistan i den frysta kopian | Ja, men bara webben läser den i dag. Spelservern får inte läsa innehållet, så listan behöver en egen väg |
-| Samma kod som webbläsarna kör | Ja. `granser.json` låter en ny tjänst under `tjanster/` läsa koden. Förbuden gäller spelservern, realtidskanalen och dealerworkern var för sig |
+| Samma kod som webbläsarna kör | Koden finns, men Sprites får inte läsa den. `granser.json` nekar `tjanster/sprites` att läsa `spel`, `visning`, `innehall` och `grund`. Ska förslaget byggas måste det lösas först |
 | Samma önskan, när en sådan gäller | Nej, se ovan |
 
 Två saker i koden att känna till:
@@ -240,7 +240,7 @@ Två saker i koden att känna till:
 
 ### När får dealern tala?
 
-I vilan: medan bordet väntar på en spelares val, och mellan rundorna. Ett svar får ett fönster, från nu till dess nästa sak ska hända. Kommer ett kort under tiden viker talet, aldrig kortet.
+I vilan: medan bordet väntar på en spelares val, och mellan rundorna. Ett svar får ett talfönster: en tid räknad från frågan, högst 30 sekunder, då det senast får börja sägas. En ny runda kastar inte svaret. Kommer ett kort under tiden viker talet, aldrig kortet.
 
 Det stämmer med hur koden redan gör med allt annat i bilden: korten läggs av klockan på serverns tider, och en ny plan ersätter dockans vila direkt. Den filmade dealern har ingen rörlig vila i dag, så för henne blir talklippen den första.
 
@@ -248,11 +248,13 @@ Det stämmer med hur koden redan gör med allt annat i bilden: korten läggs av 
 
 En ritad mun (läppsynk, som görs hos RunPod) passar bara de filmrutor den gjordes för. Den går alltså inte att lägga på vilket klipp som helst. Därför föreslås att Sprites äger en egen liten bank av **talklipp** för varje dealer, på sin egen disk: dealern i vila, vänd mot spelaren, gjorda för att tala över.
 
-För ett svar:
+Ett svar kommer i delar, och ingen del väntar på nästa:
 
-1. Texten blir ljud hos ElevenLabs.
-2. Munnen ritas för ett av talklippen.
-3. Webbläsaren spelar talklippet med munnen och ljudet, i fönstret.
+1. Texten skickas direkt.
+2. Texten blir ljud hos ElevenLabs.
+3. Munnen ritas för ett av talklippen, och webbläsaren spelar talklippet med munnen och ljudet.
+
+En del som kommer för sent hoppas över. Det som redan har kommit står kvar.
 
 - **Samma svar görs bara en gång.** Röstcachen (det sparade ljudet) har texten och rösten som nyckel. Muncachen har talklippet och ljudet.
 - **Givklippen och den frysta kopian äger Sprites inte.** Den läser bara listan.
@@ -271,7 +273,7 @@ Så här är mappen tänkt, med en undermapp för varje sak som Sprites äger. D
 ### Gränser för Sprites
 
 - **Bara spelservern frågar Sprites.** Webbläsaren får hämta färdiga filer, aldrig fråga.
-- **Sprites ser aldrig skon, det dolda kortet eller saldot.**
+- **Sprites ser aldrig skon, det dolda kortet eller ett kort som inte har visats.** Den ser spelarnas saldon men kan aldrig ändra dem.
 - **Ett svar, ett ljud, en mun eller ett klipp som saknas eller är sent** ändrar aldrig utfall eller saldo och håller aldrig upp en runda. Då är dealern tyst, och rundan går vidare.
 - **Det som är utlagt och fryst ändras aldrig.** Talet är ett lager ovanpå.
 - **Filerna på disken ligger aldrig i Git.**
