@@ -54,13 +54,13 @@ Jobbet `baka-rorelser` sparar en ny rörelse när den är klar, och alla som gö
 | `oppenBakning` | Numret som en ny rad hamnar i: den högsta bakningen som ingen scen pekar på, annars nästa |
 | `laggTillBakad` | Lägger till en eller flera rörelser i ett steg. Finns alla redan med samma fil och mått blir det `fanns`, också i en låst bakning |
 | `lasBakade` | Den högsta bakningen och dess rader |
-| `lasRorelselage` | För skärmen: vad som är klart, vad som saknas, om det går att göra och det senaste jobbet. Listan är ett argument, för mappen får inte läsa `innehall/rorelsescheman` |
+| `lasRorelselage` | För skärmen: vad som är klart, vad som saknas, om det går att göra och det senaste jobbet. Listan är ett argument, för mappen får inte läsa `innehall/rorelsescheman`. En rörelse som dealern har raderat räknas som klar, så en docka där allt annat är gjort är klar |
 | `lasDockansPerson` | Personen bakom en docka i bruk, för den som ska märka en fil med henne. Null när dealern inte är en docka i bruk. Personens ja prövas med `dealerbevis` |
 
 - **Ett nytt nummer bär med sig det gamla.** Pekar en scen på den högsta bakningen, eller har den redan en annan rad för en av rörelserna, skrivs nästa nummer med de nya och kopior av alla andra rader. En rörelse försvinner därför aldrig innan den har en ersättare. Skicka alla som görs om i samma anrop, annars blir det ett nummer för var och en.
 - **En rörelse som bara dealern har sparas på samma sätt.** `laggTillBakad` tar emot den med databasens id, och den följer med i nästa nummer som de andra. Att den är dealerns egen prövar jobbet, och databasen nekar en annan persons.
 - **Dealerns lås tas ensamt,** så två som sparar samtidigt ger ett nummer och en rad.
-- **En fil som är begärd bort räknas som saknad** och kopieras aldrig.
+- **En fil som är begärd bort räknas som saknad** och kopieras aldrig. Är det för att dealern har raderat rörelsen saknas den inte: `lasRorelselage` läser det i `studio.clip_choices`.
 - En underkänd version och en dealer ur bruk ger `inaktuell`. En person som raderas ger `ogiltigt`. Personens ja prövar den som anropar.
 - Proven mot databasen ligger i `tjanster/dealerworker/jobb/bakningar.test.ts`.
 

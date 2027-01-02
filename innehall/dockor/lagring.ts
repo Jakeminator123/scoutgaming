@@ -709,17 +709,18 @@ export async function laggTillBakad(tx: Tx, val: Dockversion & { rorelser: reado
 /**
  * Läget för listans rörelser hos en version av dockan, i listans ordning. Null när versionen inte finns. `kanGoras` är falskt utan
  * den tunga filen, för en docka vars ögon eller mun inte rör sig, en underkänd version, en dealer ur bruk och en person som raderas.
- * `jobb` är det senaste för versionen.
+ * `jobb` är det senaste för versionen. En rörelse som dealern har raderat står i `klara`, också utan fil: den ska inte göras.
  */
 export async function lasRorelselage(db: Las, val: Dockversion & { lista: readonly Listrorelse[] }): Promise<{
   bakning: number | null; klara: readonly string[]; saknas: readonly string[]; kanGoras: boolean; jobb: { id: string; gar: boolean } | null;
 } | null> {
   const { dealerId, version, lista } = val;
   krav(arId(dealerId) && heltal(version, 1));
-  const [rad] = await fraga<{ kanGoras: boolean; jobb: string | null; gar: boolean | null }>(
+  const [rad] = await fraga<{ kanGoras: boolean; jobb: string | null; gar: boolean | null; raderade: readonly string[] }>(
     db,
     `SELECT v.source_asset_id IS NOT NULL AND a.delete_requested_at IS NULL AND v.review <> 'rejected' AND d.status <> 'retired'
-      AND (d.person_id IS NULL OR p.status = 'active') AND NOT ${STEL} AS "kanGoras", j.id AS jobb, j.status IN ('queued', 'running') AS gar
+      AND (d.person_id IS NULL OR p.status = 'active') AND NOT ${STEL} AS "kanGoras", j.id AS jobb, j.status IN ('queued', 'running') AS gar,
+      ARRAY(SELECT c.motion_id || ' ' || c.motion_version FROM studio.clip_choices c WHERE c.dealer_id = d.id AND c.motion_id IS NOT NULL AND c.removed_at IS NOT NULL) AS raderade
     FROM studio.dealer_versions v JOIN studio.dealers d ON d.id = v.dealer_id
     LEFT JOIN studio.persons p ON p.id = d.person_id LEFT JOIN studio.assets a ON a.id = v.source_asset_id
     LEFT JOIN LATERAL (
@@ -731,7 +732,7 @@ export async function lasRorelselage(db: Las, val: Dockversion & { lista: readon
   if (!rad) return null;
   // Efter jobbet: är det klart är allt det sparade också med.
   const { bakning, rader } = await lasBakade(db, { dealerId, version });
-  const arKlar = (rorelse: Listrorelse): boolean => rader.some(sammaRorelse(rorelse));
+  const arKlar = (rorelse: Listrorelse): boolean => rad.raderade.includes(`${rorelse.id} ${rorelse.version}`) || rader.some(sammaRorelse(rorelse));
   const { true: klara = [], false: saknas = [] } = Object.groupBy(lista, (rorelse) => `${arKlar(rorelse)}` as const);
   return {
     bakning, klara: klara.map(({ id }) => id), saknas: saknas.map(({ id }) => id), kanGoras: rad.kanGoras,
