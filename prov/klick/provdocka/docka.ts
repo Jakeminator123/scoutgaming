@@ -5,7 +5,7 @@ import { laggKloss } from './kloss.ts';
 import type { Ande } from './kloss.ts';
 import { FINGERNAMN, lednummer, plats, PROVLEDER, SIDOR, TECKEN, TOPPAR } from './skelett.ts';
 import { PROVSPAR } from './spar.ts';
-import type { Provspar, Punkt } from './typer.ts';
+import type { Provled, Provspar, Punkt } from './typer.ts';
 import { minus, plus } from './vektor.ts';
 
 const FORMER = ['jawOpen', 'eyeBlinkLeft', 'eyeBlinkRight', 'mouthSmileLeft', 'mouthSmileRight'] as const;
@@ -89,17 +89,30 @@ function klippet({ id, bilderPerSekund, rutor }: Provspar): Klipp {
   };
 }
 
-export function provdocka(): Uint8Array<ArrayBuffer> {
+/** Fingrarnas ändmarkörer: en led utan hud i varje fingertopp, med namnet som games standard ger den. */
+const andmarkorer = (): Provled[] =>
+  SIDOR.flatMap((sida) =>
+    FINGERNAMN.map((finger) => ({
+      namn: `${sida}Hand${finger}4_End`,
+      foralder: lednummer(`${sida}Hand${finger}3`),
+      plats: TOPPAR[sida][finger],
+    })),
+  );
+
+/** Med `andmarkorer` slutar varje finger i en ändmarkör. Utan den är filen densamma som förut, byte för byte. */
+export function provdocka(val: { andmarkorer?: boolean } = {}): Uint8Array<ArrayBuffer> {
   const { yta, former } = kroppen();
+  // Markörerna ligger sist, så att varje led i PROVLEDER behåller sitt nummer i huden och i klippen.
+  const leder = val.andmarkorer ? [...PROVLEDER, ...andmarkorer()] : PROVLEDER;
   return skrivGlb({
-    noder: PROVLEDER.map(({ namn, foralder, plats: egen }, nr) => ({
+    noder: leder.map(({ namn, foralder, plats: egen }, nr) => ({
       namn,
-      plats: foralder < 0 ? egen : minus(egen, PROVLEDER[foralder]!.plats),
-      barn: PROVLEDER.flatMap((l, i) => (l.foralder === nr ? [i] : [])),
+      plats: foralder < 0 ? egen : minus(egen, leder[foralder]!.plats),
+      barn: leder.flatMap((l, i) => (l.foralder === nr ? [i] : [])),
     })),
     rot: lednummer('Hips'),
     ytor: [{ material: 'docka', farg: [1, 1, 1], yta }],
-    hud: PROVLEDER.map((l) => l.plats),
+    hud: leder.map((l) => l.plats),
     former,
     klipp: Object.values(PROVSPAR).map(klippet),
   });

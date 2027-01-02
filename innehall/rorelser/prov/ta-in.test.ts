@@ -84,7 +84,9 @@ test('kvittot bär styrkodens avtryck när paketet har mappen, och inget fält n
   }
   const lf = (text: string) => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 
-  assert.equal((await taIn(utan, skriv)).kod, 0);
+  const SAKNAS = 'Paketet har ingen mapp styrkod. Kvittot får inget fält styrkod, och provet som binder riggen och listan blir rött.';
+  const forst = await taIn(utan, skriv);
+  assert.deepEqual([forst.kod, forst.rader.includes(SAKNAS)], [0, true], forst.rader.join('\n'));
   assert.ok(!Object.hasOwn(m.kvitto(), 'styrkod') && !m.text().includes('styrkod'), 'fältet skrivs inte när mappen saknas');
 
   assert.deepEqual(await taIn(med, m.filer), { rader: ['Kvittot skiljer i: styrkod.', 'Kör igen med --namnlista och --skriv för att skriva om listan och kvittot.'], kod: 1 });
@@ -97,7 +99,7 @@ test('kvittot bär styrkodens avtryck när paketet har mappen, och inget fält n
   assert.deepEqual(await taIn(med, m.filer), { rader: ['Inget skiljer.'], kod: 0 });
 
   // Ett paket utan mappen mot ett kvitto som har fältet: det som föll bort är också en skillnad.
-  assert.equal((await taIn(utan, m.filer)).rader[0], 'Kvittot skiljer i: styrkod.');
+  assert.deepEqual((await taIn(utan, m.filer)).rader.slice(0, 2), ['Kvittot skiljer i: styrkod.', SAKNAS]);
 });
 
 test('--skriv utan namnlista nekar före allt annat, och inget skrivs', async (t) => {

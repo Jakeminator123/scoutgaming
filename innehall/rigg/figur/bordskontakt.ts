@@ -18,13 +18,16 @@ const overFilt = (x:number,z:number) => z>=edgeZ && (x-centre[0])**2+(z-centre[2
 
 export function vilovikt(p:FigurePose, sida:number) {
   const hand=p.hands[sida]?.points;
-  if (!hand || hand.length!==handpunkter || p.card?.stack) return 0;
-  let vikt=1-MathUtils.smoothstep(hand[0]![1],.035,.045);
+  if (!hand || hand.length!==handpunkter || p.card?.stack ||
+      p.hands[sida]?.kantstod!==undefined) return 0;
+  const reling=stodVidReling(hand[0]!);
+  const hojd=.035+.010*reling;
+  let vikt=1-MathUtils.smoothstep(hand[0]![1],hojd,hojd+.010);
   for(const n of fingertoppar){
     const [x,y,z]=hand[n]!;
     if(!overFilt(x,z))return 0;
-    const marginal=n===4 ? .010 : n===20 ? .006 : .002;
-    vikt=Math.min(vikt,1-MathUtils.smoothstep(Math.abs(y-.0095),marginal,marginal+.008));
+    const marginal=n===4 ? .010+.006*reling : n===20 ? .006 : .002;
+    vikt=Math.min(vikt,1-MathUtils.smoothstep(Math.max(y-.0095,-y),marginal,marginal+.008));
   }
   if(!vikt)return 0;
   for(const c of [sko,p.card?.c]){
@@ -43,7 +46,7 @@ function rotera(led:Object3D,axel:Vector3,vinkel:number) {
   led.updateMatrixWorld(true);
 }
 
-function hudmatt(mesh:SkinnedMesh,urval:number[]){
+export function hudmatt(mesh:SkinnedMesh,urval:number[]){
   const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
   const {bones,boneInverses}=mesh.skeleton;
   const rorlig=new Set<number>();
@@ -118,11 +121,39 @@ function fingerkontakt(mat:Hud, led:Object3D[], hud:number[], riktning:Vector3|n
 }
 
 const r=LIVE.rail.width/2, z0=edgeZ-r;
+export function stodVidReling(p:readonly number[]){
+  return 1-MathUtils.smoothstep(Math.abs(p[2]!-z0),r,r+.035);
+}
 function marginal(y:number,z:number){
   const t=(z-z0)/r;
   return Math.abs(t)>=1?Infinity:y-LIVE.rail.above*Math.sqrt(1-t*t);
 }
-function armkontakt(mat:Hud, arm:Arm, hud:number[], forvalt:number){
+
+export function relingsdjup(mesh:SkinnedMesh,arm:Arm,marginalM=0){
+  const {skinIndex:index,skinWeight:weight}=mesh.geometry.attributes;
+  const ben=mesh.skeleton.bones.map(b=>b===arm.hand || b.name.startsWith(arm.hand.name)
+    || b.name.startsWith(arm.fore.name));
+  const hud:number[]=[];
+  for(let n=0;n<index!.count;n++){
+    let j=0;
+    for(let k=1;k<4;k++)if(weight!.getComponent(n,k)>weight!.getComponent(n,j))j=k;
+    if(ben[index!.getComponent(n,j)])hud.push(n);
+  }
+  const mat=hudmatt(mesh,hud),q=new Vector3();
+  return ()=>{
+    const w=vid(arm.hand);
+    if(w.y>.10 || !stodVidReling(w.toArray()))return 0;
+    mat.uppdatera();
+    let djup=0;
+    for(const n of hud){
+      mat.punkt(n,q);
+      if(Math.abs(q.x-centre[0])<=LIVE.felt.widthAtEdge/2)
+        djup=Math.max(djup,marginalM-marginal(q.y,q.z));
+    }
+    return djup;
+  };
+}
+function armkontakt(mat:Hud, arm:Arm, hud:number[], forvalt:number,mal:number){
   const handled=vid(arm.hand),armbage=vid(arm.fore);
   if(!forvalt && Math.min(handled.y,armbage.y)>LIVE.rail.above+.105)return 0;
   const q=new Vector3(),yta:number[]=[];
@@ -134,7 +165,7 @@ function armkontakt(mat:Hud, arm:Arm, hud:number[], forvalt:number){
     min=Math.min(min,marginal(q.y,q.z));
     yta.push(n);
   }
-  if(!forvalt && min>=.0005)return 0;
+  if(!forvalt && min>=mal)return 0;
   const axel=handled.clone().sub(vid(arm.upper)).normalize();
   if(!axel.lengthSq())return 0;
   const tecken=axel.clone().cross(armbage.sub(handled)).y<0?-1:1;
@@ -157,21 +188,21 @@ function armkontakt(mat:Hud, arm:Arm, hud:number[], forvalt:number){
     return avstand;
   }
   if(forvalt*tecken>0){
-    if(prova(forvalt*tecken)>=.0005)return forvalt;
+    if(prova(forvalt*tecken)>=mal)return forvalt;
     stall(0);
   }
-  if(min>=.0005)return 0;
+  if(min>=mal)return 0;
   let bast=0,lo=0,hi=0;
   for(let j=1;j<=12;j++){
     const v=j*rad(3),m=prova(v);
     if(m>min){bast=v;min=m;}
-    if(m>=.0005){hi=v;break;}
+    if(m>=mal){hi=v;break;}
     lo=v;
   }
   if(hi){
     for(let i=0;i<8;i++){
       const v=(lo+hi)/2;
-      if(prova(v)<.0005)lo=v;else hi=v;
+      if(prova(v)<mal)lo=v;else hi=v;
     }
     bast=hi;
   }
@@ -179,7 +210,7 @@ function armkontakt(mat:Hud, arm:Arm, hud:number[], forvalt:number){
   return bast*tecken;
 }
 
-export function bordskontakt(mesh:SkinnedMesh,arm:Arm,fingrar:Finger[]|null,profilversion=0){
+export function bordskontakt(mesh:SkinnedMesh,arm:Arm,fingrar:Finger[]|null,profilversion=0,marginalM=.0005){
   const {skinIndex:index,skinWeight:weight}=mesh.geometry.attributes;
   const ben=mesh.skeleton.bones;
   const sida=arm.hand.name.slice(0,-"Hand".length);
@@ -205,7 +236,7 @@ export function bordskontakt(mesh:SkinnedMesh,arm:Arm,fingrar:Finger[]|null,prof
   }
   const mat=hudmatt(mesh,armhud.concat(...fingrarna.map(f=>f.hud)));
   return (vikt:number,forvalt=0)=>{
-    const sarg=armkontakt(mat,arm,armhud,forvalt);
+    const sarg=armkontakt(mat,arm,armhud,forvalt,marginalM);
     if(!vikt)return sarg;
     const vrid=vridning(arm.hand);
     for(const f of fingrarna){
