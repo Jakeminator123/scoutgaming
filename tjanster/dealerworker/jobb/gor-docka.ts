@@ -13,8 +13,8 @@ import { rorelsenUr } from '@scout/innehall-rorelser/rakna-fram';
 import { FORSTA_RADERNA } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
 
-function radnamn({ handling, mal: { plats, hand, kort, riktning }, fran, till }: Schemarad): string {
-  const mal = [plats && `plats ${plats}`, hand && `hand ${hand}`, kort && `kort ${kort}`, riktning].filter(Boolean);
+function radnamn({ handling, mal: { plats, hand, franHand, kort, riktning }, fran, till }: Schemarad): string {
+  const mal = [plats && `plats ${plats}`, hand && `hand ${hand}`, franHand && `från hand ${franHand}`, kort && `kort ${kort}`, riktning].filter(Boolean);
   return `${[handling, ...mal].join(', ')}, från ${fran.namn} till ${till.namn}`;
 }
 

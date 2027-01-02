@@ -85,8 +85,8 @@ const INAKTUELL = { ok: false, kod: 'inaktuell', tappat: false } as const;
 
 export const klippnyckeln = ({ klipp }: Pick<Klipprad, 'klipp'>): string =>
   (klipp.slag === 'film' ? `film ${klipp.id}` : `rorelse ${klipp.id} ${klipp.version}`);
-export const kortnyckeln = ({ handling, mal: { plats, hand, kort, riktning }, fran, till }: Klippkort): string =>
-  `kort ${JSON.stringify([handling, plats, hand, kort, riktning, fran, till])}`;
+export const kortnyckeln = ({ handling, mal: { plats, hand, kort, riktning, franHand }, fran, till }: Klippkort): string =>
+  `kort ${JSON.stringify([handling, plats, hand, kort, riktning, fran, till, franHand])}`;
 
 /** Går stämningen att skicka? Rutten tar bara spelets, men en gammal rad kan bära en annan. */
 const garAttSkicka = (stamning: string | null | undefined): boolean => (stamning ?? null) === null || (STAMNINGAR as readonly string[]).includes(stamning!);

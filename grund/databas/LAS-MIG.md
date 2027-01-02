@@ -41,6 +41,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 | Etapp 6, biblioteket | 073 |
 | Etapp 6, bibliotekets namn | 074 |
 | Etapp 7, bordets senaste insats | 075 |
+| Etapp 6, källhanden | 077 |
 
 - Belopp är hela ören i `bigint` och kommer ut som `number`. Går talet inte att återge exakt blir det ett fel.
 - En fil skriver schemat framför varje namn, eftersom sökvägen bara är `pg_catalog`. Den har ingen egen `BEGIN` eller `COMMIT`, och en funktion skrivs med `$$`, inte med `BEGIN ATOMIC`.
@@ -123,6 +124,7 @@ De tre sista dörrarna är bara för dem som står i tabellen. Regeln `dorrar` i
 - Beviset för radering hos leverantören skrivs en gång, på ett avslutat köp och aldrig med en tid före köpets slut. Tiden är när vi fick svaret.
 - Ingen roll ändrar `studio.purchase_limits`. Studion har UPDATE på `revision` bara för att låsa raden. Kommandot som ändrar taket eller kontot höjer `revision` med ett, annars nekar `purchase_limit_revision`.
 - Nycklarna mot `rounds` och `shoes`, `games.current_version`, `tables.open_round_id` och kopplingen mellan konto och spelare prövas vid commit.
+- `source_hand` (`077`) på rörelser, schemats rader, filmklipp, klippkort och klippval är handen som en delning tar kortet från. **Tomt betyder handen närmast före**, och den skrivs aldrig ut: databasen nekar den (`…_source_hand_on_split`). Kolumnen räknas i `clip_cards_one_per_card` och `clip_choices_one_default`, så samma delning från två händer är två kort. Ankarbilderna (`065`) har den inte.
 - `ledger_table_debits` (`075`) har ledgerns dragningar per bord, i ordning. Bokföringskontrollen läser bordets senaste insats ur det, med en rad.
 - Ett index på en tabell i drift byggs i installationens transaktion, alltså utan `CONCURRENTLY`. Tabellen går att läsa men inte att skriva i medan det byggs. Filen sätter därför en kort `lock_timeout` före bygget, som `075`, så att den ger upp i stället för att hålla dem som skriver bakom sig i kön.
 - En fil lämnar ingen trigger avstängd, ingen regel oprövad och inget index trasigt, annars sparas den inte. Byter den ut en spärr för pengar byts raden i `PENGASPARRAR` i `installera.ts`.

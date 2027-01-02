@@ -331,6 +331,13 @@ BEGIN
   -- Inga rättigheter. Raderingen tvättar biblioteket med ägarens rätt, och spärrarna släpper bara den. Ingen roll kör funktionerna
   -- som räknar tvätten.
 
+  -- ==== Etapp 6: källhanden (077) ==============================================================================
+
+  -- Samma rätt som till klippets och valets andra fält. I de andra tabellerna gäller rätten hela raden.
+  GRANT SELECT (source_hand) ON studio.film_clips TO webb;
+  GRANT INSERT (source_hand) ON studio.film_clips TO dealerworker;
+  GRANT UPDATE (source_hand) ON studio.clip_choices TO studio;
+
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END
 $rattigheter$;

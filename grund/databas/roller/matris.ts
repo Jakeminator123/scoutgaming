@@ -279,6 +279,8 @@ export const MATRIS: Matris = {
         'generation',
         'rights',
         'review',
+        // Från 077.
+        'source_hand',
       ],
     },
     studio: { SELECT: true, INSERT: true, UPDATE: ['rights', 'remarks', 'review', 'reviewed_by', 'reviewed_at'] },
@@ -328,6 +330,8 @@ export const MATRIS: Matris = {
         'take_id',
         'cut_version',
         'cut_position',
+        // Från 077.
+        'source_hand',
       ],
     },
   },
@@ -380,6 +384,8 @@ export const MATRIS: Matris = {
         'removed_at',
         'removed_by',
         'revision',
+        // Från 077.
+        'source_hand',
       ],
     },
   },

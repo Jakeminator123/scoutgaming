@@ -6,6 +6,8 @@ import { begarRadering } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { RADERAD_DEALER } from '@scout/innehall-personer/kontroll';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
+import type { Kallhand } from '@scout/innehall-rorelser/format';
+import { sparadKallhand } from '@scout/innehall-rorelser/paket/delning';
 import { BORDETS_TIDER, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Granskning, Kartklipp, Klippmal, Klippuppgift, Klippval, Kortbrist, Uppgift } from '@scout/innehall-rorelsescheman/format';
 import { arStamning } from '@scout/innehall-rorelsescheman/kontroll';
@@ -21,7 +23,7 @@ import { somUppgift } from './uppgift.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const FALTEN = `c.action, c.seat, c.hand, c.card, c.direction, c.start_anchor, c.start_anchor_version, c.end_anchor,
+const FALTEN = `c.action, c.seat, c.hand, c.card, c.direction, c.source_hand, c.start_anchor, c.start_anchor_version, c.end_anchor,
     c.end_anchor_version, c.frames, c.fps, c.camera, c.table_shape, c.rights`;
 /** Databasen ser inte att ett klipps beställning gäller en annan dealer, så det prövas här. Ett klipp utan beställning går igenom. */
 const DEALERNS = 'c.dealer_id = $1 AND (c.order_id IS NULL OR o.dealer_id = c.dealer_id)';
@@ -33,11 +35,13 @@ const KVAR = `c.rights <> 'blocked' AND NOT EXISTS (
 const ANVANDBART = `c.review <> 'rejected' AND ${KVAR}`;
 type Klipprad = {
   action: string; seat: Filmklipp['plats']; hand: Filmklipp['hand']; card: number | null; direction: Filmklipp['riktning'];
-  start_anchor: string; start_anchor_version: string; end_anchor: string; end_anchor_version: string;
+  source_hand: Kallhand | null; start_anchor: string; start_anchor_version: string; end_anchor: string; end_anchor_version: string;
   frames: number; fps: number; camera: string; table_shape: string; rights: Filmklipp['rattighet'];
 };
+/** Källhanden saknas när raden inte har någon, som i formatet. */
+const kallhanden = ({ source_hand: franHand }: Pick<Klipprad, 'source_hand'>): Pick<Filmklipp, 'franHand'> => (franHand === null ? {} : { franHand });
 const uppgiften = (rad: Klipprad): Klippuppgift => somUppgift({
-  handling: rad.action, plats: rad.seat, hand: rad.hand, kort: rad.card, riktning: rad.direction,
+  handling: rad.action, plats: rad.seat, hand: rad.hand, ...kallhanden(rad), kort: rad.card, riktning: rad.direction,
   fran: { namn: rad.start_anchor, version: rad.start_anchor_version }, till: { namn: rad.end_anchor, version: rad.end_anchor_version },
   rutor: rad.frames, bilderPerSekund: rad.fps, kamera: rad.camera, bordsform: rad.table_shape, rattighet: rad.rights,
 });
@@ -332,7 +336,7 @@ export async function lasDealerperson(db: Las, dealerId: string): Promise<string
 /** Ett klipp ur en godkänd version, med det som bordet behöver för att spela det. `dealer` är dealerns id. */
 export type Dealerklipp = Pick<
   Filmklipp,
-  | 'handling' | 'plats' | 'hand' | 'kort' | 'riktning' | 'fran' | 'till' | 'rutor' | 'bilderPerSekund' | 'bild' | 'utsnitt'
+  | 'handling' | 'plats' | 'hand' | 'franHand' | 'kort' | 'riktning' | 'fran' | 'till' | 'rutor' | 'bilderPerSekund' | 'bild' | 'utsnitt'
   | 'genomskinlighet' | 'handbyte' | 'slappruta'
 > & {
   readonly dealer: string;
@@ -348,7 +352,7 @@ const KLIPPET = [
   'id', 'action', 'seat', 'hand', 'card', 'direction', 'start_anchor', 'start_anchor_version', 'end_anchor', 'end_anchor_version',
   'first_frame', 'last_frame', 'motion_id', 'motion_version', 'motion_first_frame', 'motion_last_frame', 'handover_frame', 'method',
   'quality', 'derived_clip_id', 'derived_by', 'release_frame', 'frames', 'fps', 'camera', 'table_shape', 'crop', 'transparency',
-  'generation', 'film_asset_id', 'track_asset_id',
+  'generation', 'film_asset_id', 'track_asset_id', 'source_hand',
 ] as const;
 const kolumnerna = (tabell: string, namn: readonly string[] = KLIPPET): string => namn.map((kolumn) => `${tabell}.${kolumn}`).join(', ');
 type Fastrad = Omit<Klipprad, 'rights'> & {
@@ -371,11 +375,11 @@ const somRad = ({ klipp, film, spar }: Klippmedfiler): Fastrad => ({
   derived_clip_id: klipp.gjordUr?.klipp ?? null, derived_by: klipp.gjordUr?.satt ?? null, release_frame: klipp.slappruta,
   frames: klipp.rutor, fps: klipp.bilderPerSekund, camera: klipp.kamera, table_shape: klipp.bordsform,
   crop: { bild: klipp.bild, utsnitt: klipp.utsnitt }, transparency: klipp.genomskinlighet, generation: klipp.generation,
-  film_asset_id: film, track_asset_id: spar,
+  film_asset_id: film, track_asset_id: spar, source_hand: sparadKallhand(klipp),
 });
 /** Databasen håller ihop rutorna i tagningen, rörelsens fyra fält och ursprungets två: de finns alla eller inget. */
 const somKlipp = (rad: Helrad): Filmklipp => ({
-  id: rad.id, dealer: rad.dealer_id, handling: rad.action, plats: rad.seat, hand: rad.hand, kort: rad.card, riktning: rad.direction,
+  id: rad.id, dealer: rad.dealer_id, handling: rad.action, plats: rad.seat, hand: rad.hand, ...kallhanden(rad), kort: rad.card, riktning: rad.direction,
   fran: { namn: rad.start_anchor, version: rad.start_anchor_version }, till: { namn: rad.end_anchor, version: rad.end_anchor_version },
   tagning: rad.first_frame === null ? null : { forsta: rad.first_frame, sista: rad.last_frame! },
   rorelse: rad.motion_id === null ? null
@@ -556,7 +560,7 @@ async function visbara<R extends Filmrad>(db: Las, rader: readonly R[]): Promise
       rad,
       klipp: {
         dealer, handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, bild, utsnitt, genomskinlighet, handbyte, slappruta,
-        film: rad.film, spar: rad.spar,
+        ...kallhanden(rad), film: rad.film, spar: rad.spar,
       },
     }];
   });
@@ -786,8 +790,8 @@ async function utanDelade(db: Las, id: string, filer: readonly string[]): Promis
 
 /** Klippen som låser tagningen, ett per rad. `filer` är de som försvinner med den, och en enda pekare på en av dem räcker. */
 async function lasandeKlipp(db: Las, { id, original }: Tagning, filer: readonly string[]): Promise<readonly Klippnamn[]> {
-  const { rows } = await db.query<Pick<Klipprad, 'action' | 'seat' | 'hand' | 'card' | 'direction'> & { id: string; led: number | null }>(
-    `SELECT c.id, c.action, c.seat, c.hand, c.card, c.direction, CASE WHEN c.take_id = $1 THEN c.cut_position END AS led
+  const { rows } = await db.query<Pick<Klipprad, 'action' | 'seat' | 'hand' | 'card' | 'direction' | 'source_hand'> & { id: string; led: number | null }>(
+    `SELECT c.id, c.action, c.seat, c.hand, c.card, c.direction, c.source_hand, CASE WHEN c.take_id = $1 THEN c.cut_position END AS led
     FROM studio.film_clips c
     WHERE (c.take_id = $1 OR c.original_asset_id = $2 OR $3::uuid[] &&
       ARRAY[c.original_asset_id, c.reference_asset_id, c.processed_asset_id, c.film_asset_id, c.track_asset_id]) AND NOT EXISTS (
@@ -795,10 +799,10 @@ async function lasandeKlipp(db: Las, { id, original }: Tagning, filer: readonly 
     ) ORDER BY led NULLS LAST, c.id`,
     [id, original, filer],
   );
-  return rows.map(({ id: klipp, action, seat, hand, card, direction, led }) => ({
+  return rows.map(({ id: klipp, action, seat, hand, card, direction, source_hand, led }) => ({
     id: klipp, handling: action, led,
     ...(seat === null ? {} : { plats: seat }), ...(hand === null ? {} : { hand }), ...(card === null ? {} : { kort: card }),
-    ...(direction === null ? {} : { riktning: direction }),
+    ...(direction === null ? {} : { riktning: direction }), ...kallhanden({ source_hand }),
   }));
 }
 
@@ -931,7 +935,7 @@ export async function lasScenklipp(
       SELECT f.film_clip_id, f.part, jsonb_build_object('store', f.store, 'path', f.path) AS fil
       FROM studio.scene_files f WHERE f.scene_id = $1 AND f.scene_version = $2 AND f.part IN ('film', 'card_track')
     )
-    SELECT c.action, c.seat, c.hand, c.card, c.direction, c.start_anchor, c.start_anchor_version, c.end_anchor, c.end_anchor_version,
+    SELECT c.action, c.seat, c.hand, c.card, c.direction, c.source_hand, c.start_anchor, c.start_anchor_version, c.end_anchor, c.end_anchor_version,
       c.frames, c.fps, c.release_frame, c.crop, c.transparency, c.generation, f.fil AS film, s.fil AS spar,
       k.choice AS val, k.frequency AS "hurOfta", k.suffix AS slutord, k.mood AS stamning, k.steerable AS styrs
     FROM studio.film_dealer_clips k
@@ -955,7 +959,7 @@ export async function lasScenklipp(
     const ankaret = (namn: string, ur: string): Filmklipp['fran'] => ({ namn, version: numret(ankarna, JSON.stringify([rad.generation, namn, ur])) });
     const { val, hurOfta, slutord, stamning, styrs } = rad;
     return [{
-      handling: rad.action, plats: rad.seat, hand: rad.hand, kort: rad.card, riktning: rad.direction,
+      handling: rad.action, plats: rad.seat, hand: rad.hand, ...kallhanden(rad), kort: rad.card, riktning: rad.direction,
       fran: ankaret(rad.start_anchor, rad.start_anchor_version), till: ankaret(rad.end_anchor, rad.end_anchor_version),
       rutor: rad.frames, bilderPerSekund: rad.fps, bild: bild!, utsnitt: utsnitt!, genomskinlighet: rad.transparency,
       slappruta: rad.release_frame, val, hurOfta, slutord: slutord === null ? null : numret(orden, slutord),
@@ -1051,11 +1055,11 @@ export async function sparaTagningensKlipp(
   const klippen = alla.map(({ led: nr, film, spar, rorelse, handbyte, slappruta, bild, utsnitt, genomskinlighet }) => {
     const led = snittet.snitt.led[nr - 1];
     if (!led) throw new SakertFel('saknas', 404);
-    const { handling, plats, hand, kort, riktning, fran, till, forsta, sista } = led;
+    const { handling, plats, hand, franHand, kort, riktning, fran, till, forsta, sista } = led;
     if (handling === null || (kort !== null && spar === null)) throw new SakertFel('ogiltigt', 422);
     const klipp: Filmklipp = {
-      id: klippId({ tagning: tagningId, version, led: nr, generation }), dealer: dealerId, handling, plats, hand, kort, riktning, fran, till,
-      tagning: { forsta, sista }, rorelse, handbyte, slappruta, metod, kvalitet, gjordUr: null, rutor: sista - forsta + 1, bilderPerSekund,
+      id: klippId({ tagning: tagningId, version, led: nr, generation }), dealer: dealerId, handling, plats, hand, ...(franHand && { franHand }), kort, riktning,
+      fran, till, tagning: { forsta, sista }, rorelse, handbyte, slappruta, metod, kvalitet, gjordUr: null, rutor: sista - forsta + 1, bilderPerSekund,
       bild, utsnitt, genomskinlighet, generation, kamera, bordsform, rattighet: 'unclear', granskning: 'pending',
     };
     return { nr, klipp, film, spar };

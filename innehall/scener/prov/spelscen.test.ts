@@ -34,7 +34,7 @@ const RORELSERNA: readonly Provrorelse[] = [
 ];
 
 /** En scen med en publik docka, ett bord med 3D-fil och rörelserna ovan. Rörelsernas id:n är nyttId(5000) och uppåt. */
-async function medRorelser(pool: Databaspool): Promise<void> {
+async function medRorelser(pool: Databaspool, rorelserna: readonly Provrorelse[] = RORELSERNA): Promise<void> {
   const dealer = await fixturdocka(pool, 1);
   await publikDocka(pool, 2000, dealer, 2);
   const [{ schedule_id }, { id: mall }] = [
@@ -42,7 +42,7 @@ async function medRorelser(pool: Databaspool): Promise<void> {
   ];
   await kopiera(pool, 'studio.motion_schedules', `r.id = '${String(schedule_id)}' AND r.version = 1`, { version: 2 });
   // Den sista raden skrivs in först, så att ordningen måste komma ur position.
-  for (const [nr, { rad, rorelse, lager }] of [...RORELSERNA.entries()].toReversed()) {
+  for (const [nr, { rad, rorelse, lager }] of [...rorelserna.entries()].toReversed()) {
     const motion_id = nyttId(5000 + nr);
     await laggIn(pool, 'studio.motions', { id: motion_id, slug: `privat-slug-${nr}`, label: `privat-namn-${nr}`, action: rad.action });
     await kopiera(pool, 'studio.motion_versions', `r.motion_id = '${String(mall)}'`, { motion_id, remarks: 'privat-anmarkning', ...rorelse });
@@ -79,6 +79,21 @@ test('rörelserna står i schemats ordning med sin adress, och en bortvald, priv
   ]);
   // Med en adress till det privata lagret är den raden med, så det är lagret som stoppar den ovan.
   assert.deepEqual((await lasPublikScen(webb, SCEN, 1, adress))?.rorelser.map(({ handling }) => handling), ['vila', 'ge-kort', 'ge-kort', 'samla-in', 'privat-fil', 'titta', 'titta']);
+});
+
+test('en delning från en annan hand når bordet med sin källhand, och innan databasfilen är körd läses scenen som förut', async (t) => {
+  const { pool, webb } = await medScener(t);
+  const delningen: Rad = { action: 'dela', seat: 2, hand: 3 };
+  await medRorelser(pool, [...RORELSERNA, { rad: delningen, rorelse: VAGEN, lager: 'public' }, { rad: { ...delningen, source_hand: 1 }, rorelse: VAGEN, lager: 'public' }]);
+  const las = async () => (await lasPublikScen(webb, SCEN, 1, baraPublikt))!.rorelser;
+  const delningarna = async () => (await las()).filter(({ handling }) => handling === 'dela').map(({ mal }) => mal);
+  assert.deepEqual(await delningarna(), [{ plats: 2, hand: 3 }, { plats: 2, hand: 3, franHand: 1 }]);
+
+  // Webben kan rullas ut före databasfilen. Då finns ingen sådan rad, och allt annat är detsamma.
+  const ovriga = (await las()).filter(({ handling }) => handling !== 'dela');
+  await pool.query('ALTER TABLE studio.motion_schedule_items DROP COLUMN source_hand');
+  assert.deepEqual((await las()).filter(({ handling }) => handling !== 'dela'), ovriga);
+  assert.deepEqual(await delningarna(), [{ plats: 2, hand: 3 }, { plats: 2, hand: 3 }]);
 });
 
 test('svaret bär inget privat om rörelserna eller om bakgrunden som bolaget valde', async (t) => {

@@ -3,9 +3,9 @@ import type { Uppgift } from '@scout/innehall-rorelsescheman/format';
 import type { Dealerkarta, Klipprad } from '../../../klippvalsrutter.ts';
 import type { Handrad } from './handtyper.ts';
 
-/** Samma handling och samma mål som i valet: ett fält som saknas är inte samma sak som hand 1. */
+/** Samma handling och samma mål som i valet: ett fält som saknas är inte samma sak som hand 1. Källhanden hör till målet. */
 export const passar = ({ handling, mal }: Uppgift) => (rad: Uppgift): boolean =>
-  rad.handling === handling && (['plats', 'hand', 'kort', 'riktning'] as const).every((falt) => rad.mal[falt] === mal[falt]);
+  rad.handling === handling && (['plats', 'hand', 'kort', 'riktning', 'franHand'] as const).every((falt) => rad.mal[falt] === mal[falt]);
 
 /** Dockan är en enda, och väljs som ett slag. En filmdealer väljs med sitt id. Null när hon inte är inlagd. */
 export const dealernsKarta = (kartor: readonly Dealerkarta[], vald: string): Dealerkarta | null =>
@@ -31,7 +31,8 @@ export function ledkorten(led: Uppgift, spelat: Pick<Handrad, 'fran' | 'till'> |
 }
 
 /** Kortet: handlingen, målet och ankarnas namn. */
-const kortet = ({ handling, mal: { plats, hand, kort, riktning } }: Uppgift, fran: string, till: string): string => JSON.stringify([handling, plats, hand, kort, riktning, fran, till]);
+const kortet = ({ handling, mal: { plats, hand, kort, riktning, franHand } }: Uppgift, fran: string, till: string): string =>
+  JSON.stringify([handling, plats, hand, kort, riktning, franHand, fran, till]);
 
 /**
  * Filerna i `handens` rader som handen går utan. Det räknas per kort och fil: en rörelse spelas på kortet där klippet ligger nu, och

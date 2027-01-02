@@ -62,18 +62,21 @@ test('två filmer på samma väg: den första spelbara blir förval och den andr
   assert.deepEqual(provaSchema(rader), []);
 });
 
-test('en delning från en annan hand tar aldrig den vanligas plats: den har ingen rad, men finns i grafen', () => {
+test('en delning från en annan hand är en egen väg med eget förval, och krävs aldrig', () => {
   const [ett, tva] = [
-    film('ur-ett', 'dela', VILAN, 6, SKON, { mal: { plats: 1, hand: 3, franHand: 1 } }), film('ur-tva', 'dela', VILAN, 9, SKON, { mal: { plats: 1, hand: 3 } }),
+    film('ur-ett', 'dela', SKON, 6, SKON, { mal: { plats: 1, hand: 3, franHand: 1 } }), film('ur-tva', 'dela', SKON, 9, SKON, { mal: { plats: 1, hand: 3 } }),
   ];
-  for (const rader of [[ett, tva], [tva, ett]]) {
-    const schemat = standardUr(lista([...FILMER, ...rader])).filter(({ handling }) => handling === 'dela');
-    assert.deepEqual(schemat.map(({ kedja: [bit], mal, val }) => [bit?.avtryck, mal, val]), [['ur-tva', { plats: 1, hand: 3 }, 'forval']]);
-    const spelas = (mal: Rad['mal'] & object) => spela(grafUr(lista([...FILMER, ...rader])), [{ handling: 'dela', mal }]).led.map(({ film: { avtryck } }) => avtryck);
-    assert.deepEqual([spelas({ plats: 1, hand: 3 }), spelas({ plats: 1, hand: 3, franHand: 1 })], [['ur-tva'], ['ur-ett']]);
+  for (const rader of [[ett, tva], [tva, ett], [ett]]) {
+    const hela = standardUr(lista([...FILMER, ...rader]));
+    const schemat = hela.filter(({ handling }) => handling === 'dela');
+    assert.deepEqual(schemat.map(({ kedja: [bit], mal, val, kravs }) => [bit?.avtryck, mal, val, kravs]),
+      rader.map(({ avtryck, mal }) => [avtryck, mal, 'forval', false]), 'ensam tar den inte heller den vanligas plats');
+    assert.deepEqual(provaSchema(hela), []);
+    // De andra raderna är desamma som utan delningarna.
+    assert.deepEqual(hela.filter(({ handling }) => handling !== 'dela'), standardUr(lista()));
   }
-  // Ensam blir den en lucka i schemat, aldrig ett förval som tar kortet från fel hand.
-  assert.deepEqual(standardUr(lista([...FILMER, ett])), standardUr(lista()));
+  const spelas = (mal: Rad['mal'] & object) => spela(grafUr(lista([...FILMER, ett, tva])), [{ handling: 'dela', mal }], SKON).led.map(({ film: { avtryck } }) => avtryck);
+  assert.deepEqual([spelas({ plats: 1, hand: 3 }), spelas({ plats: 1, hand: 3, franHand: 1 })], [['ur-tva'], ['ur-ett']]);
 });
 
 test('paketets lista: varje tolkad väg finns en gång, och inget annat', () => {

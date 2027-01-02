@@ -1,17 +1,17 @@
 // Tagningens format: en lång film delad i led, med snitten emellan. Här prövas en version av snitten, och här räknas det första
 // förslaget fram ur rörelselistan. Bara räkning, och listan kommer alltid som argument.
 import { arPost, provaPost, text, type Falt, type Prov } from '@scout/innehall-bord/kontroll';
+import { sparadKallhand } from '@scout/innehall-rorelser/paket/delning';
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
-import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKvalitet, RUTOR, tomt } from './falt.ts';
+import { ANKARE, BILD, FILMEN, heltal, MAL, nagot, provaKallhand, provaKvalitet, RUTOR, tomt } from './falt.ts';
 import type { Filmklipp } from './format.ts';
 import type { RentGront } from './frilagg.ts';
-import { klipprad } from './klipprad.ts';
 import type { Stodpunkt } from './kortspar.ts';
 
 /** Vilken film i listan ledet följer, och rutorna i den. Avtrycket är filmens SHA-256 med små bokstäver. */
 export type Ledrorelse = { readonly avtryck: string; readonly forsta: number; readonly sista: number };
 
-export type Snittled = Pick<Filmklipp, 'plats' | 'hand' | 'kort' | 'riktning' | 'fran' | 'till'> & {
+export type Snittled = Pick<Filmklipp, 'plats' | 'hand' | 'franHand' | 'kort' | 'riktning' | 'fran' | 'till'> & {
   /** Null när ingen vet vad biten visar. Då blir den inget klipp. */
   readonly handling: string | null;
   /** Rutorna i tagningen, båda med. */
@@ -106,8 +106,9 @@ function provaFalt(v: unknown, vad: string): readonly string[] {
 }
 
 /** Hur ledets fält hänger ihop. Körs bara när varje fält för sig är rätt. */
-function provaLed({ forsta, sista, rorelse, knutar }: Snittled, vad: string, rutor: number): readonly string[] {
-  const brister: string[] = [];
+function provaLed(led: Snittled, vad: string, rutor: number): readonly string[] {
+  const { forsta, sista, rorelse, knutar } = led;
+  const brister = [...provaKallhand(led, vad)];
   if (sista <= forsta) brister.push(`${vad}: ledet ska ha minst två rutor, med den första först.`);
   if (forsta >= rutor || sista >= rutor) brister.push(`${vad}: rutorna finns inte i filmen.`);
   if (!rorelse) {
@@ -155,14 +156,14 @@ export function provaSnitt(v: unknown, tagning: { readonly rutor: number }): rea
   return brister;
 }
 
-type Malet = Pick<Snittled, 'handling' | 'plats' | 'hand' | 'kort' | 'riktning'>;
-const maletUr = ({ handling, mal }: Rad): Malet => ({
-  handling: handling ?? null,
-  plats: mal?.plats ?? null,
-  hand: mal?.hand ?? null,
-  kort: mal?.kort ?? null,
-  riktning: mal?.riktning ?? null,
-});
+type Malet = Pick<Snittled, 'handling' | 'plats' | 'hand' | 'franHand' | 'kort' | 'riktning'>;
+const maletUr = ({ handling, mal = {} }: Pick<Rad, 'handling' | 'mal'>): Malet => {
+  const franHand = sparadKallhand(mal);
+  return {
+    handling: handling ?? null, plats: mal.plats ?? null, hand: mal.hand ?? null, kort: mal.kort ?? null, riktning: mal.riktning ?? null,
+    ...(franHand !== null && { franHand }),
+  };
+};
 
 type Poser = Lista['poser'];
 const ankaretUr = (poser: Poser, nyckel: string): Filmklipp['fran'] | null => {
@@ -207,7 +208,7 @@ export function foreslaSnitt(
 ): { readonly snitt: Snitt | null; readonly brister: readonly string[] } {
   if (foljd.length === 0) return { snitt: null, brister: ['Följden är tom.'] };
   const { poser } = lista;
-  const rader = lista.rader.map(klipprad);
+  const { rader } = lista;
   const filmer = new Map(rader.map((rad) => [rad.avtryck, rad]));
   /** Filmen som visar precis ett segment och har en handling. Har flera det går en med nivå före en parkerad, och sedan den första i listan. */
   const visar = new Map<string, Rad>();
@@ -274,14 +275,14 @@ export type Listlage = 'passar' | 'aldre-rorelse' | 'annat-ankare' | 'utan-plats
  * utan nivå är parkerad och ger ingen plats, och det gör inte heller ett led utan handling.
  */
 export function lageMotListan(
-  led: Pick<Snittled, 'handling' | 'plats' | 'hand' | 'kort' | 'riktning' | 'fran' | 'till' | 'rorelse'>,
+  led: Malet & Pick<Snittled, 'fran' | 'till' | 'rorelse'>,
   { poser, rader }: Pick<Lista, 'poser' | 'rader'>,
 ): Listlage {
   const sammaMal = (rad: Rad): boolean => {
-    const { handling, plats, hand, kort, riktning } = maletUr(rad);
-    return handling === led.handling && plats === led.plats && hand === led.hand && kort === led.kort && riktning === led.riktning;
+    const { handling, plats, hand, franHand = null, kort, riktning } = maletUr(rad);
+    return handling === led.handling && plats === led.plats && hand === led.hand && franHand === sparadKallhand(led) && kort === led.kort && riktning === led.riktning;
   };
-  const platser = rader.map(klipprad).filter((rad) => rad.niva !== undefined && rad.handling !== undefined && sammaMal(rad));
+  const platser = rader.filter((rad) => rad.niva !== undefined && rad.handling !== undefined && sammaMal(rad));
   if (platser.length === 0) return 'utan-plats';
   const motande = platser.filter((rad) => {
     const [fran, till] = [ankaretUr(poser, rad.fran), ankaretUr(poser, rad.till)];

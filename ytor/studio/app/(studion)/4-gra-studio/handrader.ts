@@ -31,7 +31,7 @@ function raden(ruta: Ruta, vag: Vag): readonly Handrad[] {
 export const handrader = (rutor: readonly Ruta[]): readonly Handrad[] => rutor.flatMap((ruta) => ruta.vagar.flatMap((vag) => raden(ruta, vag)));
 
 const sammaKort = ({ handling, mal, fran, till }: Handrad, kort: Klipprad['kort']): boolean =>
-  handling === kort.handling && fran.namn === kort.fran && till.namn === kort.till && (['plats', 'hand', 'kort', 'riktning'] as const).every((falt) => mal[falt] === kort.mal[falt]);
+  handling === kort.handling && fran.namn === kort.fran && till.namn === kort.till && (['plats', 'hand', 'kort', 'riktning', 'franHand'] as const).every((falt) => mal[falt] === kort.mal[falt]);
 
 /**
  * Listans rader med dealerns klipp på korten de ligger på nu. Ett klipp som är flyttat spelar sin egen fil på det nya kortet: raden

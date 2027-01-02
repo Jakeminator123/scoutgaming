@@ -18,8 +18,9 @@ import { text } from '@scout/innehall-bord/kontroll';
 import { PersonFel } from '@scout/innehall-personer/fel';
 import { dealerbevis } from '@scout/innehall-personer/lagring';
 import { egenfil, type Egenrad, type Egenrorelse, egenUr, EGET_NAMN, STORSTA_EGENFIL } from './egna.ts';
-import type { Ankare, GjordUr, Rorelse } from './format.ts';
+import type { Ankare, GjordUr, Kallhand, Rorelse } from './format.ts';
 import { provaRorelse } from './kontroll.ts';
+import { arRattKallhand, sparadKallhand } from './paket/delning.ts';
 
 export { type Egenrad, type Egenrorelse, lasEgenfil, STORSTA_EGENFIL } from './egna.ts';
 
@@ -33,7 +34,7 @@ const RATTIGHETER: readonly string[] = ['unclear', 'cleared', 'blocked'];
 
 type Nyrorelse = {
   id: string; slug: string; namn: string; version: number; filId: string;
-  handling: string; mal: { plats?: number; hand?: number; kort?: number; riktning?: 'ut' | 'in' };
+  handling: string; mal: { plats?: number; hand?: number; kort?: number; riktning?: 'ut' | 'in'; franHand?: number };
   fran: Ankare; till: Ankare; bilderPerSekund: number; rutor: number; handbyte: number | null; bordsform: string;
   kalla: 'film' | 'editor' | 'drawn'; rattighet: 'unclear' | 'cleared' | 'blocked';
 };
@@ -61,25 +62,21 @@ export async function sparaPaketlistan(tx: Tx, { filId }: { filId: string }): Pr
 const heltal = (v: unknown, minst: number, hogst: number = STORST): boolean => Number.isInteger(v) && (v as number) >= minst && (v as number) <= hogst;
 const kortText = (v: unknown, hogst: number): boolean => text(hogst)(v) === null;
 
-/**
- * Samma gränser som databasens. Allt prövas före första frågan, eftersom ett fel i en fråga fäller hela transaktionen.
- *
- * Databasen har ingen kolumn för handen som en delning tar kortet från. En sådan rörelse nekas, här och i `laggEgenfil`: sparad
- * hade den varit den vanliga delningen, och tagit kortet från fel hand.
- */
+/** Samma gränser som databasens. Allt prövas före första frågan, eftersom ett fel i en fråga fäller hela transaktionen. */
 function harRattForm(r: Nyrorelse): boolean {
   const { plats, hand, kort, riktning } = r.mal;
   return UUID.test(r.id) && UUID.test(r.filId) && SLUG.test(r.slug) && heltal(r.version, 1)
     && kortText(r.namn, 120) && kortText(r.handling, 80) && kortText(r.bordsform, 40)
     && [r.fran, r.till].every(({ namn, version }) => kortText(namn, 40) && kortText(version, 100))
     && (plats === undefined || heltal(plats, 1, 7)) && (hand === undefined || heltal(hand, 1, 4)) && (kort === undefined || heltal(kort, 1))
-    && (riktning === undefined || riktning === 'ut' || riktning === 'in') && !Object.hasOwn(r.mal, 'franHand')
+    && (riktning === undefined || riktning === 'ut' || riktning === 'in') && arRattKallhand(r)
     && heltal(r.bilderPerSekund, 1) && heltal(r.rutor, 1) && (r.handbyte === null || heltal(r.handbyte, 0, r.rutor - 1))
     && KALLOR.includes(r.kalla) && RATTIGHETER.includes(r.rattighet);
 }
 
 type Rorelseraden = {
-  slug: string; action: string; seat: number | null; hand: number | null; card: number | null; direction: 'ut' | 'in' | null; dealer_id: string | null;
+  slug: string; action: string; seat: number | null; hand: number | null; card: number | null; direction: 'ut' | 'in' | null; source_hand: number | null;
+  dealer_id: string | null;
 };
 type Versionsraden = {
   asset_id: string; fps: number; frames: number; start_anchor: string; start_anchor_version: string; end_anchor: string; end_anchor_version: string;
@@ -126,7 +123,8 @@ export async function sparaRorelse(tx: Tx, rorelse: Nyrorelse): Promise<'ny' | '
   const { slug, filId, mal, fran, till } = rorelse;
   await lasFilerForPekare(tx, [{ id: filId, slag: 'rorelser' }]);
   return skrivRader(tx, rorelse, {
-    slug, action: rorelse.handling, seat: mal.plats ?? null, hand: mal.hand ?? null, card: mal.kort ?? null, direction: mal.riktning ?? null, dealer_id: null,
+    slug, action: rorelse.handling, seat: mal.plats ?? null, hand: mal.hand ?? null, card: mal.kort ?? null, direction: mal.riktning ?? null,
+    source_hand: sparadKallhand(mal), dealer_id: null,
   }, {
     asset_id: filId, fps: rorelse.bilderPerSekund, frames: rorelse.rutor, start_anchor: fran.namn, start_anchor_version: fran.version,
     end_anchor: till.namn, end_anchor_version: till.version, handover_frame: rorelse.handbyte, table_shape: rorelse.bordsform, source: rorelse.kalla,
@@ -174,7 +172,8 @@ async function lasKallan(tx: Tx, dealerId: string, gjordUr: GjordUr | null): Pro
 /** Raderna bär aldrig text som någon har skrivit: slug är id:t och namnet ett fast ord. */
 const skrivEgen = (tx: Tx, { id, version, dealerId, filId, rorelse: r }: Egenrorelse, kallan: Kallan): Promise<'ny' | 'fanns'> =>
   utanVarden(skrivRader(tx, { id, version, namn: EGET_NAMN, rattighet: kallan.rights }, {
-    slug: `egen-${id}`, action: r.handling, seat: r.plats, hand: r.hand, card: r.kort, direction: r.riktning, dealer_id: dealerId,
+    slug: `egen-${id}`, action: r.handling, seat: r.plats, hand: r.hand, card: r.kort, direction: r.riktning,
+    source_hand: sparadKallhand(r), dealer_id: dealerId,
   }, {
     asset_id: filId, fps: r.bilderPerSekund, frames: r.spar.frames.length, start_anchor: r.fran.namn, start_anchor_version: r.fran.version,
     end_anchor: r.till.namn, end_anchor_version: r.till.version, handover_frame: r.handbyte, table_shape: r.bordsform, source: kallan.source,
@@ -220,8 +219,7 @@ async function kravRadenKvar(pool: Databaspool, lager: Egenlager, fil: Blobfil):
  * svaret saknas. Anropa aldrig inne i en transaktion: då hade filen kommit före sin rad, och det ger ogiltig_transaktion.
  *
  * Id:t räknas ur `nyckel`, som är beställningens. Samma nyckel med annat innehåll, en annan person eller en annan dealer ger
- * inaktuell. En rörelse som inte håller kontrollen, som inte säger vad den är gjord ur eller som bär `franHand` ger ogiltigt, och en
- * för stor for_stor.
+ * inaktuell. En rörelse som inte håller kontrollen, eller som inte säger vad den är gjord ur, ger ogiltigt, och en för stor for_stor.
  * En källa som varken är paketets eller dealerns egen ger saknas. Personens nej är samma fel som ur `dealerbevis`.
  *
  * `personId` är dealerns person, eller null. Mappen får inte läsa dealern, och beviset säger inte vem det gäller. Fel person ger
@@ -237,7 +235,7 @@ export async function laggEgenfil(
   if (pagar(pool)) throw new Lagringsfel('ogiltig_transaktion');
   if (!UUID.test(nyckel) || !UUID.test(dealerId)) throw ogiltigt();
   const egen = egenUr(nyckel, dealerId, rorelse);
-  if (egen.rorelse.gjordUr === null || egen.rorelse.franHand !== undefined || provaRorelse(egen.rorelse).length > 0) throw ogiltigt();
+  if (egen.rorelse.gjordUr === null || provaRorelse(egen.rorelse).length > 0) throw ogiltigt();
   const { innehall, fil } = egenfil(egen, personId);
   if (fil.bytes > STORSTA_EGENFIL) throw new FilFel('for_stor');
 
@@ -282,10 +280,10 @@ export async function lasEgna(db: Las, { dealerId, ids }: { readonly dealerId: s
   if (!UUID.test(dealerId)) throw ogiltigt();
   const valda = ids.filter((id) => UUID.test(id));
   if (valda.length === 0) return [];
-  type Raden = Omit<Egenrad, 'fran' | 'till'> & Rad & Pick<Versionsraden, 'start_anchor' | 'start_anchor_version' | 'end_anchor' | 'end_anchor_version'>;
+  type Raden = Omit<Egenrad, 'fran' | 'till' | 'franHand'> & { franHand: Kallhand | null } & Rad & Pick<Versionsraden, 'start_anchor' | 'start_anchor_version' | 'end_anchor' | 'end_anchor_version'>;
   const { rows } = await utanVarden(db.query<Raden>(
     `SELECT e.* FROM (
-      SELECT DISTINCT ON (m.id) m.id, v.version, m.action AS handling, m.seat AS plats, m.hand, m.card AS kort, m.direction AS riktning,
+      SELECT DISTINCT ON (m.id) m.id, v.version, m.action AS handling, m.seat AS plats, m.hand, m.card AS kort, m.direction AS riktning, m.source_hand AS "franHand",
         v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.fps AS "bilderPerSekund", v.handover_frame AS handbyte,
         v.frames AS rutor, v.asset_id AS "filId"
       FROM studio.motions m JOIN studio.motion_versions v ON v.motion_id = m.id
@@ -294,7 +292,7 @@ export async function lasEgna(db: Las, { dealerId, ids }: { readonly dealerId: s
     WHERE a.delete_requested_at IS NULL ORDER BY e.id`,
     [dealerId, valda],
   ));
-  return rows.map(({ start_anchor, start_anchor_version, end_anchor, end_anchor_version, ...resten }) => ({
-    ...resten, fran: { namn: start_anchor, version: start_anchor_version }, till: { namn: end_anchor, version: end_anchor_version },
+  return rows.map(({ start_anchor, start_anchor_version, end_anchor, end_anchor_version, franHand, ...resten }) => ({
+    ...resten, ...(franHand !== null && { franHand }), fran: { namn: start_anchor, version: start_anchor_version }, till: { namn: end_anchor, version: end_anchor_version },
   }));
 }

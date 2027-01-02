@@ -95,7 +95,8 @@ test('filen går in i en databas som har rader sedan tidigare: varje rad är kva
   // Installationen säger ifrån om en spärr lämnas avstängd eller en regel oprövad.
   assert.equal((await installera(migrator, { mal, bekrafta: true, commit: '0'.repeat(40) })).klar, true);
 
-  const MAL = { seat: null, hand: null, card: null, direction: null };
+  // source_hand kom med 077.
+  const MAL = { seat: null, hand: null, card: null, direction: null, source_hand: null };
   const nytt: Record<string, Rad> = {
     dealers: { kind: 'docka' },
     dealer_versions: { dealer_kind: 'docka' },

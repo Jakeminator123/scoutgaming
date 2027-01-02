@@ -100,7 +100,7 @@ En scen är allt som ska synas på bordet: dealern, bordet, bakgrunden, skon, sl
 - varje rörelse i schemat är bakad för dockans version och har sin fil i det publika lagret. En bortvald rörelse räknas inte, och ett schema utan rader nekas,
 - varje handling i `krav.handlingar` har en rörelse som går att spela till varje plats och kort som den ska klara. Bristen säger den första luckan i ord, till exempel *Dockan saknar en rörelse: ge kort 5 till plats 2.*, och hur många till det är.
 
-**Täckningen.** `uppgifter` i underlaget är målen i standard-1, för hand 1 och för det som inte har någon hand. Hand 2 till 4 finns bara efter en delning och krävs inte. `lagring.ts` räknar dem ur standard-1, och `kontroll.ts` och `format.ts` läser aldrig den eller paketets lista, för de når webbläsaren. En krävd handling utan uppgifter prövas på namnet.
+**Täckningen.** `uppgifter` i underlaget är målen i standard-1, för hand 1 och för det som inte har någon hand. Hand 2 till 4 finns bara efter en delning och krävs inte. `lagring.ts` räknar dem ur standard-1, och `kontroll.ts` och `format.ts` läser aldrig den eller paketets lista, för de når webbläsaren. En krävd handling utan uppgifter prövas på namnet. En delning bär sin källhand i målet när den inte är handen närmast före.
 
 - En lucka nekar bara att scenen läggs ut. Den ändrar aldrig vilka kort som delas, och ligger inte i `scenbrister`: scenen går att låsa ändå.
 - **Täckningen är målen, inte vägarna.** Att handen kommer till skon och hem igen prövar `frysSchema`, när schemat låses.

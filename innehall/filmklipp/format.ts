@@ -3,7 +3,7 @@
 // Fälten är desamma som i databasens film_clips. Rutorna räknas från 0, i klippet om inget annat står. Ett klipp säger aldrig
 // vilken valör kortet har, vem personen är eller var filen ligger.
 import type { Fyrhorning, HandNr, Plats } from '@scout/innehall-bord/format';
-import type { Ankare } from '@scout/innehall-rorelser/format';
+import type { Ankare, Kallhand } from '@scout/innehall-rorelser/format';
 
 /** `gron` har grön bakgrund. `mask` har bilden överst och en lika stor mask under: vitt syns, svart är genomskinligt. */
 export type Genomskinlighet = 'gron' | 'mask';
@@ -17,6 +17,8 @@ export type Filmklipp = {
   /** Null när klippet inte hör till någon plats. Dealerns kort har varken plats eller hand. */
   readonly plats: Plats | null;
   readonly hand: HandNr | null;
+  /** Handen som en delning tar kortet från. Saknas när det är handen närmast före, och på allt annat än en delning. */
+  readonly franHand?: Kallhand;
   readonly kort: number | null;
   readonly riktning: 'ut' | 'in' | null;
   readonly fran: Ankare;
@@ -69,7 +71,7 @@ export type Uppgiftsfil = { readonly klipp: Filmklipp; readonly spar: Kortspar |
  */
 export type Scenklipp = Pick<
   Filmklipp,
-  | 'handling' | 'plats' | 'hand' | 'kort' | 'riktning' | 'fran' | 'till' | 'rutor' | 'bilderPerSekund' | 'bild' | 'utsnitt'
+  | 'handling' | 'plats' | 'hand' | 'franHand' | 'kort' | 'riktning' | 'fran' | 'till' | 'rutor' | 'bilderPerSekund' | 'bild' | 'utsnitt'
   | 'genomskinlighet' | 'slappruta'
 > & {
   readonly val: 'forval' | 'variant';

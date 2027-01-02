@@ -3,8 +3,8 @@ import { GRANSER, type Egetklipp, type Klippfel } from '../egna-klipp.ts';
 
 const mb = (antal: number): string => `${antal / 1024 / 1024} MB`;
 
-/** `riktning` är `ut` till spelaren eller `in` till dealern. Ett eget klipp säger ingen. */
-type Mal = Pick<Egetklipp, 'plats' | 'hand' | 'kort'> & { readonly riktning?: 'ut' | 'in' | null };
+/** `riktning` är `ut` till spelaren eller `in` till dealern, och `franHand` handen som en delning tar kortet från. Ett eget klipp säger dem inte. */
+type Mal = Pick<Egetklipp, 'plats' | 'hand' | 'kort'> & { readonly riktning?: 'ut' | 'in' | null; readonly franHand?: number | null };
 const platsen = ({ plats, hand }: Mal): string => `plats ${plats}${hand !== null && hand > 1 ? `, hand ${hand}` : ''}`;
 /** Meningen med platsen i, när klippet säger en plats. */
 const medPlats = (med: (plats: string) => string, utan: string) => (mal: Mal): string => (mal.plats === null ? utan : med(platsen(mal)));
@@ -27,7 +27,7 @@ const RORELSER: Readonly<Record<string, string | ((mal: Mal) => string)>> = {
   titta: 'Tittar på sitt dolda kort',
   'hand-hem': medPlats((plats) => `Tar hem handen från ${plats}`, 'Tar hem handen'),
   'ratta-kort': medPlats((plats) => `Rättar till ett kort på ${plats}`, 'Rättar till sitt kort'),
-  dela: medPlats((plats) => `Delar korten på ${plats}`, 'Delar korten'),
+  dela: (mal) => medPlats((plats) => `Delar korten på ${plats}`, 'Delar korten')(mal) + (mal.franHand ? `, från hand ${mal.franHand}` : ''),
   peka: medPlats((plats) => `Pekar på ${plats}`, 'Pekar'),
   'vand-kort': 'Vänder sitt dolda kort',
   'erbjud-forsakring': 'Erbjuder försäkring',

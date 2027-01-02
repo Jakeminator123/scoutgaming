@@ -7,7 +7,8 @@ import { nyProvdatabas } from '@scout/prov-databas';
 import { motas, type Motesklipp } from '../foljd.ts';
 import { klippId } from '../klippid.ts';
 import {
-  granskaFilmklipp, type Kapatklipp, lasGjordaKlipp, lasKapadeKlipp, lasTagningensKlipp, sparaFilmdealerversion, sparaSnitt, sparaTagning,
+  granskaFilmklipp, type Kapatklipp, lasDealernsFilmklipp, lasFilmuppgift, lasGjordaKlipp, lasKapadeKlipp, lasTagningensKlipp, sparaFilmdealerversion,
+  sparaSnitt, sparaTagning,
   taBortTagning,
 } from '../lagring.ts';
 import { KLIPP } from './provklipp.ts';
@@ -45,7 +46,7 @@ test('klippen får allt utom filerna ur tagningen och snittet, och väntar allti
     original_asset_id: FILM_2, processed_asset_id: DOCKFILM, reference_asset_id: null, order_id: BESTALLNING.egen, derived_clip_id: null, derived_by: null,
     crop: { bild: LED_1.bild, utsnitt: LED_1.utsnitt }, transparency: 'mask', generation: 'prov-1', take_id: id, cut_version: 1,
     end_anchor: 'A1', start_anchor_version: 'v1', end_anchor_version: 'v1',
-    rights: 'unclear', remarks: null, review: 'pending', reviewed_by: null, reviewed_at: null,
+    rights: 'unclear', remarks: null, review: 'pending', reviewed_by: null, reviewed_at: null, source_hand: null,
   };
   // Exakt lika: en kolumn som dörren glömmer, eller fyller i onödan, fäller provet.
   assert.deepEqual(rader, [
@@ -60,6 +61,28 @@ test('klippen får allt utom filerna ur tagningen och snittet, och väntar allti
       film_asset_id: KAPAT.film3, track_asset_id: null, created_at: rader[1]!.created_at,
     },
   ]);
+});
+
+test('en delning bär handen som kortet tas från, från ledet till klippet på kartan', async (t) => {
+  const { admin, studio, id, snitt, spara } = await start(t);
+  const sista = KAPSNITT.led[2]!;
+  const fallen = [[2, 1, 1], [3, 2, undefined], [4, undefined, undefined]] as const;
+  for (const [version, franHand, sparad] of fallen) {
+    const led = { ...sista, handling: 'dela', plats: 2, hand: 3, ...(franHand && { franHand }) } as const;
+    await snitt(id, version, { ...KAPSNITT, led: [...KAPSNITT.led.slice(0, 2), led] });
+    const val = { version, klipp: [LED_3] };
+    assert.equal((await spara(val)).utfall, 'ny');
+    assert.equal((await spara(val)).utfall, 'fanns', 'samma klipp igen');
+    const klippet = idFor(id, 3, 'prov-1', version);
+    const { rows: [rad] } = await admin.query('SELECT source_hand FROM studio.film_clips WHERE id = $1', [klippet]);
+    assert.deepEqual(rad, { source_hand: sparad ?? null }, 'handen närmast före skrivs aldrig ut');
+    const mal = { plats: 2, hand: 3, ...(sparad && { franHand: sparad }) };
+    assert.deepEqual((await lasFilmuppgift(studio, { id: klippet, dealerId: DEALER }))?.uppgift.mal, mal);
+    const pa = (await lasDealernsFilmklipp(studio, DEALER)).find(({ klipp }) => klipp.id === klippet);
+    assert.deepEqual([pa?.uppgift.mal, pa?.kort?.mal], [mal, mal]);
+    const { handling: _handling, led: _led, id: _id, ...namnet } = (await lasTagningensKlipp(studio, { id, dealerId: DEALER })).find((ett) => ett.id === klippet)!;
+    assert.deepEqual(namnet, mal);
+  }
 });
 
 test('samma anrop igen ger fanns, och ett annat innehåll är inaktuellt', async (t) => {

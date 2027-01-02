@@ -214,8 +214,8 @@ En spelare kan dela flera gånger, så kortet till hand 3 kan komma från hand 1
 - **Saknas fältet är det handen närmast före.** Så är varje delning skriven som fanns innan fältet kom, och därför ändras inget i deras rader, kanter och id:n. Fältet står bara när källan är en annan: läs den med `kallhand`, aldrig direkt.
 - **Id:t säger källan på två sätt:** `split-PxHy` är från handen närmast före, och `split-PxHy-fran-Hz` från hand z. Säger det långa id:t just den närmaste lämnas fältet tomt.
 - **Paketet nekas** när källan inte är lägre än målet, när något annat än en delning har en källa, och när två delningar har samma plats, källa och mål. Säger manifestet själv källan i `franHand` ska den vara id:ts.
-- **En delning från en annan hand står sist i listan,** efter den vanliga. Det räcker inte som skydd: är den vanliga parkerad eller borta är den andra den enda med en nivå. Den som slår upp en film på bara plats och hand prövar därför `arAlternativ` först. Så gör standardschemat i `innehall/rorelsescheman`, där den inte får någon rad, och `innehall/filmklipp`, där den räknas som otolkad.
-- **En rörelse bär sin källa i `franHand`,** och `provaRorelse` prövar den. Databasen har ingen kolumn för den än, så `sparaRorelse` och `laggEgenfil` svarar `ogiltigt`. Annars hade den blivit den vanliga delningen när den lästes tillbaka.
+- **En delning från en annan hand står sist i listan,** efter den vanliga. Det räcker inte som skydd: är den vanliga parkerad eller borta är den andra den enda med en nivå. Den som slår upp en film jämför därför också `franHand`, aldrig bara plats och hand.
+- **En rörelse bär sin källa i `franHand`,** och `provaRorelse` prövar den. Databasen har den i `source_hand` (`077`), bara när den inte är handen närmast före: `sparadKallhand` ger värdet som sparas, och `arRattKallhand` säger om källhanden är rätt för målet. De två är den enda regeln, också för schemat, korten och filmklippen.
 
 ## Så blir filmer en hel giv
 

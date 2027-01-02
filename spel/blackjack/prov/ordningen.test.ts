@@ -24,6 +24,8 @@ const IDN = PROVHANDER.map(({ id }) => id);
 const VARIANTER = STANDARD_1.flatMap((rad): Schemarad[] =>
   (rad.val === 'forval' ? [rad, { ...rad, val: 'variant', hurOfta: 'ofta', slutord: 'en-till', stamning: 'glad', styrs: true }] : [rad]));
 const SCHEMAN = { FORSTA_RADERNA, STANDARD_1, VARIANTER } as const;
+/** Ett schema som låstes innan källhanden fanns: det har bara delningarna från handen närmast före. */
+const LAST_SCHEMA = STANDARD_1.filter(({ mal }) => mal.franHand === undefined);
 
 const stegen = (id: string): Svar[] =>
   Array.from({ length: PROVHANDER.find((en) => en.id === id)!.antalSteg }, (_, i) => provhand({ id, steg: i + 1, startAt: START }));
@@ -197,7 +199,8 @@ test('två händer som bara skiljer på det dolda kortet får samma klipp i samm
 });
 
 test('två grannar delar till fyra händer var, och inget annat kort flyttas', () => {
-  for (const rader of [...Object.values(SCHEMAN), []]) {
+  assert.ok(LAST_SCHEMA.length < STANDARD_1.length);
+  for (const rader of [...Object.values(SCHEMAN), LAST_SCHEMA, []]) {
     const hela = spela('grannar', rader);
     let delningar = 0;
     let urEnAnnan = 0;
@@ -218,12 +221,15 @@ test('två grannar delar till fyra händer var, och inget annat kort flyttas', (
       // Allt nytt på bordet är given eller det delade kortet.
       const tillkomna = [...efter.keys()].filter((plats) => !fore.has(plats) && !nya.has(drag.get(plats)!));
       assert.deepEqual(tillkomna, [`${hand(delning.nyttHandNr)}C1`], namn);
-      // Dealern tar kortet ur handen som spelaren delade. Listans klipp tar det ur handen närmast före, och spelas aldrig för en annan.
+      // Dealern tar kortet ur handen som spelaren delade, och klippet är gjort för just den. Har schemat inget sådant flyttar
+      // reserven kortet på samma tid, utan klipp: en delning från en annan hand spelas aldrig i stället.
       const led = val.steg.find(({ lagger }) => lagger?.id === `${hand(delning.nyttHandNr)}C1`)!;
       const narmast = delning.handNr === delning.nyttHandNr - 1;
-      const iListan = rader.some(({ handling, mal }) => handling === 'dela' && mal.plats === 7 - delning.box && mal.hand === delning.nyttHandNr);
-      assert.ok(iListan || rader === FORSTA_RADERNA || rader.length === 0, namn);
-      assert.deepEqual([led.tar, led.klipp !== null], [[gamla], narmast && iListan], namn);
+      const { klipp } = led;
+      const ur = klipp && (klipp.mal.franHand ?? klipp.mal.hand! - 1);
+      const harDelningar = rader !== FORSTA_RADERNA && rader.length > 0;
+      assert.deepEqual([led.tar, ur], [[gamla], harDelningar && (narmast || rader !== LAST_SCHEMA) ? delning.handNr : null], namn);
+      if (klipp) assert.deepEqual([klipp.handling, klipp.mal.plats, klipp.mal.hand], ['dela', 7 - delning.box, delning.nyttHandNr], namn);
       if (!narmast) urEnAnnan += 1;
     }
     assert.deepEqual([delningar, urEnAnnan], [6, 2]);

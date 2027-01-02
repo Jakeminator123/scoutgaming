@@ -172,8 +172,9 @@ test('en databas byggd i den ordning filerna gick in har samma funktioner och vy
   for (const [plats, [sen, efter]] of SENARE_AN.entries()) {
     const inteInne = SENARE_AN.slice(plats).map(([nr]) => nr);
     // Filerna sparas var för sig. Nämner rättigheterna i dag det som en fil utanför skapar läggs de först i en senare körning.
-    const korning = kor(filer.filter(({ version }) => version <= efter && !inteInne.includes(version)));
-    if (inteInne.every((nr) => UTAN_RATTIGHET.includes(nr))) await korning;
+    const arInne = ({ version }: Schemafil): boolean => version <= efter && !inteInne.includes(version);
+    const korning = kor(filer.filter(arInne));
+    if (filer.every((fil) => arInne(fil) || UTAN_RATTIGHET.includes(fil.version))) await korning;
     else await assert.rejects(korning, /Rättigheterna/);
     const korda = await lista(byggd.pool, 'SELECT version::text AS rad FROM ops.schema_migrations ORDER BY version');
     assert.ok(korda.includes(String(efter)) && !korda.includes(String(sen)), `${sen} ska köras efter ${efter}`);

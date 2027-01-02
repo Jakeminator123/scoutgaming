@@ -52,8 +52,8 @@ function kortenI({ ruta: { handling, mal }, vag }: Vald, ligger: ReadonlyMap<Kor
   if (handling === 'vand-kort') return { lagger: kortet(DOLT), tar: [DOLT] };
   if (handling === 'dela') {
     const [id] = handens(mal, 1, 1);
-    // Den nya handen får det andra kortet från handen närmast före. En delning från en annan hand har ingen ruta på kartan.
-    const [flyttat] = handens({ ...mal, hand: hand - 1 }, 2, 2);
+    // Den nya handen får det andra kortet från handen närmast före, om målet inte säger en annan.
+    const [flyttat] = handens({ ...mal, hand: mal.franHand ?? hand - 1 }, 2, 2);
     // Kortet behåller sin valör när det flyttas.
     return { lagger: { id: id!, motiv: ligger.get(flyttat!)?.motiv ?? valoren(id!) }, tar: [flyttat!] };
   }

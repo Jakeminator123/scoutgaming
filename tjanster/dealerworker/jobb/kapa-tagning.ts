@@ -112,11 +112,11 @@ async function sparaRaderna(val: Val, { tagning, version, generation, original }
 const tillKlipp = (
   { tagning, version, generation }: Underlag, nr: number, led: Snittled & { readonly handling: string }, val: Pick<Filmklipp, 'rorelse' | 'slappruta' | 'bild'>,
 ): Filmklipp => {
-  const { handling, plats, hand, kort, riktning, fran, till, forsta, sista } = led;
+  const { handling, plats, hand, franHand, kort, riktning, fran, till, forsta, sista } = led;
   const { metod, kvalitet, kamera, bordsform, bilderPerSekund } = tagning;
   return {
-    id: klippId({ tagning: tagning.id, version, led: nr, generation }), dealer: tagning.dealerId, handling, plats, hand, kort, riktning, fran, till,
-    tagning: { forsta, sista }, rutor: sista - forsta + 1, ...val, handbyte: null, metod, kvalitet, gjordUr: null, bilderPerSekund,
+    id: klippId({ tagning: tagning.id, version, led: nr, generation }), dealer: tagning.dealerId, handling, plats, hand, ...(franHand && { franHand }), kort,
+    riktning, fran, till, tagning: { forsta, sista }, rutor: sista - forsta + 1, ...val, handbyte: null, metod, kvalitet, gjordUr: null, bilderPerSekund,
     // Tagningen är filmad genom bordets kamera, och klippet är hela dess bild.
     utsnitt: { x: 0, y: 0, ...MATT.kamera.bild }, genomskinlighet: 'mask', generation, kamera, bordsform, rattighet: 'unclear', granskning: 'pending',
   };

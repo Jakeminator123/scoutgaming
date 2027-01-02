@@ -65,6 +65,9 @@ test('en delning flyttar det andra kortet från handen närmast före, till hand
     assert.deepEqual(kort(0, 8).kort, kvar, `hand ${hand}, på väg`);
     assert.deepEqual(efter, [...kvar, { id: `P3H${hand}C1`, motiv: flyttat.motiv }], `hand ${hand}`);
   }
+  // Ett klipp som säger en annan hand tar kortet ur den.
+  const ettan = kortfoljderna({ handling: 'dela', plats: 3, hand: 3, franHand: 1, kort: null, slappruta: 9, rutor: 20 });
+  assert.deepEqual(ettan, [{ rutor: [0, 9], tar: 'P3H1C2', lagger: 'P3H3C1' }]);
 });
 
 test('insamlingen tar bara platsens kort, och allt som är kvar när dealern går hem', () => {

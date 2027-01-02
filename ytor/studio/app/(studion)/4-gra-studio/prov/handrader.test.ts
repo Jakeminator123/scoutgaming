@@ -17,8 +17,8 @@ const RADER = handrader(kartunderlag().rutor);
 const FORVALEN = STANDARD_1.filter(({ val }) => val === 'forval');
 
 /** Filens namn, skrivet här för sig ur listans rad. */
-const filen = ({ handling, mal: { plats, hand, kort, riktning }, fran, till }: Schemarad): string =>
-  `${[handling, plats && `p${plats}`, hand && `h${hand}`, kort && `k${kort}`, riktning].filter(Boolean).join('.')}.${fran.namn}-${till.namn}`;
+const filen = ({ handling, mal: { plats, hand, kort, riktning, franHand }, fran, till }: Schemarad): string =>
+  `${[handling, plats && `p${plats}`, hand && `h${hand}`, kort && `k${kort}`, riktning, franHand && `f${franHand}`].filter(Boolean).join('.')}.${fran.namn}-${till.namn}`;
 
 /** Alla steg i handen, där varje steg tar över korten från det förra. Klippet står som filens namn och längd. */
 function spela<R extends Klipprad>(id: string, rader: readonly R[], namnet: (rad: R) => string): unknown[] {

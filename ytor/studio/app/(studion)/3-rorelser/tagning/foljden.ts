@@ -11,7 +11,7 @@ export type Onskat = Partial<Readonly<Record<Del, string>>>;
 
 const VARDET: Readonly<Record<Del, (film: Filmval) => string>> = {
   rorelse: ({ handling }) => handling,
-  plats: ({ mal: { plats, hand, riktning } }) => [plats ?? 'dealern', hand ?? 1, riktning ?? ''].join('/'),
+  plats: ({ mal: { plats, hand, riktning, franHand } }) => [plats ?? 'dealern', hand ?? 1, riktning ?? '', ...(franHand === undefined ? [] : [franHand])].join('/'),
   kort: ({ mal: { kort } }) => String(kort ?? 'inget'),
   vag: ({ fran, till }) => `${fran}/${till}`,
 };

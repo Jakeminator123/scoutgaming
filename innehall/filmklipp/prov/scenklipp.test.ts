@@ -7,7 +7,7 @@ import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Scenklipp } from '../format.ts';
 import { provaKortspar } from '../kontroll.ts';
-import { granskaFilmklipp, lasScenklipp } from '../lagring.ts';
+import { granskaFilmklipp, lasFilmdealrarnasKlipp, lasScenklipp } from '../lagring.ts';
 import { KLIPP } from './provklipp.ts';
 
 /** Bokstaven gör att inget id är fixturens. */
@@ -80,6 +80,17 @@ test('scenen får klippen i sin egen låsta version, i ordning, också när deal
     klippet(302), { ...klippet(301), val: 'variant', hurOfta: 'ibland', slutord: '1', stamning: 'glad', styrs: true },
   ]);
   assert.deepEqual(korten(await lasScenklipp(webb, { ...SCEN, version: 12, filmversion: 2 }, adress)), [303, 302]);
+});
+
+test('en delning från en annan hand säger sin källa till spelaren och till steg 4, och ingen annan gör det', async (t) => {
+  const { pool, studio, webb } = await medDealer(t);
+  for (const [nr, source_hand] of [[301, null], [302, 1]] as const) await nyttKlipp(pool, nr, { klipp: { action: 'dela', hand: 3, card: null, source_hand } });
+  await nyttKlipp(pool, 303);
+  await lasScen(pool, 1, 11, [[301], [302], [303]]);
+  for (const klippen of [await lasScenklipp(webb, SCEN, adress), await lasFilmdealrarnasKlipp(studio)]) {
+    assert.deepEqual(klippen.map(({ handling, hand, franHand }) => [handling, hand, franHand]), [['dela', 3, undefined], ['dela', 3, 1], ['ge-kort', 1, undefined]]);
+    assert.deepEqual(klippen.map((klipp) => Object.hasOwn(klipp, 'franHand')), [false, true, false]);
+  }
 });
 
 test('det som är bortvalt, raderat, privat eller spärrat är aldrig med', async (t) => {

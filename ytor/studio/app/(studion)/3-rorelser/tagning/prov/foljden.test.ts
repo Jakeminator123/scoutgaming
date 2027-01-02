@@ -76,12 +76,20 @@ test('vägen ut och vägen in på samma plats heter olika, i listan, i frågan o
   assert.deepEqual([marker('ut'), marker('in'), marker()], ['Betalar ut marker till plats 3, hand 2', 'Tar in marker från plats 3, hand 2', 'Marker på plats 3, hand 2']);
 });
 
+test('två delningar till samma hand skiljs åt av handen som kortet tas från, i frågan, i orden och i den delade filmen', () => {
+  const [narmast, andra] = [film('dela', 'vila', 'sko', { plats: 3, hand: 3 }), film('dela', 'vila', 'sko', { plats: 3, hand: 3, franHand: 1 })];
+  assert.deepEqual(['3/3/', '3/3//1'].map((plats) => fraga([narmast, andra], { plats }).film), [narmast, andra]);
+  assert.deepEqual([narmast, andra].map(ord.foljd.vad), ['Delar korten på plats 3, hand 3', 'Delar korten på plats 3, hand 3, från hand 1']);
+  assert.notEqual(ord.foljd.delar.plats.svar(narmast), ord.foljd.delar.plats.svar(andra));
+  assert.equal(ord.ledet({ handling: 'dela', plats: 3, hand: 3, franHand: 1 }), 'Delar korten på plats 3, hand 3, från hand 1');
+});
+
 test('varje film i listan går att välja, och två olika heter aldrig lika', () => {
   const filmer = valbaraFilmer();
   const namn = new Set<string>();
   for (const en of filmer) {
-    const { plats, hand, kort: nr, riktning } = en.mal;
-    const onskat = { rorelse: en.handling, plats: [plats ?? 'dealern', hand ?? 1, riktning ?? ''].join('/'), kort: String(nr ?? 'inget'), vag: `${en.fran}/${en.till}` };
+    const { plats, hand, kort: nr, riktning, franHand } = en.mal;
+    const onskat = { rorelse: en.handling, plats: [plats ?? 'dealern', hand ?? 1, riktning ?? '', ...(franHand ? [franHand] : [])].join('/'), kort: String(nr ?? 'inget'), vag: `${en.fran}/${en.till}` };
     const { fragor, film: vald } = fraga(filmer, onskat);
     assert.equal(vald, en, en.id);
     for (const { del, filmer: svaren } of fragor) {

@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Lista, Rad } from '@scout/innehall-rorelser/paket/format';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
-import { klipprad } from '../klipprad.ts';
 import { foreslaSnitt, lageMotListan, provaSnitt, type Snitt, type Snittled } from '../tagning.ts';
 import { avtryck, HELA, KAPADE } from './smalistor.ts';
 
@@ -48,8 +47,7 @@ test('varje serie i listan ger precis listans skarvar, och varje led visar rätt
 });
 
 test('varje film med handling och nivå i listan blir ett led som passar', () => {
-  // En delning från en annan hand har ingen plats här, se delning.test.ts.
-  const filmer = LISTA.rader.map(klipprad).filter(({ handling, niva }) => handling !== undefined && niva !== undefined);
+  const filmer = LISTA.rader.filter(({ handling, niva }) => handling !== undefined && niva !== undefined);
   assert.ok(filmer.length > 0, 'Listan har ingen film med handling och nivå, så provet prövar inget.');
   for (const rad of filmer) {
     const { snitt } = foreslaSnitt(LISTA, [rad.avtryck], hela(rad));

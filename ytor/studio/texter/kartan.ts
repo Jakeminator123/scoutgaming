@@ -185,8 +185,11 @@ export const kartan = {
   landarSist: 'i den sista bilden',
 } as const;
 
-/** Rutans namn, till exempel "Kort 3 till plats 2, hand 2". Hand 1 skrivs inte ut. Kontraktet kräver kortets nummer där det står. */
-export function rutnamn({ handling, mal: { plats, hand = 1, kort, riktning } }: Pick<Ruta, 'handling' | 'mal'>): string {
+/**
+ * Rutans namn, till exempel "Kort 3 till plats 2, hand 2". Hand 1 skrivs inte ut. Kontraktet kräver kortets nummer där det står. En
+ * delning säger handen som kortet tas från bara när det är en annan än den närmast före.
+ */
+export function rutnamn({ handling, mal: { plats, hand = 1, kort, riktning, franHand } }: Pick<Ruta, 'handling' | 'mal'>): string {
   const platsen = plats === undefined ? null : `plats ${plats}${hand === 1 ? '' : `, hand ${hand}`}`;
   const vagen = platsen === null ? '' : riktning === 'in' ? ` in från ${platsen}` : ` ut till ${platsen}`;
   switch (handling) {
@@ -200,7 +203,7 @@ export function rutnamn({ handling, mal: { plats, hand = 1, kort, riktning } }: 
     case 'titta': return 'Titta på sitt kort';
     case 'hand-hem': return platsen === null ? `Hem från dealerns kort ${kort}` : `Hem från kort ${kort} på ${platsen}`;
     case 'ratta-kort': return platsen === null ? `Rätta dealerns kort ${kort}` : `Rätta kort ${kort} på ${platsen}`;
-    case 'dela': return `Dela på ${platsen ?? 'bordet'}`;
+    case 'dela': return `Dela på ${platsen ?? 'bordet'}${franHand === undefined ? '' : `, från hand ${franHand}`}`;
     case 'peka': return `Peka på ${platsen ?? 'bordet'}`;
     case 'vand-kort': return 'Vänd dealerns kort';
     case 'erbjud-forsakring': return 'Erbjud försäkring';

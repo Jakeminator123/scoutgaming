@@ -97,6 +97,7 @@ const hogst = (tal: number): Prov => (v) => (version(v) === null && (v as number
 const MAL: Falt = {
   plats: ['platsen', valfritt(hogst(7))],
   hand: ['handen', valfritt(hogst(4))],
+  franHand: ['handen som kortet tas från', valfritt(hogst(3))],
   kort: ['kortets nummer', valfritt(version)],
   riktning: ['riktningen', valfritt(nagotAv('ut', 'in'))],
 };
@@ -177,9 +178,9 @@ export function scenbrister(underlag: Scenunderlag): readonly string[] {
 }
 
 /** Uppgiften i ord, till exempel "ge kort 5 till plats 2". Hand 1 sägs inte: den har varje plats. */
-function iOrd({ handling, mal: { plats, hand = 1, kort, riktning } }: Uppgift): string {
+function iOrd({ handling, mal: { plats, hand = 1, franHand, kort, riktning } }: Uppgift): string {
   const vad = handling.replaceAll('-', ' ');
-  const handen = hand > 1 ? [`hand ${hand}`] : [];
+  const handen = [...(hand > 1 ? [`hand ${hand}`] : []), ...(franHand ? [`från hand ${franHand}`] : [])];
   if (handling === 'ge-kort' && kort) return [`${vad} ${kort} till ${plats ? `plats ${plats}` : 'dealern'}`, ...handen].join(', ');
   return [vad, ...(plats ? [`plats ${plats}`] : []), ...handen, ...(kort ? [`kort ${kort}`] : []), ...(riktning ? [riktning] : [])].join(', ');
 }

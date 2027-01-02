@@ -3,7 +3,7 @@ import { VILAN } from '@scout/innehall-rorelser/paket/graf';
 import type { Filmklipp } from './format.ts';
 
 /** `dealer` jämförs när klippen har den. En film ur rörelsepaketet har ingen. `handling` säger var i handen klippet hör hemma. */
-export type Motesklipp = Pick<Filmklipp, 'fran' | 'till' | 'generation' | 'kamera' | 'bordsform' | 'plats' | 'hand' | 'kort'> &
+export type Motesklipp = Pick<Filmklipp, 'fran' | 'till' | 'generation' | 'kamera' | 'bordsform' | 'plats' | 'hand' | 'franHand' | 'kort'> &
   Partial<Pick<Filmklipp, 'dealer' | 'handling'>>;
 
 /** Bilden som klippet börjar eller slutar i. Två klipp med samma bild möts där. */
@@ -57,7 +57,7 @@ function jamfor(a: Tur, b: Tur): number {
 }
 
 /** Skiljer två klipp med samma tur på vad de är, så att filernas ordning inte avgör. */
-const kannetecken = (klipp: Motesklipp): string => JSON.stringify([bilden(klipp, 'till'), bilden(klipp, 'fran'), klipp.handling, klipp.plats, klipp.hand, klipp.kort]);
+const kannetecken = (klipp: Motesklipp): string => JSON.stringify([bilden(klipp, 'till'), bilden(klipp, 'fran'), klipp.handling, klipp.plats, klipp.hand, klipp.kort, klipp.franHand]);
 
 /** Så många lägen får sökningen efter den längsta följden pröva. Sidan ordnar klippen varje gång den ritas. */
 const FLEST_LAGEN = 5000;

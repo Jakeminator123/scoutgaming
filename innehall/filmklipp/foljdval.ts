@@ -3,7 +3,6 @@
 import type { Lista, Pos, Rad } from '@scout/innehall-rorelser/paket/format';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import type { Klippmal } from '@scout/innehall-rorelsescheman/format';
-import { klipprad } from './klipprad.ts';
 import { snittForHand } from './strecken.ts';
 import type { Snitt } from './tagning.ts';
 
@@ -24,19 +23,19 @@ export type Filmval = {
 };
 
 const stallningen = ({ ankare, version }: Pos): string => `${ankare}/${version}`;
-const MALFALT = ['plats', 'hand', 'kort', 'riktning'] as const satisfies readonly (keyof Klippmal)[];
+/** Källhanden står sist, och bara när den finns: id:na på allt annat är desamma som förut. */
+const MALFALT = ['plats', 'hand', 'kort', 'riktning', 'franHand'] as const satisfies readonly (keyof Klippmal)[];
 
 /**
  * En film för varje sak som dealern kan göra, i listans ordning. Gör flera filmer samma sak mellan samma ankare går en med nivå
- * före en parkerad, och sedan den första i listan, precis som i `foreslaSnitt`. En serie har ingen handling och går inte att välja,
- * och inte heller en delning som `klipprad` tar handlingen ur.
+ * före en parkerad, och sedan den första i listan, precis som i `foreslaSnitt`. En serie har ingen handling och går inte att välja.
  */
 function valen({ poser, rader }: Lista): ReadonlyMap<string, { readonly val: Filmval; readonly rad: Rad }> {
   const valda = new Map<string, { readonly val: Filmval; readonly rad: Rad }>();
   // Samma namn och version är samma ställning, precis som i `foreslaSnitt`.
   const stallningar = [...new Set(Object.values(poser).map(stallningen))];
   const nummer = (pos: Pos): number => stallningar.indexOf(stallningen(pos));
-  for (const rad of rader.map(klipprad)) {
+  for (const rad of rader) {
     const [borjan, slutet] = [poser[rad.fran], poser[rad.till]];
     if (rad.handling === undefined || !borjan || !slutet) continue;
     const [fran, till] = [borjan.ankare, slutet.ankare];

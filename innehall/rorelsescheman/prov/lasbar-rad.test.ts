@@ -15,6 +15,7 @@ test('raden skrivs som i målbilden, och läses tillbaka till samma fält', () =
     ['GIV A2.3-A2M', falt('giv', 'A2.3', 'A2M')],
     ['GIV A2.3-DC12-A2.3', falt('giv', 'A2.3', 'A2.3', { kort: 12 })],
     ['DELNING A1-P4H2-A2.3', falt('delning', 'A1', 'A2.3', { plats: 4, hand: 2 })],
+    ['DELNING A1-P4H3F1-A2.3', falt('delning', 'A1', 'A2.3', { plats: 4, hand: 3, franHand: 1 })],
     ['TILLBAKA A2.3-P2C3-A2.3', falt('tillbaka', 'A2.3', 'A2.3', { plats: 2, kort: 3 })],
     ['DEALERNS TUR A1-A1-p1', falt('dealerns-tur', 'A1', 'A1', {}, 'p1')],
     ['FÖRSÄKRING A1-A1--2-', falt('försäkring', 'A1', 'A1', {}, '-2-')],
@@ -45,7 +46,7 @@ test('ett tvetydigt ankare, en okänd placering, ett fel stadium och ett fel slu
     assert.throws(() => lasbarRad(falt('giv', namn, 'A1')), RangeError, `från ${namn}`);
     assert.throws(() => lasbarRad(falt('giv', 'A1', namn)), RangeError, `till ${namn}`);
   }
-  for (const mal of [{ plats: 8 }, { plats: 0 }, { plats: 1, hand: 5 }, { hand: 1 }, { hand: 1, kort: 1 }, { kort: 0 }, { plats: 1, kort: 1.5 }]) {
+  for (const mal of [{ plats: 8 }, { plats: 0 }, { plats: 1, hand: 5 }, { hand: 1 }, { hand: 1, kort: 1 }, { kort: 0 }, { plats: 1, kort: 1.5 }, { plats: 1, hand: 3, franHand: 4 }, { plats: 1, franHand: 1 }, { franHand: 1 }]) {
     assert.throws(() => lasbarRad(falt('giv', 'A1', 'A1', mal)), RangeError, JSON.stringify(mal));
   }
   for (const stadium of ['', 'GIV', 'dealerns tur', '-giv']) assert.throws(() => lasbarRad(falt(stadium, 'A1', 'A1')), RangeError, stadium);

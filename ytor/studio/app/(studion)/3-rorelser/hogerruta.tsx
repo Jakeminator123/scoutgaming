@@ -94,7 +94,8 @@ function Delarna({ ruta, rutor, urval, spelas, medSpar, dealerId, skrivna, onRor
   const harSpar = spelas !== null && justeras !== null && medSpar.includes(justeras.fil);
   const korten = direktivkorten({ ruta, vag, skrivna });
   const harDirektiv = dealerId !== null && (korten.kortets !== null || korten.rutans.length > 0);
-  const kanBestalla = dealerId !== null && docka !== null && korten.kortets !== null;
+  // En beställning kan inte säga vilken hand en delning tar kortet från.
+  const kanBestalla = dealerId !== null && docka !== null && korten.kortets !== null && ruta.mal.franHand === undefined;
   const ordning = hogerruta({ ruta, vag, justerar: val.justera === 'oppen', harSpar, harDirektiv, bestall: kanBestalla });
   const oppna = (kort: Klippkort): void => setBestaller({ ruta: ruta.id, kort, rutnamn: rutnamn(ruta) });
   // Rutan lämnar tillbaka fokus till knappen som öppnade den. Efter en beställning läses sidan om, och då kan knappen vara borta:

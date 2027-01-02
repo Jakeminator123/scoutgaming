@@ -47,13 +47,16 @@ const PARKERAD = 4;
 const PLATSER = [1, 2, 3, 4, 5, 6, 7];
 const KORT = [1, 2, 3, 4, 5, 6, 7];
 const NYA_HANDER = [2, 3, 4];
+/** Händerna som en delning kan ta kortet från, utom den närmast före den nya. */
+const ANDRA_KALLOR = (hand: number): readonly number[] => Array.from({ length: hand - 2 }, (_, i) => i + 1);
 const UTAN_MAL: readonly Klippmal[] = [{}];
 const VARJE_PLATS: readonly Klippmal[] = PLATSER.map((plats) => ({ plats }));
 const UT_OCH_IN: readonly Klippmal[] = PLATSER.flatMap((plats) => [{ plats, riktning: 'ut' as const }, { plats, riktning: 'in' as const }]);
 
 /**
  * Målen som spelet kan behöva. Hål syns bara för att de står här och inte räknas ur listan. Kort 1 i en ny hand läggs av
- * delningen. En tom rad får bara de rutor som listan har: hemvägen ingår i given.
+ * delningen. En tom rad får bara de rutor som listan har: hemvägen ingår i given. Delningarna från en annan hand än den närmast
+ * före står sist i sitt led. De krävs aldrig.
  */
 const MALEN: Readonly<Record<Handling, readonly Klippmal[]>> = {
   vila: UTAN_MAL,
@@ -70,7 +73,10 @@ const MALEN: Readonly<Record<Handling, readonly Klippmal[]>> = {
   titta: UTAN_MAL,
   'hand-hem': [],
   'ratta-kort': [],
-  dela: PLATSER.flatMap((plats) => NYA_HANDER.map((hand) => ({ plats, hand }))),
+  dela: [
+    ...PLATSER.flatMap((plats) => NYA_HANDER.map((hand) => ({ plats, hand }))),
+    ...PLATSER.flatMap((plats) => NYA_HANDER.flatMap((hand) => ANDRA_KALLOR(hand).map((franHand) => ({ plats, hand, franHand })))),
+  ],
   peka: VARJE_PLATS,
   'vand-kort': UTAN_MAL,
   'erbjud-forsakring': UTAN_MAL,
@@ -79,13 +85,13 @@ const MALEN: Readonly<Record<Handling, readonly Klippmal[]>> = {
   'samla-in': [...UTAN_MAL, ...VARJE_PLATS],
 };
 
-/** Läsbart, och utan tecken som stör i ett attribut: `ge-kort.p2.h1.k3`. */
-const rutans = (handling: string, { plats, hand, kort, riktning }: Klippmal): string =>
-  [handling, plats && `p${plats}`, hand && `h${hand}`, kort && `k${kort}`, riktning].filter(Boolean).join('.');
+/** Läsbart, och utan tecken som stör i ett attribut: `ge-kort.p2.h1.k3`, och `dela.p2.h3.f1` när kortet tas från hand 1. */
+const rutans = (handling: string, { plats, hand, kort, riktning, franHand }: Klippmal): string =>
+  [handling, plats && `p${plats}`, hand && `h${hand}`, kort && `k${kort}`, riktning, franHand && `f${franHand}`].filter(Boolean).join('.');
 
-/** Efter plats, sedan hand och kort. Listan har sin egen ordning. */
+/** Efter plats, sedan hand, kort och källhand. Listan har sin egen ordning. */
 const ordna = (a: Klippmal, b: Klippmal): number =>
-  (a.plats ?? 0) - (b.plats ?? 0) || (a.hand ?? 0) - (b.hand ?? 0) || (a.kort ?? 0) - (b.kort ?? 0);
+  (a.plats ?? 0) - (b.plats ?? 0) || (a.hand ?? 0) - (b.hand ?? 0) || (a.kort ?? 0) - (b.kort ?? 0) || (a.franHand ?? 0) - (b.franHand ?? 0);
 
 /** Kortets nyckel, densamma som vägens id. */
 export const kortnyckel = (kort: Klippkort): string => vagen({ ...kort, fran: { namn: kort.fran, version: '' }, till: { namn: kort.till, version: '' } });
@@ -207,7 +213,8 @@ const NATEN: Partial<Record<Stadium, { handling: Handling; kolumn: 'kort' | 'han
 
 /**
  * Kort (giv, tillbaka) eller hand (delning), med dealern sist. Null när stadiet bara är en rad. `resten` är rutorna utanför
- * nätet, men inte de andra händernas rutor. Skicka in hela urvalet: döljs rutor före anropet försvinner också deras kolumner.
+ * nätet, men inte de andra händernas rutor. En delning från en annan hand än den närmast före står där, för nätet har en cell per
+ * hand. Skicka in hela urvalet: döljs rutor före anropet försvinner också deras kolumner.
  */
 export function rutnatet(rutor: readonly Ruta[], stadium: Stadium, hand: number): { readonly nat: Rutnat | null; readonly resten: readonly Ruta[] } {
   const iStadiet = rutor.filter((ruta) => ruta.stadium === stadium);
@@ -215,7 +222,7 @@ export function rutnatet(rutor: readonly Ruta[], stadium: Stadium, hand: number)
   if (!form) return { nat: null, resten: iStadiet };
   const { handling, kolumn } = form;
   const passar = ({ handling: rutansHandling, mal }: Ruta): boolean => rutansHandling === handling && mal.riktning === undefined
-    && mal[kolumn] !== undefined && (mal.plats === undefined) === (mal.hand === undefined);
+    && mal.franHand === undefined && mal[kolumn] !== undefined && (mal.plats === undefined) === (mal.hand === undefined);
   const resten = iStadiet.filter((ruta) => !passar(ruta));
   const iNatet = iStadiet.filter((ruta) => passar(ruta) && (kolumn === 'hand' || (ruta.mal.hand ?? hand) === hand));
   if (iNatet.length === 0) return { nat: null, resten };

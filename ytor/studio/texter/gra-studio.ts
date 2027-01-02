@@ -179,12 +179,13 @@ const talen = (tal: readonly number[]): string =>
   tal.length > 1 && tal.at(-1)! - tal[0]! === tal.length - 1 ? `${tal[0]}–${tal.at(-1)}` : uppraknat(tal.map(String));
 
 /** Gruppens namn, till exempel "Kort 2–7 till plats 1–7, hand 3". Det är den första rutans namn på kartan, med alla tal. */
-export function saknadtext({ handling, hand, riktning, platser, kort }: Saknadgrupp): string {
+export function saknadtext({ handling, hand, riktning, franHand, platser, kort }: Saknadgrupp): string {
   const [plats] = platser;
   const [forsta] = kort;
   const mal = {
     ...(plats === undefined ? {} : { plats }), ...(hand === null ? {} : { hand }),
     ...(forsta === undefined ? {} : { kort: forsta }), ...(riktning === null ? {} : { riktning }),
+    ...(franHand === null ? {} : { franHand }),
   };
   return rutnamn({ handling, mal }).replace(/(plats) \d+/, `$1 ${talen(platser)}`).replace(/(kort) \d+/i, `$1 ${talen(kort)}`);
 }

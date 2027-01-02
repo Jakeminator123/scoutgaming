@@ -255,20 +255,38 @@ test('fel person, fel rörelse, fel roll och ett anrop i en transaktion nekas in
   assert.deepEqual([await v.egnaFiler(), await v.egnaRorelser()], fore);
 });
 
-test('en delning från en annan hand nekas innan något är sparat: databasen har ingen kolumn för den', async (t) => {
+test('en delning från en annan hand sparas med sin källa och läses tillbaka, och den närmaste sparas alltid utan', async (t) => {
   const v = await varld(t);
   const delning = { ...v.rorelse, handling: 'dela', hand: 3 } as const;
-  const fore = [await v.egnaFiler(), await v.egnaRorelser()];
-  await assert.rejects(v.lagg({ nyckel: nyttId(209), rorelse: { ...delning, franHand: 1 } }), nej('ogiltigt'));
-  assert.deepEqual([await v.egnaFiler(), await v.egnaRorelser()], fore);
-  assert.equal(await v.spara(await v.lagg({ nyckel: nyttId(209), rorelse: delning })), 'ny', 'den vanliga delningen går att spara');
+  const fallen = [['utan källa', undefined, undefined], ['närmast före', 2, undefined], ['en annan hand', 1, 1]] as const;
+  for (const [nr, [vad, franHand, sparad]] of fallen.entries()) {
+    const egen = await v.lagg({ nyckel: nyttId(230 + nr), rorelse: { ...delning, ...(franHand && { franHand }) } });
+    assert.equal(await v.spara(egen), 'ny', vad);
+    assert.equal(await v.spara(egen), 'fanns', vad);
+    const [rad] = await lasEgna(v.studio, { dealerId: v.en, ids: [egen.id] });
+    assert.deepEqual([rad?.franHand, egen.rorelse.franHand], [sparad, sparad], vad);
+    assert.equal(Object.hasOwn(rad!, 'franHand'), sparad !== undefined, 'fältet saknas, det är inte tomt');
+    const fil = Buffer.from(JSON.stringify({ form: 1, rorelse: egen.rorelse }));
+    assert.deepEqual(lasEgenfil(fil, rad!), egen.rorelse, vad);
+    // Raden för delningen från en annan hand godtar aldrig filen från den närmaste, och tvärtom.
+    const { franHand: _ur, ...utan } = egen.rorelse;
+    const bytt = Buffer.from(JSON.stringify({ form: 1, rorelse: sparad ? utan : { ...egen.rorelse, franHand: 1 } }));
+    assert.throws(() => lasEgenfil(bytt, rad!), /annan rörelse/, vad);
+  }
+  // Samma beställning med en annan källa är ett annat innehåll.
+  await assert.rejects(v.lagg({ nyckel: nyttId(230), rorelse: { ...delning, franHand: 1 } }), nej('inaktuell'));
 
-  const paketets = (mal: object): Parameters<typeof sparaRorelse>[1] => ({
-    id: nyttId(210), slug: 'prov-delning', namn: 'Delning', version: 1, filId: nyttId(211), handling: 'dela', mal: { plats: 2, hand: 3, ...mal },
+  const fore = [await v.egnaFiler(), await v.egnaRorelser()];
+  const fel = [['samma hand', { franHand: 3 }], ['närmast på ett kort', { handling: 'ge-kort', franHand: 2 }], ['ett kort', { handling: 'ge-kort', franHand: 1 }]] as const;
+  for (const [vad, andrat] of fel) await assert.rejects(v.lagg({ nyckel: nyttId(239), rorelse: { ...delning, ...andrat } }), nej('ogiltigt'), vad);
+  const paketets = (mal: object, handling = 'dela'): Parameters<typeof sparaRorelse>[1] => ({
+    id: nyttId(210), slug: 'prov-delning', namn: 'Delning', version: 1, filId: nyttId(211), handling, mal: { plats: 2, hand: 3, ...mal },
     fran: v.rorelse.fran, till: v.rorelse.till, bilderPerSekund: 30, rutor: 9, handbyte: null, bordsform: v.rorelse.bordsform, kalla: 'film', rattighet: 'cleared',
   });
-  await assert.rejects(v.gor((tx) => sparaRorelse(tx, paketets({ franHand: 1 }))), nej('ogiltigt'));
-  await assert.rejects(v.gor((tx) => sparaRorelse(tx, paketets({}))), nej('saknas'), 'utan källhand prövas filen, som inte finns');
+  for (const mal of [{ franHand: 3 }, { franHand: 0 }, { franHand: 1.5 }]) await assert.rejects(v.gor((tx) => sparaRorelse(tx, paketets(mal))), nej('ogiltigt'), JSON.stringify(mal));
+  await assert.rejects(v.gor((tx) => sparaRorelse(tx, paketets({ franHand: 1 }, 'ge-kort'))), nej('ogiltigt'));
+  await assert.rejects(v.gor((tx) => sparaRorelse(tx, paketets({ franHand: 1 }))), nej('saknas'), 'en rätt källa går vidare till filen, som inte finns');
+  assert.deepEqual([await v.egnaFiler(), await v.egnaRorelser()], fore);
 });
 
 test('en fil med fel form, en för stor och en annan rads nekas, och felet bär ingen text ur filen', async (t) => {

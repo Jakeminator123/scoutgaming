@@ -29,7 +29,13 @@ const FYRA = ([1, 2, 3, 4] as const).map((plats) => klippet(plats, { plats, hand
 /** En dealer som har film till allt som dockan har en rörelse till. */
 const ALLT = handrader(kartunderlag().rutor).map(({ handling, mal, fran, till, rutor }, nr) =>
   klippet(nr, { handling, plats: (mal.plats ?? null) as Dealerklipp['plats'], hand: (mal.hand ?? null) as Dealerklipp['hand'], kort: mal.kort ?? null,
-    riktning: mal.riktning ?? null, fran, till, rutor, slappruta: null }));
+    ...(mal.franHand && { franHand: mal.franHand as NonNullable<Dealerklipp['franHand']> }), riktning: mal.riktning ?? null, fran, till, rutor, slappruta: null }));
+
+test('en filmdealers rad har klippets hela mål, också handen som en delning tar kortet från', () => {
+  const malen = (rader: readonly { readonly handling: string; readonly mal: object }[]) => rader.map(({ handling, mal }) => ({ handling, mal }));
+  assert.ok(ALLT.some(({ franHand }) => franHand === 1));
+  assert.deepEqual(malen(filmrader(ALLT)), malen(handrader(kartunderlag().rutor)));
+});
 
 /** Kortet syns i handen från ruta 2 till släppet. */
 const sparet = ({ rutor, slappruta }: Dealerklipp): Kortspar => ({

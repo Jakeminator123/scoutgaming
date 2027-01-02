@@ -55,6 +55,7 @@ const ORDNINGEN: Readonly<Record<Handling, (mal: Klippmal, vag: Vag) => Nyckel>>
   'erbjud-forsakring': () => [7],
   forsakring: (mal) => [8, riktningen(mal), mal.plats ?? 0],
   peka: ({ plats = 0, hand = 1 }) => [9, plats, hand],
+  // Utan källhanden: två delningar till samma hand står på samma ställe i rundan, och blir aldrig varandras grannar.
   dela: ({ plats = 0, hand = 1 }) => [11, plats, hand, 1, 0],
   'fran-skon': () => [12],
   'vand-kort': () => [13],
@@ -73,6 +74,8 @@ function jamfor(a: Nyckel, b: Nyckel): number {
 
 /** En hel giv har redan de här i sig. */
 const KORTETS_DELAR: ReadonlySet<Handling> = new Set(['dra-kort', 'hand-hem']);
+/** En delning från en annan hand än den närmast före är ett alternativ till den vanliga. Den går att välja, men ingen har den som granne. */
+const arAlternativ = ({ mal: { franHand } }: Ruta): boolean => franHand !== undefined;
 const mittIKortet = (ankare: string): boolean => ankare !== SKON && ankare !== VILAN;
 const sammaMal = (a: Klippmal, b: Klippmal): boolean => a.plats === b.plats && (a.hand ?? 1) === (b.hand ?? 1) && a.kort === b.kort;
 
@@ -82,7 +85,7 @@ export function grannarna(rutor: readonly Ruta[], vald: Vald, urval: Urval): { r
   const har = nyckeln(vald);
   // Ett förval utan rörelse har inget att visa. Utan filtret hade `planera` tagit ett bortvalt klipp på samma väg.
   const alla = (bland: readonly Ruta[]): readonly Vald[] => bland.flatMap((ruta) => attSpela(ruta, urval).map((vag) => ({ ruta, vag })));
-  const hela = alla(iUrvalet(rutor, urval).filter((ruta) => !KORTETS_DELAR.has(ruta.handling)));
+  const hela = alla(iUrvalet(rutor, urval).filter((ruta) => !KORTETS_DELAR.has(ruta.handling) && !arAlternativ(ruta)));
   // Hemvägen krävs aldrig, men hör till kortet. Därför söks delarna bland alla rutor, också när bara det som krävs är valt.
   const delen = (sokt: Handling, moter: (vag: Vag) => boolean): Vald | undefined =>
     alla(rutor.filter((ruta) => ruta.handling === sokt && (sokt === 'dra-kort' || sammaMal(ruta.mal, mal)))).find(({ vag }) => moter(vag));

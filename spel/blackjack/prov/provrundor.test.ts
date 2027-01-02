@@ -117,15 +117,14 @@ test('övriga rundor stannar aldrig, och har bara luckor som reservtrappan tar',
   }
 });
 
-test('reservtrappan tar marker, försäkringsmarker, och en delning från en annan hand än den närmast före, men inget annat', () => {
+test('reservtrappan tar marker och försäkringsmarker, men inget annat: inte heller en delning från en annan hand', () => {
   const [plats, riktning] = [2, 'ut'] as const;
   const tas: Steg[] = [
     { handling: 'marker', mal: { plats, riktning } }, { handling: 'forsakring', mal: { plats, riktning } },
-    { handling: 'dela', mal: { plats, hand: 3, franHand: 1 } }, { handling: 'dela', mal: { plats, hand: 4, franHand: 2 } },
   ];
   const kravs: Steg[] = [
     ...([2, 3, 4] as const).flatMap((hand): Steg[] => [{ handling: 'dela', mal: { plats, hand } }, { handling: 'ge-kort', mal: { plats, hand, kort: 3 } }]),
-    { handling: 'dela', mal: { plats, hand: 3, franHand: 2 } }, { handling: 'ge-kort', mal: { kort: 3 } },
+    { handling: 'dela', mal: { plats, hand: 3, franHand: 1 } }, { handling: 'dela', mal: { plats, hand: 4, franHand: 2 } }, { handling: 'ge-kort', mal: { kort: 3 } },
     ...Object.keys(HANDLINGAR).filter((handling) => handling !== 'marker' && handling !== 'forsakring').map((handling) => ({ handling })),
   ];
   assert.deepEqual([tas.filter((s) => !tarReserven(s)), kravs.filter(tarReserven)], [[], []]);
@@ -273,9 +272,8 @@ test('utskriften: täckning, längd och luckor per runda', (t) => {
 
 test('fälls: utan filmerna för delningen, titten och korten till hand 4 får övriga rundor brister, trots reserven', () => {
   const borta = ({ handling, mal }: Pick<Steg, 'handling' | 'mal'>): boolean => handling === 'dela' || handling === 'titta' || (handling === 'ge-kort' && mal?.hand === 4);
-  const kravs = (s: Steg): boolean => borta(s) && s.mal?.franHand === undefined;
   const graf = grafUr(utan(LISTA, ({ handling = '', mal }) => borta({ handling, ...(mal && { mal }) })));
-  const vantat = OVRIGA.flatMap(({ namn, handelser }) => steg(handelser).flatMap((s, i) => (kravs(s) ? [`${namn}, steg ${i + 1} (${medOrd(s)}): ingen film`] : [])));
+  const vantat = OVRIGA.flatMap(({ namn, handelser }) => steg(handelser).flatMap((s, i) => (borta(s) ? [`${namn}, steg ${i + 1} (${medOrd(s)}): ingen film`] : [])));
   assert.ok(vantat.length > 0);
   assert.deepEqual(OVRIGA.flatMap((runda) => brister(tackning(graf, runda), tarReserven)), vantat);
 });
