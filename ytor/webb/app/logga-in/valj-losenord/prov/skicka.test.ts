@@ -163,4 +163,11 @@ test('sidan läser koden en gång, och varje länk därifrån är en fast adress
   assert.deepEqual([...kod.matchAll(/\b[\w-]+=\{[^}]*nyckel[^}]*\}/g)].map(([del]) => del), ['nyckel={nyckel}']);
   assert.deepEqual([...new Set([...kod.matchAll(/href=(\S+)/g)].map(([, mal]) => mal))].sort(), ['{glomtvag(null)}', '{inloggningsvag(null)}']);
   assert.deepEqual([glomtvag(null), inloggningsvag(null)], ['/logga-in/glomt', '/logga-in?byt=ja']);
+  // Ramen, rutan och beskedet delas med de andra sidorna. Härifrån är också deras länkar hela sidladdningar.
+  assert.match(kod, /<Ram [^>]*\bhel>/);
+  const delen = (fil: string) => readFileSync(join(MAPPEN, '..', fil), 'utf8');
+  for (const fil of ['ruta.tsx', 'skickarad.tsx', 'stangt.tsx', 'dealern.ts']) assert.doesNotMatch(delen(fil), /next\/link|next\/navigation/, fil);
+  assert.match(delen('ram.tsx'), /<Markesram [^>]*\bhel=\{hel\}/);
+  assert.match(delen('stangt.tsx'), /<Beskedsida [^>]*\bhel>/);
+  assert.match(delen('../../delar/markesram.tsx'), /\{hel \? \(\s*<a \{\.\.\.HEM\}>/);
 });

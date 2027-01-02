@@ -3,6 +3,7 @@
 import { Bekrafta, Knapp } from '@scout/visning-utseende';
 import { useState } from 'react';
 import { type Andringslage, skapaAndring } from '../../../../delar/andring.ts';
+import { RADORD } from '../../../../delar/arbetsrad.tsx';
 import { felmening } from '../../../../delar/felmening.ts';
 import { lasJa } from '../../../../delar/utloggning.ts';
 import { oklart, scenfel } from '../../../../texter/chef/bolag.ts';
@@ -47,6 +48,8 @@ export function Scenknapp({ bolag, scen, knapp, fraga }: Val) {
   return (
     <>
       <Knapp
+        slag="tyst"
+        className={RADORD}
         aria-label={`${knapp} ${scen.namn}`}
         onClick={() => {
           setLage(REDO);

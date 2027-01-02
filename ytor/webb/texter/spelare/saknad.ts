@@ -1,8 +1,7 @@
 import type { Tvasprakig } from '../sprak.ts';
 
 const sv = {
-  // Den andra delen står i lime.
-  rubrik: ['Sidan', 'finns inte'] as readonly [string, string],
+  rubrik: 'Sidan finns inte',
   ingress: 'Adressen kan vara fel, eller så är sidan borttagen.',
   hem: 'Till startsidan',
 };
@@ -11,7 +10,7 @@ const sv = {
 export const saknad: Tvasprakig<typeof sv> = {
   sv,
   en: {
-    rubrik: ['Page', 'not found'],
+    rubrik: 'Page not found',
     ingress: 'The address may be wrong, or the page has been removed.',
     hem: 'To the start page',
   },

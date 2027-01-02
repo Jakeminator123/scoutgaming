@@ -4,6 +4,7 @@ import { Bekrafta, Knapp } from '@scout/visning-utseende';
 import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore, useTransition } from 'react';
 import { type Andringslage, skapaAndring } from '../../delar/andring.ts';
+import { RADORD } from '../../delar/arbetsrad.tsx';
 import { felmening } from '../../delar/felmening.ts';
 import { lasJa } from '../../delar/utloggning.ts';
 import { publiceringsfel } from '../../texter/fel/publicering.ts';
@@ -49,9 +50,11 @@ export function Lagesknapp({ vag, namn, beskrivs, lage: { till, revision } }: Va
   const fel = lage.last ? ord.oklart.besked : lage.fel && mening(lage.fel);
   return (
     <>
-      {fel ? <p role="alert" className="order-first basis-full text-base text-pretty text-fel">{fel}</p> : null}
+      {fel ? <p role="alert" className="order-first basis-full pl-3 text-base text-pretty text-fel">{fel}</p> : null}
       {/* Efter ett oklart svar blir samma knapp Läs in igen, så att den som använder tangentbord är kvar på den. */}
       <Knapp
+        slag="tyst"
+        className={RADORD}
         disabled={!levande}
         aria-describedby={beskrivs}
         laddar={(lage.laddar && !fragar) || hamtar}

@@ -9,7 +9,7 @@ import { arStudions, hittaSida } from './adress.ts';
 import { lasLager } from './delar/lager.ts';
 import { lasKoppling } from './ingress.ts';
 import { egnaKakor } from './kakor.ts';
-import type { Sidvag } from './sidor.ts';
+import { LANKVAG } from './sidor.ts';
 import { studionsAdress } from './studion.ts';
 import { ursprung } from './ursprung.ts';
 
@@ -60,16 +60,16 @@ function kanalen(stig: string): { bord?: string } {
   return egen ? { bord: new URL(egen).host } : {};
 }
 
-/** Sidorna som visar scenernas bilder: lobbyerna, Nytt spel och Ändra spel. */
-const MED_BILDER: ReadonlySet<string> = new Set<Sidvag>(['/lobby', '/[bolag]', '/spelbolag/[bolag]/nytt', '/spelbolag/[bolag]/spel/[spel]']);
-
 /**
- * Bara ett bord ritar i 3D, och får hämta filmer och 3D-filer ur lagret. Sidorna med bilder får bara hämta bilder där. Utan lager,
- * och på alla andra sidor, är regeln den vanliga.
+ * Regeln hör till sidan som laddades, och följer med när Nexts länkar byter sida. Därför får alla sidor hämta lagrets bilder, inte bara de
+ * som visar dem. Sidan som har en hemlig kod i adressen får det inte: alla länkar därifrån laddar om. Ett svar från /api/ är ingen sida.
  */
+const utanBilder = (stig: string): boolean => stig.startsWith('/api/') || hittaSida(stig)?.rad.vag === LANKVAG;
+
+/** Bara ett bord ritar i 3D, och får hämta filmer och 3D-filer ur lagret. Andra sidor får bara hämta bilder där. Utan lager är regeln den vanliga. */
 function scenen(stig: string): Pick<Cspval, 'tredimension' | 'lager'> {
   const bord = lasSpeladress(stig) !== null;
-  const lager = bord || MED_BILDER.has(hittaSida(stig)?.rad.vag ?? '') ? lasLager() : null;
+  const lager = utanBilder(stig) ? null : lasLager();
   if (!lager) return {};
   return { ...(bord && { tredimension: true }), ...(lager.vard !== null && { lager: lager.vard }) };
 }

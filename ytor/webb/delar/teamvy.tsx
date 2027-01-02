@@ -1,10 +1,14 @@
 'use client';
 
 import type { Bolagsroll } from '@scout/grund-bolag';
-import { Bekrafta, Falt, Knapp, Kort, Listrad, Marke, Segment, Sektion, Tomt } from '@scout/visning-utseende';
+import { Bekrafta, Falt, Knapp, Segment } from '@scout/visning-utseende';
+import { klassnamn } from '@scout/visning-utseende/klassnamn';
 import { useRouter } from 'next/navigation';
-import { type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
+import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { andra, bjudIn, oklart, osparat, team as ord } from '../texter/team.ts';
+import { Arbetsrad, Avvikelse, Listbesked, Radlista, RADORD } from './arbetsrad.tsx';
+import { Arbetsuppslag, SIST } from './arbetssida.tsx';
+import { Hopplank } from './hopplank.tsx';
 import { useFragaForeUtloggning, useOsparat } from './osparat.ts';
 import { inbjudan, skapaTeamandring, type Teaminbjudan, type Teamlage, type Teamrad, VILAR } from './team.ts';
 
@@ -12,10 +16,14 @@ const ROLLER = (['admin', 'member'] as const).map((varde) => ({ varde, namn: ord
 const TON = { godkant: 'text-godkant', varning: 'text-varning', fel: 'text-fel' } as const;
 // aria-disabled och inte disabled: då behåller knappen fokus medan listan hämtas.
 const STILLA = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60';
+const BJUD_IN = 'bjud-in';
 /** Servern ritar sidan som inte levande, och webbläsaren ritar om den när skripten är igång. */
 const ingenAndring = () => () => {};
 
 type Val = {
+  ingress: string;
+  /** Vägen tillbaka, hos chefen. */
+  ovan?: ReactNode;
   rader: readonly Teamrad[];
   /** Rutten för inbjudan. Medlemmarnas ligger under den. */
   vag: `/api/${string}/team`;
@@ -29,8 +37,8 @@ type Val = {
   mejlPa: boolean;
 };
 
-/** Teamet i båda ytorna: listan, det som får göras och Bjud in. */
-export function Teamvy({ rader, vag, farBjudaIn, forvald, sedd, mejlPa }: Val) {
+/** Teamet i båda ytorna: listan med det som får göras, och Bjud in på en egen skärm. */
+export function Teamvy({ ingress, ovan, rader, vag, farBjudaIn, forvald, sedd, mejlPa }: Val) {
   const levande = useSyncExternalStore(ingenAndring, () => true, () => false);
   const router = useRouter();
   const [hamtar, hamta] = useTransition();
@@ -39,6 +47,8 @@ export function Teamvy({ rader, vag, farBjudaIn, forvald, sedd, mejlPa }: Val) {
   const [epost, setEpost] = useState('');
   const [felEpost, setFelEpost] = useState(false);
   const [vald, setVald] = useState<Bolagsroll | null>(null);
+  // Beskedet står där man tryckte: vid listan eller i formuläret.
+  const [vidListan, setVidListan] = useState(false);
   const epostfalt = useRef<HTMLInputElement>(null);
   const bjudknapp = useRef<HTMLButtonElement>(null);
   const lasknapp = useRef<HTMLButtonElement>(null);
@@ -65,6 +75,7 @@ export function Teamvy({ rader, vag, farBjudaIn, forvald, sedd, mejlPa }: Val) {
   const val = andra[fraga?.kan ?? 'avstang'];
 
   async function bjud(kropp: Teaminbjudan) {
+    setVidListan(false);
     if (!(await skicka(kropp))) return;
     // Skicka igen kan gälla en annan adress än den som nu står i fältet.
     setEpost((nu) => (inbjudan(nu, null)?.epost === kropp.epost ? '' : nu));
@@ -80,116 +91,121 @@ export function Teamvy({ rader, vag, farBjudaIn, forvald, sedd, mejlPa }: Val) {
     else epostfalt.current?.focus();
   }
 
+  /** Rutan finns från början, annars läser skärmläsaren inte upp det som kommer i den. */
+  const beskedet = (har: boolean) => {
+    const besked = har ? lage.besked : null;
+    return (
+      <div className={besked ? 'flex flex-wrap items-center gap-3' : 'contents'}>
+        <output className={besked ? `min-w-0 text-md text-pretty wrap-break-word ${TON[besked.ton]}` : 'sr-only'}>{besked?.text}</output>
+        {har && lage.igen ? (
+          <Knapp
+            aria-disabled={stilla || undefined}
+            className={STILLA}
+            onClick={() => {
+              if (stilla || !lage.igen) return;
+              // Knappen försvinner när svaret kommer, så fokus flyttas innan.
+              bjudknapp.current?.focus();
+              void bjud({ ...lage.igen, igen: sedd });
+            }}
+          >
+            {bjudIn.igen}
+          </Knapp>
+        ) : null}
+        {har && lage.last ? (
+          <Knapp
+            ref={lasknapp}
+            onClick={() => {
+              slapp();
+              location.reload();
+            }}
+          >
+            {oklart.knapp}
+          </Knapp>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <>
-      <Sektion rubrik={ord.lista}>
+      <Arbetsuppslag vy="plats" ovan={ovan} rubrik={ord.rubrik} ingress={ingress} className={farBjudaIn ? undefined : SIST}>
+        {farBjudaIn ? <Hopplank till={BJUD_IN} className="self-start">{bjudIn.rubrik}</Hopplank> : null}
         {rader.length === 0 ? (
-          <Tomt rubrik={ord.tomt}>{farBjudaIn ? ord.tomtRad : null}</Tomt>
+          <Listbesked rubrik={ord.tomt}>{farBjudaIn ? ord.tomtRad : null}</Listbesked>
         ) : (
-          <ul aria-label={ord.lista} className="grid gap-3">
+          <Radlista namn={ord.lista}>
             {rader.map((rad) => (
-              <Listrad
+              <Arbetsrad
                 key={rad.konto}
-                rubrik={
-                  <span id={`person-${rad.konto}`} className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 wrap-break-word">{rad.namn}</span>
-                    {rad.du ? <Marke ton="accent">{ord.du}</Marke> : null}
-                  </span>
-                }
-                rad={rad.roll}
-                atgarder={
-                  <>
-                    <Marke ton={rad.ton}>{rad.lage}</Marke>
-                    {rad.kan ? (
-                      <Knapp
-                        disabled={!levande}
-                        aria-disabled={stilla || undefined}
-                        aria-describedby={`person-${rad.konto}`}
-                        className={STILLA}
-                        onClick={() => {
-                          if (!stilla) setFraga(rad);
-                        }}
-                      >
-                        {andra[rad.kan].knapp}
-                      </Knapp>
-                    ) : null}
-                  </>
+                id={`person-${rad.konto}`}
+                namn={<Personnamn {...rad} />}
+                fakta={rad.roll}
+                lage={rad.ton === 'varning' ? <Avvikelse>{rad.lage}</Avvikelse> : rad.lage}
+                knapp={
+                  rad.kan ? (
+                    <Knapp
+                      slag="tyst"
+                      disabled={!levande}
+                      aria-disabled={stilla || undefined}
+                      aria-describedby={`person-${rad.konto}`}
+                      className={klassnamn(RADORD, STILLA)}
+                      onClick={() => {
+                        if (stilla) return;
+                        setVidListan(true);
+                        setFraga(rad);
+                      }}
+                    >
+                      {andra[rad.kan].knapp}
+                    </Knapp>
+                  ) : null
                 }
               />
             ))}
-          </ul>
+          </Radlista>
         )}
-        <div className={lage.besked ? 'mt-4 flex flex-wrap items-center gap-3' : undefined}>
-          {/* Rutan finns från början, annars läser skärmläsaren inte upp det som kommer i den. */}
-          <output className={lage.besked ? `min-w-0 text-base text-pretty wrap-break-word ${TON[lage.besked.ton]}` : 'sr-only'}>{lage.besked?.text}</output>
-          {lage.igen ? (
-            <Knapp
-              aria-disabled={stilla || undefined}
-              className={STILLA}
-              onClick={() => {
-                if (stilla || !lage.igen) return;
-                // Knappen försvinner när svaret kommer, så fokus flyttas innan.
-                bjudknapp.current?.focus();
-                void bjud({ ...lage.igen, igen: sedd });
-              }}
-            >
-              {bjudIn.igen}
-            </Knapp>
-          ) : null}
-          {lage.last ? (
-            <Knapp
-              ref={lasknapp}
-              onClick={() => {
-                slapp();
-                location.reload();
-              }}
-            >
-              {oklart.knapp}
-            </Knapp>
-          ) : null}
-        </div>
-      </Sektion>
+        {beskedet(vidListan)}
+      </Arbetsuppslag>
 
       {farBjudaIn ? (
-        <Sektion rubrik={bjudIn.rubrik} rad={mejlPa ? bjudIn.rad : bjudIn.radUtanMejl}>
-          <Kort className="max-w-xl">
-            {/* post, så att adressen aldrig kan hamna i sidans adress. */}
-            <form method="post" noValidate onSubmit={skickaFormularet} className="grid gap-5">
-              <Falt
-                ref={epostfalt}
-                etikett={bjudIn.epost}
-                hjalp={forvald ? undefined : bjudIn.blirLasare}
-                fel={felEpost ? bjudIn.felEpost : undefined}
-                name="epost"
-                type="email"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                maxLength={254}
-                readOnly={lage.laddar}
-                value={epost}
-                onChange={({ target }) => {
-                  setEpost(target.value);
-                  setFelEpost(false);
-                  // Den som svarade Lämna men blev kvar, för att utloggningen misslyckades, får frågan igen.
-                  aterstall();
-                }}
-              />
-              {roll ? <Segment etikett={bjudIn.roll} val={ROLLER} valt={roll} onByt={setVald} /> : null}
-              <Knapp
-                ref={bjudknapp}
-                type="submit"
-                slag="primar"
-                disabled={!levande}
-                aria-disabled={stilla || undefined}
-                laddar={lage.laddar && fraga === null}
-                className={`justify-self-start max-sm:w-full ${STILLA}`}
-              >
-                {bjudIn.knapp}
-              </Knapp>
-            </form>
-          </Kort>
-        </Sektion>
+        <Arbetsuppslag niva={2} id={BJUD_IN} vy="ansikte" rubrik={bjudIn.rubrik} ingress={mejlPa ? bjudIn.rad : bjudIn.radUtanMejl} className={SIST}>
+          {/* post, så att adressen aldrig kan hamna i sidans adress. */}
+          <form method="post" noValidate onSubmit={skickaFormularet} className="grid w-full max-w-md gap-6">
+            <Falt
+              ref={epostfalt}
+              etikett={bjudIn.epost}
+              hjalp={forvald ? undefined : bjudIn.blirLasare}
+              fel={felEpost ? bjudIn.felEpost : undefined}
+              name="epost"
+              type="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={254}
+              readOnly={lage.laddar}
+              value={epost}
+              onChange={({ target }) => {
+                setEpost(target.value);
+                setFelEpost(false);
+                // Den som svarade Lämna men blev kvar, för att utloggningen misslyckades, får frågan igen.
+                aterstall();
+              }}
+            />
+            {roll ? <Segment etikett={bjudIn.roll} val={ROLLER} valt={roll} onByt={setVald} /> : null}
+            <Knapp
+              ref={bjudknapp}
+              type="submit"
+              slag="primar"
+              storlek="stor"
+              disabled={!levande}
+              aria-disabled={stilla || undefined}
+              laddar={lage.laddar && fraga === null}
+              className={`justify-self-start ${STILLA}`}
+            >
+              {bjudIn.knapp}
+            </Knapp>
+          </form>
+          {beskedet(!vidListan)}
+        </Arbetsuppslag>
       ) : null}
 
       <Bekrafta
@@ -216,3 +232,11 @@ export function Teamvy({ rader, vag, farBjudaIn, forvald, sedd, mejlPa }: Val) {
     </>
   );
 }
+
+/** Namnet, och ett tyst Du på den egna raden. */
+export const Personnamn = ({ namn, du }: { namn: string; du: boolean }) => (
+  <span className="flex flex-wrap items-baseline gap-x-3">
+    <span className="min-w-0 wrap-break-word">{namn}</span>
+    {du ? <span className="font-text text-md font-normal text-svag">{ord.du}</span> : null}
+  </span>
+);

@@ -9,6 +9,7 @@ import { DittVal } from '../lobby/ditt-val.tsx';
 import { lasEgenlobby } from '../lobby/katalog.ts';
 import { Lobbybesked, Lobbyskal } from '../lobby/lobbyskal.tsx';
 import { egenvag } from '../lobby/lobbyval.ts';
+import { bordsmotiv } from '../lobby/motiv.ts';
 import { Spelbordslista } from '../lobby/spelbordslista.tsx';
 
 /** Flikens namn och sidan delar en läsning. */
@@ -21,7 +22,7 @@ export async function generateMetadata({ params, searchParams }: Sidval): Promis
   const [{ bolag }, { bord }, { sprak }] = await Promise.all([params, searchParams, lasVem()]);
   const svar = await las(bolag, typeof bord === 'string' ? bord : null);
   if (svar.lage === 'klar') return { title: svar.val.bolag.namn };
-  return { title: svar.lage === 'saknas' ? saknad[sprak].rubrik.join(' ') : lobby[sprak][svar.lage].rubrik };
+  return { title: svar.lage === 'saknas' ? saknad[sprak].rubrik : lobby[sprak][svar.lage].rubrik };
 }
 
 // Bolagets egen lobby. Bolaget tas ur adressen, och inget annat bolag läses eller nämns.
@@ -47,9 +48,12 @@ export default oppenSida('/[bolag]', async ({ delar: { bolag: slug = '' }, sok }
       tillbaka={egenvag(slug, spel?.adress)}
       bolag={bolag}
       trasig={trasig}
+      vy={spel ? 'sitt' : 'plats'}
+      rader={bordsmotiv(spelen)}
+      valt={spel?.adress}
+      under={spel ? <DittVal val={val} sprak={sprak} borjaOm={spelen.length > 1 ? egenvag(slug) : undefined} /> : undefined}
     >
       <Spelbordslista namn={ord.steg.bord} spelen={spelen} valt={spel} sprak={sprak} vag={(adress) => egenvag(slug, adress)} />
-      <DittVal val={val} sprak={sprak} borjaOm={spelen.length > 1 ? egenvag(slug) : undefined} />
     </Lobbyskal>
   );
 });

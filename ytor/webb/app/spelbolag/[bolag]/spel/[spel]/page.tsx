@@ -1,11 +1,11 @@
-import { Marke, Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { medBolag } from '../../../../../delar/med-bolag.ts';
 import { skyddadSida } from '../../../../../sida.ts';
 import { andra } from '../../../../../texter/spelbolag/andra.ts';
-import { nytt } from '../../../../../texter/spelbolag/nytt.ts';
+import { start } from '../../../../../texter/spelbolag/start.ts';
 import { Bolagsskal } from '../../../bolagsskal.tsx';
+import { bolagetsAdress } from '../../../bolagsval.ts';
 import { Andringsformular } from '../../../spelval.tsx';
 import { lasSpeletssida, type Speletssida } from './spelet.ts';
 
@@ -18,9 +18,14 @@ export default skyddadSida<'/spelbolag/[bolag]/spel/[spel]', Speletssida | null>
     const { bolag, harFlera, spel, valen, nu } = data;
     return (
       <Bolagsskal bolag={bolag} harFlera={harFlera} vag="/spelbolag/[bolag]">
-        <Sida rubrik={andra.rubrik} ingress={andra.ingress[spel.lage]} atgarder={<Marke>{nytt.demo}</Marke>} className="gap-8">
-          <Andringsformular bolag={bolag.slug} valuta={bolag.valuta} valen={valen} spel={spel} nu={nu} />
-        </Sida>
+        <Andringsformular
+          ram={{ rubrik: andra.rubrik, ingress: andra.ingress[spel.lage], tillbaka: { href: bolagetsAdress(bolag.slug), namn: start.rubrik } }}
+          bolag={bolag.slug}
+          valuta={bolag.valuta}
+          valen={valen}
+          spel={spel}
+          nu={nu}
+        />
       </Bolagsskal>
     );
   },

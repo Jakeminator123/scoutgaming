@@ -80,7 +80,8 @@ export async function provaKontrollen(sida: Page, adress: string): Promise<void>
   await innehall.getByRole('alert').getByText('Skriv bolagets namn').waitFor();
   await faltet.fill(NYTT_NAMN);
   await knapp('Spara').click();
-  await innehall.locator('header').getByText(NYTT_NAMN, { exact: true }).waitFor();
+  // Vägen tillbaka heter som bolaget.
+  await innehall.getByRole('link', { name: NYTT_NAMN, exact: true }).waitFor();
   await tryck('Öppna bolaget', { rubrik: 'Öppna bolaget?', ja: 'Öppna bolaget', text: 'fortfarande pausat' }, 'Stäng bolaget');
   assert.deepEqual(await lobbyn(), { status: 200, spelen: [KVALL] });
 

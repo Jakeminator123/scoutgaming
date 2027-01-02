@@ -62,7 +62,7 @@ export function Lagesknappar({ spelare, status }: { spelare: string; status: Spe
   return (
     <div className="flex flex-wrap gap-2">
       {val.map((atgard) => (
-        <Knapp key={atgard.lage} slag={slaget(atgard)} disabled={!levande} onClick={() => oppna(atgard)}>
+        <Knapp key={atgard.lage} slag={atgard.lage === 'closed' ? 'tyst' : 'sekundar'} disabled={!levande} onClick={() => oppna(atgard)}>
           {atgard.knapp}
         </Knapp>
       ))}
@@ -99,6 +99,3 @@ export function Lagesknappar({ spelare, status }: { spelare: string; status: Spe
     </div>
   );
 }
-
-/** Bara det som inte går att ångra är rött. */
-const slaget = ({ lage }: Atgard) => (lage === 'closed' ? 'fara' : 'sekundar');

@@ -1,8 +1,7 @@
 import type { Tvasprakig } from '../sprak.ts';
 
 const sv = {
-  // Den andra delen står i lime.
-  rubrik: ['Logga', 'in'] as readonly [string, string],
+  rubrik: 'Logga in',
   ingress: 'Samma inloggning för spelare, spelbolag och Scout.',
   namn: 'Användarnamn eller e-post',
   losenord: 'Lösenord',
@@ -10,7 +9,7 @@ const sv = {
   glomt: 'Glömt lösenordet?',
   utanSkript: 'Slå på JavaScript i webbläsaren för att logga in.',
   stangt: {
-    rubrik: ['Inloggningen', 'är stängd'] as readonly [string, string],
+    rubrik: 'Inloggningen är stängd',
     ingress: 'Det går inte att logga in just nu. Försök igen senare.',
     hem: 'Till startsidan',
   },
@@ -22,7 +21,7 @@ const sv = {
 export const loggaIn: Tvasprakig<typeof sv> = {
   sv,
   en: {
-    rubrik: ['Log', 'in'],
+    rubrik: 'Log in',
     ingress: 'One login for players, casinos and Scout.',
     namn: 'Username or email',
     losenord: 'Password',
@@ -30,7 +29,7 @@ export const loggaIn: Tvasprakig<typeof sv> = {
     glomt: 'Forgot your password?',
     utanSkript: 'Turn on JavaScript in your browser to log in.',
     stangt: {
-      rubrik: ['Login', 'is closed'],
+      rubrik: 'Login is closed',
       ingress: 'You cannot log in right now. Try again later.',
       hem: 'To the start page',
     },

@@ -9,16 +9,16 @@ import { fel } from '../texter/spelare/fel.ts';
 const lyssna = () => () => {};
 const lasSprak = () => (document.documentElement.lang === 'en' ? 'en' : 'sv');
 
-/** Visar aldrig felets egen text: den kan komma från servern. */
+/** Visar aldrig felets egen text: den kan komma från servern. Länkarna är hela sidladdningar, så att inget av det som gick fel är kvar. */
 export default function Felsida({ retry }: { retry: () => void }) {
   const sprak = useSyncExternalStore(lyssna, lasSprak, () => 'sv' as const);
   const { rubrik, ingress, igen, hem } = fel[sprak];
   return (
-    <Beskedsida sprak={sprak} rubrik={rubrik} ingress={ingress} larm>
-      <Knapp slag="primar" storlek="stor" rund onClick={retry}>
+    <Beskedsida sprak={sprak} rubrik={rubrik} ingress={ingress} larm hel>
+      <Knapp slag="primar" storlek="stor" onClick={retry}>
         {igen}
       </Knapp>
-      <Lankknapp href="/" storlek="stor" rund>
+      <Lankknapp href="/" storlek="stor">
         {hem}
       </Lankknapp>
     </Beskedsida>

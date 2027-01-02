@@ -17,7 +17,9 @@ Spelarens, bolagets och chefens sidor. Än finns entrén, `/`, Scouts lobby, `/l
 | `kakor.ts` | Namnen på webbens tre kakor |
 | `ingress.ts` | Kopplingen till spelservern, `lasKoppling`. Proxyn och sidorna läser samma. Läser aldrig `miljo.ts` |
 | `proxy.ts` | Körs före varje sida: säkerhetsregler, sidans adress, signering till spelservern och vägen till studion |
-| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `bordsbild.tsx` är spelbordet som bild, `spelkort.tsx` ett spelbord i en lobby med scenens bild över en ritad, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarsida.tsx` ramen för *Profil* och *Historik* och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, `sidsprak.tsx` håller `<html lang>` rätt, `felstatus.ts` ger ett besked status 500, och `per-begaran.ts` låter flikens namn och sidan dela en läsning. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan. `jamn-tid.ts` ger ett svar som aldrig kommer före en fast tid. `rapport.ts`, `rapportlasning.ts`, `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx` och `valutavaxel.tsx` är rapporten, se *Rapporten*. `spelservern.ts`, `kortleken.ts` och `kortleksvy.tsx` är driftraden och kortlekarna, se *Kontrollera kortleken* |
+| `entre/` | Startsidans delar: filmen, kortborden, hjulet och studion |
+| `ovning/` | Övningsborden på startsidan. Låtsasmarker, och aldrig samma kod som bordet med riktigt saldo |
+| `delar/` | Det som flera sidor i webben ritar. `beskedsida.tsx` är stommen för sidor med bara ett besked, `spelarhuvud.tsx` huvudet på spelarens sidor, `spelarram.tsx` ett uppslag med huvudet och vägen tillbaka, `spelarsida.tsx` ramen för *Profil* och *Historik*, `valrad.tsx` en rad att välja på i lobbyn, `dukning.ts` filten och dealern för ett spelbord och `scenbild.tsx` en scen med dealer, bord och bakgrund. `osparat.ts` frågar innan osparat arbete går förlorat, `sidsprak.tsx` håller `<html lang>` rätt, `felstatus.ts` ger ett besked status 500, och `per-begaran.ts` låter flikens namn och sidan dela en läsning. `kopiera.tsx` lägger en adress i urklipp, och visar den i ett fält när det inte går. `skal.tsx`, `meny.ts`, `utloggning.tsx` och `skicka.ts` hör till de inloggade sidorna, och `med-bolag.ts`, `las.ts`, `veckan.ts`, `spellage.ts`, `lobbylank.ts`, `felmening.ts`, `andring.ts`, `inbjudan.ts`, `team.ts` och `teamvy.tsx` till chefens och bolagets, se nedan. `jamn-tid.ts` ger ett svar som aldrig kommer före en fast tid. `rapport.ts`, `rapportlasning.ts`, `rapportvy.tsx`, `dagsstaplar.tsx`, `forandring.tsx` och `valutavaxel.tsx` är rapporten, se *Rapporten*. `spelservern.ts`, `kortleken.ts` och `kortleksvy.tsx` är driftraden och kortlekarna, se *Kontrollera kortleken* |
 | `texter/` | Orden på sidorna, en fil per sida. `spelare/` på svenska och engelska, `chef/` och `spelbolag/` bara på svenska, och `fel/` meningen för varje felkod |
 | `prov/` | `texter.test.ts` läser alla textfiler och fäller tekniska ord. `byggd-css.ts` körs i bygget |
 
@@ -42,6 +44,40 @@ export default skyddadSida('/chef', ({ aktor, data }) => …, (tx, aktor) => las
 - En sida som läser uppgifter säger deras typ: `skyddadSida<'/spelbolag', Mina>(…)`. TypeScript kan inte räkna ut den ur det tredje argumentet.
 
 - Det fjärde argumentet, `fore`, körs före kontots prövning. Det är för en sida som svarar 404 eller 308 också för den som är utloggad, som spelbordet. Den vet inte vem som tittar.
+
+## Rummet bakom sidorna
+
+Bakom varje sida ligger ett och samma 3D-rum, [salongen](../../visning/salong/LAS-MIG.md). Layouten har ett `<Rummet/>`, och det lever kvar när man går till en annan sida med en `<Link>`. En sida är ett [`Uppslag`](../../visning/uppslag/LAS-MIG.md) med sin text och en plats i rummet, så flyger kameran dit:
+
+```tsx
+<Uppslag {...ENSKARM} vy="plats" bord="grafit" dealer="elfenben" rubrik={ord.rubrik} ingress={ord.ingress}>
+  …
+</Uppslag>
+```
+
+- Spelarens sidor får sitt uppslag av `Spelarram` i `delar/spelarram.tsx`, med huvudet och vägen tillbaka.
+- `dukningen(adress)` i `delar/dukning.ts` ger ett spelbord sin filt och sin dealer, samma i lobbyn som vid bordet.
+- Länken säger åt vilket håll sidan glider: `transitionTypes={['framat']}` mot bordet och `['bakat']` därifrån.
+
+Rummet är alltid utöver sidan, aldrig i stället för den. Allt ska gå att läsa och trycka på innan det har kommit, och utan det. Inget i rummet är det enda sättet att göra något, och det som syns där står också som text. Duken är gömd för skärmläsaren.
+
+Layouten läser `visning/uppslag` och får därför bara nå ren kod: inget ur `sida.ts`, `miljo.ts` eller `grund`. Sidan `/logga-in/valj-losenord` går man till med en vanlig länk, aldrig `<Link>`, så att länkens kod inte följer med.
+
+## Startsidan
+
+Varje del är ett `Uppslag` i `entre/`: rubriken och texten till vänster, motivet till höger. På en telefon ligger motivet överst. Kameran följer rullningen från del till del. Filmen överst går av sig själv en gång, och sedan går den att spela om.
+
+`ovning/` är borden man kan prova utan konto. Spelen kommer ur [`visning/ovningsspel`](../../visning/ovningsspel/LAS-MIG.md), som är ren kod:
+
+| Fil | Gör |
+|---|---|
+| `kortbord.ts`, `roulettebord.ts` | Ett bord: påsen, rundan och vad som har hunnit synas. Utan React |
+| `regi.ts` | Spelar upp rundans händelser i rummet, en i taget. Saknas rummet går rundan ändå, i samma takt |
+| `spelen.ts` | De tre kortspelen, kopplade till `kortbord.ts` |
+| `rakna.ts`, `orden.ts` | Korten som syns, vad de är värda och raden som berättar hur det går |
+| `delar.tsx` | Rutan, markerna och korten som HTML |
+
+Ett kort eller en summa skrivs först när det har landat, så att raden aldrig säger mer än bordet visar. Övningsmarker heter aldrig kronor, sparas ingenstans och når aldrig servern.
 
 ## Inloggade sidor
 
@@ -210,7 +246,7 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 | Fil | Gör |
 |---|---|
 | `app/spelbolag/[bolag]/nytt/nytt.ts` | Läser valen och förvalen. `scenprovet` där svarar på om en scen får läggas ut, för sidan och för publiceringen |
-| `app/spelbolag/spelval.ts` | Det som följer dealern, det som skickas, kortet i lobbyn och försöken. Utan React |
+| `app/spelbolag/spelval.ts` | Det som följer dealern, det som skickas, raden i lobbyn och försöken. Utan React |
 | `app/spelbolag/spelval.tsx`, `valbild.tsx` | Formuläret, och bilden i ett val |
 | `app/spelbolag/publicera.ts` | Enda vägen i webben till ett nytt spel och en ny version |
 | `delar/lager.ts` | Filens adress. `lageradress` ger bara rätt form, så att scenen står i valen också utan lager. `bildadress` gör den till en riktig adress, se *Scenernas bilder*. Bordets scen använder `lasLager`, se *Spelbordet* |
@@ -219,38 +255,38 @@ export const GET = skyddad(app(), { slag: 'las', yta: 'operator' }, async ({ tx,
 - **Nyckeln** i begäran är ny för varje försök, utom efter ett oklart svar (`okant` och `lagring`). Då är fälten låsta, och *Försök igen* skickar exakt samma begäran, så att det aldrig blir två spel. Låset släpper vid ett nej som gör utfallet känt (`AVGJORT` i `spelval.ts`). Fliken minns försöket i `sessionStorage` tills dess (`app/spelbolag/forsoksminne.ts`), så att samma val efter en omladdning får samma nyckel. Andra val, ett annat konto och ett annat bolag får en egen.
 - **Gränserna** skickas som nivåns nyckel, aldrig som belopp. Sidan läser bara `@scout/spel-blackjack/kontrakt/`, aldrig `./spelbord`.
 - **En dealer med flera scener** får den första som klarar prövningen. Klarar ingen den står dealern i text under raden och går inte att välja. En stillbild är märkt *Utan dealer än*.
-- **Kortet *Så ser det ut i lobbyn*** visar samma bild som lobbyn: scenens egen (`kortbild` i `spelval.ts`). Har bolaget valt en annan bakgrund eller ett annat bord säger raden under rubriken att det syns först vid spelbordet. Saknas bilden är kortet ritat, och raden säger att det är ett exempel.
-- **Lobbyn visar inte valen än,** bara scenens egen bild, och spelbordet visar bordet bara när det finns ett lager. Vid kortet står att valen syns vid spelbordet. Lobbyns fråga står i `grund/publicering/lagring/lobby.ts`. Den PR som ritar valen där stryker `lobbyn.rad` och `lobbyn.egnaVal` i `texter/spelbolag/nytt.ts`.
+- **Raden *Så ser det ut i lobbyn*** visar samma bild som lobbyn: scenens egen (`kortbild` i `spelval.ts`). Har bolaget valt en annan bakgrund eller ett annat bord säger meningen under rubriken att det syns först vid spelbordet. Saknas bilden står raden utan bild, som i lobbyn. Rummet till höger visar filten på bordet som är valt. Den ritade bilden, på en dator som inte klarar rummet, har alltid samma filt.
+- **Lobbyn visar inte valen än,** bara scenens egen bild, och spelbordet visar bordet bara när det finns ett lager. Vid raden står att valen syns vid spelbordet. Lobbyns fråga står i `grund/publicering/lagring/lobby.ts`. Den PR som ritar valen där stryker `lobbyn.rad` och `lobbyn.egnaVal` i `texter/spelbolag/nytt.ts`.
 - **Efter ett ja** öppnas *Era spel* med `?utlagt=<spelets adress>`, och överst står att spelet är öppet, med en länk till lobbyn. Sidan visar bara ett öppet spel som den själv har läst (`utlagt` i `spelen.ts`).
 
 ## Scenernas bilder
 
-Bilden tas i studion när scenen läggs ut, hör till den versionen och ligger i det publika lagret. Webben visar den på spelets kort i `/lobby` och `/<bolag>`, och i *Nytt spel* och *Ändra spel* på dealern och på kortet.
+Bilden tas i studion när scenen läggs ut, hör till den versionen och ligger i det publika lagret. Webben visar den på spelets rad i `/lobby` och `/<bolag>`, och i *Nytt spel* och *Ändra spel* på dealern och på raden *Så ser det ut i lobbyn*.
 
 - **Adressen bildas på servern,** av `bildadress` i `delar/lager.ts`, ur sökvägen och `lasLager`. Den är `null` utan lager och för en trasig sökväg. Formuläret får bara den färdiga adressen: lagrets inställningar når aldrig webbläsaren.
 - **Ritningen ligger alltid under bilden,** i `Overbild` i `delar/overbild.tsx`. Saknas bilden, eller laddar den inte, syns ritningen som förut. En bild stoppar aldrig en sida, ett val eller ett spel.
 - **Dealern får bilden av just den scen och version som raden har** (`scenbilden` i `nytt.ts`). En annan scen med samma dealer har ett annat rum.
 - **Bakgrunderna** har sin egen bild ur lagret. **Borden är alltid ritade:** deras bild är en hel scen, och filten säger bättre vilket bord det är.
-- En ny sida med bilder är en rad i `MED_BILDER` i `proxy.ts`, annars stoppar webbläsaren dem.
+- Alla sidor får hämta lagrets bilder, se *Säkerhetsregler för skript*.
 
 ## Ändra ett spel
 
-`/spelbolag/[bolag]/spel/[spel]` är samma formulär som *Nytt spel*, ifyllt med det som spelet har nu. `[spel]` är spelets adress, aldrig ett id. Vägen dit är *Ändra* på kortet i *Era spel*, och bredvid står *Pausa* eller *Öppna*.
+`/spelbolag/[bolag]/spel/[spel]` är samma formulär som *Nytt spel*, ifyllt med det som spelet har nu. `[spel]` är spelets adress, aldrig ett id. Vägen dit är *Ändra* på raden i *Era spel*, och bredvid står *Pausa* eller *Öppna*.
 
 | Fil | Gör |
 |---|---|
 | `app/spelbolag/[bolag]/spel/[spel]/spelet.ts` | Läser spelets val, och det som spelet har kvar fast det inte går att välja på nytt. 404 för ett okänt spel, ett annat bolags och ett som aldrig har lagts ut |
 | `app/spelbolag/spelval.ts`, `spelval.tsx` | `Andringsformular` och `skapaAndringsforsok` |
 | `app/spelbolag/publicera.ts` | `andraSpel` och `bytLage`, bakom de två rutterna |
-| `app/spelbolag/[bolag]/spelen.ts` | `knapparna` på kortet, och `sparat`, beskedet efter *Spara* |
+| `app/spelbolag/[bolag]/spelen.ts` | `knapparna` på raden, och `sparat`, beskedet efter *Spara* |
 | `app/spelbolag/lagesknapp.tsx` | *Pausa* med en fråga, *Öppna* med ett tryck |
 
 - **Adressen är densamma** vad spelet än heter, så en delad länk fungerar. Bordet visar det nya från nästa runda.
-- **När bordet är bytt** för att passa en ny dealer står *Bordet är bytt för att passa den nya dealern.* på kortet i *Era spel*, och för administratören också länken *Välj bord.* Kortet får bara ja eller nej (`bordBytt`), aldrig det sparade bordets id. Är dealern borttagen visas bara *Välj en ny dealer.* Bolagets eget val ligger i versionens `ownTableDesignId` och kommer tillbaka när det passar.
+- **När bordet är bytt** för att passa en ny dealer står *Bordet är bytt för att passa den nya dealern.* på raden i *Era spel*, och för administratören också länken *Välj bord.* Raden får bara ja eller nej (`bordBytt`), aldrig det sparade bordets id. Är dealern borttagen visas bara *Välj en ny dealer.* Bolagets eget val ligger i versionens `ownTableDesignId` och kommer tillbaka när det passar.
 - **I *Ändra spel* är *Dealerns egen* då förvald,** och bord med en annan form än dealerns visas inte. Sparas något annat än bordet ligger det egna kvar. Väljs ett bord med namn släpps det, också när det är samma som dealerns, och meningen försvinner. Rutan *Dealerns egen* visar dealerns bord med bild och namn när sidan vet vilket det är (`dealernsBord`).
 - **Bara namnet ändrat** ger ingen ny version, och det orörda skickas som det är sparat. Är en sparad bakgrund eller ett sparat bord dealerns eget nu, släpps det bara med *Dealerns egen*. *Spara* öppnar aldrig ett pausat spel.
 - **`revision`** är spelets, så som sidan läste det. Har någon annan hunnit före blir svaret `inaktuell`, och inget sparas.
-- **Efter ett oklart svar skickas inget igen.** Formuläret låses också efter `inaktuell`, och knappen blir *Läs in igen*. På kortet låses bara ett oklart svar: ett nej som visar att kortet är gammalt läser om listan.
+- **Efter ett oklart svar skickas inget igen.** Formuläret låses också efter `inaktuell`, och knappen blir *Läs in igen*. På raden låses bara ett oklart svar: ett nej som visar att raden är gammal läser om listan.
 - **Knapparna** syns bara för administratören, på ett spel som har lagts ut. Har Scout pausat spelet, eller tas en person bort, finns bara *Ändra*. Knapparna är ingen spärr: `sattLage` i `grund/publicering` avgör vem som får häva en paus.
 - **En paus** tar bort spelet ur lobbyn och stänger bordet. Insatser före given går tillbaka, och en runda som pågår avgörs och betalas utan fler val. Det står i frågan före *Pausa*. Ändras det i spelservern ändras `lagesbyte.pausa` i `texter/spelbolag/start.ts`.
 - **Efter *Spara*** öppnas *Era spel* med `?sparat=<spelets adress>`. Beskedet säger om spelet är pausat, och gäller bara ett spel som sidan själv har läst.
@@ -326,7 +362,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 - **Går lobbyn inte att läsa svarar sidan 500,** och beskedet och huvudet visas som vanligt. Tomt och *inte öppen än* är 200. Next har ingen egen väg till en 5xx för en sida, så `Felstatus` i `delar/felstatus.ts` låter ritningen på servern gå sönder innan något har skickats, och webbläsaren ritar beskedet. Utan skript är sidan då tom. Utöver raden om orsaken skriver Next en egen i loggen. Next ritar en trasig sida två gånger, så det som sidan läser ligger i `perBegaran` och inte i Reacts `cache`: då blir det ändå en läsning och en rad.
 - **Bolagets lobby läser databasen vid varje besök,** i en enda fråga, och inget minns svaret. En adress i rätt form utan öppet bolag kostar också en fråga, och fel form ingen. Webben går i flera processer som inte delar minne, så ett sparat nej hade gömt ett bolag som just skapats eller öppnats, i en process och inte i nästa. Det chefen eller bolaget ändrar syns därför vid nästa besök: ett bolag som skapas, öppnas eller stängs, och ett spel som pausas. `/lobby` och hälsan läser också alltid databasen.
 - **Ingen `loading.tsx` här.** Då skickas *Sidan finns inte* med 200 i stället för 404.
-- `Spelkort` utan `href` är bara en bild av kortet, till bolagets förhandsvisning. Kortet visar scenens bild, se *Scenernas bilder*. Saknas den är bilden ritad: färgen räknas ur spelbordets adress i `delar/bildton.ts`, och ingen person ritas.
+- **Saknar scenen en bild** visar rummet i stället ett bord med en egen filt. Färgen räknas ur spelbordets adress i `delar/dukning.ts`, och ingen person ritas.
 - En sida i `SIDOR` går alltid före ett bolag med samma namn.
 - Huvudet är `delar/spelarhuvud.tsx`. `delar/spelare.ts` läser namn, språk och saldo, och frågar aldrig databasen utan spelarens kaka. `lasVem` där ger också sidans språk: profilens för den som är inne, annars webbläsarens. Fliken och sidan delar den läsningen. `delar/spelarmeny.ts` ger bara val vars sida finns. `lobbyskal.tsx` skickar in *Logga ut*, som bara en inloggad ser.
 
@@ -421,7 +457,7 @@ Varje `route.ts` är `oppen` eller `skyddad` och har en `rutt.ts` bredvid sig me
 - `proxy.ts` sätter `Content-Security-Policy` på varje svar utom studions, med en ny nonce varje gång. Reglerna räknas ut i `visning/utseende/csp.ts`. Lägg aldrig en till i `next.config.ts`: där står bara de fyra andra säkerhetsrubrikerna.
 - Bara ett spelbords adress får kanalens värd i regeln, `wss:` till värden i `PUBLIK_ADRESS`: äldre Safari räknar inte in den i `'self'`. Regeln hör till sidan som laddades, så gå till ett bord med en vanlig länk, aldrig med Nexts `Link`.
 - Bara ett spelbords adress får det som 3D behöver (`blob:` och `'wasm-unsafe-eval'`) och får hämta filmer och 3D-filer ur lagret, och bara när `lasLager` ger ett lager.
-- Lobbyerna, *Nytt spel* och *Ändra spel* (`MED_BILDER`) får hämta bilder från lagrets värd, och inget annat. Regeln hör till sidan som laddades, så gå också dit med en vanlig länk. Alla andra sidor har den vanliga regeln.
+- Alla andra sidor får hämta bilder från lagrets värd, och inget annat. Regeln hör till sidan som laddades och följer med genom `Link`: fick bara sidorna med bilder göra det stoppades bilderna för den som kom dit från en annan sida. Undantaget är `/logga-in/valj-losenord`, som har en hemlig kod i adressen. Därifrån går bara vanliga länkar.
 - Next sätter noncen på sina egna skript, och det går bara när sidan ritas per anrop. Därför läser layouten, `oppenSida` och `skyddadSida` huvudena. Bygget ska inte märka någon sida som statisk.
 - Ett eget `<script>` utan nonce stoppas. Stilar får skrivas direkt, för dialogen och rullistan gör det.
 - `frame-ancestors 'self'` hindrar en annan sajt från att visa våra sidor i en ram och lura någon att trycka på knapparna.
@@ -435,11 +471,10 @@ const { fragar, lamna, stanna } = useOsparat(andrat);
 <Bekrafta oppen={fragar} onJa={lamna} onAvbryt={stanna} … />
 ```
 
-- Länkar fångas av sig själva, också Nexts egna och menyns länk till sidan man står på. Ett hopp till en plats på sidan (`#`) ger ingen fråga. Stängs fliken eller laddas sidan om frågar webbläsaren med sin egen ruta.
+- Länkar fångas av sig själva, också Nexts egna och menyns länk till sidan man står på. Ett hopp till en plats på sidan (`#`) ger ingen fråga. Webbläsarens bakåt och framåt ger samma fråga. Stängs fliken eller laddas sidan om frågar webbläsaren med sin egen ruta.
 - *Logga ut* i sidhuvudet: anropa `useFragaForeUtloggning(provaLamna)` bredvid. En annan knapp som lämnar sidan frågar själv: `if (provaLamna(lamnaSidan)) lamnaSidan();`
 - Byter sidan själv adress efter att ha sparat: anropa `slapp()` först.
 - Ligger sidan kvar efter *Lämna* eller `slapp()`, till exempel för att utloggningen misslyckades: anropa `aterstall()`. Annars är vakten avstängd.
-- Webbläsarens bakåtknapp fångas bara när den laddar om sidan.
 
 `app/spelbolag/spelval.tsx` är förlagan.
 

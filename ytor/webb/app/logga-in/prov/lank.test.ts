@@ -37,5 +37,5 @@ test('utan återväg är länkarna fasta, och en främmande adress blir aldrig n
 test('båda sidorna skickar med sin egen återväg i varje länk', () => {
   const hrefs = (fil: string): string[] => [...readFileSync(join(import.meta.dirname, '..', fil), 'utf8').matchAll(/href=\{([^}]+)\}/g)].map(([, mal]) => mal!);
   assert.ok(hrefs('page.tsx').includes('glomtvag(till)'));
-  assert.deepEqual(hrefs('glomt/formular.tsx'), ['inloggningsvag(till)', 'glomtvag(till)', 'inloggningsvag(till)']);
+  assert.deepEqual([hrefs('glomt/page.tsx'), hrefs('glomt/formular.tsx')], [['inloggningsvag(till)'], ['glomtvag(till)']]);
 });

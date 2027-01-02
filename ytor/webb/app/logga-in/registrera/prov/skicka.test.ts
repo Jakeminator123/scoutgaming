@@ -177,10 +177,13 @@ test('tappas svaret och sidan laddas om säger samma namn att logga in, aldrig a
 });
 
 test('felet vid ett upptaget namn har länken till inloggningen, med samma återväg som resten av sidan', () => {
-  const formularet = readFileSync(join(import.meta.dirname, '../formular.tsx'), 'utf8');
+  const [sidan, formularet] = ['../page.tsx', '../formular.tsx'].map((fil) => readFileSync(join(import.meta.dirname, fil), 'utf8')) as [string, string];
   const namnfaltet = /<Falt\s+ref=\{namn\}.*?\sname="namn"/s.exec(formularet)?.[0] ?? '';
-  assert.match(namnfaltet, /upptaget \? .*registreringsfel\(fel, sprak\).*<a href=\{inloggningen\}.*\{ord\.loggaIn\}/s);
-  assert.match(formularet, /const inloggningen = `\/logga-in\?\$\{new URLSearchParams\(\{ till \}\)\}`/);
+  assert.match(namnfaltet, /upptaget \? .*registreringsfel\(fel, sprak\).*<Link [^>]*href=\{inloggningen\}[^>]*>\s*\{ord\.loggaIn\}/s);
+  // Varje länk i formuläret går till adressen som sidan räknade ut.
+  assert.deepEqual([...formularet.matchAll(/href=(\{[^}]*\})/g)].map(([, mal]) => mal), ['{inloggningen}', '{inloggningen}']);
+  assert.match(sidan, /const inloggningen = `\/logga-in\?\$\{new URLSearchParams\(\{ till \}\)\}`/);
+  for (const del of [/<Formular [^>]*inloggningen=\{inloggningen\}/, /<Link href=\{inloggningen\}/]) assert.match(sidan, del);
 });
 
 test('ett sent svar efter att sidan lämnats gör ingenting', async () => {
