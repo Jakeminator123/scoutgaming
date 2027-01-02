@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur, laggInRunda, NU } from '@scout/prov-fixtur';
+import { installera, lasSchemafiler, planera } from '../installera.ts';
 import { transaktion } from '../transaktion.ts';
-import type { Databaspool, Fragare, Rad } from '../typer.ts';
+import type { Databaspool, Fragare, Rad, Schemafil } from '../typer.ts';
+import { bild, skillnad } from './hjalp-person.ts';
 
 const { a1, scout1, b1 } = ID.spelare;
 const AVTRYCK = 'a'.repeat(64);
@@ -340,5 +342,29 @@ test('kontrollfrågan hittar ett saldo som inte är summan av ledger', async (t)
   assert.deepEqual((await pool.query(FEL_SALDO)).rows, [
     { id: scout1, skillnad: '-300' },
     { id: a1, skillnad: '1' },
+  ]);
+});
+
+test('075 går in i en databas med rader i ledgern: indexet har bara dragningarna per bord, och ingen rad ändras', async (t) => {
+  const { pool, som } = await nyPglite(t, { tom: true });
+  const migrator = som('migrator');
+  const filer = await lasSchemafiler();
+  const kor = async (dessa: readonly Schemafil[]) => installera(migrator, { mal: (await planera(migrator)).mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
+  assert.equal((await kor(filer.filter(({ version }) => version !== 75))).klar, true);
+  await laggInFixtur(pool);
+  await laggInRunda(pool, { bord: ID.bord.oppet, id: RUNDA });
+  await bokfor(pool, { slag: 'stake', belopp: -500, bord: ID.bord.oppet, runda: RUNDA });
+  await bokfor(pool, { slag: 'payout', belopp: 700, bord: ID.bord.oppet, runda: RUNDA });
+  const index = async (): Promise<Rad[]> => (await pool.query(
+    `SELECT pg_get_indexdef(indexrelid) AS text, indisvalid AND indisready AS helt FROM pg_index
+     WHERE indrelid = 'play.ledger'::regclass AND indexrelid::regclass::text = 'play.ledger_table_debits'`,
+  )).rows;
+  assert.deepEqual(await index(), []);
+  const fore = await bild(pool);
+
+  assert.equal((await kor(filer)).klar, true);
+  assert.deepEqual(skillnad(fore, await bild(pool)), { 'ops.schema_migrations 75': 'ny' });
+  assert.deepEqual(await index(), [
+    { text: 'CREATE INDEX ledger_table_debits ON play.ledger USING btree (table_id, id) WHERE (amount_minor < 0)', helt: true },
   ]);
 });

@@ -278,15 +278,17 @@ test('en spelare i taget når alla spelare en gång och hittar samma fel som all
 test('en spelares kontroll läser inte de andras rader, hur många de än är', async (t) => {
   const { admin } = await rigga(t);
   const ANDRAS = 5_000;
-  await admin.query(
-    `INSERT INTO play.ledger (player_id, kind, amount_minor, balance_after_minor, currency, source_key, source_fingerprint)
-     SELECT p.id, 'refill', 1, p.balance_minor + n, p.currency, 'prov:' || n, $2
-     FROM play.players p, generate_series(1, $3::int) n WHERE p.id = $1 ORDER BY n`,
-    [b1, AVTRYCK, ANDRAS],
-  );
-  await admin.query('UPDATE play.players SET balance_minor = balance_minor + $2 WHERE id = $1', [b1, ANDRAS]);
-  // En runda som pågår, så att också frågan om bordets senaste runda ställs.
+  // En runda som pågår, så att också frågan om bordets senaste insats ställs. Bordet står sedan stilla.
   await bokfor(admin, { slag: 'stake', belopp: -1_000, runda: await nyRunda(admin) });
+  // De andras rader kommer efter insatsen, vid ett annat bord. Den som söker bordets senaste insats bakifrån i hela
+  // ledgern läser då alla. Också de är insatser i en runda som pågår, så att inget av dem är ett fel.
+  await admin.query(
+    `INSERT INTO play.ledger (player_id, table_id, round_id, kind, amount_minor, balance_after_minor, currency, source_key, source_fingerprint)
+     SELECT p.id, $2, $3, 'stake', -1, p.balance_minor - n, p.currency, 'prov:' || n, $4
+     FROM play.players p, generate_series(1, $5::int) n WHERE p.id = $1 ORDER BY n`,
+    [b1, ID.bord.bOppet, await nyRunda(admin, ID.bord.bOppet), AVTRYCK, ANDRAS],
+  );
+  await admin.query('UPDATE play.players SET balance_minor = balance_minor - $2 WHERE id = $1', [b1, ANDRAS]);
   await admin.query('ANALYZE play.ledger');
 
   const lasta = (spelarId: string): Promise<number> => transaktion(admin, async (tx) => {
