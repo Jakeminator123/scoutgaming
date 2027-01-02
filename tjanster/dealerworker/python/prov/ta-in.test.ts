@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { KVITTO } from '../kvitto.ts';
-import { DELAR, INTAG, type Intag, type Kallfil, type Regel } from '../regler.ts';
+import { DELAR, INTAG, type Intag, type Kallfil, type Regel, type Utanfor } from '../regler.ts';
 import { rensa, texterna } from '../rensa.ts';
 import { avtryck, Kallfel, KVITTOFIL, taIn } from '../ta-in.ts';
 
@@ -37,6 +37,16 @@ test('varje speglad fil är som ta-in.ts skrev den, och inget annat ligger i map
   }
 });
 
+test('det som hålls utanför Git står i kvittot med sitt skäl, och filen finns ingenstans i mappen', () => {
+  assert.deepEqual(Object.entries(KVITTO.utanforGit).map(([till, { ur, varfor }]) => ({ till, ur, varfor })), INTAG.utanforGit.map(({ till, ur, varfor }) => ({ till, ur, varfor })));
+  assert.deepEqual(Object.keys(KVITTO.utanforGit), ['forval.json']);
+  const finns = readdirSync(PYTHON, { recursive: true, encoding: 'utf8' }).map((en) => basename(en));
+  for (const [till, { fore, efter }] of Object.entries(KVITTO.utanforGit)) {
+    for (const en of [fore, efter]) assert.match(en, /^[\da-f]{64}$/);
+    assert.ok(!finns.includes(till), `${till} får aldrig ligga i repot.`);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Kommandot mot ett litet påhittat games
 
@@ -48,7 +58,8 @@ const KALLA = {
   'motor/c.py': 'TAL = 2\n',
 };
 const fil = (namn: string): Kallfil => ({ ur: `motor/${namn}.py`, till: `bygge/${namn}.py`, gor: `Filen ${namn}.` });
-const INTAGET: Intag = { filer: [fil('a'), fil('b')], regler: [], moduler: ['json'] };
+const TALEN: Utanfor = { ur: 'motor/tal.json', till: 'tal.json', gor: 'Talen.', varfor: 'Talen är hemliga.' };
+const INTAGET: Intag = { filer: [fil('a'), fil('b')], utanforGit: [], regler: [], moduler: ['json'] };
 const regel = (sok: RegExp, mot: string, mer: Partial<Regel> = {}): Regel => ({ namn: 'provregeln', fil: 'bygge/a.py', traffar: 1, sok, mot, ...mer });
 
 function ordna(t: TestContext, kalla: Record<string, string> = {}): { games: string; mal: string } {
@@ -88,6 +99,34 @@ test('kommandot skriver filerna utan kommentarer, och säger sedan att inget ski
   assert.ok(taIn(games, COMMIT, { mal, intag: INTAGET }).rader.includes('bygge/c.py speglas inte längre. Ta bort filen.'));
 });
 
+test('en fil som hålls utanför Git skrivs aldrig i repot, bara dess avtryck och skälet', (t) => {
+  // b.py namnger filen, så utan raden i intaget hade kommandot nekat den.
+  const { games, mal } = ordna(t, { 'motor/tal.json': '{"vad":"Fri text.","tal":[1,2]}\r\n', 'motor/b.py': 'TAL = "tal.json"\n' });
+  const intag: Intag = { ...INTAGET, utanforGit: [TALEN], regler: [regel(/"vad":"[^"]*",/g, '', { fil: TALEN.till })] };
+  const tvattad = '{"tal":[1,2]}\n';
+  const filerna = (mapp: string): string[] => readdirSync(mapp, { recursive: true, encoding: 'utf8' }).filter((en) => /\.\w+$/.test(en)).map((en) => en.replaceAll('\\', '/')).sort();
+
+  const skrivet = taIn(games, COMMIT, { mal, intag, skriv: true, namnlista: LISTA });
+  const avsikt = 'tal.json ligger med avsikt utanför Git. Talen är hemliga.';
+  assert.ok(skrivet.rader.includes(avsikt));
+  assert.deepEqual(filerna(mal), ['bygge/a.py', 'bygge/b.py', KVITTOFIL]);
+  const kvittot = readFileSync(join(mal, KVITTOFIL), 'utf8');
+  assert.ok(kvittot.includes(`      efter: '${avtryck(tvattad)}',\n      varfor: 'Talen är hemliga.',`) && !kvittot.includes('[1,2]'));
+  assert.deepEqual(taIn(games, COMMIT, { mal, intag }), { rader: [avsikt, 'Inget skiljer.'], skiljer: false });
+
+  // Filen själv, tvättad, bara i en mapp utanför Git och med namnlistan. Inget annat skrivs då.
+  const utanfor = join(games, '../utanfor');
+  nekas(() => taIn(games, COMMIT, { mal, intag, utanfor }), /Ange --namnlista/);
+  for (const val of [{ utanfor: join(PYTHON, 'bygge/ny') }, { utanfor, skriv: true }]) nekas(() => taIn(games, COMMIT, { mal, intag, namnlista: LISTA, ...val }), /ska ligga utanför Git/);
+  assert.ok(!existsSync(utanfor) && !existsSync(join(PYTHON, 'bygge/ny')));
+  assert.deepEqual(taIn(games, COMMIT, { mal, intag, namnlista: LISTA, utanfor }).rader, [`tal.json är skriven utanför Git. Avtryck: ${avtryck(tvattad)}`]);
+  assert.deepEqual([filerna(utanfor), readFileSync(join(utanfor, 'tal.json'), 'utf8')], [['tal.json'], tvattad]);
+
+  // En annan fil i games syns som ett kvitto som skiljer.
+  writeFileSync(join(games, 'motor/tal.json'), '{"vad":"Fri text.","tal":[1,3]}\n');
+  assert.deepEqual(taIn(games, COMMIT, { mal, intag }).rader.slice(0, 2), ['Kvittot skiljer.', avsikt]);
+});
+
 test('det som inte går ihop nekas, och då skrivs inget alls', (t) => {
   const fall: [vad: RegExp, kalla: Record<string, string>, intag?: Partial<Intag>][] = [
     [/träffa 1 gånger i bygge\/a\.py men träffar 0/, {}, { regler: [regel(/finns inte/g, '')] }],
@@ -99,6 +138,10 @@ test('det som inte går ihop nekas, och då skrivs inget alls', (t) => {
     [/läser c, som inte står/, { 'motor/b.py': 'import c\n' }],
     [/läser c, som inte står/, { 'motor/b.py': 'def f():\n    from c import TAL\n' }],
     [/namnger c\.py/, { 'motor/b.py': 'STIG = "c.py"\n' }],
+    [/namnger tal\.json/, { 'motor/b.py': 'STIG = "tal.json"\n', 'motor/tal.json': '{}' }],
+    [/tal\.json är inte JSON/, { 'motor/tal.json': '{"a":1,}' }, { utanforGit: [TALEN] }],
+    [/Namnlistan träffar tal\.json rad 2/, { 'motor/tal.json': '{"a":\n"Prov Personsson"}' }, { utanforGit: [TALEN] }],
+    [/läser sin egen dokumenttext/, { 'motor/b.py': '"Text."\nTAL = __doc__.split("\\n")[0]\n' }],
     [/läser socket/, { 'motor/b.py': 'import json, socket\n' }],
     [/läser urllib\.request/, { 'motor/b.py': 'import urllib.request as u\n' }],
     [/import som inte går att läsa/, { 'motor/b.py': 'import json; import socket\n' }],
@@ -198,8 +241,8 @@ test('bara kommentarer och fria texter försvinner', () => {
   for (const trasig of ['x = "a\n', 'x = """a', 'x = (1\n', 'x = 1)\n', 'x = f"{a"\n', 'x = f"""{a # b\n}"""\n']) assert.throws(() => rensa(trasig), trasig);
 });
 
-test('delarna har varje fil en gång, och alla regler gäller en fil som speglas', () => {
-  const alla = Object.values(DELAR).flat();
+test('delarna har varje fil en gång, och alla regler gäller en fil i intaget', () => {
+  const alla = [...Object.values(DELAR).flat(), ...INTAG.utanforGit];
   assert.equal(new Set(alla.map(({ ur }) => ur)).size, alla.length);
   assert.equal(new Set(alla.map(({ till }) => till)).size, alla.length);
   for (const { fil: namn } of INTAG.regler) assert.ok(alla.some(({ till }) => till === namn), namn);
