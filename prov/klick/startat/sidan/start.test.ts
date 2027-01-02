@@ -28,6 +28,7 @@ import { provaKonton } from './konton.ts';
 import { provaKontrollen } from './kontrollen.ts';
 import { provaKortleken, provaNekadKortlek } from './kortleken.ts';
 import { provaNyttSpel } from './nytt-spel.ts';
+import { provaOvningen } from './ovningen.ts';
 import { handslag } from './spelet.ts';
 
 const {
@@ -257,6 +258,8 @@ test('Scouts konto väljer roll, och en främmande adress i till leder aldrig di
   }
 });
 
+test('en övningshand och ett snurr på hjulet går att spela på startsidan, och servern frågas aldrig', async (t) => provaOvningen(await iChrome(t)));
+
 test('bolagets konto går från startsidan till sitt bolag, bredvid Scouts, och loggar bara ut sig självt', async () => {
   const { sida, fel, stang: stangFonster } = await fonster('/');
   const synliga = (text: string) => sida.getByText(text, { exact: true }).filter({ visible: true }).count();
@@ -338,7 +341,7 @@ test('utan databasens adress lever webben: startsidan och hälsan svarar, och in
     assert.equal((await fetch(`${tom}/lobby`)).status, 200);
 
     const { sida, fel, stang: stangFonster } = await nyttFonster(tom, { sprak: 'sv-SE' });
-    assert.match(await sidrubrik(sida), /Live\s+blackjack/);
+    assert.equal(await sidrubrik(sida), 'Från ett foto till ditt bord');
     const inloggningen = await sida.goto(`${tom}/logga-in?till=%2Fchef`);
     assert.equal(inloggningen?.status(), 200);
     assert.match(await sida.getByRole('main').innerText(), /Det går inte att logga in just nu/);

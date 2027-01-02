@@ -100,7 +100,8 @@ test('lobbyn från startsidan till Ditt val, och bolagets egen lobby utan de and
   };
 
   await sida.goto(adress);
-  await sida.getByRole('link', { name: 'Spela', exact: true }).click();
+  // Samma länk står en gång till längst ned på startsidan.
+  await sida.getByRole('link', { name: 'Till spelborden' }).first().click();
   await sida.waitForURL(`${adress}/lobby`);
   for (const { namn } of [...FIXTURBOLAG, PROVBOLAG]) assert.ok(await lank(namn).isVisible(), namn);
   // Det låsta steget säger vad som ska göras först. Det är ingen länk, för spelbolagen är redan framme.
