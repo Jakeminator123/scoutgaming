@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { kanoniskJson, type Las, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { begarRadering } from '@scout/grund-filer';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
+import { RADERAD_DEALER } from '@scout/innehall-personer/kontroll';
 import { lasPersoner, taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { BORDETS_TIDER } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Granskning, Kartklipp, Klippmal, Klippuppgift, Klippval, Kortbrist, Uppgift } from '@scout/innehall-rorelsescheman/format';
@@ -37,12 +38,12 @@ const uppgiften = (rad: Klipprad): Klippuppgift => somUppgift({
 });
 
 /**
- * Det som klippet är gjort för, filmfilens SHA-256 och om klippet är underkänt. Null när klippet saknas, hör till en annan
- * dealer eller har en beställning som gäller en annan dealer.
+ * Det som klippet är gjort för, filmfilens SHA-256, om klippet är underkänt och om det kan spelas: varken underkänt eller något som
+ * aldrig kan stå i versionen. Null när klippet saknas, hör till en annan dealer eller har en beställning som gäller en annan dealer.
  */
 export async function lasFilmuppgift(
   db: Las, { id, dealerId }: { readonly id: string; readonly dealerId: string },
-): Promise<{ readonly uppgift: Klippuppgift; readonly avtryck: string; readonly underkant: boolean } | null> {
+): Promise<{ readonly uppgift: Klippuppgift; readonly avtryck: string; readonly underkant: boolean; readonly kanSpelas: boolean } | null> {
   if (!UUID.test(id) || !UUID.test(dealerId)) return null;
   const { rows: [rad] } = await db.query<Klipprad & { sha256: string; underkant: boolean }>(
     `SELECT ${FALTEN}, f.sha256, c.review = 'rejected' AS underkant
@@ -50,7 +51,8 @@ export async function lasFilmuppgift(
     WHERE ${DEALERNS} AND c.id = $2`,
     [dealerId, id],
   );
-  return rad ? { avtryck: rad.sha256, uppgift: uppgiften(rad), underkant: rad.underkant } : null;
+  if (!rad) return null;
+  return { avtryck: rad.sha256, uppgift: uppgiften(rad), underkant: rad.underkant, kanSpelas: !rad.underkant && kanSta(rad, await lasUnderversionen(db, dealerId)) };
 }
 
 /** Filmdealrarna i bruk, efter namn. En docka och en pensionerad dealer är inte med. */
@@ -595,9 +597,22 @@ export async function granskaFilmklipp(tx: Tx, val: {
   return { utfall: 'sparat', granskning: svar };
 }
 
+type Underversion = Versionshuvud & { readonly version: number; readonly review: Filmklipp['granskning'] };
+/** Den senaste versionen som inte är underkänd. Dealerns val läggs över den. */
+async function lasUnderversionen(db: Las, dealerId: string): Promise<Underversion | null> {
+  const { rows: [version = null] } = await db.query<Underversion>(
+    `SELECT version, review, camera, table_shape, schedule_id, schedule_version FROM studio.film_dealer_versions
+    WHERE dealer_id = $1 AND review <> 'rejected' ORDER BY version DESC LIMIT 1`,
+    [dealerId],
+  );
+  return version;
+}
+/** Ett spärrat klipp, och ett för en annan kamera eller bordsform, kan aldrig stå i versionen. Det räknas som ett underkänt. */
+const kanSta = (rad: Klipprad, version: Underversion | null): boolean =>
+  rad.rights !== 'blocked' && (version === null || (rad.camera === version.camera && rad.table_shape === version.table_shape));
+
 type Underlag = {
-  /** Den senaste versionen som inte är underkänd. */
-  readonly version: (Versionshuvud & { readonly version: number; readonly review: Filmklipp['granskning'] }) | null;
+  readonly version: Underversion | null;
   readonly urval: Urval;
   /** Urvalet som det var i versionen, innan dealern valde något. */
   readonly forut: Urval;
@@ -613,12 +628,8 @@ type Underlag = {
  * Ett klipp i versionen läggs under som ett förval utan texter, hur det än står i den. Så kom det in, och allt annat har dealerns
  * egna rader, som aldrig tas bort. Annars hade en tömd text, eller ett förval som en gång fick vika, aldrig kunnat ändras tillbaka.
  */
-async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
-  const { rows: [version = null] } = await db.query<NonNullable<Underlag['version']>>(
-    `SELECT version, review, camera, table_shape, schedule_id, schedule_version FROM studio.film_dealer_versions
-    WHERE dealer_id = $1 AND review <> 'rejected' ORDER BY version DESC LIMIT 1`,
-    [dealerId],
-  );
+async function lasUnderlaget(db: Las, dealerId: string, ocksaBorta = false): Promise<Underlag> {
+  const version = await lasUnderversionen(db, dealerId);
   const { rows } = await db.query<Klipprad & { id: string; review: Filmklipp['granskning']; sha256: string; choice: Klippval | null; granskat: boolean }>(
     `SELECT c.id, c.review, ${FALTEN}, f.sha256, k.choice, c.review = 'approved' OR EXISTS (
       SELECT FROM studio.film_dealer_clips g JOIN studio.film_dealer_versions v ON v.dealer_id = g.dealer_id AND v.version = g.dealer_version
@@ -629,12 +640,9 @@ async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
     WHERE ${DEALERNS} ORDER BY k.position NULLS LAST, c.id`,
     [dealerId, version?.version ?? null],
   );
-  // Ett spärrat klipp, och ett för en annan kamera eller bordsform, kan aldrig stå i versionen. Det räknas som ett underkänt.
-  const gar = (rad: Klipprad): boolean =>
-    rad.rights !== 'blocked' && (version === null || (rad.camera === version.camera && rad.table_shape === version.table_shape));
   const underlag = rows.map((rad): Urvalsklipp => ({
     klipp: { slag: 'film', id: rad.id }, uppgift: uppgiften(rad), avtryck: rad.sha256, niva: 1,
-    granskning: gar(rad) ? GRANSKNINGEN[rad.review] : 'underkand',
+    granskning: kanSta(rad, version) ? GRANSKNINGEN[rad.review] : 'underkand',
     listans: rad.choice === null ? null
       : { val: rad.choice === 'bortvald' ? 'bortvald' : 'forval', hurOfta: null, slutord: null, beskrivning: null, stamning: null, styrs: false, lugn: false },
   }));
@@ -644,8 +652,8 @@ async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
     granskade: new Set(rows.filter(({ granskat }) => granskat).map(({ id }) => id)),
     karta: urval.klipp.flatMap((ett, nr) => {
       const rad = rows[nr]!;
-      if (rad.rights === 'blocked' || (ett.rad && ett.rad.lage !== 'kvar')) return [];
-      return [{ ...ett, granskning: GRANSKNINGEN[rad.review], listans: rad.choice }];
+      if (rad.rights === 'blocked' || (!ocksaBorta && ett.rad && ett.rad.lage !== 'kvar')) return [];
+      return [{ ...ett, granskning: GRANSKNINGEN[rad.review], listans: rad.choice, garAttValja: ett.garAttValja && rad.review !== 'rejected' }];
     }),
   };
 }
@@ -654,9 +662,12 @@ async function lasUnderlaget(db: Las, dealerId: string): Promise<Underlag> {
  * Dealerns klipp till kartan, versionens först, som rollen studio. Ett underkänt klipp är med, så att svaret går att ändra. Ett som
  * är spärrat, raderat eller tillbakadraget är inte med. `listans` är valet i den senaste versionen som inte är underkänd, och
  * `foljerMed` säger om `frysFilmdealer` tar med klippet. En okänd dealer ger en tom lista.
+ *
+ * Med `ocksaBorta` är de tillbakadragna och de raderade också med. Läget står i `rad.lage`, och de går aldrig att välja. Ett spärrat
+ * är aldrig med.
  */
-export async function lasDealernsFilmklipp(db: Las, dealerId: string): Promise<readonly Kartklipp[]> {
-  return arId(dealerId) ? (await lasUnderlaget(db, dealerId)).karta : [];
+export async function lasDealernsFilmklipp(db: Las, dealerId: string, { ocksaBorta = false }: { ocksaBorta?: boolean } = {}): Promise<readonly Kartklipp[]> {
+  return arId(dealerId) ? (await lasUnderlaget(db, dealerId, ocksaBorta)).karta : [];
 }
 
 /** `ogranskat`: klippet, eller versionen som det står i, väntar på granskning. */
@@ -775,8 +786,8 @@ async function lasandeKlipp(db: Las, { id, original }: Tagning, filer: readonly 
 
 /**
  * Klippen som visar tagningen, är gjorda ur dess film eller har någon av filerna som försvinner med den som underlag, hos vilken
- * dealer som helst. I filmens ordning. Ett klipp är kvar tills ägaren har raderat det: ett tillbakadraget går att ta tillbaka. Tom
- * för en okänd tagning och en annan dealers.
+ * dealer som helst. I filmens ordning. Ett tillbakadraget klipp går inte att ta tillbaka, men det är kvar tills ägaren raderar det,
+ * för ett spel kan visa det. Tom för en okänd tagning och en annan dealers.
  */
 export async function lasTagningensKlipp(db: Las, sokt: { readonly id: string; readonly dealerId: string }): Promise<readonly Klippnamn[]> {
   const tagning = arId(sokt.id) && arId(sokt.dealerId) ? await lasTagning(db, sokt) : null;
@@ -820,6 +831,53 @@ export async function taBortTagning(
   await laggTill(tx, 'UPDATE studio.film_takes SET removed_at = now(), removed_by = $2 WHERE id = $1 RETURNING id', [id, av]);
   await begarRadering(tx, { ids: filer });
   return { utfall: 'borttagen' };
+}
+
+/**
+ * Filerna som försvinner när klippen raderas: filmen som visas och kortspåret, som rollen studio. Aldrig tagningen, referensen eller
+ * den bearbetade filen: databasen nekar en fil som är både underlag och film (`film_clip_files_apart`), i klipp och tagningar. En fil
+ * hålls kvar när en ankarbild, en rörelse eller ett klipp som inte är raderat har den, hos vilken dealer som helst utom en raderad.
+ *
+ * Tar personens lås delat, dealerns ensamt och sedan filernas rader i id-ordning. Körs i samma transaktion som klippen raderas och
+ * filerna begärs bort. Här ändras inget, och låsta scener prövas inte: det gör `begarRadering`. En fil i repot och en som redan är
+ * begärd bort är inte med. Ett okänt klipp och en annan dealers ger samma saknas.
+ */
+export async function taFilmklippfiler(tx: Tx, val: { dealerId: string; klipp: readonly string[] }): Promise<readonly string[]> {
+  const { dealerId } = val;
+  const klipp = [...new Set(val.klipp)];
+  krav([dealerId, ...klipp].every(arId));
+  // Före låset, så att ett gissat id aldrig låser en dealer. Ett klipp byter aldrig dealer eller fil.
+  const { rows } = await tx.query<{ film: string; spar: string | null }>(
+    `SELECT c.film_asset_id AS film, c.track_asset_id AS spar FROM studio.film_clips c LEFT JOIN studio.orders o ON o.id = c.order_id
+    WHERE ${DEALERNS} AND c.id = ANY($2::uuid[])`,
+    [dealerId, klipp],
+  );
+  if (rows.length !== klipp.length) throw new SakertFel('saknas', 404);
+  await taDealernsLas(tx, dealerId, 'ensamt');
+  // Dealerns lås stoppar inte en annan dealer som har samma fil. Filernas rader gör det, i samma ordning som i begarRadering.
+  const { rows: lasta } = await tx.query<{ id: string }>(
+    "SELECT id FROM studio.assets WHERE id = ANY($1::uuid[]) AND store <> 'repo' AND delete_requested_at IS NULL ORDER BY id FOR UPDATE",
+    [rows.flatMap(({ film, spar }) => (spar === null ? [film] : [film, spar]))],
+  );
+  const filer = lasta.map(({ id }) => id);
+  // I en egen fråga efter låset, så att det som sparades under väntan syns.
+  const { rows: delade } = await tx.query<{ fil: string }>(
+    `SELECT f.fil FROM studio.film_clips c JOIN studio.dealers d ON d.id = c.dealer_id
+    CROSS JOIN LATERAL (VALUES (c.film_asset_id), (c.track_asset_id)) AS f (fil)
+    WHERE f.fil = ANY($1::uuid[]) AND c.id <> ALL($2::uuid[]) AND NOT (d.status = 'retired' AND d.label = $3) AND NOT EXISTS (
+      SELECT FROM studio.clip_choices v WHERE v.clip_id = c.id AND v.dealer_id = c.dealer_id AND v.removed_at IS NOT NULL
+    )
+    UNION
+    SELECT f.fil FROM studio.film_anchor_images i JOIN studio.dealers d ON d.id = i.dealer_id
+    CROSS JOIN LATERAL (VALUES (i.dock_asset_id), (i.image_asset_id)) AS f (fil)
+    WHERE f.fil = ANY($1::uuid[]) AND NOT (d.status = 'retired' AND d.label = $3)
+    UNION
+    SELECT f.fil FROM studio.motion_versions m CROSS JOIN LATERAL (VALUES (m.asset_id), (m.reference_asset_id)) AS f (fil)
+    WHERE f.fil = ANY($1::uuid[])`,
+    [filer, klipp, RADERAD_DEALER],
+  );
+  const kvar = new Set(delade.map(({ fil }) => fil));
+  return filer.filter((fil) => !kvar.has(fil));
 }
 
 // Klippen i en låst scen, för spelarens bord ---------------------------------------------------------------------------

@@ -51,11 +51,11 @@ const steg: Readonly<Record<Stegid, Stegtext>> = {
       { namn: 'Rutorna', rad: 'En ruta för varje kort till varje plats. Ett hål syns direkt.' },
       { namn: 'Rörelsen', rad: 'Var handen börjar och slutar, och vilka varianter som finns.' },
     ],
-    gor: 'Du trycker på en ruta och ser rörelsen som hör dit.',
+    gor: 'Du trycker på en ruta, ser rörelsen som hör dit och skriver hur dealern ska göra.',
     lamnar: 'Inget nytt. Rörelserna som redan finns hämtas åt dig.',
     ut: 'En karta över det som finns och det som saknas.',
     knapp: 'Öppna kartan',
-    byggs: 'Kommer senare i bygget: att skriva vad dealern ska göra och flytta eller radera ett klipp (etapp 6).',
+    byggs: 'Kommer senare i bygget: att flytta eller radera ett klipp (etapp 6).',
   },
   '4-gra-studio': {
     namn: 'Grå studio',

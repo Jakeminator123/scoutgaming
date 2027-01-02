@@ -28,10 +28,10 @@ const nytt = (rad: Partial<Klipprad> = {}): Klipp => inlagt('bortvald', { gransk
 const film = (val: Klippval, granskning: Klipprad['granskning']): Klipp =>
   inlagt(val, { klipp: { slag: 'film', id: `film-${nr}` }, granskning, fil: null, valt: granskning !== 'ny' });
 
-function ordningen(klippen: readonly Klipp[], lage: { justerar?: boolean; harSpar?: boolean } = {}): Ordning {
+function ordningen(klippen: readonly Klipp[], lage: { justerar?: boolean; harSpar?: boolean; harDirektiv?: boolean } = {}): Ordning {
   const vag = { id: 'vagen', fran: 'A2.3', till: 'A2.3', klipp: klippen };
   const ruta: Ruta = { id: 'ge-kort.p2.h1.k1', stadium: 'giv', handling: 'ge-kort', mal: KORTET.mal, kravs: true, vagar: klippen.length > 0 ? [vag] : [] };
-  return hogerruta({ ruta, vag: klippen.length > 0 ? vag : null, justerar: false, harSpar: true, ...lage });
+  return hogerruta({ ruta, vag: klippen.length > 0 ? vag : null, justerar: false, harSpar: true, harDirektiv: false, ...lage });
 }
 /** Platserna utan klippet som spelas, som har ett eget prov. */
 const platserna = ({ spelas: _spelas, ...platser }: Ordning) => platser;
@@ -39,6 +39,31 @@ const knapparna = ({ fylld, bredvid, mer }: Ordning): readonly Knapp[] => [...(f
 
 test('ett hål har ingen knapp, också när Justera är begärt', () => {
   for (const justerar of [false, true]) assert.deepEqual(platserna(ordningen([], { justerar })), { lage: 'hal', fylld: null, bredvid: [], mer: [] });
+});
+
+test('ett hål har direktivet och ingen fylld knapp, också när Justera är begärt, och utan dealer finns inget att skriva på', () => {
+  for (const justerar of [false, true]) {
+    assert.deepEqual(platserna(ordningen([], { justerar, harDirektiv: true })), { lage: 'hal', fylld: null, bredvid: ['direktiv'], mer: [] });
+    assert.ok(!knapparna(ordningen([], { justerar, harDirektiv: false })).includes('direktiv'));
+  }
+});
+
+test('varje läge med alla delar på plats: direktivet står sist bredvid, och aldrig i Justera', () => {
+  const med = { harDirektiv: true };
+  assert.deepEqual(platserna(ordningen([inlagt('forval'), nytt()], med)),
+    { lage: 'nytt', fylld: 'godkann', bredvid: ['underkann', 'valen', 'spela', 'direktiv'], mer: ['justera', 'tagningen'] });
+  assert.deepEqual(platserna(ordningen([inlagt('forval'), inlagt('variant')], med)),
+    { lage: 'granskat', fylld: 'spela', bredvid: ['valen', 'direktiv'], mer: ['justera', 'tagningen'] });
+  assert.deepEqual(platserna(ordningen([film('forval', 'godkand'), film('bortvald', 'underkand')], med)),
+    { lage: 'granskat', fylld: null, bredvid: ['valen', 'godkann', 'direktiv'], mer: ['underkann-igen'] });
+  assert.deepEqual(platserna(ordningen([inlagt('forval')], { ...med, justerar: true })), { lage: 'justera', fylld: null, bredvid: [], mer: [] });
+});
+
+test('direktivet är aldrig fyllt och flyttar ingen annan knapp', () => {
+  for (const klippen of [[], [klipp('forval')], [inlagt('bortvald')], [nytt()], [film('forval', 'godkand')], [film('bortvald', 'ny')], [film('bortvald', 'underkand')]]) {
+    const [utan, med] = [false, true].map((harDirektiv) => platserna(ordningen(klippen, { harDirektiv })));
+    assert.deepEqual(med, { ...utan, bredvid: [...utan!.bredvid, 'direktiv'] });
+  }
 });
 
 test('ett klipp som inte är inlagt går att spela som förut, men har inga val', () => {
@@ -89,7 +114,7 @@ test('ett godkänt filmklipp går att underkänna igen under Mer, också bredvid
 test('listans vägar som dealern inte har klipp på ligger under Mer, vilken väg som än visas, och utan egna klipp är ingen av dem annan', () => {
   const vag = (id: string, ...klippen: readonly Klipp[]): Vag => ({ id, fran: 'A2.3', till: 'A2.3', klipp: klippen });
   const mer = (visas: number, ...vagar: readonly Vag[]) =>
-    hogerruta({ ruta: { id: 'ge-kort.p2.h1.k1', stadium: 'giv', handling: 'ge-kort', mal: KORTET.mal, kravs: true, vagar }, vag: vagar[visas]!, justerar: false, harSpar: true })
+    hogerruta({ ruta: { id: 'ge-kort.p2.h1.k1', stadium: 'giv', handling: 'ge-kort', mal: KORTET.mal, kravs: true, vagar }, vag: vagar[visas]!, justerar: false, harSpar: true, harDirektiv: false })
       .mer.includes('andra-vagar');
   const [listans, hennes] = [vag('listans', klipp('forval')), vag('hennes', inlagt('forval'))];
   assert.deepEqual([mer(0, listans, hennes), mer(1, listans, hennes)], [true, true]);
@@ -118,7 +143,7 @@ test('ett flyttat klipp justeras ur sitt eget spår, aldrig ur spåret som hör 
   const ruta: Ruta = { id: 'ge-kort.p2.h1.k1', stadium: 'giv', handling: 'ge-kort', mal: KORTET.mal, kravs: true, vagar: [vag] };
   const spelas = { bordsfil: '/bord.glb', dockfiler: '/docka/' } as Spelunderlag;
   const kanOppnas = (spar: string): boolean => {
-    const html = rita(createElement(Hogerruta, { ruta, rutor: [ruta], urval: { bara: 'allt', hogstaNiva: null }, spelas, medSpar: [spar], dealerId: 'dockan', onRor() {}, onTillKartan() {} }));
+    const html = rita(createElement(Hogerruta, { ruta, rutor: [ruta], urval: { bara: 'allt', hogstaNiva: null }, spelas, medSpar: [spar], dealerId: 'dockan', skrivna: [], onRor() {}, onTillKartan() {} }));
     assert.ok(html.includes(justera.knapp));
     return new RegExp(`<button[^>]*>${justera.knapp}</button>`).test(html);
   };

@@ -10,12 +10,12 @@ import type { Personlage } from '@scout/innehall-personer/format';
 import { taDealerlas, taPersonlas } from '@scout/innehall-personer/lagring';
 import { BORDETS_TIDER, listansRad, STANDARD_1 } from './blackjack/standard-1.ts';
 import type {
-  Andrad, Direktivsvar, Kartklipp, Klippkort, Klippmal, Klippref, Klipptider, Klippuppgift, Klippval, Kortkrav, Kortrad, Schemarad, Schemasvar, Valfalt, Valrad,
-  Valsvar,
+  Andrad, Aterstalld, Borttagen, Borttagning, Direktivsvar, Kartklipp, Klippfoljd, Klippkort, Klippmal, Klippref, Klipptider, Klippuppgift, Klippval, Kortkrav,
+  Kortrad, Schemarad, Schemasvar, Valfalt, Valrad, Valsvar, Visatforval,
 } from './format.ts';
 import { arUppgift, forLanga, hogstMs, ospelbara, passar, provaSchema } from './kontroll.ts';
 import { SLUTORD } from './lasbar-rad.ts';
-import { type Dealernsval, type Listval, provaUrvalet, type Urval, type Urvalsklipp, urvalet } from './urval.ts';
+import { type Dealernsval, eftertradaren, type Listval, provaUrvalet, radenGarAttValja, type Urval, type Urvalsklipp, urvalet } from './urval.ts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** Schemat ligger under blackjack/. Ett annat spel får ett eget argument när det finns. */
@@ -136,6 +136,8 @@ const fraga = async <R extends Rad>(db: Las, sql: string, varden: readonly unkno
 type Kortfalt = {
   action: string; seat: number | null; hand: number | null; card: number | null; direction: 'ut' | 'in' | null; start_anchor: string; end_anchor: string;
 };
+/** Ett klipp utan plats har inget kort. */
+const INGEN_PLATS: { readonly [falt in keyof Kortfalt]: null } = { action: null, seat: null, hand: null, card: null, direction: null, start_anchor: null, end_anchor: null };
 const kortfalt = ({ handling, mal, fran, till }: Klippkort): Kortfalt => ({
   action: handling, seat: mal.plats ?? null, hand: mal.hand ?? null, card: mal.kort ?? null, direction: mal.riktning ?? null, start_anchor: fran, end_anchor: till,
 });
@@ -216,9 +218,13 @@ async function taKlippvalslas(tx: Tx, dealerId: string): Promise<Dealern> {
   return dealer;
 }
 
-/** Läser ett filmklipp hos en dealer. innehall/filmklipp äger tabellen, så den som anropar skickar med läsningen. */
-export type LasFilm = (db: Las, val: { id: string; dealerId: string }) => Promise<{ uppgift: Klippuppgift; avtryck: string; underkant: boolean } | null>;
-type Klippet = { readonly uppgift: Klippuppgift; readonly avtryck: string; readonly paketets: boolean; readonly underkant: boolean };
+/**
+ * Läser ett filmklipp hos en dealer. innehall/filmklipp äger tabellen, så den som anropar skickar med läsningen. `kanSpelas` är
+ * falskt för ett klipp som kartan alltid visar som bortvalt: underkänt, spärrat eller gjort för en annan kamera eller bordsform.
+ */
+export type LasFilm = (db: Las, val: { id: string; dealerId: string }) =>
+  Promise<{ uppgift: Klippuppgift; avtryck: string; underkant: boolean; kanSpelas: boolean } | null>;
+type Klippet = { readonly uppgift: Klippuppgift; readonly avtryck: string; readonly paketets: boolean; readonly underkant: boolean; readonly kanSpelas: boolean };
 
 /** En rörelse med sin källa. Uppgiften är rörelsens egen, och `paketets` säger att ingen dealer äger den. */
 const KLIPPRADEN = `m.action, m.seat, m.hand, m.card, m.direction, v.start_anchor, v.start_anchor_version, v.end_anchor, v.end_anchor_version, v.frames AS rutor,
@@ -227,10 +233,10 @@ const KLIPPRADEN = `m.action, m.seat, m.hand, m.card, m.direction, v.start_ancho
 type Klippraden = Kortfalt & Pick<Klippuppgift, 'rutor' | 'bilderPerSekund' | 'bordsform' | 'rattighet'> & Pick<Klippet, 'avtryck' | 'paketets'> & {
   start_anchor_version: string; end_anchor_version: string;
 };
-const klippetUr = (rad: Klippraden): Omit<Klippet, 'underkant'> => {
+const klippetUr = (rad: Klippraden): Klippet => {
   const { rutor, bilderPerSekund, bordsform, rattighet, avtryck, paketets } = rad;
   return {
-    avtryck, paketets,
+    avtryck, paketets, underkant: false, kanSpelas: true,
     uppgift: {
       slag: 'rorelse', handling: rad.action, mal: malet(rad), fran: { namn: rad.start_anchor, version: rad.start_anchor_version },
       till: { namn: rad.end_anchor, version: rad.end_anchor_version }, rutor, bilderPerSekund, bordsform, kamera: null, rattighet,
@@ -253,12 +259,17 @@ async function lasKlippet(tx: Tx, dealer: Dealern, klipp: Klippref, lasFilm: Las
     `SELECT ${KLIPPRADEN} WHERE v.motion_id = $1 AND v.version = $2 AND (m.dealer_id IS NULL OR m.dealer_id = $3)`,
     [klipp.id, klipp.version, dealer.id],
   );
-  return rad ? { ...klippetUr(rad), underkant: false } : null;
+  return rad ? klippetUr(rad) : null;
 }
 
 /** Paketets rörelser delar listans fil. En hel film har sitt eget avtryck, och en kedja får ett som räknas ur bitarna. */
 const listansAvtryck = ({ kedja }: Schemarad): string =>
   kedja.length === 1 ? kedja[0]!.avtryck : innehallshash(kedja.map(({ avtryck, start, rutor }) => ({ avtryck, start, rutor })));
+/** Raden i dagens lista för en av paketets rörelser, och källans avtryck i dag. Avtrycket är null när listan inte har rörelsen. */
+const dagens = ({ uppgift, avtryck, paketets }: Klippet): { readonly lista: Schemarad | null; readonly avtryck: string | null } => {
+  const lista = paketets ? listansRad(uppgift) : null;
+  return { lista, avtryck: paketets ? lista && listansAvtryck(lista) : avtryck };
+};
 
 const kortText = (v: string | null | undefined, hogst: number): boolean => v === null || v === undefined || (text(hogst)(v) === null && !v.includes('\0'));
 const arRevision = (v: number | null): boolean => v === null || (Number.isSafeInteger(v) && v >= 1);
@@ -267,29 +278,77 @@ const eller = <T>(nytt: T | undefined, gammalt: T): T => (nytt === undefined ? g
 
 type NyttKlippval = {
   readonly dealerId: string; readonly klipp: Klippref; readonly revision: number | null; readonly kort?: Klippkort; readonly val?: Klippval | null;
+  readonly visatForval?: Visatforval | null;
 } & Partial<Valfalt>;
 
-const valetHarRattForm = ({ dealerId, klipp, revision, val, kort, slutord, beskrivning, stamning }: NyttKlippval): boolean =>
-  UUID.test(dealerId) && UUID.test(klipp.id) && (klipp.slag === 'film' || arVersion(klipp.version)) && arRevision(revision) &&
+const arSparat = ({ klipp, revision }: Visatforval): boolean => UUID.test(klipp.id) && (klipp.slag === 'film' || arVersion(klipp.version)) && arRevision(revision);
+const valetHarRattForm = ({ dealerId, klipp, revision, val, kort, visatForval, slutord, beskrivning, stamning }: NyttKlippval): boolean =>
+  UUID.test(dealerId) && arSparat({ klipp, revision }) && (!visatForval || arSparat(visatForval)) &&
   !(val === null && kort !== undefined) && (slutord === null || slutord === undefined || SLUTORD.test(slutord)) &&
   kortText(beskrivning, 500) && kortText(stamning, 40);
 
 const sammaKlipp = (a: Klippref, b: Klippref): boolean =>
   a.slag === b.slag && a.id === b.id && (a.slag === 'film' || b.slag === 'film' || a.version === b.version);
 
-async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad>): Promise<void> {
+/** Ett klipp på ett kort, som kartan har det. */
+type Kortklipp = Pick<Kartklipp, 'klipp' | 'uppgift' | 'val' | 'rad' | 'garAttValja'>;
+
+/**
+ * Det som kortet kräver av klippet, till `passar`. `pa` är kortets klipp. Dockans ankarversioner kommer ur listan. Finns kortet inte
+ * där, och för en film, kommer de och kameran ur det andra klippet på kortet som är förval med en egen rad som gäller. Utan ett
+ * sådant ställs inget av de kraven.
+ *
+ * Kartan och servern räknar med samma funktion, så för ett klipp med `garAttValja` är ett kort som lyser ett kort som servern tar
+ * emot. Alla andra klipp nekas på varje kort, vad kravet än säger.
+ */
+export function kortkravet(kort: Klippkort, klipp: Klippref, pa: readonly Kortklipp[]): Kortkrav {
+  const listans = klipp.slag === 'rorelse' ? LISTANS_KORT.get(kortnyckel(kort)) : undefined;
+  const forval = listans ? undefined : pa.find((ett) => ett.val === 'forval' && ett.rad?.val === 'forval' && ett.garAttValja && !sammaKlipp(ett.klipp, klipp))?.uppgift;
+  return {
+    handling: kort.handling, mal: kort.mal, fran: kort.fran, till: kort.till, bordsform: MATT.form, kamera: forval?.kamera ?? null, hogstMs: hogstMs(kort, BORDETS_TIDER),
+    versioner: listans ?? (forval ? { fran: forval.fran.version, till: forval.till.version } : null),
+  };
+}
+
+/** Ett annat klipps förval på kortet, också ett som inte spelas. Databasen har högst ett. */
+const annatForval = (val: readonly Valrad[], klipp: Klippref, kort: Klippkort): Valrad | null =>
+  val.find((rad) => rad.val === 'forval' && rad.lage !== 'raderad' && rad.kort && kortnyckel(rad.kort) === kortnyckel(kort) && !sammaKlipp(rad.klipp, klipp)) ?? null;
+
+/** Räknas raden? Inte när den vilar, är tillbakadragen eller raderad, eller när källan är utbytt. Samma regel som i `urvalet`. */
+const raknas = (rad: Valrad, klippet: Klippet): boolean => !rad.vilande && radenGarAttValja(dagens(klippet).avtryck, rad);
+
+/** Förvalet på raden som ett av kortets klipp, om det gäller. Ett som aldrig spelas ställer inga krav, men måste ändå lämna plats för ett nytt. */
+async function omDetGaller(tx: Tx, dealer: Dealern, rad: Valrad | null, lasFilm: LasFilm): Promise<readonly Kortklipp[]> {
+  const klippet = rad && (await lasKlippet(tx, dealer, rad.klipp, lasFilm));
+  return rad && klippet && klippet.kanSpelas && raknas(rad, klippet) ? [{ klipp: rad.klipp, uppgift: klippet.uppgift, val: 'forval', rad, garAttValja: true }] : [];
+}
+
+/** Är förvalet på kortet det som skärmen visade? `galler` är det andra klippet som gäller som förval där nu, om det finns. */
+const visadesRatt = (visat: Visatforval | null | undefined, [galler]: readonly Kortklipp[], val: readonly Valrad[]): boolean => {
+  if (visat === undefined) return true;
+  if (galler && !(visat && sammaKlipp(visat.klipp, galler.klipp))) return false;
+  return visat === null || (val.find((rad) => sammaKlipp(rad.klipp, visat.klipp))?.revision ?? null) === visat.revision;
+};
+
+/** Kolumnerna som säger när och vem. `kvar` har inga, för inget läge går tillbaka. */
+const LAGETS: Readonly<Record<Borttagning['lage'], string>> = { tillbakadragen: 'withdrawn', raderad: 'removed' };
+
+/** Skriver raden som den blev. `borttagen` står med när läget ändras, och då sparas när och vem i samma sats. */
+async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad>, borttagen?: Pick<Borttagning, 'lage' | 'av'>): Promise<void> {
   const { klipp, avtryck, kort } = efter;
   const [motion_id, motion_version, clip_id] = klipp.slag === 'rorelse' ? [klipp.id, klipp.version, null] : [null, null, klipp.id];
   const falt = {
-    ...kortfalt(kort!), choice: efter.val, frequency: efter.hurOfta, steerable: efter.styrs, suffix: efter.slutord, description: efter.beskrivning,
-    mood: efter.stamning, resting: efter.vilande, revision: efter.revision,
+    ...(kort ? kortfalt(kort) : INGEN_PLATS), choice: efter.val, frequency: efter.hurOfta, steerable: efter.styrs, suffix: efter.slutord,
+    description: efter.beskrivning, mood: efter.stamning, resting: efter.vilande, revision: efter.revision,
+    ...(borttagen && { [`${LAGETS[borttagen.lage]}_by`]: borttagen.av }),
   };
   const [namn, varden] = [Object.keys(falt), Object.values(falt)];
+  const tiden = borttagen ? [`${LAGETS[borttagen.lage]}_at`] : [];
   const nyckel = [dealerId, motion_id, motion_version, clip_id];
   if (fore) {
     await fraga(
       tx,
-      `UPDATE studio.clip_choices SET ${namn.map((ett, nr) => `${ett} = $${nr + 5}`).join(', ')}
+      `UPDATE studio.clip_choices SET ${[...namn.map((ett, nr) => `${ett} = $${nr + 5}`), ...tiden.map((ett) => `${ett} = now()`)].join(', ')}
       WHERE dealer_id = $1 AND (motion_id = $2 AND motion_version = $3 OR clip_id = $4)`,
       [...nyckel, ...varden],
     );
@@ -297,8 +356,8 @@ async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad
   }
   await fraga(
     tx,
-    `INSERT INTO studio.clip_choices (dealer_id, motion_id, motion_version, clip_id, sha256, ${namn.join(', ')})
-    VALUES ($1, $2, $3, $4, $5, ${namn.map((_, nr) => `$${nr + 6}`).join(', ')})`,
+    `INSERT INTO studio.clip_choices (dealer_id, motion_id, motion_version, clip_id, sha256, ${[...namn, ...tiden].join(', ')})
+    VALUES ($1, $2, $3, $4, $5, ${[...namn.map((_, nr) => `$${nr + 6}`), ...tiden.map(() => 'now()')].join(', ')})`,
     [...nyckel, avtryck, ...varden],
   );
 }
@@ -308,8 +367,11 @@ async function skrivVal(tx: Tx, dealerId: string, { fore, efter }: Andrad<Valrad
  * `revision` är null när raden inte finns än. `val: null` tar bort valet: listans val på listans kort, och bortvalt för ett
  * klipp som listan saknar. Har kortet ett annat förval som gäller blir klippet variant.
  *
- * Svaret bär varje ändrad rad som den var och som den blev, klippet först. Den som ångrar i den ordningen har rätt revisioner.
- * Är raden redan som begärt är svaret `oforandrat` med raden som den är, också när revisionen är gammal.
+ * `visatForval` är förvalet som skärmen visade på kortet som klippet hamnar på, och null när det inte hade något. Har ett annat klipp
+ * tagit platsen, eller har det visade ändrats, blir svaret inaktuell. Utelämnat prövas det inte.
+ *
+ * Svaret bär varje ändrad rad som den var och som den blev, klippet först. `aterstallKlippval` tar tillbaka dem. Är raden redan
+ * som begärt är svaret `oforandrat` med raden som den är, också när revisionen eller `visatForval` är gammalt.
  *
  * Ett okänt klipp, en annan dealers klipp och ett okänt kort ger saknas. En gammal revision, en rad som är tillbakadragen eller
  * raderad, en rörelse som inte finns i dagens lista, och förval eller variant på ett underkänt klipp ger inaktuell. Raderas
@@ -321,24 +383,20 @@ export async function sparaKlippval(tx: Tx, ny: NyttKlippval, lasFilm: LasFilm):
   const dealer = await taKlippvalslas(tx, dealerId);
   const klippet = await lasKlippet(tx, dealer, klipp, lasFilm);
   if (!klippet) throw saknas();
-  const { uppgift, paketets } = klippet;
-  const lista = paketets ? listansRad(uppgift) : null;
-  if (paketets && !lista) throw inaktuell();
-  const avtryck = lista ? listansAvtryck(lista) : klippet.avtryck;
+  const { uppgift } = klippet;
+  const { lista, avtryck } = dagens(klippet);
 
   const sparat = await lasKlippval(tx, dealerId);
   const fore = sparat.val.find((rad) => sammaKlipp(rad.klipp, klipp)) ?? null;
-  if (fore && (fore.lage !== 'kvar' || fore.avtryck !== avtryck)) throw inaktuell();
+  if (avtryck === null || !radenGarAttValja(avtryck, fore)) throw inaktuell();
 
   const eget = egetKort(uppgift);
   const onskat = ny.kort ?? (ny.val === null && lista ? eget : fore?.kort ?? eget);
-  const nyckel = kortnyckel(onskat);
-  if (nyckel !== kortnyckel(eget) && !arKant(onskat, sparat)) throw saknas();
+  if (kortnyckel(onskat) !== kortnyckel(eget) && !arKant(onskat, sparat)) throw saknas();
   const kort = kortetUr(kortfalt(onskat));
-  const gammalt = sparat.val.find((rad) => rad !== fore && rad.val === 'forval' && rad.lage !== 'raderad' && rad.kort && kortnyckel(rad.kort) === nyckel) ?? null;
-  // Ett förval som vilar eller är tillbakadraget spelas inte. Det ställer inga krav, men måste ändå lämna plats för ett nytt.
-  const gallande = gammalt && !gammalt.vilande && gammalt.lage === 'kvar' ? gammalt : null;
-  const standard = lista?.val === 'forval' && gallande ? 'variant' : lista?.val ?? 'bortvald';
+  const gammalt = annatForval(sparat.val, klipp, kort);
+  const gallande = await omDetGaller(tx, dealer, gammalt, lasFilm);
+  const standard = lista?.val === 'forval' && gallande.length > 0 ? 'variant' : lista?.val ?? 'bortvald';
   const val = ny.val === null ? standard : ny.val ?? fore?.val;
   if (klippet.underkant && val !== undefined && val !== 'bortvald') throw inaktuell();
   const arVariant = val === 'variant';
@@ -351,26 +409,147 @@ export async function sparaKlippval(tx: Tx, ny: NyttKlippval, lasFilm: LasFilm):
     vilande: false, lage: 'kvar', revision: (fore?.revision ?? 0) + 1,
   };
   if (fore && isDeepStrictEqual({ ...efter, revision: fore.revision }, fore)) return { utfall: 'oforandrat', andrade: [{ fore, efter: fore }] };
-  if (ny.revision !== (fore?.revision ?? null)) throw inaktuell();
+  if (ny.revision !== (fore?.revision ?? null) || !visadesRatt(ny.visatForval, gallande, sparat.val)) throw inaktuell();
 
-  if (val !== 'bortvald') {
-    // Dockans ankare kommer ur listan. Filmens, och kameran, kommer ur klippet som är förval på kortet nu.
-    const listans = klipp.slag === 'rorelse' ? LISTANS_KORT.get(nyckel) : undefined;
-    const forvalet = gallande && !listans ? await lasKlippet(tx, dealer, gallande.klipp, lasFilm) : null;
-    // Ett underkänt förval spelas inte heller.
-    const forval = forvalet && !forvalet.underkant ? forvalet.uppgift : undefined;
-    const besked = passar(uppgift, {
-      ...kort, bordsform: MATT.form, kamera: forval?.kamera ?? null, hogstMs: hogstMs(kort, BORDETS_TIDER),
-      versioner: listans ?? (forval ? { fran: forval.fran.version, till: forval.till.version } : null),
-    });
-    if (besked.length > 0) return { utfall: 'passar_inte', besked };
-  }
+  const besked = val === 'bortvald' ? [] : passar(uppgift, kortkravet(kort, klipp, gallande));
+  if (besked.length > 0) return { utfall: 'passar_inte', besked };
 
   const andrade: Andrad<Valrad>[] = [{ fore, efter }];
   if (val === 'forval' && gammalt) andrade.push({ fore: gammalt, efter: { ...gammalt, val: 'variant', revision: gammalt.revision + 1 } });
   // Det gamla förvalet först: databasen har aldrig två på samma kort.
   for (const andrad of andrade.toReversed()) await skrivVal(tx, dealerId, andrad);
   return { utfall: 'sparat', andrade };
+}
+
+/** En eller två rader om var sitt klipp, med högst ett förval på varje kort. */
+const aterstallningenHarRattForm = (dealerId: string, rader: readonly Aterstalld[]): boolean => {
+  const [forsta, andra, ...fler] = rader;
+  return forsta !== undefined && fler.length === 0 &&
+    rader.every((rad) => valetHarRattForm({ ...rad, dealerId }) && (rad.val === 'variant' || (rad.hurOfta ?? rad.slutord) === null)) &&
+    !(andra && (sammaKlipp(forsta.klipp, andra.klipp) || (forsta.val === 'forval' && andra.val === 'forval' && kortnyckel(forsta.kort) === kortnyckel(andra.kort))));
+};
+
+/** Tar raden förvalets plats på ett kort där den andra raden är förval nu? */
+const tarPlatsen = ({ efter }: Andrad<Valrad>, { fore }: Andrad<Valrad>): boolean =>
+  efter.val === 'forval' && fore?.val === 'forval' && efter.kort !== null && fore.kort !== null && kortnyckel(efter.kort) === kortnyckel(fore.kort);
+
+/**
+ * Ångrar ett val eller en flytt: raderna i svaret blir som de var, alla eller ingen. Varje rad står med alla fält och revisionen
+ * som den fick av trycket. Ett klipp som inte hade någon rad står med kortet och valet som kartan visade, och tomma fält. Svaret
+ * bär varje rad i begäran, i dess ordning. Är alla redan som begärt är svaret `oforandrat`, också när revisionerna är gamla. Allt
+ * prövas under dealerns lås före första skrivningen, och passar en rad inte sparas ingen.
+ *
+ * Inget annat än raderna i begäran ändras, så ett annat klipp som har blivit förval på kortet ger inaktuell. Det gör också en gammal
+ * revision, en raderad rad, och förval eller variant på ett underkänt klipp. Inget väcks: en rad som vilar, är tillbakadragen eller
+ * har en utbytt källa får bara tillbaka förvalet som den andra raden tog. Ett okänt klipp, en annan dealers klipp och ett okänt kort
+ * ger saknas. Det som inte kan komma ur ett tryck är ogiltigt: samma klipp två gånger, och två förval på samma kort eller som byter
+ * plats med varandra.
+ */
+export async function aterstallKlippval(
+  tx: Tx, { dealerId, rader }: { readonly dealerId: string; readonly rader: readonly Aterstalld[] }, lasFilm: LasFilm,
+): Promise<Valsvar> {
+  if (!aterstallningenHarRattForm(dealerId, rader)) throw new SakertFel('ogiltigt', 422);
+  const dealer = await taKlippvalslas(tx, dealerId);
+  const sparat = await lasKlippval(tx, dealerId);
+  const byten: { readonly klippet: Klippet; readonly kort: Klippkort; readonly fore: Valrad; readonly efter: Valrad }[] = [];
+  for (const { klipp, kort: onskat, val, hurOfta, slutord, styrs, beskrivning, stamning } of rader) {
+    const klippet = await lasKlippet(tx, dealer, klipp, lasFilm);
+    if (!klippet || (kortnyckel(onskat) !== kortnyckel(egetKort(klippet.uppgift)) && !arKant(onskat, sparat))) throw saknas();
+    const fore = sparat.val.find((rad) => sammaKlipp(rad.klipp, klipp));
+    if (!fore || fore.lage === 'raderad') throw inaktuell();
+    const kort = kortetUr(kortfalt(onskat));
+    const blir: Valrad = { ...fore, kort, val, hurOfta, slutord, styrs, beskrivning, stamning };
+    byten.push({ klippet, kort, fore, efter: isDeepStrictEqual(blir, fore) ? fore : { ...blir, revision: fore.revision + 1 } });
+  }
+  const andrade = byten.map(({ fore, efter }): Andrad<Valrad> => ({ fore, efter }));
+  const nya = byten.filter(({ fore, efter }) => efter !== fore);
+  if (nya.length === 0) return { utfall: 'oforandrat', andrade };
+  if (byten.some(({ fore }, nr) => fore.revision !== rader[nr]!.revision)) throw inaktuell();
+  const [forsta, andra] = nya;
+  const andraForst = andra !== undefined && tarPlatsen(forsta!, andra);
+  if (andraForst && tarPlatsen(andra, forsta!)) throw new SakertFel('ogiltigt', 422);
+
+  const blir = sparat.val.map((rad) => byten.find(({ fore }) => fore === rad)?.efter ?? rad);
+  for (const byte of nya) {
+    const { klippet, kort, fore, efter } = byte;
+    if (klippet.underkant && efter.val !== 'bortvald') throw inaktuell();
+    const tillbaka = fore.val === 'variant' && isDeepStrictEqual({ ...fore, val: 'forval', revision: efter.revision }, efter) &&
+      nya.some((annat) => annat !== byte && tarPlatsen(byte, annat));
+    if (!raknas(fore, klippet) && !tillbaka) throw inaktuell();
+    if (efter.val === 'forval' && annatForval(blir, efter.klipp, kort)) throw inaktuell();
+  }
+  for (const { klippet, kort, efter } of nya) {
+    if (efter.val === 'bortvald' || !raknas(efter, klippet)) continue;
+    const gallande = await omDetGaller(tx, dealer, annatForval(blir, efter.klipp, kort), lasFilm);
+    const besked = passar(klippet.uppgift, kortkravet(kort, efter.klipp, gallande));
+    if (besked.length > 0) return { utfall: 'passar_inte', besked };
+  }
+
+  // Raden som lämnar platsen före den som tar den: databasen har aldrig två förval på samma kort.
+  for (const byte of andraForst ? nya.toReversed() : nya) await skrivVal(tx, dealerId, byte);
+  return { utfall: 'sparat', andrade };
+}
+
+const TOMMA_FALT: Valfalt = { hurOfta: null, slutord: null, styrs: false, beskrivning: null, stamning: null };
+/** Raden som ett klipp utan rad får, innan den ändras: kortet och valet som kartan visar. */
+const nyRad = ({ klipp, kort, val }: Kartklipp, avtryck: string): Valrad => ({ klipp, avtryck, kort, val, ...TOMMA_FALT, vilande: false, lage: 'kvar', revision: 0 });
+const sammaFoljd = (a: Klippfoljd, b: Klippfoljd): boolean =>
+  a.slag === 'tar-over' && b.slag === 'tar-over' ? sammaKlipp(a.klipp, b.klipp) : a.slag === b.slag;
+
+/**
+ * Drar tillbaka ett klipp eller raderar det för gott, hos den här dealern. Ett tillbakadraget går att radera, men aldrig tvärtom.
+ * `kartan` läses under dealerns lås: `lasDealernsRorelser` eller `lasDealernsFilmklipp`. Saknar klippet rad skrivs den med kortet
+ * och valet som kartan visar. Raderingen tömmer beskrivning, stämning och slutord i samma sats. Kortets direktiv står kvar.
+ *
+ * Ett förval blir variant, för databasens regel om ett förval per kort räknar också tillbakadragna och vilande rader. Är det
+ * förvalet som gäller följer `eftertradaren`. Listans eget förval behöver ingen rad. Är `vantad` med och följden en annan blir
+ * svaret inaktuell. Svaret bär varje ändrad rad som den var och som den blev, klippet först.
+ *
+ * Är klippet redan i det begärda läget är svaret `oforandrat`, också när revisionen är gammal. Annars ger en gammal revision
+ * inaktuell, och det gör också ett raderat klipp som ska dras tillbaka och ett klipp utan rad som kartan inte längre visar. Ett
+ * okänt klipp och en annan dealers ger samma saknas. Raderas personen blir det PersonFel.
+ *
+ * Bara raderna ändras. Den som anropar begär bort filerna, för den här mappen når varken bakningarna eller filerna.
+ */
+export async function taBortKlipp(
+  tx: Tx, val: Borttagning, las: { readonly film: LasFilm; readonly kartan: (db: Las) => Promise<readonly Kartklipp[]> },
+): Promise<Borttagen> {
+  const { dealerId, klipp, revision, lage, av, vantad } = val;
+  if (!UUID.test(dealerId) || !UUID.test(av) || !arSparat({ klipp, revision }) || !Object.hasOwn(LAGETS, lage)) throw new SakertFel('ogiltigt', 422);
+  const dealer = await taKlippvalslas(tx, dealerId);
+  const klippet = await lasKlippet(tx, dealer, klipp, las.film);
+  if (!klippet) throw saknas();
+
+  const sparat = await lasKlippval(tx, dealerId);
+  const radenFor = (ett: Klippref): Valrad | null => sparat.val.find((rad) => sammaKlipp(rad.klipp, ett)) ?? null;
+  const fore = radenFor(klipp);
+  if (fore?.lage === lage) return { utfall: 'oforandrat', andrade: [{ fore, efter: fore }], foljd: { slag: 'inget' } };
+  if (fore?.lage === 'raderad' || revision !== (fore?.revision ?? null)) throw inaktuell();
+
+  const kartan = await utanVarden(las.kartan(tx));
+  const pa = kartan.find((ett) => sammaKlipp(ett.klipp, klipp));
+  const foljd = eftertradaren(kartan, klipp);
+  // Finns rörelsen inte i dagens lista är filens avtryck det enda som finns att minnas.
+  const innan = fore ?? (pa && nyRad(pa, dagens(klippet).avtryck ?? klippet.avtryck));
+  if (!innan || (vantad && !sammaFoljd(foljd, vantad))) throw inaktuell();
+
+  const texterna = lage === 'raderad' ? { slutord: null, beskrivning: null, stamning: null } : {};
+  const efter: Valrad = { ...innan, ...texterna, val: innan.val === 'forval' ? 'variant' : innan.val, lage, revision: innan.revision + 1 };
+  const foljande: Andrad<Valrad>[] = [];
+  const ny = foljd.slag === 'tar-over' ? kartan.find((ett) => sammaKlipp(ett.klipp, foljd.klipp)) : undefined;
+  if (ny?.kort && !ny.viker) {
+    // En rad som vilar eller har en utbytt källa kan hålla platsen fast den aldrig spelas.
+    const gammalt = annatForval(sparat.val.filter((rad) => rad !== fore), ny.klipp, ny.kort);
+    if (gammalt) foljande.push({ fore: gammalt, efter: { ...gammalt, val: 'variant', revision: gammalt.revision + 1 } });
+    const egen = radenFor(ny.klipp);
+    const nyaKlippet = egen ? null : await lasKlippet(tx, dealer, ny.klipp, las.film);
+    const blir = egen ?? nyRad(ny, dagens(nyaKlippet!).avtryck!);
+    foljande.push({ fore: egen, efter: { ...blir, val: 'forval', hurOfta: null, slutord: null, revision: blir.revision + 1 } });
+  }
+  // Klippet först och efterträdaren sist: databasen har aldrig två förval på samma kort.
+  await skrivVal(tx, dealerId, { fore, efter }, { lage, av });
+  for (const andrad of foljande) await skrivVal(tx, dealerId, andrad);
+  return { utfall: 'sparat', andrade: [{ fore, efter }, ...foljande], foljd };
 }
 
 /**
@@ -441,13 +620,14 @@ async function lasUnderlaget(db: Las, { dealerId, lista }: Dealerlista, { val }:
   );
   return rader.map((rad): Urvalsklipp => {
     const klipp: Klippref = { slag: 'rorelse', id: rad.id, version: rad.version };
-    const { uppgift, avtryck, paketets } = klippetUr(rad);
-    const dagens = paketets ? listansRad(uppgift) : null;
+    const klippet = klippetUr(rad);
+    const { uppgift, paketets } = klippet;
+    const { lista: dagensRad, avtryck } = dagens(klippet);
     const egen = val.find((ett) => sammaKlipp(ett.klipp, klipp));
     return {
-      klipp, uppgift, avtryck: paketets ? dagens && listansAvtryck(dagens) : avtryck,
+      klipp, uppgift, avtryck,
       granskning: paketets || (egen && egen.val !== 'bortvald') ? 'godkand' : egen ? 'underkand' : 'ny',
-      niva: rad.niva ?? dagens?.niva ?? 1,
+      niva: rad.niva ?? dagensRad?.niva ?? 1,
       listans: rad.niva === null ? null : {
         val: rad.val, hurOfta: rad.hurOfta, slutord: rad.slutord, beskrivning: rad.beskrivning, stamning: rad.stamning, styrs: rad.styrs, lugn: rad.lugn,
       },

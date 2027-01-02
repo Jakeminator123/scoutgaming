@@ -1,7 +1,13 @@
 // Kontraktet mellan webbläsaren och rutterna för klippval och granskning, och raden som går till webbläsaren. Bara typer.
 import type {
-  Besked, Direktivsvar, Granskning, Klippkort, Klippref, Klippval, Kortrad, Valfalt, Valsvar,
+  Aterstalld, Besked, Direktivsvar, Granskning, Klippkort, Klippref, Klippval, Kortrad, Valfalt, Valsvar, Visatforval,
 } from '@scout/innehall-rorelsescheman/format';
+
+/**
+ * Förvalet som skärmen visade på kortet där klippet hamnar. Null är inget förval. Gäller ett annat nu sparas inget, och svaret är
+ * `inaktuell`. Utelämnat prövas det inte, och det gamla förvalet blir variant.
+ */
+type Medforval = { readonly visatForval?: Visatforval | null };
 
 /**
  * Kroppen till PUT /studio/api/klippval. `revision` är den som stod på skärmen, och null när raden inte finns än.
@@ -9,17 +15,22 @@ import type {
  * Valet är det färdiga, aldrig ett klick: samma begäran igen ändrar inget. Vad ett klick betyder räknar `nyttVal` i
  * innehall/rorelsescheman/kontroll på skärmen.
  */
-export type Klippvalsbegaran = { readonly dealerId: string; readonly revision: number | null } & (
+export type Klippvalsbegaran = { readonly dealerId: string } & (
   /** Null tar bort valet. Ett utelämnat fält ändras inte. `hurOfta` och `slutord` kan bara fyllas i på en variant. */
+  | ({ readonly slag: 'val'; readonly revision: number | null; readonly klipp: Klippref; readonly val: Klippval | null } & Medforval & Partial<Valfalt>)
+  /** Klippet läggs på kortet med det valet. Fälten är som i ett val. */
   | ({
-      readonly slag: 'val'; readonly klipp: Klippref; readonly val: Klippval | null;
-      /** Sant: valet får inte ta platsen från ett annat förval som spelas. Då sparas inget, och svaret är `inaktuell`. Annars blir det gamla förvalet variant. */
-      readonly baraLedigt?: boolean;
-    } & Partial<Valfalt>)
-  /** Klippet läggs på kortet med det valet. Fälten är som i ett val, så att en flytt går att ångra med en begäran per rad i svaret. */
-  | ({ readonly slag: 'flytt'; readonly klipp: Klippref; readonly kort: Klippkort; readonly val: Klippval } & Partial<Valfalt>)
+      readonly slag: 'flytt'; readonly revision: number | null; readonly klipp: Klippref; readonly kort: Klippkort; readonly val: Klippval;
+    } & Medforval & Partial<Valfalt>)
+  /**
+   * *Ångra*: en eller två rader ur svaret på trycket, som de var före det, med revisionen de fick av det. Alla läggs tillbaka, eller ingen.
+   *
+   * Är `fore` null hade klippet ingen rad, till exempel första gången ett av listans klipp flyttas. Då skickas `kort` och `val` ur
+   * `Klipprad` som den var före trycket, `styrs` falskt och de andra fälten null. Ett ogranskat klipp blir bortvalt, aldrig ogranskat igen.
+   */
+  | { readonly slag: 'aterstall'; readonly rader: readonly Aterstalld[] }
   /** Hela direktivet för ett kort. Null tömmer texten. */
-  | ({ readonly slag: 'direktiv' } & Omit<Kortrad, 'revision'>)
+  | ({ readonly slag: 'direktiv'; readonly revision: number | null } & Omit<Kortrad, 'revision'>)
 );
 
 /** 200. `andrade` och `andrad` bär raderna som de var och som de blev, till *Ångra*. */
@@ -27,6 +38,9 @@ export type Klippvalssvar = Exclude<Valsvar, { utfall: 'passar_inte' }> | Direkt
 
 /** 422 när klippet inte passar på kortet. Då är inget sparat. Varje annat nej bär bara `kod` och `begaran`, begärans id. */
 export type Passarinte = { readonly kod: 'passar_inte'; readonly besked: readonly Besked[]; readonly begaran: string };
+
+/** Det ägaren har skrivit på ett kort, så som skärmen visar det. Revisionen är null när inget är sparat på kortet än. */
+export type Kortdirektiv = Omit<Kortrad, 'revision'> & { readonly revision: number | null };
 
 /** Ett klipp hos en dealer, så som servern har det. Aldrig avtryck, sökväg eller underlag. */
 export type Klipprad = {
@@ -47,6 +61,8 @@ export type Klipprad = {
   readonly revision: number | null;
   /** Namnet på dockans bakade fil. Null går inte att spela här än. */
   readonly fil: string | null;
+  /** Bara på en variant. Null i text och stämning betyder kortets. */
+  readonly variant?: Valfalt;
 };
 export type Kartdealer = { readonly id: string; readonly namn: string; readonly slag: 'docka' | 'film' };
 /** Raderna går till webbläsaren, ett kort i taget. */

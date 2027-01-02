@@ -1,7 +1,7 @@
 // Kroppen till rutten för klippval: exakt fälten i klippvalsrutter.ts, med databasens längder och spelets stämningar. Ett nej
 // säger aldrig vad som stod i dem. Om klippet, kortet och dealern finns avgör lagringen.
 import { arPost, text } from '@scout/innehall-bord/kontroll';
-import type { Klippkort, Klippmal, Klippref, Klippval, Valfalt } from '@scout/innehall-rorelsescheman/format';
+import type { Aterstalld, Klippkort, Klippmal, Klippref, Klippval, Valfalt, Visatforval } from '@scout/innehall-rorelsescheman/format';
 import { SLUTORD } from '@scout/innehall-rorelsescheman/lasbar-rad';
 import { STAMNINGAR } from '@scout/spel-blackjack/kontrakt/onskan';
 import type { Klippvalsbegaran } from '../../../klippvalsrutter.ts';
@@ -44,18 +44,25 @@ const VALFALT = {
   hurOfta: ellerNull(nagotAv<NonNullable<Valfalt['hurOfta']>>('sallan', 'ibland', 'ofta')), slutord: ellerNull((v) => typeof v === 'string' && SLUTORD.test(v)), styrs: arJaNej, ...TEXTER,
 } satisfies Record<keyof Valfalt, Prov>;
 
-const ALLA = { dealerId: arId, revision: ellerNull(heltal(1, Number.MAX_SAFE_INTEGER)) };
-const VAL: Falt = { slag: nagotAv('val'), ...ALLA, klipp: arKlipp, val: ellerNull(arVal) };
-/** Bara ett val kan nöja sig med en ledig plats. */
-const VALETS: Falt = { ...VALFALT, baraLedigt: arJaNej };
-const FLYTT: Falt = { slag: nagotAv('flytt'), ...ALLA, klipp: arKlipp, kort: arKort, val: arVal };
-const DIREKTIV: Falt = { slag: nagotAv('direktiv'), ...ALLA, kort: arKort, ...TEXTER, lugn: arJaNej };
+const arRevision = heltal(1, Number.MAX_SAFE_INTEGER);
+const VISAD = { klipp: arKlipp, revision: ellerNull(arRevision) } satisfies Record<keyof Visatforval, Prov>;
+/** Det som ett val och en flytt kan ha med. */
+const KAN: Falt = { ...VALFALT, visatForval: ellerNull((v) => harForm(v, VISAD)) };
+const VAL: Falt = { slag: nagotAv('val'), dealerId: arId, ...VISAD, val: ellerNull(arVal) };
+const FLYTT: Falt = { slag: nagotAv('flytt'), dealerId: arId, ...VISAD, kort: arKort, val: arVal };
+const DIREKTIV: Falt = { slag: nagotAv('direktiv'), dealerId: arId, revision: ellerNull(arRevision), kort: arKort, ...TEXTER, lugn: arJaNej };
 
 /** Bara en variant spelas ibland och har ett slutord. */
 const baraVariant = ({ val, hurOfta, slutord }: Readonly<Record<string, unknown>>): boolean =>
   val === 'variant' || ((hurOfta ?? null) === null && (slutord ?? null) === null);
 
+/** En återställd rad har varje fält utskrivet. Vilande, läget och avtrycket går aldrig att skicka. */
+const ATERSTALLD = { klipp: arKlipp, revision: arRevision, kort: arKort, val: arVal, ...VALFALT } satisfies Record<keyof Aterstalld, Prov>;
+/** Ett tryck ändrar en eller två rader. */
+const arRader: Prov = (v) => Array.isArray(v) && (v.length === 1 || v.length === 2) && v.every((rad) => harForm(rad, ATERSTALLD) && baraVariant(rad));
+const ATERSTALL: Falt = { slag: nagotAv('aterstall'), dealerId: arId, rader: arRader };
+
 export function lasKlippvalsbegaran(ra: unknown): Klippvalsbegaran | null {
-  const godkand = ((harForm(ra, VAL, VALETS) || harForm(ra, FLYTT, VALFALT)) && baraVariant(ra)) || harForm(ra, DIREKTIV);
+  const godkand = ((harForm(ra, VAL, KAN) || harForm(ra, FLYTT, KAN)) && baraVariant(ra)) || harForm(ra, ATERSTALL) || harForm(ra, DIREKTIV);
   return godkand ? (ra as Klippvalsbegaran) : null;
 }

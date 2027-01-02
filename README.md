@@ -2,7 +2,7 @@
 
 Scoutgaming är en blackjackplattform där spelaren möter en dealer i webbläsaren. Spelbolag publicerar egna spel, chefen ser ekonomin och utvecklaren bygger dealrar och scener i en studio. Repot byggs om från en ren stomme, så i dag finns bara en enkel sida, en hälsofråga och kontrollerna.
 
-Reglerna står i [AGENTS.md](AGENTS.md). Hur långt bygget har kommit står i [protokollet](nystart/PROTOKOLL.md).
+Reglerna står i [AGENTS.md](AGENTS.md). Hur produkten hänger ihop står i [kartan](KARTA.md). Hur långt bygget har kommit står i [protokollet](nystart/PROTOKOLL.md).
 
 ## Starta
 
@@ -45,7 +45,7 @@ En mapp skapas först när dess första riktiga fil finns. Hela trädet står i 
 
 ```text
 ytor/        Det man ser: webb (spelare, spelbolag, chef) och studio (utvecklare)
-tjanster/    Det som kör utan sida: spelserver, realtidskanal, dealerworker
+tjanster/    Det som kör utan sida: spelserver, realtidskanal, dealerworker, sprites
 spel/        En mapp per speltyp, först blackjack
 innehall/    Personer, dockor, rigg, rörelser, rörelsescheman, bord, bakgrunder och scener
 visning/     3D-scenen och utseendet, som studion och spelet delar
