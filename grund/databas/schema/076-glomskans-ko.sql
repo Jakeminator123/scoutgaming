@@ -11,8 +11,12 @@ CREATE TABLE play.forget_requests (
   dealer_id uuid,
   requested_at timestamptz NOT NULL,
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-  -- Tomt när Sprites har sagt att det är gjort. Raden tas bort en kort stund efter det.
+  -- Tomt när Sprites har sagt att det är gjort.
   next_attempt_at timestamptz,
+  -- När Sprites sade det. Varje server läser de nyaste, för bordet behöver en ny bild efter glömskan. Raden tas bort en kort stund
+  -- efter den här tiden.
+  done_at timestamptz,
+  CONSTRAINT forget_requests_done CHECK ((next_attempt_at IS NULL) = (done_at IS NOT NULL)),
   CONSTRAINT forget_requests_kind CHECK (
     (kind = 'dealer') = (operator_id IS NOT NULL) AND (kind = 'dealer') = (dealer_id IS NOT NULL)
   ),

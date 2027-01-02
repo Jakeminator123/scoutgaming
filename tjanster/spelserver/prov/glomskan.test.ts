@@ -340,6 +340,41 @@ test('när Sprites har glömt går en bild till, så sent att spelaren får vara
   assert.equal(senast(b)!.platser[0]!.spelare, ref(ETT));
 });
 
+test('stannar servern direkt efter kvittensen skickar den nya servern bilden som spelaren är med i, utan något nytt kommando', async (t) => {
+  const forra = await satt(t);
+  await gar(forra, 1_000);
+  await forra.glom(ETT, 'helt');
+  const gjord = forra.glomskor[0]!.vid;
+  await forra.tjanst.stang();
+  assert.deepEqual([forra.kon.vantar(), forra.kon.rader().length], [0, 1], 'kvittensen är skriven');
+  await gar(forra, 500);
+
+  const b = await bildbord(t, { bredvid: forra });
+  assert.ok(b.bilder.length > 0 && b.bilder.every(({ skickad }) => skickad <= gjord + KLOCKTOLERANS_MS), 'Sprites tar bort spelaren ur de första bilderna');
+  const fore = b.bilder.length;
+  await gar(b, NY_BILD_EFTER_MS);
+  assert.deepEqual([b.bilder.length, senast(b)!.skickad > gjord + 2 * KLOCKTOLERANS_MS, rundor(senast(b))], [fore + 1, true, []]);
+  assert.deepEqual(b.glomskor, [], 'glömskan skickas inte en gång till');
+  await gar(b, 60_000);
+  assert.equal(b.bilder.length, fore + 1, 'en bild räcker');
+});
+
+test('stannar servern efter kvittensen skickar en annan server, som redan var igång, bilden i stället', async (t) => {
+  const ena = await satt(t);
+  const andra = await bildbord(t, { bredvid: ena });
+  // Den andra serverns nästa varv kommer en sekund efter glömskan.
+  await gar(andra, SANDARTIDER.varvMs - 1_000);
+  await ena.glom(ETT, 'helt');
+  const gjord = ena.glomskor[0]!.vid;
+  await ena.tjanst.stang();
+  const fore = andra.bilder.length;
+  await gar(andra, 1_000);
+  assert.deepEqual(andra.bilder.slice(fore).map(({ skickad }) => skickad <= gjord + KLOCKTOLERANS_MS), [true], 'bilden när historiken börjar om är för tidig');
+  await gar(andra, SANDARTIDER.varvMs + NY_BILD_EFTER_MS);
+  assert.deepEqual([andra.bilder.length, senast(andra)!.skickad > gjord + 2 * KLOCKTOLERANS_MS, rundor(senast(andra))], [fore + 2, true, []]);
+  assert.deepEqual(andra.glomskor, []);
+});
+
 test('en glömska som en annan server har skrivit börjar om historiken också här, utan att något händer vid bordet', async (t) => {
   const b = await satt(t);
   const gammal = await spelaHand(b);

@@ -217,7 +217,7 @@ BEGIN
   GRANT SELECT (scene_id, version, dealer_id, film_dealer_id) ON studio.scene_versions TO spelserver;
 
   -- Glömskans kö (076). Bara spelservern når den. Vem raden gäller går aldrig att ändra.
-  GRANT SELECT, INSERT, UPDATE (requested_at, attempts, next_attempt_at), DELETE ON play.forget_requests TO spelserver;
+  GRANT SELECT, INSERT, UPDATE (requested_at, attempts, next_attempt_at, done_at), DELETE ON play.forget_requests TO spelserver;
 
   -- ==== Etapp 5: scenytan (060) ================================================================================
 

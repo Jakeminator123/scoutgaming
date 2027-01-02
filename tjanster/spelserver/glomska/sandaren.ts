@@ -1,6 +1,6 @@
 // Skickar glömskorna i kön till Sprites, en i taget, tills svaret är Klart. Rundan, bordsbilden och stängningen väntar aldrig på
 // ett svar: varvet går i bakgrunden, och ett avbrott mitt i lämnar raden i kön.
-import type { Glomskeko, TagenGlomska } from '@scout/grund-spelbord';
+import type { Glomskeko, Glomskerad, TagenGlomska } from '@scout/grund-spelbord';
 import { skapaAnrop } from '../bordsbild/anrop.ts';
 import type { Bordsbilder } from '../bordsbild/bordsbilder.ts';
 import { felkod, skapaGlesLogg } from '../logg.ts';
@@ -31,11 +31,16 @@ type Sandarval = Readonly<{
 /** Koden är fel, eller nyckeln. Båda syns i loggen med ett eget namn. */
 const ORSAK: Readonly<Record<number, string>> = { 400: 'felbyggd', 413: 'felbyggd', 415: 'felbyggd', 401: 'nyckeln_nekas', 403: 'nyckeln_nekas' };
 
+/** En gjord glömska. En ny begäran från samma spelare har en annan tid. */
+const nyckeln = ({ spelare, hos, skriven }: Glomskerad): string => JSON.stringify([spelare, hos, skriven]);
+
 export function skapaSandaren({ sprites, klocka, logga, ko, bilderna }: Sandarval, tider: Partial<Sandartider> = {}) {
   const { varvMs, anropMs, felbyggdMs, sallanMs, hamta } = { ...SANDARTIDER, ...tider };
   const livet = new AbortController();
   const anropa = skapaAnrop({ sprites, livet: livet.signal, anropMs, ...(hamta ? { hamta } : {}) });
   const skriv = skapaGlesLogg('glomska_fel', { logga, klocka, sallanMs });
+  /** De gjorda vars nya bild är beställd här. */
+  let bestallda = new Set<string>();
   let varvet: Promise<void> | null = null;
   let igen = false;
   let timer: NodeJS.Timeout | undefined;
@@ -49,6 +54,7 @@ export function skapaSandaren({ sprites, klocka, logga, ko, bilderna }: Sandarva
     if (utfall.orsak === 'klart') {
       await ko.klar(tagen);
       bilderna.glomd(tagen);
+      bestallda.add(nyckeln(tagen));
       logga({ slag: 'glomska', ...rad });
       return true;
     }
@@ -62,8 +68,16 @@ export function skapaSandaren({ sprites, klocka, logga, ko, bilderna }: Sandarva
     return true;
   }
 
+  /** Den nya bilden ligger bara i minnet hos servern som skickade glömskan, och den kan ha stannat. Varje server beställer därför sin. */
+  async function bestallBilderna(): Promise<void> {
+    const gjorda = await ko.gjorda();
+    for (const en of gjorda) if (!bestallda.has(nyckeln(en))) bilderna.glomd(en);
+    bestallda = new Set(gjorda.map(nyckeln));
+  }
+
   async function gor(): Promise<void> {
     await bilderna.synka();
+    await bestallBilderna();
     await ko.stada();
     while (!livet.signal.aborted) {
       const tagen = await ko.ta();

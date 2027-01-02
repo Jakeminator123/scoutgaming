@@ -17,7 +17,8 @@ const rader = async (admin: Databaspool) => (await admin.query<Record<string, un
    FROM play.forget_requests ORDER BY requested_at`)).rows;
 /** Flyttar alla tider bakåt, som om så lång tid hade gått. */
 const gar = (admin: Databaspool, ms: number) => admin.query(
-  `UPDATE play.forget_requests SET requested_at = requested_at - $1::float8 * interval '1 millisecond', next_attempt_at = next_attempt_at - $1::float8 * interval '1 millisecond'`, [ms]);
+  `UPDATE play.forget_requests SET requested_at = requested_at - vantan, next_attempt_at = next_attempt_at - vantan, done_at = done_at - vantan
+   FROM (SELECT $1::float8 * interval '1 millisecond' AS vantan) v`, [ms]);
 const nekas = (pool: Databaspool, sql: string, code: string): Promise<void> => assert.rejects(pool.query(sql), { code }, sql);
 
 async function riggen(t: TestContext) {
@@ -37,18 +38,20 @@ test('raden bär referensen, slaget, bolaget och dealern, och samma begäran ger
   ]);
   // Kolumnerna är hela listan: inget konto, inget namn och ingen adress.
   const { rows } = await admin.query(`SELECT column_name::text AS namn FROM information_schema.columns WHERE table_name = 'forget_requests' ORDER BY ordinal_position`);
-  assert.deepEqual(rows.map(({ namn }) => namn), ['player_ref', 'kind', 'operator_id', 'dealer_id', 'requested_at', 'attempts', 'next_attempt_at']);
+  assert.deepEqual(rows.map(({ namn }) => namn), ['player_ref', 'kind', 'operator_id', 'dealer_id', 'requested_at', 'attempts', 'next_attempt_at', 'done_at']);
 });
 
-test('tabellen nekar ett konto i stället för referensen, och ett slag som inte stämmer med bolaget och dealern', async (t) => {
+test('tabellen nekar ett konto i stället för referensen, ett slag som inte stämmer med bolaget och dealern, och en rad som varken väntar eller är gjord', async (t) => {
   const { som } = await riggen(t);
-  const lagg = (varden: string) =>
-    nekas(som('spelserver'), `INSERT INTO play.forget_requests (player_ref, kind, operator_id, dealer_id, requested_at) VALUES (${varden}, now())`, '23514');
+  const lagg = (varden: string, tider = 'now(), NULL') => nekas(
+    som('spelserver'), `INSERT INTO play.forget_requests (player_ref, kind, operator_id, dealer_id, requested_at, next_attempt_at, done_at) VALUES (${varden}, now(), ${tider})`, '23514',
+  );
   await lagg(`'${ID.spelare.a1}', 'player', NULL, NULL`);
   await lagg(`'${ETT}', 'dealer', NULL, NULL`);
   await lagg(`'${ETT}', 'dealer', '${ID.bolag.a}', NULL`);
   await lagg(`'${ETT}', 'player', '${ID.bolag.a}', '${DEALERN}'`);
   await lagg(`'${ETT}', 'annat', NULL, NULL`);
+  for (const tider of ['NULL, NULL', 'now(), now()']) await lagg(`'${ETT}', 'player', NULL, NULL`, tider);
 });
 
 test('den äldsta tas först, och väntan växer till taket utan att raden någonsin ges upp', async (t) => {
@@ -109,6 +112,30 @@ test('alla servrar ser en glömska i tio minuter. Sedan städas den som är klar
   assert.deepEqual(await ko.nya(), []);
   await ko.stada();
   assert.deepEqual((await rader(admin)).map(({ kind }) => kind), ['dealer']);
+});
+
+test('en glömska syns som gjord för alla servrar i tio minuter från kvittensen, hur länge den än väntade', async (t) => {
+  const { admin, som, ko } = await riggen(t);
+  const annan = skapaGlomskeko(som('spelserver'));
+  await ko.lagg(helt());
+  assert.deepEqual(await annan.gjorda(), [], 'den väntar');
+  await gar(admin, 2 * GLOMSKAN_SYNS_MS);
+  const tagen = (await ko.ta())!;
+  await ko.klar(tagen);
+  await annan.stada();
+  const [gjord, ...fler] = await annan.gjorda();
+  assert.deepEqual([gjord?.spelare, gjord?.hos, gjord?.skriven, fler], [ETT, null, tagen.skriven, []]);
+  assert.deepEqual(await annan.nya(), [], 'begäran är gammal, och historiken börjar inte om en gång till');
+  // En ny begäran väntar igen, och den gamla kvittensen gör den inte klar.
+  await ko.lagg(helt());
+  await ko.klar(tagen);
+  assert.deepEqual([await annan.gjorda(), (await ko.ta())?.forsok], [[], 1]);
+  await ko.klar({ ...tagen, skriven: (await annan.nya())[0]!.skriven });
+  assert.equal((await annan.gjorda()).length, 1);
+  await gar(admin, GLOMSKAN_SYNS_MS);
+  assert.deepEqual(await annan.gjorda(), []);
+  await annan.stada();
+  assert.deepEqual(await rader(admin), []);
 });
 
 test('bara spelservern når kön, och inte ens den byter vem raden gäller', async (t) => {

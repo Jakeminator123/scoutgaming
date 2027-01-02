@@ -205,17 +205,18 @@ POST /api/shared-room/<bord>/command   { "op": "glom", "vad": "dealern" }   elle
 
 ### Kön
 
-Tabellen är `play.forget_requests` (`076`), och dess SQL står i [grund/spelbord](../../grund/spelbord/LAS-MIG.md#glömskans-kö). Raden bär referensen, slaget, bolagets och dealerns id för `dealern`, när den skrevs, antalet försök och tiden för nästa. Aldrig konto, namn eller e-post.
+Tabellen är `play.forget_requests` (`076`), och dess SQL står i [grund/spelbord](../../grund/spelbord/LAS-MIG.md#glömskans-kö). Raden bär referensen, slaget, bolagets och dealerns id för `dealern`, när den skrevs, antalet försök, tiden för nästa och när den blev klar. Aldrig konto, namn eller e-post.
 
 - **Varvet** går vid starten, direkt efter en begäran och sedan var femte sekund. Det tar en rad i taget, den äldsta först, och två servrar får aldrig samma rad under ett anrop.
 - **Väntan till nästa försök** skrivs när raden tas: 6 sekunder, sedan dubbelt för varje försök, högst 5 minuter. Det finns inget tak för antalet. Anropet får ta 5 sekunder.
 - **Raden är klar först när svaret är `Klart`.** Faller servern dessförinnan skickas samma glömska en gång till, och det är tillåtet.
-- **En klar rad ligger kvar i tio minuter** efter begäran, och tas sedan bort. Under tiden ser de andra servrarna den och börjar om sina egna historiker. En server som inte har kunnat läsa kön på fem minuter börjar om alla.
+- **De andra servrarna ser begäran** så snart den är skriven, och börjar om sina egna historiker. En server som inte har kunnat läsa kön på fem minuter börjar om alla.
+- **En klar rad ligger kvar i tio minuter** efter svaret, och tas sedan bort. Den nya bilden efter glömskan väntar bara i minnet, så varje server beställer sin egen när den först ser raden. Stannar servern som skickade glömskan gör därför nästa det, eller en som redan är igång.
 - **Tas adressen bort står raderna kvar** och skickas när den är tillbaka. Den som ber om glömska så länge får `avstangd`, och det som redan ligger hos Sprites gallras då av dess egna 30 dagar.
 
 | Svar från Sprites | Servern |
 |---|---|
-| `Klart` | Raden är klar. 4,5 sekunder senare går en ny bild av spelarens bord, för Sprites släpper inte in spelaren i en bild från de första 2 sekunderna |
+| `Klart` | Raden är klar. 4,5 sekunder senare går en ny bild av spelarens bord, från varje server som är igång, för Sprites släpper inte in spelaren i en bild från de första 2 sekunderna |
 | 500, inget svar, ett sent svar eller skräp | Samma glömska igen efter väntan. Resten av kön väntar till nästa varv |
 | 400, 413 eller 415 | Felet är i vår kod: `felbyggd` i loggen, och nästa försök efter 30 minuter. De andra raderna går ändå |
 | 401 eller 403 | `nyckeln_nekas` i loggen, högst en gång i minuten, och samma glömska igen efter väntan |

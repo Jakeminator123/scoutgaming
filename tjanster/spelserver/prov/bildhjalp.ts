@@ -48,14 +48,14 @@ function minnespool(): Databaspool {
 
 /** Kön i minnet. Den överlever tjänsten, så att provet kan starta en ny mot samma kö. Den riktiga provas i grund/spelbord. */
 export function minnesko(nu: () => number) {
-  type Korad = Glomskerad & { forsok: number; nasta: number | null };
+  type Korad = Glomskerad & { forsok: number; nasta: number | null; gjord: number | null };
   const rader = new Map<string, Korad>();
   const nyckel = ({ spelare, hos }: Glomska): string => JSON.stringify([spelare, hos]);
   const ko: Glomskeko = {
     async lagg({ spelare, hos }) {
       const forra = rader.get(nyckel({ spelare, hos }));
       const vantar = forra !== undefined && forra.nasta !== null;
-      const rad = { spelare, hos, skriven: Math.max(nu(), (forra?.skriven ?? 0) + 1), forsok: vantar ? forra.forsok : 0, nasta: vantar ? forra.nasta : nu() };
+      const rad = { spelare, hos, skriven: Math.max(nu(), (forra?.skriven ?? 0) + 1), forsok: vantar ? forra.forsok : 0, nasta: vantar ? forra.nasta : nu(), gjord: null };
       rader.set(nyckel(rad), rad);
       return { ...rad };
     },
@@ -67,15 +67,16 @@ export function minnesko(nu: () => number) {
     },
     async klar(tagen) {
       const rad = rader.get(nyckel(tagen));
-      if (rad?.skriven === tagen.skriven) rad.nasta = null;
+      if (rad?.skriven === tagen.skriven) Object.assign(rad, { nasta: null, gjord: nu() });
     },
     async vanta(tagen, ms) {
       const rad = rader.get(nyckel(tagen));
       if (rad && rad.nasta !== null) rad.nasta = nu() + ms;
     },
     nya: async () => [...rader.values()].filter(({ skriven }) => skriven > nu() - GLOMSKAN_SYNS_MS).map((rad) => ({ ...rad })),
+    gjorda: async () => [...rader.values()].filter(({ gjord }) => gjord !== null && gjord > nu() - GLOMSKAN_SYNS_MS).map((rad) => ({ ...rad })),
     async stada() {
-      for (const [en, { nasta, skriven }] of rader) if (nasta === null && skriven <= nu() - GLOMSKAN_SYNS_MS) rader.delete(en);
+      for (const [en, { gjord }] of rader) if (gjord !== null && gjord <= nu() - GLOMSKAN_SYNS_MS) rader.delete(en);
     },
   };
   return { ko, rader: () => [...rader.values()], vantar: () => [...rader.values()].filter(({ nasta }) => nasta !== null).length };
@@ -91,18 +92,20 @@ export type Bildval = Readonly<{
   glom?: (vag: string, kropp: unknown) => Response | Promise<Response>;
   /** Något som ändrar kön, för ett prov där databasen faller eller väntar. */
   medKo?: (ko: Glomskeko) => Glomskeko;
+  /** En server till mot samma bord, kö och klocka: efter en omstart, eller bredvid den förra. */
+  bredvid?: Readonly<{ tid: ReturnType<typeof latsadTid>; minnet: ReturnType<typeof skapaMinneslager>; kon: Minnesko }>;
   /** Visningsnamnet per konto. Förval: Provperson A, B och så vidare. */
   namn?: Readonly<Record<string, string>>;
 }>;
 
 export async function bildbord(t: TestContext, val: Bildval = {}) {
-  const tid = latsadTid(t);
-  const minnet = skapaMinneslager({ bord: Object.keys(BOLAGEN).map((id) => ({ id, versioner: [provversion()] })) });
+  const tid = val.bredvid?.tid ?? latsadTid(t);
+  const minnet = val.bredvid?.minnet ?? skapaMinneslager({ bord: Object.keys(BOLAGEN).map((id) => ({ id, versioner: [provversion()] })) });
   /** Kropparna som de gick över dörren, och bilderna som de blir efter kontraktets prövning. */
   const kroppar: string[] = [];
   const bilder: Bordsbild[] = [];
   const logg: string[] = [];
-  const kon = minnesko(tid.nu);
+  const kon = val.bredvid?.kon ?? minnesko(tid.nu);
   /** Glömskorna som de gick över dörren. */
   const glomskor: { vag: string; kropp: unknown; vid: number }[] = [];
   let timer: (() => void) | null = null;
@@ -186,7 +189,7 @@ export async function bildbord(t: TestContext, val: Bildval = {}) {
   }
 
   return {
-    tid, kroppar, bilder, logg, tjanst, kontroll: minnet.provkontroll, lage, skicka, varvet, ga, till, kon, glomskor, glom,
+    tid, minnet, kroppar, bilder, logg, tjanst, kontroll: minnet.provkontroll, lage, skicka, varvet, ga, till, kon, glomskor, glom,
     /** Går fram tills den senaste bilden har fasen. */
     tillFasen: (fas: Fas): Promise<void> => till(() => bilder.at(-1)?.fas === fas, `bilden av ${fas}`),
     /** Spelaren tar platserna. */

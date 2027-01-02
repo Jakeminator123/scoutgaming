@@ -56,9 +56,11 @@ Klockans enhet har varken kvitton eller behörighet, och plånboken tar där bar
 |---|---|
 | `lagg` | Skriver begäran. En rad per spelare, slag och dealer: en till ger raden en ny tid, och den behåller sin plats i omförsöken |
 | `ta` | Den äldsta raden vars tid har kommit, med `FOR UPDATE SKIP LOCKED`. Nästa försök skrivs i samma sats, så ingen annan server tar raden under anropet |
-| `klar` | Raden är gjord. Har spelaren bett en gång till under anropet står den kvar |
+| `klar` | Raden är gjord, och tiden för det skrivs. Har spelaren bett en gång till under anropet står den kvar |
 | `vanta` | Skjuter upp nästa försök |
-| `nya`, `stada` | Begärandena från de senaste tio minuterna, och bort med de klara som är äldre. En rad som väntar tas aldrig bort |
+| `nya` | Begärandena från de senaste tio minuterna, klara eller inte |
+| `gjorda` | De som har blivit klara de senaste tio minuterna, hur gammal begäran än är |
+| `stada` | Bort med dem som blev klara tidigare än så. En rad som väntar tas aldrig bort |
 
 - Varje anrop är en egen sats direkt på poolen. Kön delar aldrig en transaktion eller ett lås med ett bord.
 - Alla tider är databasens, i hela millisekunder. `requested_at` skiljer en begäran från nästa.

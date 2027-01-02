@@ -5,7 +5,7 @@ import type { Databaspool, Rad } from '@scout/grund-databas';
 /** Väntan till nästa försök: den första, och taket. Den dubblas för varje försök. Ett anrop måste vara kortare än den första. */
 export const FORSTA_VANTAN_MS = 6_000;
 export const LANGSTA_VANTAN_MS = 300_000;
-/** Så länge syns en glömska för de andra servrarna, och så länge ligger en rad kvar när den är klar. */
+/** Så länge syns en glömska för de andra servrarna, räknat från begäran och en gång till från det att den är klar. Sedan tas raden bort. */
 export const GLOMSKAN_SYNS_MS = 600_000;
 
 /** Spelarens avtryck hos Sprites, aldrig kontot. hos är dealern i bolaget, och null är överallt. */
@@ -37,7 +37,7 @@ export function skapaGlomskeko(pool: Databaspool) {
          ON CONFLICT ON CONSTRAINT forget_requests_one_each DO UPDATE SET
            requested_at = greatest(excluded.requested_at, f.requested_at + interval '1 millisecond'),
            attempts = CASE WHEN f.next_attempt_at IS NULL THEN 0 ELSE f.attempts END,
-           next_attempt_at = coalesce(f.next_attempt_at, excluded.next_attempt_at)
+           next_attempt_at = coalesce(f.next_attempt_at, excluded.next_attempt_at), done_at = NULL
          RETURNING ${FALTEN}`, [...nyckeln(glomska), glomska.hos ? 'dealer' : 'player'],
       );
       return raden(rows[0]!);
@@ -63,7 +63,7 @@ export function skapaGlomskeko(pool: Databaspool) {
 
     /** Sprites har glömt. En begäran som skrevs under anropet är nyare än glömskan, så den står kvar och skickas. */
     async klar(tagen: TagenGlomska): Promise<void> {
-      await pool.query(`UPDATE play.forget_requests f SET next_attempt_at = NULL WHERE ${RADEN} AND f.requested_at = $4`, [...nyckeln(tagen), new Date(tagen.skriven)]);
+      await pool.query(`UPDATE play.forget_requests f SET next_attempt_at = NULL, done_at = now() WHERE ${RADEN} AND f.requested_at = $4`, [...nyckeln(tagen), new Date(tagen.skriven)]);
     },
 
     /** Skjuter upp nästa försök, för ett fel som inte går över av sig självt. */
@@ -81,10 +81,18 @@ export function skapaGlomskeko(pool: Databaspool) {
       return rows.map(raden);
     },
 
+    /** Glömskorna som Sprites har gjort nyss, vilken server som än skickade dem och hur länge de än väntade. */
+    async gjorda(): Promise<readonly Glomskerad[]> {
+      const { rows } = await pool.query<Koradrad>(
+        `SELECT ${FALTEN} FROM play.forget_requests f WHERE f.done_at > now() - $1::float8 * interval '1 millisecond' ORDER BY f.done_at`, [GLOMSKAN_SYNS_MS],
+      );
+      return rows.map(raden);
+    },
+
     /** Tar bort de klara som ingen server längre behöver se. En rad som väntar tas aldrig bort. */
     async stada(): Promise<void> {
       await pool.query(
-        `DELETE FROM play.forget_requests WHERE next_attempt_at IS NULL AND requested_at <= now() - $1::float8 * interval '1 millisecond'`, [GLOMSKAN_SYNS_MS],
+        `DELETE FROM play.forget_requests WHERE done_at <= now() - $1::float8 * interval '1 millisecond'`, [GLOMSKAN_SYNS_MS],
       );
     },
   });

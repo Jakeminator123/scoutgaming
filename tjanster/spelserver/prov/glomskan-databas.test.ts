@@ -187,7 +187,8 @@ test('den riktiga tjänsten: ett minne på disken är borta efter glömskan, och
   const ledning = await ledningen(bas, tjanst.adress);
   // En bild blir ett minne först när den är skickad mer än två sekunder efter tjänstens start.
   await vanta(2_500);
-  const server = await startaSpelserver(t, bas, { klocka, sprites: ledning.sprites });
+  const val = { klocka, sprites: ledning.sprites };
+  let server = await startaSpelserver(t, bas, val);
   const ett = await kakan(bas, 'a1');
   const mig = ref(ID.spelare.a1);
   const iBilden = (bild: Bordsbild | undefined) => bild?.platser.find(({ spelare }) => spelare === mig);
@@ -237,5 +238,18 @@ test('den riktiga tjänsten: ett minne på disken är borta efter glömskan, och
     assert.ok(!(await fraga('minns du mig?')).includes(sak));
     if (nr === 0) assert.notEqual(await fraga('hur har det gått för mig?'), hurDetGick);
   }
+
+  // Servern stannar direkt efter kvittensen, och den nya är igång medan Sprites fortfarande tar bort spelaren ur varje bild.
+  const startaOm = async (): Promise<void> => {
+    await server.stang();
+    server = await startaSpelserver(t, bas, val);
+  };
+  await startaOm();
+  assert.deepEqual((await be(server, ett, { vad: 'helt' })).json(), TAGEN);
+  await tills(async () => (await raderna(bas)).every(({ klar }) => klar), 'glömskan före omstarten');
+  const gjord = klocka.nu();
+  await startaOm();
+  await tills(() => ledning.bilder().some((bild) => bild.skickad > gjord + KLOCKTOLERANS_MS && iBilden(bild)), 'bilden efter omstarten');
+  await fraga('minns du mig?');
   assert.ok(!tjanst.logg.join().includes(mig));
 });
