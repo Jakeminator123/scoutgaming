@@ -13,6 +13,15 @@ test('utan inställningar kastar varken bygget eller appen, och databasen säger
   await assert.rejects(pool(), /PUBLIK_ADRESS, WEBB_DATABAS_URL/);
 });
 
+test('det som saknas loggas en gång för hela processen, också när sidorna och rutterna har var sin kopia av koden', async (t) => {
+  const logg = t.mock.method(console, 'error', () => {});
+  // Next bygger så. Med en fråga efter namnet gör Node också en egen kopia.
+  const kopior = await Promise.all(['sidorna', 'rutterna'].map(async (vem) => (await import(`../miljo.ts?${vem}`)) as { saknadeMedLogg(): readonly string[] }));
+  assert.notEqual(kopior[0]!.saknadeMedLogg, kopior[1]!.saknadeMedLogg);
+  for (const { saknadeMedLogg } of [...kopior, ...kopior]) assert.deepEqual(saknadeMedLogg(), ['PUBLIK_ADRESS', 'WEBB_DATABAS_URL']);
+  assert.deepEqual(logg.mock.calls.map(({ arguments: rad }) => rad), [['Webben är inte klar. Saknas eller är fel: PUBLIK_ADRESS, WEBB_DATABAS_URL']]);
+});
+
 test('ett trasigt värde räknas som saknat, och syns aldrig i felet', async () => {
   const PUBLIK_ADRESS = 'https://prov.exempel.invalid';
   const hemligt = 'inte-en-adress';

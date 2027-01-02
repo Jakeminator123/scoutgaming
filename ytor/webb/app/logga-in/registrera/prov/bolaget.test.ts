@@ -65,7 +65,7 @@ test('sidan och rutten ger alla värden som adressen har, aldrig bara det som fi
   assert.deepEqual([...allaFragor(new URLSearchParams('okand=1'), namn)], []);
 
   const kod = (fil: string) => readFileSync(join(import.meta.dirname, fil), 'utf8');
-  assert.match(kod('../page.tsx'), /const begarda = alla\.getAll\('bolag'\);[^]*lasTillSidan\(pool, begarda\)/);
+  assert.match(kod('../page.tsx'), /const begarda = alla\.getAll\('bolag'\);[^]*lasTillSidan\(pool, begarda, bolagslagret\.hitta\)/);
   assert.doesNotMatch(kod('../page.tsx'), /sok\.get(?:All)?\('bolag'\)/);
   assert.match(kod('../../../api/konto/registrera/route.ts'), /lasRegistreringsbolag\(pool, sok\.getAll\('bolag'\)\)/);
   assert.match(kod('../../../../sida.ts'), /alla: allaFragor\(sok, namn\)/);
