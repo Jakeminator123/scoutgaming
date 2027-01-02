@@ -20,8 +20,8 @@ const heltal = (minst: number, hogst: number): Prov => (v) => Number.isInteger(v
 const arVersion = heltal(1, 2_147_483_647);
 const arText = (hogst: number): Prov => (v) => text(hogst)(v) === null && !(v as string).includes('\0');
 
-/** Samma mått som i rutten för klippval. En hand kräver en plats. */
-const MAL: Falt = { plats: heltal(1, 7), hand: heltal(1, 4), kort: arVersion, riktning: (v) => v === 'ut' || v === 'in' } satisfies Record<keyof Klippmal, Prov>;
+/** Samma mått som i rutten för klippval. En hand kräver en plats, och `franHand` går inte att beställa än. */
+const MAL: Falt = { plats: heltal(1, 7), hand: heltal(1, 4), kort: arVersion, riktning: (v) => v === 'ut' || v === 'in' } satisfies Record<Exclude<keyof Klippmal, 'franHand'>, Prov>;
 const arMal: Prov = (v) => harForm(v, {}, MAL) && (!Object.hasOwn(v, 'hand') || Object.hasOwn(v, 'plats'));
 const KORT = { handling: arText(80), mal: arMal, fran: arText(40), till: arText(40) } satisfies Record<keyof Klippkort, Prov>;
 const PLAN = { dealerId: arId, kort: (v) => harForm(v, KORT) } satisfies Record<keyof Planfraga, Prov>;

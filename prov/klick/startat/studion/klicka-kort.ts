@@ -1,5 +1,5 @@
-// Stegen på att klicka ett kort i den grå studion, till gra-studion.test.ts: tre kort med tangentbordet, och en rörelse som saknas, med
-// provdockan. Filen har inga egna prov.
+// Stegen på att klicka ett kort i den grå studion, till gra-studion.test.ts: tre kort med tangentbordet, en rörelse som saknas, och hand
+// 4, med provdockan. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { BORDEN } from '@scout/innehall-bord/filtar';
@@ -116,6 +116,11 @@ export async function provaKlickaKort(sida: Page, adress: string, fel: () => rea
   await sida.getByText(`Rörelsen gick inte att hämta: ${upplast.replace(/, finns$/, '')}`).filter({ hasText: 'Kortet läggs ändå.' }).waitFor();
   const nya = fel();
   assert.ok(nya.length > 0 && nya.every((rad) => rad.includes(DOCKFILER + id) && /\b404\b/.test(rad)), nya.join('\n'));
+
+  // Den sista handen har egna kort på alla platser, och delningen som skapar den.
+  await sida.getByRole('radio', { name: 'Hand 4', exact: true }).check();
+  for (const ruta of ['ge-kort.p1.h4.k2', 'ge-kort.p7.h4.k2', 'dela.p7.h4']) await sida.locator(`[data-ruta="${ruta}"][data-lage="finns"]`).waitFor();
+  assert.equal(await sida.locator('[data-ruta*=".h2"]').count(), 0);
 
   // Resten av sidan fungerar, och allt ryms med Visa mer öppet.
   const fore = await bilden(sida);

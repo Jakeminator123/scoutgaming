@@ -339,7 +339,7 @@ Med *räkningen* menas den rena koden under `innehall/`. Med *jobbet* menas att 
 
 ### Bra att veta
 
-- **Hand 3 och 4,** som bara kommer efter flera delningar, har inga egna rörelser. Där står dealern kvar, och kortet läggs ändå.
+- **Hand 3 och 4,** som bara kommer efter flera delningar, har egna rörelser för korten. Själva delningen gör dealern bara i studion, och bara av den senaste handen: för de andra saknas rörelsen än. Vid spelbordet byter kortet plats utan dealerns hand vid varje delning, också den till hand 2 (se avsnitt 2).
 - **Var filerna ligger.** Original, tagningar och det dealerworkern bakar ligger i det privata lagret. Det spelaren hämtar ligger i det publika. Dit kommer den medföljande dockans rörelser när startinnehållet laddas upp, och det görs för hand.
 - **Tal ovanpå film** hör till Sprites, se avsnitt 3. Inget av det är byggt.
 

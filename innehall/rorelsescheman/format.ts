@@ -12,6 +12,8 @@ export type Ankarnamn = string;
 /** Vad handlingen gäller. Vilka fält som ska finnas avgör speltypen i sitt `kontrakt/handlingar.ts`. */
 export type Klippmal = {
   readonly plats?: number; readonly hand?: number; readonly kort?: number; readonly riktning?: 'ut' | 'in';
+  /** 1 till 3: handen som en delning tar kortet från, bara när det inte är den närmast före `hand`. Inget schema har en sådan rad än. */
+  readonly franHand?: number;
 };
 
 /**

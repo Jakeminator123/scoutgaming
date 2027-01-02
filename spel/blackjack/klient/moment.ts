@@ -84,14 +84,15 @@ export function sakerUr(presentation: Presentation, { round }: Bordslage, ligger
         const mal = { kort: drag.indexOf(round!.holeDraw ?? -1) + 1 };
         return mal.kort === 0 ? vid('titta') : { ...vid('titta'), drag: round!.holeDraw, lagger: lagt(mal, null), tar: [kortId(mal)] };
       }
-      // Handens andra kort blir den nya handens första.
+      // Handens andra kort blir den nya handens första. Källan sägs bara när den inte är handen närmast före, som i listan: annars
+      // hade dealern tagit kortet ur fel hand på bilden.
       case 'split': {
         const kort = handen(h.box, h.nyttHandNr)?.cards[0];
         if (!kort) return [];
-        const plats = platsen(h.box);
+        const [plats, hand] = [platsen(h.box), h.nyttHandNr];
         return {
-          handling: 'dela', mal: { plats, hand: h.nyttHandNr }, till: SKON, drag: kort.shoeDraw,
-          lagger: lagt({ plats, hand: h.nyttHandNr, kort: 1 }, kort), tar: [kortId({ plats, hand: h.handNr, kort: 2 })],
+          handling: 'dela', mal: { plats, hand, ...(h.handNr === hand - 1 ? {} : { franHand: h.handNr }) }, till: SKON, drag: kort.shoeDraw,
+          lagger: lagt({ plats, hand, kort: 1 }, kort), tar: [kortId({ plats, hand: h.handNr, kort: 2 })],
         };
       }
       case 'insurance':

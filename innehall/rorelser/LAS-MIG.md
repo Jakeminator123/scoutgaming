@@ -82,18 +82,17 @@ await transaktion(pool, async (tx) => { await sparaEgen(tx, egen, nu); /* bestä
 
 ## Vägarna till ett klipp som saknas
 
-`vagarna` får kortets hand, dealerns slag, om dockan går att göra rörelser för, om rörelsen finns och är bakad, och svaret från `provaFramrakning`. Den svarar med öppna vägar och vad de utgår från, och med stängda vägar och skälet.
+`vagarna` får dealerns slag, om dockan går att göra rörelser för, om rörelsen finns och är bakad, och svaret från `provaFramrakning`. Den svarar med öppna vägar och vad de utgår från, och med stängda vägar och skälet.
 
 | Hålet | Öppen | Stängd |
 |---|---|---|
 | En filmdealer | `ladda-upp-film` | |
 | Rörelsen är redan bakad | Ingen: det är inget hål | |
 | Dockan går inte att göra rörelser för | | Alla dockans, `gar-inte-att-gora` |
-| Hand 3 eller 4 | | Alla dockans, `star-kvar` |
 | Rörelsen finns men är inte bakad | `gor-klar` | |
 | Rörelsen saknas | `rakna-fram`, när framräkningen går | `ladda-upp-rorelse` med `kommer-senare`, och `rakna-fram` med sitt skäl |
 
-- **Räkna fram är öppen bara när servern har räknat klart den.** Källorna är rader med samma handling, plats och ankare, den med kortast flytt först. Den första som når dit gäller.
+- **Räkna fram är öppen bara när servern har räknat klart den.** Källorna är rader med samma handling, plats och ankare, den med kortast flytt först. Den första som når dit gäller. Det är likadant för alla fyra händerna.
 - **Går ett klipps spår inte att läsa blir skälet `sparen-saknas`,** aldrig ett ja på chans. Ett fel i databasen går ut som ett fel.
 - **En filmad rad blir en rörelse bara genom `rorelsenUr`.** Bakningen, mätningen av dockan och framräkningen använder den. Den kastar `Nekat`, med en mening som går att visa, eller `Paketfel`.
 

@@ -9,11 +9,13 @@ import type { Las } from '@scout/grund-databas';
 import { FILTYPER, filsokvag, type Slag, STORSTA_FIL } from '@scout/grund-filer/format';
 import type { Personlage } from '@scout/innehall-personer/format';
 import { PROVHANDER } from '@scout/spel-blackjack/spelbord/provhand';
+import { lasPlanfraga } from '../app/api/bestallningar/indata.ts';
 import { lasDealerlage, lasKnytning, lasNyDealer, lasTomKropp } from '../app/api/dealrar/indata.ts';
 import { lasDockfraga } from '../app/api/dockor/indata.ts';
 import { lasKlarfraga } from '../app/api/filer/[tillstand]/klar/indata.ts';
 import { lasTillstandsfraga } from '../app/api/filer/tillstand/indata.ts';
 import { lasUtlamnad } from '../app/api/filregler.ts';
+import { lasKlippvalsbegaran } from '../app/api/klippval/indata.ts';
 import { lasNyPerson, lasRadering, lasSamtycke } from '../app/api/personer/indata.ts';
 import { provrundan } from '../app/api/provrunda/indata.ts';
 import type { Ruttrad } from '../app/api/ruttrad.ts';
@@ -251,4 +253,19 @@ test('kroppen till en dealers l채ge har bara urListan, och den till raderingen �
   }
   assert.equal(lasTomKropp({}), true);
   for (const ra of [null, [], 'x', { id: PERSON }, { filer: 0 }]) assert.equal(lasTomKropp(ra), null, JSON.stringify(ra));
+});
+
+test('ett val och en best채llning g채ller hand 1 till 4, men aldrig en delning med en egen k채llhand: den g책r inte att spara 채n', () => {
+  const flytt = (mal: object) => ({
+    slag: 'flytt', dealerId: PERSON, klipp: { slag: 'film', id: PERSON }, revision: null, val: 'forval', kort: { handling: 'dela', mal, fran: 'A', till: 'B' },
+  });
+  for (const hand of [1, 2, 3, 4]) {
+    const med = flytt({ plats: 4, hand });
+    assert.ok(lasKlippvalsbegaran(med), String(hand));
+    assert.ok(lasPlanfraga({ dealerId: PERSON, kort: med.kort }), String(hand));
+  }
+  for (const mal of [{ plats: 4, hand: 5 }, { plats: 4, hand: 3, franHand: 1 }, { plats: 4, hand: 3, franHand: null }]) {
+    const med = flytt(mal);
+    assert.deepEqual([lasKlippvalsbegaran(med), lasPlanfraga({ dealerId: PERSON, kort: med.kort })], [null, null], JSON.stringify(mal));
+  }
 });

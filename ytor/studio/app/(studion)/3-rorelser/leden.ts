@@ -35,8 +35,8 @@ function behover({ ruta: { handling, mal }, vag }: Vald): readonly KortId[] {
     case 'ge-kort': return handens(mal, 1, kort - 1);
     case 'hand-hem': case 'ratta-kort': return handens(mal, 1, kort);
     case 'titta': case 'vand-kort': return handens({}, 1, 2);
-    // Den andra handen får den förstas andra kort. För hand 3 och 4 säger klippet inte vilket kort som flyttas.
-    case 'dela': return hand === 2 ? handens({ ...mal, hand: 1 }, 1, 2) : Array.from({ length: hand - 1 }, (_, i) => handens({ ...mal, hand: i + 1 }, 1, 1)[0]!);
+    // Varje hand som redan är delad har fått sitt andra kort.
+    case 'dela': return Array.from({ length: hand - 1 }, (_, i) => handens({ ...mal, hand: i + 1 }, 1, 2)).flat();
     case 'samla-in': return plats !== undefined || vag.till === VILAN ? handens(mal, 1, 2) : [];
     default: return [];
   }
@@ -52,9 +52,10 @@ function kortenI({ ruta: { handling, mal }, vag }: Vald, ligger: ReadonlyMap<Kor
   if (handling === 'vand-kort') return { lagger: kortet(DOLT), tar: [DOLT] };
   if (handling === 'dela') {
     const [id] = handens(mal, 1, 1);
-    const [flyttat] = hand === 2 ? handens({ ...mal, hand: 1 }, 2, 2) : [];
+    // Den nya handen får det andra kortet från handen närmast före. En delning från en annan hand har ingen ruta på kartan.
+    const [flyttat] = handens({ ...mal, hand: hand - 1 }, 2, 2);
     // Kortet behåller sin valör när det flyttas.
-    return { lagger: { id: id!, motiv: (flyttat && ligger.get(flyttat)?.motiv) ?? valoren(id!) }, tar: flyttat ? [flyttat] : [] };
+    return { lagger: { id: id!, motiv: ligger.get(flyttat!)?.motiv ?? valoren(id!) }, tar: [flyttat!] };
   }
   if (handling !== 'samla-in') return { lagger: null, tar: [] };
   // Platsens kort, eller allt som är kvar när dealern går hem till vilan.

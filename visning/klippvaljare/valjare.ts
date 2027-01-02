@@ -34,8 +34,9 @@ type Har = { readonly namn: Ankarnamn; readonly version: string | null };
 type Drag<R> = { readonly moment: readonly Moment[]; readonly vag: Vag<R> | null };
 type Plan<R> = { readonly kostar: number; readonly drag: readonly Drag<R>[] };
 
-const uppgift = (handling: string, { plats, hand, kort, riktning }: Klippmal): string =>
-  JSON.stringify([handling, plats ?? null, hand ?? null, kort ?? null, riktning ?? null]);
+/** Det som ska göras. Källhanden står sist och bara när den finns, så en delning från fel hand är aldrig samma uppgift. */
+export const uppgift = (handling: string, { plats, hand, kort, riktning, franHand }: Klippmal): string =>
+  JSON.stringify([handling, plats ?? null, hand ?? null, kort ?? null, riktning ?? null, ...(franHand === undefined ? [] : [franHand])]);
 const binder = (moment: Moment | undefined): boolean => moment !== undefined && FORBINDELSER.has(moment.handling);
 
 /** Vägarna efter vad de gör, i radernas ordning. */

@@ -66,9 +66,9 @@ export function kortfoljderna(
     const id = kort === null ? DOLT : kortId(plats, hand, kort);
     return [{ rutor: iRutor, tar: id, lagger: id }];
   }
-  // Handen är den nya. Bara den andra handen har en given källa: den första handens andra kort.
+  // Handen är den nya, och får det andra kortet från handen närmast före. Hand 1 kommer aldrig ur en delning.
   if (handling === DELA && plats !== null && hand !== null) {
-    return [{ rutor: iRutor, ...(hand === 2 && { tar: kortId(plats, 1, 2) }), lagger: kortId(plats, hand, 1) }];
+    return [{ rutor: iRutor, ...(hand > 1 && { tar: kortId(plats, (hand - 1) as HandNr, 2) }), lagger: kortId(plats, hand, 1) }];
   }
   return [];
 }

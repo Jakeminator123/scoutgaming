@@ -52,10 +52,19 @@ test('det dolda kortet är dolt tills det vänds, och ett taget kort är borta f
   const igen = planera([giv('DC2')], efter);
   assert.deepEqual([igen.kort(0, 0), igen.kort(0, 11)], [{ kort: [] }, dolt]);
 
-  // En delning flyttar kortet till den nya handen.
-  const [flyttat, kvar] = [klart('P3H1C2'), klart('P3H1C1')];
-  const dela = klippet({ handling: 'dela', plats: 3, kortfoljder: kortfoljderna({ handling: 'dela', plats: 3, hand: 2, kort: null, slappruta: 9, rutor: 20 }) });
-  assert.deepEqual(planera([dela], [kvar, flyttat]).efter, [kvar, { id: 'P3H2C1', motiv: flyttat.motiv }]);
+});
+
+test('en delning flyttar det andra kortet från handen närmast före, till hand 2, 3 och 4, och inget annat kort rörs', () => {
+  for (const hand of [2, 3, 4] as const) {
+    // Varje tidigare hand ligger med två kort, som i spelet.
+    const ligger = ([1, 2, 3] as const).filter((nr) => nr < hand).flatMap((nr) => [klart(`P3H${nr}C1`), klart(`P3H${nr}C2`)]);
+    const flyttat = ligger.at(-1)!;
+    const kvar = ligger.slice(0, -1);
+    const dela = klippet({ handling: 'dela', plats: 3, kortfoljder: kortfoljderna({ handling: 'dela', plats: 3, hand, kort: null, slappruta: 9, rutor: 20 }) });
+    const { kort, efter } = planera([dela], ligger);
+    assert.deepEqual(kort(0, 8).kort, kvar, `hand ${hand}, på väg`);
+    assert.deepEqual(efter, [...kvar, { id: `P3H${hand}C1`, motiv: flyttat.motiv }], `hand ${hand}`);
+  }
 });
 
 test('insamlingen tar bara platsens kort, och allt som är kvar när dealern går hem', () => {

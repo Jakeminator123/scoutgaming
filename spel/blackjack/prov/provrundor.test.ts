@@ -75,6 +75,10 @@ test('en händelse blir rätt steg, och handen väljer väg efter om nästa kort
     { handling: 'dela', mal: { plats: 4, hand: 2 } }, ge('P4H1C2', { plats: 4, hand: 1, kort: 2 }),
     ge('P4H2C2', { plats: 4, hand: 2, kort: 2 }, SKON), vantan, ge('P4H2C3', { plats: 4, hand: 2, kort: 3 }, SKON), vantan,
   ]);
+  // Källhanden sägs bara när den inte är handen närmast före, som i listan.
+  const delar = (ur: 1 | 2 | 3, till: 2 | 3 | 4): unknown => steg([{ typ: 'delning', plats: 4, ur, till }]).slice(0, 2);
+  assert.deepEqual(delar(2, 3), [{ handling: 'dela', mal: { plats: 4, hand: 3 } }, ge('P4H2C2', { plats: 4, hand: 2, kort: 2 })]);
+  assert.deepEqual(delar(1, 3), [{ handling: 'dela', mal: { plats: 4, hand: 3, franHand: 1 } }, ge('P4H1C2', { plats: 4, hand: 1, kort: 2 })]);
   assert.deepEqual(steg([{ typ: 'dealerkort', kort: 3 }, { typ: 'utbetalning', plats: 2, riktning: 'ut' }, { typ: 'insamling', platser: [2] }]), [
     ge('DC3', { kort: 3 }, SKON), { handling: 'marker', mal: { plats: 2, riktning: 'ut' } },
     { handling: 'samla-in', fran: VILAN }, { handling: 'samla-in', mal: { plats: 2 } }, { handling: 'samla-in', till: VILAN },
@@ -93,7 +97,8 @@ test('rundorna ber om varje kort till varje plats, och om det som händer ibland
   assert.ok(GRUNDRUNDOR.some(({ handelser }) => handelser.some((h) => h.typ === 'given' && h.platser.length === nr.length)), 'inget fullt bord');
   const ibland = [
     'svep', 'erbjud-forsakring', 'titta', 'forsakring, plats 2, in', 'forsakring, plats 2, ut', 'marker, plats 2, ut',
-    ...[2, 3, 4].map((hand) => `dela, plats 4, hand ${hand}`), 'ge-kort, plats 4, hand 1, kort 3', 'ge-kort, plats 4, hand 2, kort 3',
+    ...[2, 3, 4].flatMap((hand) => [`dela, plats 4, hand ${hand}`, `ge-kort, plats 4, hand ${hand}, kort 2`, `ge-kort, plats 4, hand ${hand}, kort 3`]),
+    'ge-kort, plats 4, hand 1, kort 3', 'dela, plats 4, hand 3, ur hand 1',
   ];
   assert.deepEqual(ibland.filter((ett) => !ovriga.has(ett)), []);
 });
@@ -112,14 +117,15 @@ test('övriga rundor stannar aldrig, och har bara luckor som reservtrappan tar',
   }
 });
 
-test('reservtrappan tar marker, försäkringsmarker, och delning och kort till hand 3 och 4, men inget annat', () => {
+test('reservtrappan tar marker, försäkringsmarker, och en delning från en annan hand än den närmast före, men inget annat', () => {
   const [plats, riktning] = [2, 'ut'] as const;
   const tas: Steg[] = [
     { handling: 'marker', mal: { plats, riktning } }, { handling: 'forsakring', mal: { plats, riktning } },
-    { handling: 'dela', mal: { plats, hand: 3 } }, { handling: 'ge-kort', mal: { plats, hand: 4, kort: 2 } },
+    { handling: 'dela', mal: { plats, hand: 3, franHand: 1 } }, { handling: 'dela', mal: { plats, hand: 4, franHand: 2 } },
   ];
   const kravs: Steg[] = [
-    { handling: 'dela', mal: { plats, hand: 2 } }, { handling: 'ge-kort', mal: { plats, hand: 2, kort: 3 } }, { handling: 'ge-kort', mal: { kort: 3 } },
+    ...([2, 3, 4] as const).flatMap((hand): Steg[] => [{ handling: 'dela', mal: { plats, hand } }, { handling: 'ge-kort', mal: { plats, hand, kort: 3 } }]),
+    { handling: 'dela', mal: { plats, hand: 3, franHand: 2 } }, { handling: 'ge-kort', mal: { kort: 3 } },
     ...Object.keys(HANDLINGAR).filter((handling) => handling !== 'marker' && handling !== 'forsakring').map((handling) => ({ handling })),
   ];
   assert.deepEqual([tas.filter((s) => !tarReserven(s)), kravs.filter(tarReserven)], [[], []]);
@@ -177,8 +183,8 @@ test('vändningen, titten och delningen har sina kort i kedjan', () => {
       const flyttat = led.filter((ett) => ett.steg === i).map(bit).flatMap(({ rad, forsta, sista }) => (rad.kort ?? []).flatMap(({ rutor: [a, b], tar, lagger }) => [
         ...(tar && forsta <= a && a <= sista ? [`tar ${tar}`] : []), ...(lagger && forsta <= b && b <= sista ? [`lägger ${lagger}`] : []),
       ]));
-      const ska = handling === 'dela' ? new RegExp(`^tar P${mal?.plats}H\\dC2, lägger P${mal?.plats}H${mal?.hand}C1$`) : /^tar DC2, lägger DC2$/;
-      assert.match(flyttat.join(', '), ska, `${namn}, steg ${i + 1} (${medOrd(alla[i]!)})`);
+      const ska = handling === 'dela' ? [`tar P${mal!.plats}H${mal!.franHand ?? mal!.hand! - 1}C2`, `lägger P${mal!.plats}H${mal!.hand}C1`] : ['tar DC2', 'lägger DC2'];
+      assert.deepEqual(flyttat, ska, `${namn}, steg ${i + 1} (${medOrd(alla[i]!)})`);
     }
   }
 });
@@ -265,9 +271,10 @@ test('utskriften: täckning, längd och luckor per runda', (t) => {
   assert.ok(ALLA.every(({ antal, spelning }) => antal > 0 && spelning.rutor > 0));
 });
 
-test('fälls: utan delningens och tittens filmer får övriga rundor brister, trots reserven', () => {
-  const kravs = ({ handling, mal }: Steg): boolean => handling === 'titta' || (handling === 'dela' && mal?.hand === 2);
-  const graf = grafUr(utan(LISTA, ({ handling }) => handling === 'dela' || handling === 'titta'));
+test('fälls: utan filmerna för delningen, titten och korten till hand 4 får övriga rundor brister, trots reserven', () => {
+  const borta = ({ handling, mal }: Pick<Steg, 'handling' | 'mal'>): boolean => handling === 'dela' || handling === 'titta' || (handling === 'ge-kort' && mal?.hand === 4);
+  const kravs = (s: Steg): boolean => borta(s) && s.mal?.franHand === undefined;
+  const graf = grafUr(utan(LISTA, ({ handling = '', mal }) => borta({ handling, ...(mal && { mal }) })));
   const vantat = OVRIGA.flatMap(({ namn, handelser }) => steg(handelser).flatMap((s, i) => (kravs(s) ? [`${namn}, steg ${i + 1} (${medOrd(s)}): ingen film`] : [])));
   assert.ok(vantat.length > 0);
   assert.deepEqual(OVRIGA.flatMap((runda) => brister(tackning(graf, runda), tarReserven)), vantat);

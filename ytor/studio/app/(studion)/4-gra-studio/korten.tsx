@@ -11,7 +11,7 @@ import { Forklaring } from '../3-rorelser/ruta.tsx';
 import { Rutnat } from '../3-rorelser/rutnat.tsx';
 import { Rutrad } from '../3-rorelser/rutrad.tsx';
 import type { Dockhallare } from './dockhallaren.ts';
-import { HANDERNA, type Tryck, trycket, URVALET } from './kortval.ts';
+import { HANDERNA, ovrigaRutor, type Tryck, trycket, URVALET } from './kortval.ts';
 import { spelarListans } from './ledklipp.ts';
 import { Vagval } from './vagval.tsx';
 
@@ -47,7 +47,7 @@ export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDoc
   const [tryckt, setTryckt] = useState<({ readonly ruta: Ruta } & Tryck) | null>(null);
 
   const { nat } = rutnatet(rutor, 'giv', Number(hand));
-  const ovriga = rutor.filter(({ handling }) => handling !== 'ge-kort');
+  const ovriga = ovrigaRutor(rutor, Number(hand));
   const iNatet = rutorna(nat).some(({ id }) => id === tryckt?.ruta.id);
   // Raden och vägarna hör till en ruta som syns. Det som spelas går klart ändå.
   const vald = iNatet || ovriga.some(({ id }) => id === tryckt?.ruta.id) ? tryckt : null;
@@ -90,7 +90,12 @@ export function Korten({ rutor, dockan: { lage, varv, spela }, dockaVald, harDoc
       </div>
       {gar ? (
         <>
-          <Segment etikett={ord.valjHand} val={VAL} valt={hand} onByt={setHand} />
+          {/* Fyra i rad, eller två och två när raden är för smal. Annars hade den fjärde handen stått ensam på en egen rad. */}
+          <div className="@container">
+            <div className="[&_fieldset>div]:grid-cols-2 @xs:[&_fieldset>div]:grid-cols-4">
+              <Segment etikett={ord.valjHand} val={VAL} valt={hand} onByt={setHand} />
+            </div>
+          </div>
           <Forklaring />
           {nat ? (
             // Rutnätet går 4 punkter utanför sin plats, och hade annars synts bredvid scenen på en smal skärm.

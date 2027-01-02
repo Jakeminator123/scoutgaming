@@ -6,7 +6,7 @@ import type { Klipprad } from '../../../../klippvalsrutter.ts';
 import { rorelseSaknas, spelasInte, vagtext } from '../../../../texter/gra-studio.ts';
 import { type Klipp, laget, type Ruta, type Vag } from '../../3-rorelser/karta.ts';
 import { kartunderlag } from '../../3-rorelser/underlag.ts';
-import { forvaldVag, kortrutor, trycket, URVALET, vagknappar, vagnamn } from '../kortval.ts';
+import { forvaldVag, HANDERNA, kortrutor, ovrigaRutor, trycket, URVALET, vagknappar, vagnamn } from '../kortval.ts';
 import { detSomSaknas } from '../saknas.ts';
 
 const { rutor } = kartunderlag();
@@ -117,11 +117,22 @@ test('vägknapparna: listans vägar står i sin egen grupp, och en bortvald egen
   assert.deepEqual(svar(med(klippet(hennes, 'variant', 'listans')))[0], [hennes.id, 'hennes', 'spelas']);
 });
 
-test('hand 1 och 2 och dealerns kort är med, aldrig hand 3 eller 4, och ingen tagning skickas', () => {
+test('alla fyra händerna och dealerns kort är med, var och en med sina rutor, och ingen tagning skickas', () => {
   const kort = (bland: readonly Ruta[]) => bland.filter(({ handling }) => handling === 'ge-kort').map(({ id }) => id);
-  assert.deepEqual(kort(valda), kort(rutor).filter((id) => !/\.h[34]\./.test(id)));
-  assert.deepEqual(valda.filter(({ mal }) => (mal.hand ?? 1) > 2).map(({ id }) => id), []);
-  for (const id of ['titta', 'vand-kort', 'samla-in', 'samla-in.p1', 'dela.p1.h2', 'ge-kort.k2']) hitta(id);
+  assert.deepEqual(kort(valda), kort(rutor));
+  // Varje val i raden ger kort på alla platser, och kortet som skapar handen.
+  for (const hand of HANDERNA) {
+    const platser = (handling: string) => [...new Set(valda.flatMap((ruta) => (ruta.handling === handling && ruta.mal.hand === hand ? [ruta.mal.plats] : [])))].sort();
+    assert.deepEqual([platser('ge-kort'), platser('dela')], [[1, 2, 3, 4, 5, 6, 7], hand === 1 ? [] : [1, 2, 3, 4, 5, 6, 7]], `hand ${hand}`);
+  }
+  // Utanför rutnätet syns bara delningen till den valda handen, och det som inte hör till en hand.
+  for (const hand of HANDERNA) {
+    const ovriga = ovrigaRutor(valda, hand).map(({ id }) => id);
+    assert.deepEqual(ovriga, valda.filter(({ handling, mal }) => handling !== 'ge-kort' && (handling !== 'dela' || mal.hand === hand)).map(({ id }) => id), `hand ${hand}`);
+    assert.ok(ovriga.includes('titta') && ovriga.includes('samla-in.p1'), `hand ${hand}`);
+  }
+  assert.ok(valda.every(({ mal }) => mal.hand === undefined || HANDERNA.some((hand) => hand === mal.hand)));
+  for (const id of ['titta', 'vand-kort', 'samla-in', 'samla-in.p1', 'dela.p1.h2', 'dela.p7.h4', 'ge-kort.p7.h4.k2', 'ge-kort.k2']) hitta(id);
   const klippen = valda.flatMap(({ vagar }) => vagar.flatMap(({ klipp }) => klipp));
   assert.ok(klippen.length > 0 && klippen.every(({ tagning }) => tagning.length === 0));
   assert.doesNotMatch(JSON.stringify(valda), /avtryck|segment|[0-9a-f]{12}/);

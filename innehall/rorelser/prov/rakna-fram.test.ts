@@ -125,11 +125,26 @@ test('dealerns kort räknas ur ett annat av dealerns kort, utan plats och hand',
   assert.deepEqual([svar.ur.id, svar.rorelse.plats, svar.rorelse.hand, svar.rorelse.kort], [kort3.kalla.id, null, null, 4]);
 });
 
-test('hand 3 och 4 prövas aldrig: där står dealern kvar', async () => {
-  for (const hand of [3, 4]) {
-    const { svar, lasta } = await prova(ge({ plats: 2, hand, kort: 1 }), [giv('P2H1C1')]);
-    assert.deepEqual([svar, lasta], [nej('star-kvar'), []]);
+test('hand 3 och 4 räknas fram som hand 1 och 2, ur kortet med kortast flytt', async () => {
+  for (const hand of [3, 4] as const) {
+    const [egen, annan] = [giv(`P2H${hand}C2`), giv('P2H1C1')];
+    for (const [filmer, kalla] of [[[annan, egen], egen], [[annan], annan]] as const) {
+      const { svar, lasta } = await prova(ge({ plats: 2, hand, kort: 3 }), filmer);
+      assert.ok(svar.lage === 'gar', `hand ${hand}: ${JSON.stringify(svar)}`);
+      assert.deepEqual([svar.ur.id, lasta], [kalla.kalla.id, [kalla.kalla.id]]);
+      const { rorelse } = svar;
+      assert.deepEqual([rorelse.plats, rorelse.hand, rorelse.kort], [2, hand, 3]);
+      assert.deepEqual(rorelse.spar.frames[rorelse.landning!]!.card!.c, [...kortplats(`P2H${hand}C3`).mitt]);
+      assert.deepEqual(provaRorelse(rorelse), []);
+    }
   }
+});
+
+test('en delning räknas aldrig fram: målet säger ingen plats för kortet', async () => {
+  const delning = film({ ...helGiv(kallkort('P2H2C1')), handling: 'dela', kort: null, landning: null, handbyte: null });
+  const { fran, till } = delning.rorelse;
+  const { svar, lasta } = await prova({ handling: 'dela', mal: { plats: 2, hand: 3 }, fran, till }, [delning]);
+  assert.deepEqual([svar, lasta], [nej('ingen-kalla'), []]);
 });
 
 test('ett klipp som saknas ger aldrig ja, och nästa källa prövas', async () => {

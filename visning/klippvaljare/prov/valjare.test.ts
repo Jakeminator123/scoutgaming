@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Klippmal, Moment } from '@scout/innehall-rorelsescheman/format';
-import { type Klipprad, type Slump, valjKlipp } from '../valjare.ts';
+import { type Klipprad, type Slump, uppgift, valjKlipp } from '../valjare.ts';
 
 type Rad = Klipprad & { readonly namn: string };
 const ORD = { ge: 'ge-kort', dra: 'dra-kort', hem: 'hand-hem', till: 'till-skon', fran: 'fran-skon', titt: 'titta' } as const;
@@ -97,6 +97,24 @@ test('en väg utan film hindrar inte klippet efter, och handen går aldrig från
   assert.deepEqual(valda(giv('P1'), [hel('P1'), rad('fran A2.3>A1')]), ['-', 'ge P1 A2.3>A2.3', 'fran A2.3>A1']);
   // Det som skulle ha fört handen till skon saknar film, och inget kort har heller gjort det.
   assert.deepEqual(valda(moment('titt P1 A1>A2.3', 'fran A2.3>A1', 'titt A1>A1'), [rad('fran A2.3>A1'), rad('titt A1>A1')]), ['-', '-', 'titt A1>A1']);
+});
+
+test('källhanden står sist i nyckeln och bara när den finns: alla andra nycklar är ordagrant som förut', () => {
+  const nycklarna: readonly (readonly [string, Klippmal, string])[] = [
+    ['till-skon', {}, '["till-skon",null,null,null,null]'], ['ge-kort', { kort: 2 }, '["ge-kort",null,null,2,null]'],
+    ['ge-kort', { plats: 2, hand: 4, kort: 3 }, '["ge-kort",2,4,3,null]'], ['marker', { plats: 5, riktning: 'ut' }, '["marker",5,null,null,"ut"]'],
+    ['dela', { plats: 4, hand: 3 }, '["dela",4,3,null,null]'], ['dela', { plats: 4, hand: 3, franHand: 1 }, '["dela",4,3,null,null,1]'],
+  ];
+  for (const [handling, mal, nyckel] of nycklarna) assert.equal(uppgift(handling, mal), nyckel);
+});
+
+test('en delning från en annan hand får aldrig den vanliga delningens klipp, och tvärtom', () => {
+  const dela = (namn: string, mal: Klippmal): Rad => ({ ...rad('titt A1>A2.3', { handling: 'dela', mal }), namn });
+  const vanlig = dela('ur tvåan', { plats: 4, hand: 3 }), annan = dela('ur ettan', { plats: 4, hand: 3, franHand: 1 });
+  const vid = ({ mal }: Rad): readonly Moment[] => [{ nr: 0, handling: 'dela', mal, fran: 'A1', till: 'A2.3', tidigast: 0, klar: 0 }];
+  // Ordningen i schemat spelar ingen roll, och saknas den rätta blir det en lucka.
+  for (const rader of [[vanlig, annan], [annan, vanlig]]) assert.deepEqual([valda(vid(vanlig), rader), valda(vid(annan), rader)], [['ur tvåan'], ['ur ettan']]);
+  assert.deepEqual([valda(vid(annan), [vanlig]), valda(vid(vanlig), [annan])], [['-'], ['-']]);
 });
 
 test('slumpen väger förval och varianter, ger lika svar för samma tal, och tar aldrig en bortvald', () => {
