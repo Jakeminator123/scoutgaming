@@ -13,11 +13,12 @@ import { taDealerlas } from '@scout/innehall-personer/lagring';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { BORDETS_TIDER, STANDARD_1 } from '../blackjack/standard-1.ts';
 import type {
-  Andrad, Aterstalld, Borttagen, Borttagning, Direktivsvar, Kartklipp, Klippkort, Klippref, Klippuppgift, Schemarad, Schemasvar, Valrad, Valsvar,
+  Andrad, Aterstalld, Borttagen, Borttagning, Direktivsvar, Kartklipp, Klippkort, Klippref, Klippuppgift, Klippval, Schemarad, Schemasvar, Valrad, Valsvar,
 } from '../format.ts';
 import {
   aterstallKlippval, frysDealernsSchema, frysSchema, type LasFilm, lasDealernsRorelser, lasKlippval, sparaDirektiv, sparaKlippval, taBortKlipp,
 } from '../lagring.ts';
+import { rorelseId } from '../rorelse-id.ts';
 import { type Urvalsklipp, urvalet } from '../urval.ts';
 
 export const nyttId = (nr: number): string => `00000000-0000-4000-8000-00000000c${nr}`;
@@ -38,7 +39,8 @@ export const BORTVALD = raden(({ val }) => val === 'bortvald');
 export const kortet = ({ handling, mal, fran, till }: Pick<Schemarad, 'handling' | 'mal' | 'fran' | 'till'>): Klippkort =>
   ({ handling, mal, fran: fran.namn, till: till.namn });
 
-type Filmen = { dealerId: string; uppgift: Klippuppgift; avtryck: string; underkant: boolean; kanSpelas: boolean };
+/** `iVersionen` är valet som dealerns låsta version har på klippet. */
+type Filmen = { dealerId: string; uppgift: Klippuppgift; avtryck: string; underkant: boolean; kanSpelas: boolean; iVersionen?: Klippval };
 export type Varld = { readonly admin: Databaspool; readonly studio: Databaspool; readonly filmer: Map<string, Filmen> };
 
 /** En vanlig transaktion med gott om tid, så att en lastad dator inte ger ett falskt fel. */
@@ -73,9 +75,12 @@ const malfalt = ({ plats, hand, kort, riktning }: Schemarad['mal']): Rad => ({ s
 const ankarfalt = ({ fran, till }: Pick<Schemarad, 'fran' | 'till'>): Rad =>
   ({ start_anchor: fran.namn, start_anchor_version: fran.version, end_anchor: till.namn, end_anchor_version: till.version });
 
-/** Paketets rörelse på en rad i listan, sparad som när dockan läggs in. */
-export async function paketets({ studio }: Varld, nr: number, { handling, mal, fran, till, rutor }: Schemarad): Promise<Klippref> {
-  const id = nyttId(nr);
+/** Raden som en äldre lista hade den: samma väg, ankare och rutor, men en annan film. */
+export const medGammalFilm = (rad: Schemarad): Schemarad => ({ ...rad, kedja: rad.kedja.map((bit) => ({ ...bit, avtryck: avtrycket(`gammal ${bit.avtryck}`) })) });
+/** Paketets rörelse på en rad i listan, sparad med radens id som när dockan läggs in. `nr` skiljer bara namnen i adressen åt. */
+export async function paketets({ studio }: Varld, nr: number, rad: Schemarad): Promise<Klippref> {
+  const { handling, mal, fran, till, rutor } = rad;
+  const id = rorelseId(rad);
   await gor(studio, (tx) => sparaRorelse(tx, {
     id, slug: `rorelse-${nr}`, namn: 'Provrörelse', version: 1, filId: LISTAN, handling, mal, fran, till, bilderPerSekund: LISTA.bilderPerSekund, rutor, handbyte: null,
     bordsform: MATT.form, kalla: 'film', rattighet: 'unclear',
@@ -185,8 +190,10 @@ export const aterstall = (v: Varld, begarda: readonly Aterstalld[], dealerId: st
 /** Dealerns karta: dockans över `PROVLISTAN`. Filmdealerns är som i innehall/filmklipp, som visar bara det som är kvar. */
 export async function lasKartan({ filmer }: Varld, db: Las, dealerId: string = DOCKA): Promise<readonly Kartklipp[]> {
   if (dealerId !== FILMDEALER) return lasDealernsRorelser(db, { dealerId, lista: PROVLISTAN });
-  const underlag = [...filmer].map(([id, { uppgift, avtryck }]): Urvalsklipp =>
-    ({ klipp: { slag: 'film', id }, uppgift, avtryck, granskning: 'godkand', niva: 1, listans: null }));
+  const underlag = [...filmer].map(([id, { uppgift, avtryck, iVersionen: val }]): Urvalsklipp => ({
+    klipp: { slag: 'film', id }, uppgift, avtryck, granskning: 'godkand', niva: 1,
+    listans: val ? { val, hurOfta: null, slutord: null, beskrivning: null, stamning: null, styrs: false } : null,
+  }));
   return urvalet(underlag, await lasKlippval(db, dealerId)).klipp.filter(({ rad }) => rad === null || rad.lage === 'kvar');
 }
 export type Bort = Omit<Borttagning, 'dealerId' | 'av'> & { dealerId?: string; av?: string };

@@ -159,8 +159,9 @@ export function somKarta(dealer: Kartdealer, klippen: readonly Kartklipp[], spar
     const nyckel = kortnyckel(kort);
     const nr = (antal.get(nyckel) ?? 0) + 1;
     antal.set(nyckel, nr);
-    // En egen rörelse kan vara en kopia av listans, så bara det som står i listan söks där.
-    const listrad = dealer.slag === 'docka' && listans !== null ? listansRad(uppgift) : null;
+    // På rörelsens id: en rörelse vars film är utbytt är inte listans, fast den ligger på samma kort. Bara det som står i den låsta
+    // listan söks.
+    const listrad = dealer.slag === 'docka' && listans !== null ? listansRad(klipp.id) : null;
     const { fran, till, rutor, bilderPerSekund: takt } = uppgift;
     const variant = val === 'variant' ? variantfalten(rad) : null;
     // Filen hör till klippets egen väg i listan, också när klippet är flyttat.

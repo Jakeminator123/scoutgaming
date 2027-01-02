@@ -6,13 +6,12 @@ import { type Provrorelse, RORELSEPROVET } from '@scout/innehall-dockor/format';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Schemarad } from '@scout/innehall-rorelsescheman/format';
-import { vagen } from '@scout/innehall-rorelsescheman/kontroll';
 import type { Val } from './filer.ts';
 import { fastId } from './startinnehall/id.ts';
 import { avtryck } from './startinnehall/lagret.ts';
 
-/** Räknas ur vägen och filmernas avtryck. En annan film på samma väg är en annan rörelse. */
-export const rorelseId = (rad: Schemarad): string => fastId('rorelse', [vagen(rad), ...rad.kedja.map((bit) => bit.avtryck)].join(' '));
+/** Räkningen står hos schemat, som hittar listans rad på samma id. */
+export { rorelseId } from '@scout/innehall-rorelsescheman/rorelse-id';
 
 /** Filen bakom paketets rörelser i databasen: listan i repot. En ny lista får ett nytt id. */
 export const LISTANS_FIL = fastId('rorelselista', avtryck(JSON.stringify(LISTA)));
