@@ -1,5 +1,6 @@
 // schema/074-bibliotekets-namn.sql: raderingen av en person tvättar namnet ur en egen bakgrund och ett eget bord, och spärrarna
-// släpper precis den ändringen. PGlite. Hela vägen genom dörrarna, i en riktig PostgreSQL, prövas i innehall/scener.
+// släpper precis den ändringen, och bara för raderingen. PGlite. Rollerna och två anslutningar prövas i en riktig PostgreSQL i
+// roller-person.test.ts och radera-person-samtidigt.test.ts, och hela vägen genom dörrarna i innehall/scener.
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { installera, lasSchemafiler, planera } from '@scout/grund-databas/installera';
@@ -7,7 +8,7 @@ import { nyPglite } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Fragare, Rad, Schemafil } from '../typer.ts';
 import { nekas } from './hjalp-bestallning.ts';
-import { kopiera } from './hjalp-film.ts';
+import { kopiera, laggIn } from './hjalp-film.ts';
 import { A, B, bild, borjaRadera, laggInPersoner, type Person, radera, skillnad, taBortFilerna } from './hjalp-person.ts';
 
 const av = ID.konton.scout;
@@ -33,6 +34,16 @@ async function medBiblioteket(t: TestContext) {
   await laggInFixtur(prov.pool);
   await laggInPersoner(prov.pool);
   return prov;
+}
+/** En person till, utan dealer, filer och scener: första anropet raderar den. Tar numret och nästa i A:s serie. */
+async function nyPerson(pool: Fragare, nr: number, namn: string): Promise<Person> {
+  const p: Person = { ...A, namn, person: A.id(nr), jobb: { ...A.jobb, radera: A.id(nr + 1) } };
+  await laggIn(pool, 'studio.persons', { id: p.person, slug: `q7-${nr}`, label: namn, created_by: av });
+  return p;
+}
+async function raderaDirekt(pool: Fragare, arbetare: Fragare, p: Person): Promise<void> {
+  await borjaRadera(pool, p);
+  assert.equal((await radera(arbetare, p)).done, true);
 }
 /** Raderingen från början till slut, som dealerworkern kör den. */
 async function raderaHelt(pool: Fragare, arbetare: Fragare, p: Person): Promise<void> {
@@ -143,7 +154,7 @@ test('spärrarna släpper bara precis tvätten, och bara medan personen raderas'
   await assert.rejects(andra('backgrounds', bakgrund, tvattad), FAST);
   await assert.rejects(andra('backgrounds', bakgrund, { licence: tvattad.licence }), SLUTLIG);
   await assert.rejects(andra('table_designs', bord, { label: BORD }), FAST);
-  // Studion får fylla i en licens, och får spärrens nej när licensen redan finns. Rättigheten räcker alltså till spärrens frågor.
+  // Studion får fylla i en licens, och får spärrens nej när licensen redan finns.
   await assert.rejects(som('studio').query('UPDATE studio.backgrounds SET licence = $2 WHERE id = $1', [bakgrund, tvattad.licence]), SLUTLIG);
 
   await borjaRadera(pool, A);
@@ -172,8 +183,8 @@ test('raden utan namnen: varje text för sig, och en rad utan något av namnen �
     (await pool.query<{ namn: string[] }>('SELECT studio.person_name_patterns($1) AS namn', [p.person])).rows[0]!.namn.toSorted();
   assert.deepEqual(await monster(A), ['\\mperson\\W+a\\W+films?\\M', '\\mperson\\W+as?\\M']);
   const namn = await monster(A);
-  const utan = async (rad: Rad, monstren: readonly string[] = namn): Promise<unknown> =>
-    (await pool.query('SELECT studio.library_row_without($1::jsonb, $2::text[], $3) AS rad', [JSON.stringify(rad), monstren, 'Neutralt'])).rows[0]!['rad'];
+  const utan = async (rad: Rad, monstren: readonly string[] = namn, andras: readonly string[] = []): Promise<unknown> =>
+    (await pool.query('SELECT studio.library_row_without($1::jsonb, $2::text[], $3::text[], $4) AS rad', [JSON.stringify(rad), monstren, andras, 'Neutralt'])).rows[0]!['rad'];
 
   const orord = { id: A.id(901), label: 'Salongen', source: 'Person Anna', licence: null, blur: 0.5 };
   assert.deepEqual(await utan(orord), orord);
@@ -187,6 +198,35 @@ test('raden utan namnen: varje text för sig, och en rad utan något av namnen �
   assert.deepEqual(await utan(medNamn, []), medNamn);
   // Går namnet inte att få bort, för att det som blir kvar bildar det igen, skrivs det neutrala ordet.
   assert.deepEqual(await utan({ label: 'x', source: 'Person Person A A' }), { label: 'x', source: 'Raderad källa' });
+
+  // Andras namn står kvar, som de står: bara personens egna träffar tas, och en text med bara andras namn är orörd.
+  const andras = ['\\mperson\\W+a\\W+provbergs?\\M'];
+  const grannens = { label: 'Hos Person A Provberg', source: 'Foto:  PERSON A\nPROVBERGS arkiv', licence: 'Person A Provberg' };
+  assert.deepEqual(await utan(grannens, namn, andras), grannens);
+  assert.deepEqual(await utan({ label: 'Person A hos Person A Provberg', source: 'Person A, och Person A Provberg  i mejl', licence: 'Person As och Person A Provbergs' }, namn, andras),
+    { label: 'Neutralt', source: ', och Person A Provberg i mejl', licence: 'och Person A Provbergs' });
+  // Börjar två namn på samma ställe gäller det längsta: personens dealer heter längre än den andra.
+  assert.deepEqual(await utan({ label: 'x', source: 'Av Person A film, inte Person A' }, namn, ['\\mpersons?\\M']), { label: 'x', source: 'Av , inte' });
+  // Är de lika långa är det personens, så att ett namn aldrig står kvar för att två går att blanda ihop.
+  assert.deepEqual(await utan({ label: 'x', source: 'Av Person As vän' }, namn, ['\\mperson\\W+as?\\M', '\\mperson\\W+ass?\\M']), { label: 'x', source: 'Av vän' });
+});
+
+test('andras namn som skyddas: längre än personens, inte raderade, och aldrig personens egna', async (t) => {
+  const { pool, som } = await medBiblioteket(t);
+  const andras = async (p: Person): Promise<string[]> =>
+    (await pool.query<{ namn: string[] }>('SELECT studio.other_name_patterns($1) AS namn', [p.person])).rows[0]!.namn.toSorted();
+  // Fixturen: ingen heter längre än A utom A:s egen filmdealer, och den är personens.
+  assert.deepEqual(await andras(A), []);
+  const kort = await nyPerson(pool, 940, 'Person');
+  const fixturens = ['\\mperson\\W+a\\W+films?\\M', '\\mperson\\W+as?\\M', '\\mperson\\W+b\\W+films?\\M', '\\mperson\\W+bs?\\M'];
+  assert.deepEqual(await andras(kort), fixturens);
+  // Samma namn, samma namn i genitiv och ett namn på ett annat ord skyddas inte. En dealer utan person med ett längre namn gör det.
+  for (const [nr, namn] of [[942, 'PERSON'], [944, 'Persons'], [946, 'Personal Ett']] as const) await nyPerson(pool, nr, namn);
+  await laggIn(pool, 'studio.dealers', { id: A.id(948), slug: 'q7-948', label: 'Person i salongen' });
+  assert.deepEqual(await andras(kort), ['\\mperson\\W+i\\W+salongens?\\M', ...fixturens].toSorted());
+  // En raderad person och dess dealrar skyddas inte längre. Namnen är då ändå bytta.
+  await raderaHelt(pool, som('dealerworker'), A);
+  assert.deepEqual(await andras(kort), ['\\mperson\\W+i\\W+salongens?\\M', ...fixturens.slice(2)].toSorted());
 });
 
 test('filen går in där 073 är körd, mitt i en radering, utan att ändra en rad, och raderingen tvättar sedan biblioteket', async (t) => {
@@ -194,17 +234,16 @@ test('filen går in där 073 är körd, mitt i en radering, utan att ändra en r
   const migrator = som('migrator');
   const filer = await lasSchemafiler();
   const kor = async (dessa: readonly Schemafil[]) => installera(migrator, { mal: (await planera(migrator)).mal, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
-  // Filerna sparas var för sig. Rättigheterna i dag nämner funktionerna som 074 skapar, så de läggs först i nästa körning. En fil
-  // med högre nummer får vara med: då är 074 ändå den enda som är ny sedan.
-  await assert.rejects(kor(filer.filter(({ version }) => version !== 74)), /Rättigheterna/);
+  // En fil med högre nummer får vara med: då är 074 ändå den enda som är ny sedan. Rättigheterna nämner inget som 074 skapar, så
+  // de läggs redan här.
+  assert.equal((await kor(filer.filter(({ version }) => version !== 74))).klar, true);
   await laggInFixtur(pool);
   await laggInPersoner(pool);
   const texter = { label: `Hos ${A.namn}`, source: `Foto: ${A.namn}`, licence: `Ja från ${A.namn}` };
   await egenBakgrund(pool, A.id(901), texter);
   await egetBord(pool, A.id(911), `${A.namn}s bord`);
   await borjaRadera(pool, A);
-  // Rollerna har inga rättigheter än, så ägaren frågar.
-  assert.equal((await radera(pool, A)).done, false);
+  assert.equal((await radera(som('dealerworker'), A)).done, false);
   // Före filen är varje ändring av texterna nekad, också den som raderingen behöver.
   await assert.rejects(pool.query("UPDATE studio.backgrounds SET label = 'Raderad bakgrund' WHERE id = $1", [A.id(901)]), FAST);
   await assert.rejects(pool.query("UPDATE studio.table_designs SET label = 'Raderat bord' WHERE id = $1", [A.id(911)]), FAST);
@@ -236,20 +275,127 @@ test('filen går in där 073 är körd, mitt i en radering, utan att ändra en r
   assert.deepEqual(await texterna(pool, 'table_designs', A.id(911)), { label: BORD });
 });
 
-test('bara studion får köra de två funktionerna som spärrarna frågar, och ingen annan roll ändrar en rad', async (t) => {
+test('ingen roll kör funktionerna som räknar tvätten, och ingen roll ändrar en rad', async (t) => {
   const { pool, som } = await medBiblioteket(t);
   await egenBakgrund(pool, A.id(901), { label: `Hos ${A.namn}`, source: 'källa-1', licence: null });
   await egetBord(pool, A.id(911), `${A.namn}s bord`);
   await borjaRadera(pool, A);
   const NEKAD = { code: '42501' };
-  const fragor = ['SELECT studio.person_name_patterns($1)', "SELECT studio.library_row_without('{}', studio.person_name_patterns($1), 'x')"];
-  for (const roll of ['webb', 'dealerworker', 'spelserver', 'lasning'] as const) {
+  const fragor = [
+    'SELECT studio.person_name_patterns($1)', 'SELECT studio.other_name_patterns($1)',
+    "SELECT studio.library_row_without('{}', '{}', '{}', 'x') FROM (SELECT $1::uuid) AS p",
+  ];
+  for (const roll of ['webb', 'dealerworker', 'spelserver', 'lasning', 'studio'] as const) {
     for (const sql of fragor) await assert.rejects(som(roll).query(sql, [A.person]), NEKAD, `${roll}: ${sql}`);
   }
-  for (const sql of fragor) await som('studio').query(sql, [A.person]);
   // Tvätten är raderingens. Rollerna saknar rätten till namnet, också medan personen raderas.
   for (const roll of ['webb', 'dealerworker', 'spelserver', 'lasning', 'studio'] as const) {
     await assert.rejects(som(roll).query("UPDATE studio.backgrounds SET label = 'Raderad bakgrund' WHERE id = $1", [A.id(901)]), NEKAD, roll);
     await assert.rejects(som(roll).query("UPDATE studio.table_designs SET label = 'Raderat bord' WHERE id = $1", [A.id(911)]), NEKAD, roll);
   }
+});
+
+// Fynden ur granskningen av 074 ------------------------------------------------------------------------------------
+
+test('ett kort namn rör inte en annan persons eller dealers längre namn, och den personens radering tar sedan hela sitt', async (t) => {
+  const { pool, som } = await medBiblioteket(t);
+  const arbetare = som('dealerworker');
+  const [kort, lang, dubbel] = [await nyPerson(pool, 940, 'Provia'), await nyPerson(pool, 942, 'Provia Provberg'), await nyPerson(pool, 944, 'Provia-Test Provek')];
+  // En dealer utan person bär också ett längre namn.
+  await laggIn(pool, 'studio.dealers', { id: A.id(946), slug: 'q7-946', label: 'Provia i salongen' });
+  const [langs, dubbels, dealerns, bada, korts] = [950, 951, 952, 953, 954].map((nr) => A.id(nr));
+  const fore: Readonly<Record<string, Required<Texter>>> = {
+    [langs!]: { label: 'Rummet hos Provia Provberg', source: 'Foto: Provia Provberg', licence: 'Ja från Provia Provberg' },
+    [dubbels!]: { label: 'Hos Provia-Test Provek', source: 'Foto: PROVIA TEST PROVEKS arkiv', licence: 'Ja från Provia-Test Provek' },
+    [dealerns!]: { label: 'Salongen', source: 'Filmad med Provia i salongen', licence: 'licens-1' },
+    // Båda namnen i samma text: bara det korta tas, också i genitiv.
+    [bada!]: { label: 'Verandan', source: 'Foto: Provia och Provia Provberg', licence: 'Provias ja, och Provia Provbergs' },
+    [korts!]: { label: 'Provias rum', source: 'Foto: Provia', licence: 'Ja från PROVIA i mejl' },
+  };
+  for (const [id, texter] of Object.entries(fore)) await egenBakgrund(pool, id, texter);
+  await egetBord(pool, A.id(960), 'Provia Provbergs bord');
+  await egetBord(pool, A.id(961), 'Provias bord');
+  const bakgrunderna = async (): Promise<Record<string, Rad>> =>
+    Object.fromEntries(await Promise.all(Object.keys(fore).map(async (id) => [id, await texterna(pool, 'backgrounds', id)] as const)));
+
+  await borjaRadera(pool, kort);
+  // Spärren räknar som raderingen: tvätten som hade tagit förnamnet ur en annans namn nekas, också för ägaren.
+  await assert.rejects(pool.query("UPDATE studio.backgrounds SET label = $2, source = 'Foto: Provberg', licence = 'Ja från Provberg' WHERE id = $1", [langs, BAKGRUND]), FAST);
+  await assert.rejects(pool.query("UPDATE studio.backgrounds SET licence = 'Ja från Provberg' WHERE id = $1", [langs]), SLUTLIG);
+  await assert.rejects(pool.query('UPDATE studio.table_designs SET label = $2 WHERE id = $1', [A.id(960), BORD]), FAST);
+  const innan = await bild(pool);
+  assert.equal((await radera(arbetare, kort)).done, true);
+  const efterKort = await bild(pool);
+  assert.deepEqual(iBiblioteket(skillnad(innan, efterKort)), {
+    [`studio.backgrounds ${bada}`]: 'licence source', [`studio.backgrounds ${korts}`]: 'label licence source', [`studio.table_designs ${A.id(961)}`]: 'label',
+  });
+  assert.deepEqual(await bakgrunderna(), {
+    ...fore, [bada!]: { label: 'Verandan', source: 'Foto: och Provia Provberg', licence: 'ja, och Provia Provbergs' },
+    [korts!]: { label: BAKGRUND, source: 'Foto:', licence: 'Ja från i mejl' },
+  });
+
+  // Den med det längre namnet raderas sedan, och då är hela namnet borta. Inget efternamn står kvar.
+  await raderaDirekt(pool, arbetare, lang);
+  const efterLang = await bild(pool);
+  assert.deepEqual(iBiblioteket(skillnad(efterKort, efterLang)), {
+    [`studio.backgrounds ${langs}`]: 'label licence source', [`studio.backgrounds ${bada}`]: 'licence source', [`studio.table_designs ${A.id(960)}`]: 'label',
+  });
+  assert.deepEqual(await texterna(pool, 'backgrounds', langs!), { label: BAKGRUND, source: 'Foto:', licence: 'Ja från' });
+  assert.deepEqual(await texterna(pool, 'backgrounds', bada!), { label: 'Verandan', source: 'Foto: och', licence: 'ja, och' });
+  await raderaDirekt(pool, arbetare, dubbel);
+  assert.deepEqual(await texterna(pool, 'backgrounds', dubbels!), { label: BAKGRUND, source: 'Foto: arkiv', licence: 'Ja från' });
+  assert.deepEqual(iBiblioteket(skillnad(efterLang, await bild(pool))), { [`studio.backgrounds ${dubbels}`]: 'label licence source' });
+  const kvar = JSON.stringify([await bakgrunderna(), await texterna(pool, 'table_designs', A.id(960)), await texterna(pool, 'table_designs', A.id(961))]);
+  // Dealern utan person raderas aldrig, så dess namn står kvar. Inget annat gör det.
+  assert.deepEqual(kvar.match(/prov(ia|berg|ek)/gi), ['Provia']);
+});
+
+test('studion kan inte låta en egen person raderas för att byta en licens som finns, inte heller på startinnehållets rad', async (t) => {
+  const { pool, som } = await medBiblioteket(t);
+  const studio = som('studio');
+  const [egen, start, person] = [A.id(901), A.id(902), A.id(970)];
+  await egenBakgrund(pool, egen, { label: 'Salongen', source: 'källa-1', licence: 'Får inte användas' });
+  await egenBakgrund(pool, start, { label: 'Hallen', source: 'källa-2', licence: 'Får inte användas' }, { created_by: null });
+  // Ordet som ska bort ur licensen blir namnet på en person som raderas. Inget raderingsjobb finns.
+  await studio.query("INSERT INTO studio.persons (id, slug, label, status, created_by) VALUES ($1, 'q7-970', 'inte', 'erasing', $2)", [person, av]);
+  const fore = await bild(pool);
+  const byt = (id: string, licence: string): Promise<unknown> => studio.query('UPDATE studio.backgrounds SET licence = $2 WHERE id = $1', [id, licence]);
+  for (const id of [egen, start]) await assert.rejects(byt(id, 'Får användas'), SLUTLIG, id);
+  // Nästa ord på samma sätt: namnet går att byta så länge personen raderas.
+  await studio.query("UPDATE studio.persons SET label = 'Får' WHERE id = $1", [person]);
+  for (const id of [egen, start]) await assert.rejects(byt(id, 'inte användas'), SLUTLIG, id);
+  assert.deepEqual(iBiblioteket(skillnad(fore, await bild(pool))), {});
+  // En licens som saknas fyller studion fortfarande i, en gång.
+  await egenBakgrund(pool, A.id(903), { label: 'Matsalen', source: 'källa-3', licence: null });
+  await byt(A.id(903), 'Egen provbild');
+  await assert.rejects(byt(A.id(903), 'Egen bild'), SLUTLIG);
+});
+
+test('ett namn skrivet med lösa accenttecken tas bort ur källan och licensen, och ett namn med lösa tecken hittas i en vanlig text', async (t) => {
+  const { pool, som } = await medBiblioteket(t);
+  const arbetare = som('dealerworker');
+  const [NFC, NFD] = ['Åsa Östprov', 'A\u030asa O\u0308stprov'];
+  assert.equal(NFD.normalize('NFC'), NFC);
+  const person = await nyPerson(pool, 940, NFC);
+  // En dealers namn rensas inte när det sparas, så det kan ha lösa tecken.
+  await laggIn(pool, 'studio.dealers', { id: A.id(946), slug: 'q7-946', label: `${NFD} i studion`, person_id: person.person });
+  const [losa, versaler, dealerns, utan] = [950, 951, 952, 953].map((nr) => A.id(nr));
+  await egenBakgrund(pool, losa!, { label: `Rummet hos ${NFD}`, source: `Foto: ${NFD}, 2026`, licence: `Ja från ${NFD}s ombud` });
+  await egenBakgrund(pool, versaler!, { label: 'Hallen', source: NFD.toUpperCase(), licence: `Ja från ${NFC.toUpperCase()}` });
+  await egenBakgrund(pool, dealerns!, { label: 'Salongen', source: `Filmad med ${NFC} i studion`, licence: `Cafe\u0301bild med ${NFD} i studion` });
+  // Utan prickar är det ett annat namn, och en text utan namnet skrivs inte om.
+  await egenBakgrund(pool, utan!, { label: 'Asa Ostprov', source: 'Cafe\u0301bild av Asa Ostprov', licence: 'asa_ostprov.jpg' });
+  await egetBord(pool, A.id(960), `${NFD}s bord`);
+
+  const fore = await bild(pool);
+  await raderaDirekt(pool, arbetare, person);
+  assert.deepEqual(iBiblioteket(skillnad(fore, await bild(pool))), {
+    [`studio.backgrounds ${losa}`]: 'label licence source', [`studio.backgrounds ${versaler}`]: 'licence source',
+    [`studio.backgrounds ${dealerns}`]: 'licence source', [`studio.table_designs ${A.id(960)}`]: 'label',
+  });
+  assert.deepEqual(await texterna(pool, 'backgrounds', losa!), { label: BAKGRUND, source: 'Foto: , 2026', licence: 'Ja från ombud' });
+  assert.deepEqual(await texterna(pool, 'backgrounds', versaler!), { label: 'Hallen', source: 'Raderad källa', licence: 'Ja från' });
+  // Resten av en tvättad text står kvar med sammansatta tecken.
+  assert.deepEqual(await texterna(pool, 'backgrounds', dealerns!), { label: 'Salongen', source: 'Filmad med', licence: 'Cafébild med' });
+  assert.deepEqual(await texterna(pool, 'table_designs', A.id(960)), { label: BORD });
 });

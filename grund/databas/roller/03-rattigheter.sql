@@ -324,9 +324,8 @@ BEGIN
 
   -- ==== Etapp 6: bibliotekets namn (074) =======================================================================
 
-  -- Spärrarna på bakgrunden kör med anroparens rätt och räknar om raderingens tvätt med de två. Studion är den enda rollen som
-  -- ändrar en bakgrund. Raderingen själv kör med ägarens rätt.
-  GRANT EXECUTE ON FUNCTION studio.person_name_patterns(uuid), studio.library_row_without(jsonb, text[], text) TO studio;
+  -- Inga rättigheter. Raderingen tvättar biblioteket med ägarens rätt, och spärrarna släpper bara den. Ingen roll kör funktionerna
+  -- som räknar tvätten.
 
   RAISE NOTICE 'rattigheter_klara: %', current_database();
 END

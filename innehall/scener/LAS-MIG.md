@@ -122,7 +122,7 @@ Rollen `studio` skriver. Den som anropar äger transaktionen och rullar tillbaka
 | `sparaUtkast` | Scenens namn och utkast, om `expectedRevision` stämmer. Annars `krock` med det sparade |
 | `sattScenlage` | Lägger undan scenen eller tar tillbaka den. Revisionen ändras inte |
 | `sparaScenversion` | Det sparade utkastet som en låst version, till Lägg ut. Se [nedan](#utkastet-som-en-låst-version) |
-| `kravBiblioteksnamn`, `kravUtanPerson` | Skriver inget. Prövar texterna på en rad i biblioteket, i samma transaktion som sparningen. Se [nedan](#biblioteket) |
+| `kravBiblioteksnamn`, `kravUtanPerson` | Skriver inget. Prövar texterna på en rad i biblioteket mot personernas och deras dealrars namn, i samma transaktion som sparningen. Se [nedan](#biblioteket) |
 | `kravStillbildsplats`, `harStillbild`, `stillbildsId` | Bilden av en sparad scen, före Lägg ut. Se [nedan](#sparningens-bild) |
 
 För `frysStillbild`, `frysDocka` och `frysFilm`:
@@ -172,7 +172,7 @@ För `frysStillbild`, `frysDocka` och `frysFilm`:
 - **Kartan läser samma lista:** `lasDockansLista(db)` ger dockans dealer och den senaste standardlistan till `lasDealernsRorelser`, eller null när ingen är inlagd.
 - **Ett namn som väntade blir scenens,** och då är `nyttNamn` sant. Är bara namnet nytt är utfallet ändå `oforandrad`.
 - **Revisionen höjs inte,** så den som har scenen öppen i steg 4 får ingen krock. `saved_at` står också kvar, så scenen byter inte plats i *Senaste arbetet* och *Dina scener*.
-- `inaktuell` (409) betyder att något ändrades i samma stund, till exempel att en fil togs bort. Gör om hela transaktionen: nästa försök ger en brist i ord. Heter scenen som en person, eller nämner namnet på en rad ur biblioteket en, blir svaret `personens_namn` (409). Det prövas före bristerna, som annars hade skrivit ut namnet. En okänd eller raderad scen ger `saknas` (404).
+- `inaktuell` (409) betyder att något ändrades i samma stund, till exempel att en fil togs bort eller att raderingen av en person bytte namnet på ett eget bord. Gör om hela transaktionen: nästa försök ger en brist i ord. Heter scenen som en person, eller nämner namnet på en rad ur biblioteket en person eller en av dess dealrar, blir svaret `personens_namn` (409). Det prövas före bristerna, som annars hade skrivit ut namnet. En okänd eller raderad scen ger `saknas` (404).
 - En brist bär kortets, rummets, bakgrundens eller bordets namn, aldrig ett id.
 
 #### Sparningens bild
@@ -203,9 +203,11 @@ En utvecklare lägger till egna bakgrunder och bord. `innehall/bakgrunder` och `
 - **Bakgrundens rad och ett bord med egen 3D-fil används som de är.** Ett eget bord utan fil får den gemensamma på en framräknad rad, `bordMedFil(<uuid>, <filens id>)`, med tom `created_by`. Finns ingen gemensam fil används raden själv.
 - Ett bord med andra mått än `MATT` går inte att välja längre, för korten hade legat fel. Det står ändå kvar i `lasBiblioteket`.
 - **`kravBiblioteksnamn`** tar namnet rensat med `renatNamn`, annars blir svaret `ogiltigt` (422). `ursprung` är bakgrundens källa och licens, och null för ett bord. Nämner en av texterna en person blir det `personens_namn` (409), och finns namnet redan i samma lista `namnet_finns` (409). En bakgrund jämförs med de fasta, rummen, *Egen färg* och bibliotekets, och ett bord med `BORDEN` och bibliotekets. Raden med samma id räknas inte. Felet bär aldrig namnet.
-- **En persons hela namn får inte stå i radens namn, källa eller licens,** inte heller bland andra ord. Ingen i studion kan ändra en rad, så namnet hade stått kvar tills personen raderas. Ordgränserna är de som `studio.person_name_patterns` har i databasfil `074`: ändra dem tillsammans. Scenens namn prövas bara mot hela namnet, för det byter raderingen.
+- **En persons hela namn får inte stå i radens namn, källa eller licens,** inte heller bland andra ord. Detsamma gäller namnet på en dealer som har en person: raderingen tvättar båda. Ingen i studion kan ändra en rad, så namnet hade stått kvar tills personen raderas. Ordgränserna är de som `studio.person_name_patterns` har i databasfil `074`: ändra dem tillsammans. Scenens namn prövas bara mot personens hela namn, för det byter raderingen.
 - **`kravUtanPerson`** är samma prov för en text i taget. Ropa på den med licensen före `sattLicens`, i samma transaktion.
 - **Sparades raden innan personen lades till** nekar Lägg ut den så länge personen finns, om namnet står i radens namn. Raderingen av personen tvättar raden (databasfil `074`): namnet blir *Raderad bakgrund* eller *Raderat bord*, och ur källan och licensen tas bara personens och dess dealrars namn bort. Bordsraden som Lägg ut räknade fram får samma namn, så nästa Lägg ut känner igen den.
+- **Känd gräns:** ett namn hittas bara som hela ord med sina prickar, så ett namn utan prickar eller med understreck mellan orden, som i filnamnet `fornamn_efternamn.jpg`, varken nekas eller tvättas.
+- **Raderingen väntar in den som skriver i biblioteket,** och tvärtom (databasfil `074`). Lägg ut läser därför det egna bordets namn igen efter att den framräknade raden är skriven. Har raderingen bytt det under väntan blir svaret `inaktuell` (409), och nästa försök kopierar det tvättade namnet.
 - Två som sparar olika rader med samma namn i samma stund får båda in den.
 - **Bara `lasBiblioteket` och `kravBiblioteksnamn` nämner `created_by`,** som kom med databasfil `073`. Lägg ut och spelarens läsningar gör det aldrig, så att de går också innan filen är körd.
 

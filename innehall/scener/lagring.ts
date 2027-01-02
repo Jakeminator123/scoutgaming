@@ -23,7 +23,7 @@ import { uppgifter } from '@scout/innehall-rorelsescheman/kontroll';
 import { frysDealernsSchema } from '@scout/innehall-rorelsescheman/lagring';
 import {
   type Bakgrundsrad, type Biblioteksrad, biblioteketUr, efterNamn, FASTA_NAMN, finnsNamnet, type Lagerfil, medBilder, namnhinder,
-  personhinder,
+  personhinder, type Personnamn,
 } from './biblioteket.ts';
 import type {
   Bakgrundsval, Bibliotek, Bolagsval, Klippscen, Placering, Scenbyte, Scenpost, Scenunderlag, Scenutkast, Scenval, Sparadscen, Sparsvar, Spelscen,
@@ -308,13 +308,23 @@ export async function lasBiblioteket(db: Las, adress: Filadress): Promise<Biblio
 }
 
 /**
- * Nämner en text som ska sparas i biblioteket en person i listan, med hela namnet, blir felet personens_namn. En sparad rad ändras
- * aldrig, så raderingen hade inte nått den. Körs i samma transaktion som sparningen: före `sattLicens` med licensen, och för en ny rad
- * genom `kravBiblioteksnamn`. Felet bär aldrig texten.
+ * Nämner en text som ska sparas i biblioteket en person i listan eller en av dess dealrar, med hela namnet, blir felet
+ * personens_namn. En sparad rad ändras aldrig, så raderingen hade inte nått den. Körs i samma transaktion som sparningen: före
+ * `sattLicens` med licensen, och för en ny rad genom `kravBiblioteksnamn`. Felet bär aldrig texten.
  */
 export async function kravUtanPerson(tx: Tx, { texter, nu }: { texter: readonly string[]; nu: Date }): Promise<void> {
-  const hinder = personhinder(await lasPersoner(tx, nu), texter);
+  const hinder = personhinder(await medDealrarnasNamn(tx, await lasPersoner(tx, nu)), texter);
   if (hinder) throw hinder;
+}
+
+/**
+ * Personerna och namnen på deras dealrar: allt som raderingen av en person tvättar ur biblioteket (studio.person_name_patterns i
+ * databasfil 074). En raderad person har inget namn kvar, och dess dealrar är inte med. En dealer utan person raderas aldrig.
+ */
+async function medDealrarnasNamn(tx: Tx, personer: readonly Personkort[]): Promise<readonly Personnamn[]> {
+  const kvar = personer.filter(({ namn }) => namn !== null).map(({ id }) => id);
+  if (kvar.length === 0) return personer;
+  return [...personer, ...(await fraga<{ namn: string }>(tx, 'SELECT label AS namn FROM studio.dealers WHERE person_id = ANY ($1::uuid[])', [kvar]))];
 }
 
 /**
@@ -936,7 +946,8 @@ export async function sparaScenversion(
   if (scen.revision !== expectedRevision) return { utfall: 'krock', scen };
   const personer = await lasPersoner(tx, nu);
   // Också raderna ur biblioteket, och före bristerna: de skriver ut radens namn, och bolaget ser det. Källan och licensen gör det inte.
-  const namnen = namnhinder(personer, scen.namn) ?? personhinder(personer, await lasEgnaNamn(tx, scen.utkast));
+  const egna = await lasEgnaNamn(tx, scen.utkast);
+  const namnen = namnhinder(personer, scen.namn) ?? (egna.length > 0 ? personhinder(await medDealrarnasNamn(tx, personer), egna) : null);
   if (namnen) throw namnen;
 
   const [senaste] = await fraga<Senaste>(

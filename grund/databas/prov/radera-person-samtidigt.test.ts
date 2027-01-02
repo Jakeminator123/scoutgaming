@@ -7,7 +7,7 @@ import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import { jobb } from './hjalp-bestallning.ts';
 import { kopiera, laggIn } from './hjalp-film.ts';
 import { nyttKort, rorelseval, TOMMA_TEXTER } from './hjalp-klippval.ts';
-import { medOppna, utfall, vantarPa, vantarPaRad } from './hjalp-las.ts';
+import { medOppna, utfall, vantarPa, vantarPaRad, vantarPaTabell } from './hjalp-las.ts';
 import {
   A, B, bild, borjaRadera, laggInPersoner, nyFil, nyttSpel, type Person, type Raderingsrad, radera, skillnad, taBortFilerna,
 } from './hjalp-person.ts';
@@ -158,6 +158,67 @@ test('ett namn som sparas medan raderingen pågår kommer inte tillbaka, vem som
   const { rows } = await db.admin.query(`SELECT d.label, v.remarks FROM studio.dealers d JOIN studio.motions m ON m.dealer_id = d.id
     JOIN studio.motion_versions v ON v.motion_id = m.id WHERE d.id = $1`, [A.dealer]);
   assert.deepEqual(rows, [{ label: 'Raderad dealer', remarks: null }]);
+});
+
+test('en rad i biblioteket som sparas medan raderingen pågår bär inte namnet efteråt, vem som än hinner först', async (t) => {
+  const [eget, framraknat, senare, bakgrund] = [911, 912, 913, 901].map((nr) => A.id(nr));
+  // Ett eget bord med personens namn, och en egen bakgrund som saknar licens. Båda sparades innan personen fanns.
+  const db = await redoAttTomma(t, async (admin) => {
+    await kopiera(admin, 'studio.table_designs', "r.label = 'Bord 1'", { id: eget, label: `${A.namn}s bord`, created_by: ID.konton.scout });
+    await kopiera(admin, 'studio.backgrounds', "r.label = 'Bakgrund 1'", { id: bakgrund, label: 'Salongen', source: 'källa-1', licence: null, created_by: ID.konton.scout });
+  });
+  const [studio, arbetare] = [db.som('studio'), db.som('dealerworker')];
+  // Som Lägg ut räknar fram bordets rad: samma bord på ett annat id, utan created_by.
+  const raknaFram = (fragare: Fragare, id: string): Promise<unknown> => kopiera(fragare, 'studio.table_designs', `r.id = '${eget}'`, { id, created_by: null });
+  const fyllI = (fragare: Fragare): Promise<unknown> => fragare.query('UPDATE studio.backgrounds SET licence = $1 WHERE id = $2 AND licence IS NULL', [`Ja från ${A.namn}`, bakgrund]);
+  await medOppna([studio, studio, arbetare], async (laggUt, licensen, tomning) => {
+    // Studion först: raderna syns inte för raderingen när den börjar, så den väntar på var och en som skriver.
+    await raknaFram(laggUt!, framraknat!);
+    await fyllI(licensen!);
+    const vantande = radera(tomning!, A);
+    for (const flik of [laggUt!, licensen!]) {
+      await vantarPaTabell(db.admin);
+      await flik.query('COMMIT');
+    }
+    assert.deepEqual(await vantande, KLAR);
+    // Raderingen först: den som skriver i biblioteket väntar tills den är sparad, och läser sedan det tvättade.
+    const sen = utfall(raknaFram(studio, senare!));
+    await vantarPaTabell(db.admin);
+    await tomning!.query('COMMIT');
+    assert.equal(await sen, 'sparad');
+  });
+  const { rows } = await db.admin.query(
+    `SELECT label AS text FROM studio.table_designs WHERE id = ANY ($1::uuid[]) UNION ALL SELECT licence FROM studio.backgrounds WHERE id = $2 ORDER BY 1`,
+    [[eget, framraknat, senare], bakgrund]);
+  assert.deepEqual(rows.map(({ text }) => text), ['Ja från', 'Raderat bord', 'Raderat bord', 'Raderat bord']);
+});
+
+test('två personer som raderas samtidigt tvättar biblioteket efter varandra, och ingen av dem avbryts', async (t) => {
+  const db = await nyProvdatabas(t);
+  await laggInFixtur(db.admin);
+  await laggInPersoner(db.admin);
+  // Två personer utan scener delar inget bolag, så bara bibliotekets tabeller håller isär dem.
+  const ny = (nr: number, namn: string): Person => ({ ...A, namn, person: A.id(nr), jobb: { ...A.jobb, radera: A.id(nr + 1) } });
+  const [forsta, andra] = [ny(940, 'Provia Provberg'), ny(942, 'Provia Provek')];
+  for (const [nr, p] of [forsta, andra].entries()) {
+    await laggIn(db.admin, 'studio.persons', { id: p.person, slug: `q7-94${nr}`, label: p.namn, created_by: ID.konton.scout });
+    await kopiera(db.admin, 'studio.backgrounds', "r.label = 'Bakgrund 1'", {
+      id: A.id(950 + nr), label: `Hos ${p.namn}`, source: 'Foto: Provia Provberg och Provia Provek', licence: null, created_by: ID.konton.scout,
+    });
+    await borjaRadera(db.admin, p);
+  }
+  const arbetare = db.som('dealerworker');
+  await medOppna([arbetare, arbetare], async (en, tva) => {
+    assert.deepEqual(await radera(en!, forsta), KLAR);
+    const vantande = radera(tva!, andra);
+    await vantarPaTabell(db.admin);
+    await en!.query('COMMIT');
+    assert.deepEqual(await vantande, KLAR);
+    await tva!.query('COMMIT');
+  });
+  const { rows } = await db.admin.query('SELECT label, source FROM studio.backgrounds WHERE id = ANY ($1::uuid[]) ORDER BY id', [[A.id(950), A.id(951)]]);
+  assert.deepEqual(rows, [{ label: 'Raderad bakgrund', source: 'Foto: och' }, { label: 'Raderad bakgrund', source: 'Foto: och' }]);
+  assert.equal(await handelser(db.admin), 2);
 });
 
 test('en beskrivning på ett klippkort och ett klippval som sparas medan tömningen väntar finns inte kvar efteråt', async (t) => {

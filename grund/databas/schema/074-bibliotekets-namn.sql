@@ -11,55 +11,92 @@
 
 -- Personens och dealrarnas hela namn som mönster, som de heter innan raderingen byter dem: orden i följd, vad som än skiljer dem
 -- åt, och det sista med eller utan genitivens s. Ett namn på ett enda tecken söks inte. Det är person_names ur 071, som
--- raderingen nu läser härifrån. innehall/scener har samma ordgränser i sin kod: ändra dem tillsammans.
+-- raderingen nu läser härifrån, med en ändring: namnet sätts först samman (NFC), så att ett löst accenttecken inte delar ordet.
+-- innehall/scener har samma ordgränser i sin kod: ändra dem tillsammans.
 CREATE FUNCTION studio.person_name_patterns(target_person uuid) RETURNS text[]
 LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
   SELECT ARRAY(
     SELECT '\m' || string_agg(w.word, '\W+' ORDER BY w.place) || 's?\M'
     FROM (
-      SELECT lower(p.label) FROM studio.persons p WHERE p.id = target_person
-      UNION SELECT lower(d.label) FROM studio.dealers d WHERE d.person_id = target_person
+      SELECT lower(normalize(p.label, NFC)) FROM studio.persons p WHERE p.id = target_person
+      UNION SELECT lower(normalize(d.label, NFC)) FROM studio.dealers d WHERE d.person_id = target_person
     ) AS l(label), regexp_split_to_table(l.label, '\W+') WITH ORDINALITY AS w(word, place)
     WHERE w.word <> '' GROUP BY l.label HAVING length(string_agg(w.word, '')) > 1)
 $$;
 REVOKE ALL ON FUNCTION studio.person_name_patterns(uuid) FROM PUBLIC;
 
--- Raden utan namnen. entry är en rad ur studio.backgrounds eller studio.table_designs, och neutral är namnet som raden får.
--- label byts helt när ett av namnen står i det, som scenens namn. Ur source och licence tas bara namnen bort, och resten av
--- texten står kvar. Blir texten tom, eller står ett namn ändå kvar, skrivs ett neutralt ord: en bild har alltid en källa, och en
--- licens som finns töms aldrig, för en låst scen kräver den (scene_background_has_licence i 073). En text utan något av namnen
--- är orörd, och det är också varje annan kolumn.
-CREATE FUNCTION studio.library_row_without(entry jsonb, names text[], neutral text) RETURNS jsonb
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog AS $$
+-- Andras namn som ett av personens namn står i, som mönster på samma sätt. De står kvar i en text: förnamnet i en annan persons
+-- hela namn är den personens, och tas när den raderas. Med är varje annan person som inte är raderad, och varje dealer som inte
+-- är personens och inte en raderad persons. Något ska bli kvar av namnet när vart och ett av personens namn är borttaget ur
+-- det. Är det lika med ett av dem, med eller utan genitivens s, går de två inte att skilja åt, och då tas det.
+CREATE FUNCTION studio.other_name_patterns(target_person uuid) RETURNS text[]
+LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
+  SELECT ARRAY(
+    SELECT '\m' || string_agg(w.word, '\W+' ORDER BY w.place) || 's?\M'
+    FROM (SELECT studio.person_name_patterns(target_person)) AS own(names), (
+      SELECT lower(normalize(p.label, NFC)) FROM studio.persons p WHERE p.id <> target_person AND p.status <> 'erased'
+      UNION SELECT lower(normalize(d.label, NFC)) FROM studio.dealers d LEFT JOIN studio.persons p ON p.id = d.person_id
+        WHERE d.person_id IS DISTINCT FROM target_person AND p.status IS DISTINCT FROM 'erased'
+    ) AS l(label), regexp_split_to_table(l.label, '\W+') WITH ORDINALITY AS w(word, place)
+    WHERE w.word <> '' AND l.label ~ ANY (own.names)
+      AND NOT EXISTS (SELECT FROM unnest(own.names) AS n(name) WHERE regexp_replace(l.label, n.name, '', 'g') !~ '\w')
+    GROUP BY l.label)
+$$;
+REVOKE ALL ON FUNCTION studio.other_name_patterns(uuid) FROM PUBLIC;
+
+-- Raden utan namnen. entry är en rad ur studio.backgrounds eller studio.table_designs, names är personens namn, kept andras
+-- namn som står kvar, och neutral är namnet som raden får. label byts helt när ett av namnen står i det, som scenens namn. Ur
+-- source och licence tas bara namnen bort, och resten av texten står kvar. Blir texten tom, eller står ett namn ändå kvar,
+-- skrivs ett neutralt ord: en bild har alltid en källa, och en licens som finns töms aldrig, för en låst scen kräver den
+-- (scene_background_has_licence i 073). En text utan något av namnen är orörd, och det är också varje annan kolumn.
+--
+-- Texten sätts samman (NFC) innan den söks, som namnen, och en tvättad text sparas så. Där ett av personens namn och ett av
+-- andras börjar på samma ställe gäller det längsta, och är de lika långa är det personens. Utan ett av argumenten är svaret
+-- tomt, och då är ingen ändring tvätten.
+CREATE FUNCTION studio.library_row_without(entry jsonb, names text[], kept text[], neutral text) RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog AS $$
 DECLARE
   emptied CONSTANT jsonb := '{"source": "Raderad källa", "licence": "Raderad licens"}';
+  -- Personens namn, och efter dem andras i en grupp. Det som gruppen fångar skrivs tillbaka, så bara personens namn tas bort.
+  sought CONSTANT text := '(?:' || array_to_string(names, '|') || ')'
+    || CASE WHEN kept = '{}' THEN '' ELSE '|(' || array_to_string(kept, '|') || ')' END;
+  put_back CONSTANT text := CASE WHEN kept = '{}' THEN '' ELSE '\1' END;
   clean jsonb := entry;
   field text;
+  whole text;
   washed text;
 BEGIN
-  IF lower(entry ->> 'label') ~ ANY (names) THEN
-    clean := clean || jsonb_build_object('label', neutral);
+  IF names = '{}' THEN
+    RETURN entry;
   END IF;
-  FOREACH field IN ARRAY ARRAY['source', 'licence'] LOOP
-    IF lower(entry ->> field) ~ ANY (names) THEN
-      washed := btrim(regexp_replace(
-        regexp_replace(entry ->> field, '(?:' || array_to_string(names, '|') || ')', ' ', 'gi'), '\s+', ' ', 'g'));
-      IF washed = '' OR lower(washed) ~ ANY (names) THEN
+  FOREACH field IN ARRAY ARRAY['label', 'source', 'licence'] LOOP
+    whole := normalize(entry ->> field, NFC);
+    washed := regexp_replace(whole, sought, put_back, 'gi');
+    CONTINUE WHEN washed IS NOT DISTINCT FROM whole;
+    IF field = 'label' THEN
+      washed := neutral;
+    ELSE
+      washed := btrim(regexp_replace(washed, '\s+', ' ', 'g'));
+      IF washed = '' OR regexp_replace(washed, sought, put_back, 'gi') <> washed THEN
         washed := emptied ->> field;
       END IF;
-      clean := clean || jsonb_build_object(field, washed);
     END IF;
+    clean := clean || jsonb_build_object(field, washed);
   END LOOP;
   RETURN clean;
 END $$;
-REVOKE ALL ON FUNCTION studio.library_row_without(jsonb, text[], text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION studio.library_row_without(jsonb, text[], text[], text) FROM PUBLIC;
 
 -- Spärrarna -------------------------------------------------------------------------------------------------------
 
--- Raderna är lika fasta som förut. Det enda nya som går igenom är tvätten: ändringen ska vara precis den som raderingen av en
--- person som raderas just nu gör, räknad en gång till här ur personens och dealrarnas namn. Ett annat namn, en annan text, en
--- rad utan personens namn och en person som inte raderas nekas som förut. Spärrarna kör med anroparens rätt, så studion, som
--- får fylla i licensen, får också köra de två funktionerna ovan.
+-- Raderna är lika fasta som förut. Det enda nya som går igenom är tvätten, och bara för den som kör med tabellägarens rätt, som
+-- studio.erase_person gör. Ändringen ska dessutom vara precis den som raderingen av en person som raderas just nu gör, räknad
+-- en gång till här ur namnen. Ett annat namn, en annan text, en rad utan personens namn och en person som inte raderas nekas som
+-- förut, också för ägaren.
+--
+-- Ingen roll har den rätten. Studion fyller i en licens och får lägga in en person i läget erasing, så utan villkoret hade den
+-- kunnat ta ett ord ur en licens som finns genom att ge en person det namnet. Villkoret står i en egen yttre IF: för en roll
+-- prövas funktionerna ovan aldrig, och ingen roll behöver rätten att köra dem.
 --
 -- Första argumentet är radens neutrala namn, och de följande är kolumner som ändå får ändras, som i ops.append_only. Namnet är
 -- ingen kolumn, så det stör inte jämförelsen.
@@ -72,11 +109,13 @@ BEGIN
     IF TG_NARGS > 1 AND new_row - TG_ARGV = old_row - TG_ARGV THEN
       RETURN NEW;
     END IF;
-    IF new_row <> old_row AND EXISTS (
-      SELECT FROM studio.persons p WHERE p.status = 'erasing'
-        AND studio.library_row_without(old_row, studio.person_name_patterns(p.id), TG_ARGV[0]) = new_row
-    ) THEN
-      RETURN NEW;
+    IF new_row <> old_row AND pg_has_role((SELECT c.relowner FROM pg_class c WHERE c.oid = TG_RELID), 'USAGE') THEN
+      IF EXISTS (
+        SELECT FROM studio.persons p WHERE p.status = 'erasing' AND new_row = studio.library_row_without(
+          old_row, studio.person_name_patterns(p.id), studio.other_name_patterns(p.id), TG_ARGV[0])
+      ) THEN
+        RETURN NEW;
+      END IF;
     END IF;
   END IF;
   RAISE EXCEPTION 'Raden är fast' USING ERRCODE = '23514', CONSTRAINT = 'append_only';
@@ -88,11 +127,13 @@ BEGIN
   IF OLD.licence IS NULL OR NEW.licence IS NOT DISTINCT FROM OLD.licence THEN
     RETURN NEW;
   END IF;
-  IF EXISTS (
-    SELECT FROM studio.persons p WHERE p.status = 'erasing'
-      AND studio.library_row_without(to_jsonb(OLD), studio.person_name_patterns(p.id), TG_ARGV[0]) = to_jsonb(NEW)
-  ) THEN
-    RETURN NEW;
+  IF pg_has_role((SELECT c.relowner FROM pg_class c WHERE c.oid = TG_RELID), 'USAGE') THEN
+    IF EXISTS (
+      SELECT FROM studio.persons p WHERE p.status = 'erasing' AND to_jsonb(NEW) = studio.library_row_without(
+        to_jsonb(OLD), studio.person_name_patterns(p.id), studio.other_name_patterns(p.id), TG_ARGV[0])
+    ) THEN
+      RETURN NEW;
+    END IF;
   END IF;
   RAISE EXCEPTION 'licence sätts en gång' USING ERRCODE = '23514', CONSTRAINT = TG_NAME;
 END $$;
@@ -110,8 +151,9 @@ CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON studio.table_designs
 
 -- Raderingen ------------------------------------------------------------------------------------------------------
 
--- Samma funktion som i 071, med två ändringar. person_names läses ur studio.person_name_patterns, med samma mönster som förut.
--- Och biblioteket tvättas, efter scenerna och innan dealrarna byter namn: spärrarna räknar om tvätten ur namnen.
+-- Samma funktion som i 071, med två ändringar. person_names läses ur studio.person_name_patterns, med samma mönster som förut
+-- utom att namnet sätts samman (NFC). Och biblioteket tvättas, efter scenerna och innan dealrarna byter namn: spärrarna räknar
+-- om tvätten ur namnen.
 CREATE OR REPLACE FUNCTION studio.erase_person(target_person uuid, erasure_job uuid) RETURNS TABLE (
   done boolean, files_left integer, permits_left integer, purchases_left integer, jobs_left integer, workdirs_left integer
 ) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
@@ -127,6 +169,8 @@ DECLARE
   person_labels text[];
   person_names text[];
   person_words text[];
+  -- Andras namn som ett av personens namn står i. De står kvar i bibliotekets texter.
+  kept_names text[];
   named_games uuid[];
   scene_companies uuid[];
   locked_companies uuid[] := '{}';
@@ -267,15 +311,23 @@ BEGIN
   -- Biblioteket. En egen bakgrund och ett eget bord har ingen dealer och hittas därför bara genom hela namnet, som en scen som inte
   -- längre nämner personen. Varje text för sig: namnet byts, och ur källan och licensen tas personens namn bort. Startinnehållets
   -- rader är aldrig med, för koden jämför dem med sina egna namn vid varje Lägg ut.
+  --
+  -- Först väntas den in som just nu skriver i någon av tabellerna: en rad som inte är sparad än syns inte här, och hade annars
+  -- burit namnet kvar. Låset hindrar också nya rader tills raderingen är sparad. Läsningar och scenversioner går som vanligt.
+  -- Här håller raderingen bolagens, personens och dealrarnas lås och raderna den har ändrat. Den som skriver i biblioteket har
+  -- tagit sådana lås före sin första rad där, annars kan de två vänta på varandra (40P01).
+  LOCK TABLE studio.backgrounds, studio.table_designs IN SHARE ROW EXCLUSIVE MODE;
+  kept_names := studio.other_name_patterns(target_person);
   UPDATE studio.backgrounds b SET
-      label = studio.library_row_without(to_jsonb(b), person_names, 'Raderad bakgrund') ->> 'label',
-      source = studio.library_row_without(to_jsonb(b), person_names, 'Raderad bakgrund') ->> 'source',
-      licence = studio.library_row_without(to_jsonb(b), person_names, 'Raderad bakgrund') ->> 'licence'
-    WHERE b.created_by IS NOT NULL AND studio.library_row_without(to_jsonb(b), person_names, 'Raderad bakgrund') <> to_jsonb(b);
+      label = studio.library_row_without(to_jsonb(b), person_names, kept_names, 'Raderad bakgrund') ->> 'label',
+      source = studio.library_row_without(to_jsonb(b), person_names, kept_names, 'Raderad bakgrund') ->> 'source',
+      licence = studio.library_row_without(to_jsonb(b), person_names, kept_names, 'Raderad bakgrund') ->> 'licence'
+    WHERE b.created_by IS NOT NULL
+      AND studio.library_row_without(to_jsonb(b), person_names, kept_names, 'Raderad bakgrund') <> to_jsonb(b);
   -- Ett eget bord utan egen 3D-fil har dessutom en rad som Lägg ut har räknat fram, med den gemensamma filen. Den saknar
   -- created_by men är bordets kopia och byter namn med det. Annars bär den kvar namnet, och nästa Lägg ut hittar den inte.
-  UPDATE studio.table_designs t SET label = studio.library_row_without(to_jsonb(t), person_names, 'Raderat bord') ->> 'label'
-    WHERE studio.library_row_without(to_jsonb(t), person_names, 'Raderat bord') <> to_jsonb(t)
+  UPDATE studio.table_designs t SET label = studio.library_row_without(to_jsonb(t), person_names, kept_names, 'Raderat bord') ->> 'label'
+    WHERE studio.library_row_without(to_jsonb(t), person_names, kept_names, 'Raderat bord') <> to_jsonb(t)
       AND (t.created_by IS NOT NULL OR EXISTS (
         SELECT FROM studio.table_designs e WHERE e.created_by IS NOT NULL
           AND (e.label, e.table_shape, e.felt, e.print, e.surface) = (t.label, t.table_shape, t.felt, t.print, t.surface)));

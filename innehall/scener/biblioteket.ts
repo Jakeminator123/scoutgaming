@@ -74,12 +74,16 @@ function barNamnet(text: string, namn: string): boolean {
   }));
 }
 
+/** Ett namn som raderingen av en person tvättar ur biblioteket: personens eget, eller namnet på en av dess dealrar. */
+export type Personnamn = { readonly namn: string | null };
+
 /**
- * Nämner någon av texterna en person i listan? För raderna i biblioteket, som är strängare än scenens namn: ingen i studion kan
- * ändra dem. Ett namn bland andra ord hade därför stått kvar tills personen raderas, då databasfil 074 tvättar raden.
+ * Nämner någon av texterna ett namn i listan? För raderna i biblioteket, som är strängare än scenens namn: ingen i studion kan
+ * ändra dem. Ett namn bland andra ord hade därför stått kvar tills personen raderas, då databasfil 074 tvättar raden. Listan är
+ * personerna och deras dealrar, som i databasfilen.
  */
-export const personhinder = (personer: readonly Personkort[], texter: readonly string[]): SakertFel | null =>
-  texter.some((text) => finnsNamnet(personer, text) || personer.some(({ namn }) => namn !== null && barNamnet(text, namn))) ? personensNamn() : null;
+export const personhinder = (namnen: readonly Personnamn[], texter: readonly string[]): SakertFel | null =>
+  texter.some((text) => finnsNamnet(namnen, text) || namnen.some(({ namn }) => namn !== null && barNamnet(text, namn))) ? personensNamn() : null;
 
 /** Namnen som alltid finns att välja i de två listorna. */
 export const FASTA_NAMN: Readonly<Record<'bakgrund' | 'bord', readonly { readonly namn: string }[]>> = {

@@ -147,6 +147,8 @@ test('efter raderingen finns personens namn inte i någon kolumn i något schema
 
 /** Filer som gick in efter en fil med högre nummer, i den ordning de gick in: filens nummer och det högsta som redan var inne. */
 const SENARE_AN: readonly (readonly [number, number])[] = [[62, 66], [64, 67], [65, 67], [73, 75], [74, 75]];
+/** Filer som rättigheterna inte nämner något ur: 073 skapar ingen tabell, och ingen roll kör det som 074 skapar. */
+const UTAN_RATTIGHET: readonly number[] = [73, 74];
 
 const FORM = `
   SELECT 'funktion ' || p.oid::regprocedure || ' ' || pg_get_functiondef(p.oid) AS rad
@@ -169,8 +171,10 @@ test('en databas byggd i den ordning filerna gick in har samma funktioner och vy
     installera(migrator, { mal: { ...(await planera(migrator)).mal, vard: 'provet' }, bekrafta: true, commit: '0'.repeat(40), filer: dessa });
   for (const [plats, [sen, efter]] of SENARE_AN.entries()) {
     const inteInne = SENARE_AN.slice(plats).map(([nr]) => nr);
-    // Filerna sparas var för sig. Rättigheterna i dag nämner det som den sena filen skapar, så de läggs först i nästa körning.
-    await assert.rejects(kor(filer.filter(({ version }) => version <= efter && !inteInne.includes(version))), /Rättigheterna/);
+    // Filerna sparas var för sig. Nämner rättigheterna i dag det som en fil utanför skapar läggs de först i en senare körning.
+    const korning = kor(filer.filter(({ version }) => version <= efter && !inteInne.includes(version)));
+    if (inteInne.every((nr) => UTAN_RATTIGHET.includes(nr))) await korning;
+    else await assert.rejects(korning, /Rättigheterna/);
     const korda = await lista(byggd.pool, 'SELECT version::text AS rad FROM ops.schema_migrations ORDER BY version');
     assert.ok(korda.includes(String(efter)) && !korda.includes(String(sen)), `${sen} ska köras efter ${efter}`);
   }

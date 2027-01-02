@@ -68,7 +68,7 @@ export const SUMMOR: Readonly<Record<number, string>> = {
   73: '965e358d66b3dc2dc518d837238c08e2d32258ef52299e02324d68cfb62a8fdc',
 
   // ==== Etapp 6: bibliotekets namn (074) ====
-  74: '2807f24194e05a30f577af505019dcc1435e40ac430220b6c2a23c8564aa7727',
+  74: '54bfd0d2b3eae52d213bb6bbfe1fc7d4285b524470ebc593a2e17a5606dae6dd',
 
   // ==== Etapp 7: bordets senaste insats (075) ====
   75: '55753fa465107b7ace806b6206f1c514e188e0900a98861060b0695e45cad64c',

@@ -128,6 +128,9 @@ async function taBordet(tx: Tx, kod: string, bordsfil: string | null): Promise<s
   if (eget && (eget.fil !== null || bordsfil === null)) return bord.id;
   const id = bordsfil === null ? fastId('bord', bord.id) : bordMedFil(bord.id, bordsfil);
   await sparaBord(tx, { ...bord, id }, { fil: bordsfil });
+  // Raderingen av en person kan ha bytt det egna bordets namn mellan läsningen och raden här. Kopian hade då burit namnet kvar.
+  // Härifrån väntar raderingen på den här transaktionen, och ser sedan kopian.
+  if (eget && (await lasSparatBord(tx, kod))?.bord.namn !== bord.namn) throw new SakertFel('inaktuell', 409);
   return id;
 }
 

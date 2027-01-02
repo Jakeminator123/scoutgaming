@@ -241,6 +241,35 @@ test('en persons namn bland andra ord nekas i radens namn, källan och licensen,
   await assert.rejects(prova('bord', 'Salongsbordet', URSPRUNG.bakgrund), utanNamn('ogiltigt', 422));
 });
 
+test('namnet på en persons dealer nekas som personens eget, också vid Lägg ut, men inte namnet på en dealer utan person', async (t) => {
+  const { pool, studio } = await medUtkast(t);
+  // Bordet finns före dealern. Raderingen av personen tvättar dealerns namn ur det (databasfil 074).
+  const bord = await egetBord(pool, studio, 2900, 'Provdealer Etts bord', false);
+  await nyPerson(pool, 2910, PERSON);
+  const dealer = (nr: number, label: string, person: string | null): Promise<void> =>
+    laggIn(pool, 'studio.dealers', { id: nyttId(nr), kind: 'film', slug: `filmdealer-${nr}`, label, person_id: person, status: 'ready' });
+  await dealer(2911, 'Provdealer Ett', nyttId(2910));
+  await dealer(2912, 'Provdealer Två', null);
+
+  const nekad = (fel: unknown): boolean => utanNamn('personens_namn', 409)(fel) && !/provdealer/i.test(`${(fel as Error).message} ${JSON.stringify(fel)}`);
+  const prova = (slag: 'bakgrund' | 'bord', namn: string, ursprung: EgenBakgrund['ursprung'] | null): Promise<void> =>
+    transaktion(studio, (tx) => kravBiblioteksnamn(tx, { slag, id: nyttId(2920), namn, ursprung, nu: NU }));
+  await assert.rejects(prova('bakgrund', 'Rummet hos Provdealer Ett', URSPRUNG.bakgrund), nekad);
+  await assert.rejects(prova('bord', 'PROVDEALER ETTS bord', null), nekad);
+  await assert.rejects(prova('bakgrund', 'Hallen', { kalla: 'Filmad med Provdealer\u00a0Ett', licens: null }), nekad);
+  await assert.rejects(prova('bakgrund', 'Hallen', { kalla: KALLA, licens: 'Ja från Provdealer Ett' }), nekad);
+  await assert.rejects(transaktion(studio, (tx) => kravUtanPerson(tx, { texter: ['Ja från Provdealer Ett'], nu: NU })), nekad);
+  // En del av namnet, och en dealer utan person: den raderas aldrig.
+  await prova('bakgrund', 'Rummet hos Provdealer', URSPRUNG.bakgrund);
+  await prova('bakgrund', 'Rummet hos Provdealer Två', { kalla: 'Filmad med Provdealer Två', licens: 'Ja från Provdealer Två' });
+  await transaktion(studio, (tx) => kravUtanPerson(tx, { texter: ['Ja från Provdealer Två'], nu: NU }));
+
+  await spara(studio, 1, { ...VALEN, bord: bord.id });
+  const fore = await allt(pool);
+  await assert.rejects(lagg(studio, 2), nekad);
+  assert.deepEqual(await allt(pool), fore);
+});
+
 test('ett namn finns en gång i sin lista, och raden själv räknas inte', async (t) => {
   const { pool, studio } = await medScener(t);
   const bakgrund = await egenBakgrund(pool, studio, 2660, 'Salongen');
