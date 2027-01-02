@@ -1,5 +1,4 @@
 // Kroppslängd i centimeter.
-// Speglad ur games (gemensamt/hojd.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 export const REFERENSHOJD_CM = 175.3;
 export const BORDSKALIBRERING_CM = 173;

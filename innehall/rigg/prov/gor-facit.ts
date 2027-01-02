@@ -1,18 +1,19 @@
-// Skriver facit.ts: var provdockans leder hamnar när games egen kod ställer den, i fyra lägen. facit.test.ts jämför speglingen med det.
+// Skriver facit.ts: var provdockans leder hamnar när riggen ställer den, i fyra lägen. Facit är räknat ur vår egen kod och
+// fäller en ändring som ingen har tänkt på.
 //
-//   node innehall/rigg/prov/gor-facit.ts <mapp med games>
+//   node innehall/rigg/prov/gor-facit.ts
 //
-// Körs efter ta-in.ts, när games har ändrats. Kommandot jämför också figur/bordet.ts med källan, där några tal är riggens egna.
-// Skiljer något skrivs inget facit. Mappen med games ändras inte: koden körs i en tillfällig kopia. Den skriver bara ut tal hit.
-import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// Körs när en ändring i riggen är menad. Kommandot visar hur mycket som ändras och raden till kodversioner.ts.
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PROVSPAR, provdocka, type Provhand, type SparId } from '@scout/prov-klick/provdocka';
-import type { dealerlage, Spar } from '../figur/index.ts';
-import { add, CARD, cross, dot, fackMitt, LIVE, LIVE_CAMERA, liveShoeCard, MARKEN, MARKERBRICKA, mul, sub, unit } from '../figur/bordet.ts';
+import { Vector3 } from 'three';
+import { add, CARD, cross, dot, fackMitt, LIVE, liveShoeCard, MARKERBRICKA, mul, sub, unit } from '../figur/bordet.ts';
+import { type dealerlage, forScen, loadFigure, poseOfFrame, type Spar } from '../figur/index.ts';
+import { KVITTO } from '../figur/kvitto.ts';
 import handprofiler from '../handprofiler.json' with { type: 'json' };
+import { FACIT } from './facit.ts';
 
 export type Ruta = Spar['frames'][number];
 type Lage = ReturnType<typeof dealerlage>;
@@ -45,7 +46,7 @@ const PLATTFORM_CM = 8;
 const arm = ({ axel, armbage, handled, punkter }: Provhand) =>
   ({ s: [...axel], e: [...armbage], w: [...handled], p: punkter.map((p) => [...p]) });
 
-/** En ruta ur ett provspår, skriven som games skriver den. */
+/** En ruta ur ett provspår, skriven som i ett rörelsespår. */
 export function rutaUr(id: SparId, nr: number): Ruta {
   const r = PROVSPAR[id].rutor[nr]!;
   return {
@@ -253,94 +254,36 @@ export function provlage(lage: Lagesnamn): Provlage {
   };
 }
 
-// Körs i den tillfälliga kopian. `medel` är för måtten som games har en post av per förlaga: bara medelvärdet lämnar kopian.
-const LASARE = `
-import { readFileSync } from 'node:fs';
-import { Vector3 } from 'three';
-import { forScen } from './rorelser/rigg/glb.ts';
-import { loadFigure, poseOfFrame } from './rorelser/rigg/dockan/kropp/figure-model.ts';
-import { CARD, MARKEN } from './rorelser/rigg/standarden/space.ts';
-import { fackMitt, LIVE, LIVE_CAMERA, liveShoeCard, MARKERBRICKA } from './rorelser/rigg/standarden/table-live.ts';
-const { lagen, utanfor, person } = JSON.parse(readFileSync('poser.json', 'utf8'));
-const stilar = Object.values(LIVE.dealer.styles).map((s) => s.shouldersMiddle);
-const medel = [0, 1, 2].map((i) => stilar.reduce((s, p) => s + p[i], 0) / stilar.length);
-const facit = {};
-for (const { lage, somPerson, poser, leder } of lagen) {
-  const figur = await loadFigure(forScen(new Uint8Array(readFileSync(lage + '.glb'))), somPerson ? person : {});
-  facit[lage] = {};
+/** Var lederna hamnar i ett läge, per pose. Talen är inte avrundade. */
+export async function raknaLage(lage: Lagesnamn): Promise<Facit[Lagesnamn]> {
+  const { fil, person, poser, leder } = provlage(lage);
+  const figur = await loadFigure(forScen(fil), person ? PERSON : {});
+  const ut: Facit[Lagesnamn] = {};
   for (const p of poser) {
-    figur.pose({ ...poseOfFrame(p.ruta, p.hoft), ...(somPerson ? p.lage : {}) });
+    figur.pose({ ...poseOfFrame(p.ruta, p.hoft), ...(person ? p.lage : {}) });
     figur.root.updateMatrixWorld(true);
-    facit[lage][p.namn] = Object.fromEntries(leder.map((led) =>
-      [led, figur.root.getObjectByName(led).localToWorld(new Vector3(...utanfor)).toArray()]));
+    ut[p.namn] = Object.fromEntries(leder.map((led) => {
+      const plats = figur.root.getObjectByName(led)!.localToWorld(new Vector3(...UTANFOR)).toArray();
+      if (!plats.every(Number.isFinite)) throw Error(`Riggen ger inget tal för ${led} i posen ${p.namn}.`);
+      return [led, plats];
+    }));
   }
-}
-process.stdout.write(JSON.stringify({ facit, bordet: {
-  CARD, LIVE_CAMERA, LIVE: { ...LIVE, dealer: { styles: { medel: { shouldersMiddle: medel } } } }, liveShoeCard: liveShoeCard(),
-  MARKEN, MARKERBRICKA, fackMitt: Array.from({ length: MARKERBRICKA.antal }, (_, i) => fackMitt(i + 1)),
-} }));
-`;
-
-/** Något är fel med källan, och felet är en mening som går att visa som den är. */
-class Kallfel extends Error {}
-
-const KOPIERAS = ['rorelser/rigg', 'rorelser/spar.ts', 'gemensamt', 'package.json'];
-
-function korGames(mapp: string): { facit: Facit; bordet: unknown } {
-  for (const namn of KOPIERAS) {
-    if (!existsSync(join(mapp, namn))) throw new Kallfel(`Mappen är inte games: ${namn} saknas i den.`);
-  }
-  const three = join(fileURLToPath(import.meta.resolve('three')), '../..');
-  const kopia = realpathSync.native(mkdtempSync(join(tmpdir(), 'gor-facit-')));
-  try {
-    for (const namn of KOPIERAS) cpSync(join(mapp, namn), join(kopia, namn), { recursive: true });
-    for (const namn of ['package.json', 'build', 'examples/jsm/loaders', 'examples/jsm/utils']) {
-      cpSync(join(three, namn), join(kopia, 'node_modules/three', namn), { recursive: true });
-    }
-    const lagen = LAGEN.map((lage) => {
-      const { fil, person, poser, leder } = provlage(lage);
-      writeFileSync(join(kopia, `${lage}.glb`), fil);
-      return { lage, somPerson: person, poser, leder };
-    });
-    writeFileSync(join(kopia, 'poser.json'), JSON.stringify({ lagen, utanfor: UTANFOR, person: PERSON }));
-    writeFileSync(join(kopia, 'las-ut.mjs'), LASARE);
-    // Samma skydd som i innehall/bord/ta-in.ts: koden får bara läsa kopian, och miljön är tom så långt det går.
-    const env = process.env['SystemRoot'] ? { SystemRoot: process.env['SystemRoot'] } : {};
-    const svar = execFileSync(process.execPath, ['--permission', `--allow-fs-read=${kopia}`, 'las-ut.mjs'], {
-      cwd: kopia, env, encoding: 'utf8', timeout: 120_000, maxBuffer: 1 << 24, stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    return JSON.parse(svar);
-  } finally {
-    rmSync(kopia, { recursive: true, force: true });
-  }
+  return ut;
 }
 
-/** Alla tal i figur/bordet.ts som inte är desamma i källan. Fält som bara finns i källan räknas inte. */
-function skillnader(vart: unknown, dar: any, vag = 'bordet'): string[] {
-  if (typeof vart === 'object' && vart !== null) return Object.entries(vart).flatMap(([namn, v]) => skillnader(v, dar?.[namn], `${vag}.${namn}`));
-  const lika = typeof vart === 'number' && typeof dar === 'number' ? Math.abs(vart - dar) < 1e-9 : vart === dar;
-  return lika ? [] : [`Talet ${vag} är ${vart} här och ${typeof dar === 'number' ? dar : 'inget tal'} i games.`];
-}
-
-/** Talen i figur/bordet.ts under sina namn där, skrivna som läsaren ovan skriver games tal. */
-export const bordetsTal = () => ({
-  CARD, LIVE_CAMERA, LIVE, liveShoeCard: liveShoeCard(),
-  MARKEN, MARKERBRICKA, fackMitt: Array.from({ length: MARKERBRICKA.antal }, (_, i) => fackMitt(i + 1)),
-});
+/** Facits avtryck, som står bredvid kodversionen i kodversioner.ts. */
+export const facitavtryck = (facit: Facit): string => createHash('sha256').update(JSON.stringify(facit)).digest('hex');
 
 const skrivet = (facit: Facit): string => [
-  '// Var provdockans leder hamnar med games egen kod, i meter. Skriven av gor-facit.ts. Ändra aldrig för hand.',
+  '// Var provdockans leder hamnar, i meter. Skriven av gor-facit.ts. Ändra aldrig för hand.',
   "import type { Facit } from './gor-facit.ts';",
   '',
   'export const FACIT: Facit = {',
   ...LAGEN.flatMap((lage) => [
     `  ${lage}: {`,
-    ...Object.entries(facit[lage]).flatMap(([pose, leder]) => [
-      `    '${pose}': {`,
-      ...Object.entries(leder).map(([led, p]) => `      ${led}: [${p.map((v) => {
-        if (!Number.isFinite(v)) throw new Kallfel(`Games ger inget tal för ${led} i posen ${pose}.`);
-        return Math.round(v * 1e7) / 1e7 + 0;
-      }).join(', ')}],`),
+    ...Object.entries(facit[lage]).flatMap(([namn, leder]) => [
+      `    '${namn}': {`,
+      ...Object.entries(leder).map(([led, p]) => `      ${led}: [${p.join(', ')}],`),
       '    },',
     ]),
     '  },',
@@ -349,22 +292,31 @@ const skrivet = (facit: Facit): string => [
   '',
 ].join('\n');
 
+/** Det största avståndet mellan två facit, i mm. Det som bara finns i det ena räknas inte. */
+const storst = (a: Facit, b: Partial<Facit>): number => Math.max(0, ...LAGEN.flatMap((lage) => Object.entries(a[lage]).flatMap(([namn, leder]) =>
+  Object.entries(leder).flatMap(([led, p]) => {
+    const q = b[lage]?.[namn]?.[led];
+    return q ? [1000 * Math.hypot(...p.map((v, i) => v - q[i]!))] : [];
+  }))));
+
+const avrundat = (poser: Facit[Lagesnamn]): Facit[Lagesnamn] => Object.fromEntries(Object.entries(poser).map(([namn, leder]) =>
+  [namn, Object.fromEntries(Object.entries(leder).map(([led, p]) => [led, p.map((v) => Math.round(v * 1e7) / 1e7 + 0)]))]));
+
 if (import.meta.main) {
-  const [mapp, ...fler] = process.argv.slice(2);
-  try {
-    if (!mapp || fler.length) throw new Kallfel('Skriv vilken mapp games ligger i: node innehall/rigg/prov/gor-facit.ts <mapp med games>');
-    const { facit, bordet } = korGames(mapp);
-    const skiljer = skillnader(bordetsTal(), bordet);
-    if (skiljer.length) {
-      console.log([...skiljer, 'Rätta figur/bordet.ts eller innehall/bord och kör igen. Inget facit är skrivet.'].join('\n'));
-      process.exitCode = 1;
-    } else {
-      writeFileSync(join(import.meta.dirname, 'facit.ts'), skrivet(facit));
-      console.log('Måtten i bordet.ts är desamma som i games. Facit är skrivet.');
-    }
-  } catch (fel) {
-    if (!(fel instanceof Kallfel)) throw fel;
-    console.error(fel.message);
-    process.exitCode = 2;
+  if (process.argv.length > 2) {
+    console.error('Kommandot tar inga ord: node innehall/rigg/prov/gor-facit.ts');
+    process.exit(2);
+  }
+  const nytt = {} as Facit;
+  for (const lage of LAGEN) nytt[lage] = avrundat(await raknaLage(lage));
+  if (facitavtryck(nytt) === facitavtryck(FACIT)) {
+    console.log('Facit är oförändrat.');
+  } else {
+    writeFileSync(join(import.meta.dirname, 'facit.ts'), skrivet(nytt));
+    console.log([
+      `Facit är skrivet. Det som mäts i båda har flyttats högst ${storst(nytt, FACIT).toFixed(4)} mm.`,
+      'Höj siffran sist i KODVERSION i baka.ts, och lägg den nya versionen sist i prov/kodversioner.ts:',
+      `  '${KVITTO.fran}-<ny siffra>': '${facitavtryck(nytt)}',`,
+    ].join('\n'));
   }
 }

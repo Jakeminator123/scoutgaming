@@ -1,5 +1,4 @@
 // Handens egna riktningar ur dess 21 punkter.
-// Speglad ur games (rorelser/rigg/dockan/kropp/hand-pose.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {cross, dot, mul, sub, unit, type Vec3} from './bordet.ts';
 export {fingerkedjor as FINGERS} from './hand.ts';

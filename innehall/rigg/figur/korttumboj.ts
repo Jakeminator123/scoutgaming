@@ -1,5 +1,4 @@
 // Kortets böjning under tummen, och avståndet till papperet.
-// Speglad ur games (rorelser/rigg/dockan/kropp/korttumboj.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {CARD} from './bordet.ts';
 

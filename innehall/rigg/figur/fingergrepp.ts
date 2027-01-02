@@ -1,5 +1,4 @@
 // Böjer ett finger mot greppet med dockans egna längder.
-// Speglad ur games (rorelser/rigg/fingergrepp.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import {MathUtils, Quaternion, Vector3} from "three";
 

@@ -1,6 +1,6 @@
 # Riggen
 
-Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i en pose vid bordet. Koden är speglad ur games. Här bakas också rörelserna: de räknas om till ledvridningar för en docka, så att spelarens telefon slipper räkna. Och här finns dockans ledlista, mimik och händernas mått.
+Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i en pose vid bordet. Här bakas också rörelserna: de räknas om till ledvridningar för en docka, så att spelarens telefon slipper räkna. Och här finns dockans ledlista, mimik och händernas mått.
 
 | Dörr | Gör | Får läsas av webbläsaren |
 |---|---|---|
@@ -17,23 +17,31 @@ Figurmodellen: hur en docka laddas, och hur kropp, armar och fingrar ställs i e
 
 Spärren för webben, bordets klient och uppspelaren står under `nar_aldrig` i `granser.json`. En ny dörr som räknar på dockan får sin rad där.
 
-## Skrivet för hand och speglat
+## Koden ägs här
 
-| Filer | Ändras |
-|---|---|
-| `format.ts`, `kontroll.ts`, `lagring.ts`, `baka.ts`, `kontakt.ts`, `bakfil.ts`, `matjustering.ts`, `avlas.ts`, `handprov.ts`, `ta-in.ts`, `regler.ts`, `figur/index.ts`, `figur/bordet.ts`, `prov/` utom facit | För hand |
-| `leder.json`, `mimik.json`, `handprofiler.json`, `standard.json`, `glb.ts`, allt annat i `figur/` | Aldrig för hand. `ta-in.ts` skriver dem, och `figur/kvitto.ts` har avtryck av varje fil |
-| Facit i `prov/facit.ts` | Aldrig för hand. `prov/gor-facit.ts` skriver det |
+Riggen kom ur games, taggen `scoutgaming-2`. Sedan dess ägs den här, och ingen fil är låst. `fran` i `figur/kvitto.ts` säger vilken commit den kom ur. Det är ursprunget och ändras aldrig, för `KODVERSION` börjar med det och bakade filer bär det.
 
-Behöver en speglad fil bli annorlunda: ändra i games och ta in på nytt. Går det inte skrivs en regel i `regler.ts`. Ett prov faller om en speglad fil har ändrats för hand.
+Filerna ur games har nästan inga förklaringar, eftersom kommentarerna ströks vid intaget. De finns kvar i taggen. Skriv en förklaring här när du ändrar något.
 
-De speglade filerna har inga förklaringar, eftersom källans kommentarer tas bort vid intaget. Förklaringarna finns i games.
+`prov/facit.ts` skrivs bara av `prov/gor-facit.ts`. Byggkedjan i Python, i `tjanster/dealerworker/python`, är fortfarande en spegel av games och har sina egna regler.
+
+## Ändra riggen
+
+1. Ändra koden och kör `node verktyg/prov.ts innehall/rigg`. Faller ett annat prov än facit har ändringen en följd till: förstå den först.
+2. Är ändringen menad: `node innehall/rigg/prov/gor-facit.ts` räknar om facit ur vår kod. Kommandot säger hur långt det mest flyttade har flyttats, och skriver ut raden till nästa steg.
+3. Höj siffran sist i `KODVERSION` i `baka.ts`, och lägg raden sist i `prov/kodversioner.ts`. Ändra aldrig en rad som finns där.
+4. Kör proven igen, och proven i `innehall/dockor` och `tjanster/dealerworker`.
+
+- **Ett ändrat facit under samma siffra fäller `prov/kodversion.test.ts`.** Annars kan en bakad fil få nytt innehåll under samma version.
+- **Facit ser bara figurmodellen, på provdockan.** Ändras bakningen (`baka.ts`, `kontakt.ts`, `avlas.ts`), eller något som provdockan är för enkel för, höjer du siffran själv när samma rörelse och docka ger en annan fil. Raden får då samma avtryck som den förra.
+- **En bakad fil ändras inte av en höjd siffra.** Rörelserna måste bakas om för att ändringen ska synas.
+- **En ändrad `leder.json` får ett nytt nummer,** se nästa avsnitt.
+
+Facit har fyra lägen: dockan som den är, samma docka läst som en person, en grundperson efter standarden i `standard.json`, och samma grundperson med handprofilen m1. Grundpersonen har ändmarkörer i fingrarna och den naturliga handprofilen, en pose med kantstöd och en med höger hand i stöd vid sargen. Läget m1 har egna poser där dess fingerkod slår till. I de andra lägenas poser står händerna som med den naturliga profilen, så där hade ett fel inte synts. Läser figurkoden en ny uppgift ur dockans fil eller ur rutan får den en pose eller ett läge i `prov/gor-facit.ts`. Annars kan handkoden gå fel utan rött prov.
 
 ## Bordets mått
 
-`figur/bordet.ts` ger de speglade filerna bordets mått med de namn som games använder. Talen kommer ur `@scout/innehall-bord`. Tre saker är riggens egna och står bara där: sitsens höjd över golvet, punkten mitt emellan axlarna, som är ett medelvärde, och markerbrickan (`MARKERBRICKA`, med fackens mitt i `fackMitt`). Lägg aldrig in en enskild persons mått.
-
-Läser en ny version av games ett fält som saknas i `bordet.ts` stannar intaget med ett typfel. Lägg då till fältet, med talet ur `@scout/innehall-bord`, och i `bordetsTal` i `prov/gor-facit.ts`. Ett prov kräver att varje tal i `bordet.ts` jämförs där.
+`figur/bordet.ts` ger figurmodellen bordets mått med de namn som den läser. Talen kommer ur `@scout/innehall-bord`. Tre saker är riggens egna och står bara där: sitsens höjd över golvet, punkten mitt emellan axlarna, som är ett medelvärde, och markerbrickan (`MARKERBRICKA`, med fackens mitt i `fackMitt`). Lägg aldrig in en enskild persons mått.
 
 ## Riggen i databasen
 
@@ -93,25 +101,4 @@ Studion visar en rörelse medan den ändras, innan den är bakad. `skapaBakare(d
 
 ## Mäta armbågen
 
-`node innehall/rigg/prov/armbagen.ts` mäter hur mycket av en flyttad armbåge som blir av, med `matJustering`, på påhittade rörelser och provdockan. Den visar medianen och spridningen för den neutrala dockan och för en person. Dealrarna är personer, så personens tal avgör om studion får visa *Armbåge*: minst hälften i median. Kör om den när games har tagits in på nytt.
-
-## Ta in games på nytt
-
-Kör från repots rot, i den här ordningen:
-
-1. `node innehall/bord/ta-in.ts <mapp med games>`. Bordets mått går först, eftersom riggen räknar med dem. Följ `innehall/bord/LAS-MIG.md`.
-2. `node innehall/rigg/ta-in.ts <mapp med games> --fran <commit>` visar vad som skiljer. Läs de nya orden som kommandot visar: inget personnamn får följa med. Säger kommandot att en fil läser något som inte står i `regler.ts` har games fått en ny fil: lägg till den under `filer`, med en mening om vad den gör.
-3. Samma kommando med `--skriv` skriver de speglade filerna och kvittot. Kommandot tar ingen namnlista: pröva de skrivna filerna mot namnlistan före första committen. Stannar det på en regel har källan ändrats på det stället: rätta regeln i `regler.ts`.
-4. `node innehall/rigg/prov/gor-facit.ts <mapp med games>` räknar om facit med games egen kod, och jämför varje tal i `figur/bordet.ts` med games. Skiljer något skrivs inget facit.
-5. Ta in rörelsepaketet ur samma version av games, efter *Så tas ett nytt paket in* i `innehall/rorelser/LAS-MIG.md`.
-6. `node verktyg/prov.ts innehall/rigg`
-
-Riggen och rörelselistan går in i samma PR. `prov/spegel.test.ts` binder dem: varje `fore` i `figur/kvitto.ts` ska finnas bland avtrycken i `styrkod` i listans kvitto. Provet är rött när riggen och paketet är ur olika versioner av games, och när paketet saknar mappen `styrkod`.
-
-Facit har fyra lägen: dockan som den är, samma docka läst som en person, en grundperson efter games standard, och samma grundperson med handprofilen m1. Grundpersonen har ändmarkörer i fingrarna och den naturliga handprofilen, en pose med kantstöd och en med höger hand i stöd vid sargen. Läget m1 har egna poser där dess fingerkod slår till. I de andra lägenas poser står händerna som med den naturliga profilen, så där hade ett fel inte synts. Läser games figurkod en ny uppgift ur dockans fil eller ur rutan får den en pose eller ett läge i `prov/gor-facit.ts`. Annars kan handkoden gå fel utan rött prov.
-
-Skiljer sig axlarnas mitt, sitsens höjd eller markerbrickan ändras talet för hand i `figur/bordet.ts`.
-
-`fran` i `figur/kvitto.ts` säger vilken commit i games som ligger här. Den ska vara samma som rörelsepaketet kommer ur, annars går det inte att jämföra med paketets ankarbilder. Säger listans kvitto en commit (`gamesCommit`) kräver ett prov att den är densamma.
-
-Mappen med games ändras aldrig. Dockor, spår och bilder tas inte in här och ligger aldrig i Git.
+`node innehall/rigg/prov/armbagen.ts` mäter hur mycket av en flyttad armbåge som blir av, med `matJustering`, på påhittade rörelser och provdockan. Den visar medianen och spridningen för den neutrala dockan och för en person. Dealrarna är personer, så personens tal avgör om studion får visa *Armbåge*: minst hälften i median. Kör om den när riggen har ändrats.

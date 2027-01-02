@@ -1,11 +1,9 @@
-// Figurens mått på bordet ska vara bordets egna. Riggens egna tal jämförs med games av gor-facit.ts.
+// Figurens mått på bordet ska vara bordets egna. Riggens egna tal står bara i figur/bordet.ts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { kortHorn, skomynning } from '@scout/innehall-bord/geometri';
 import { MATT } from '@scout/innehall-bord/matt';
-import * as bordet from '../figur/bordet.ts';
 import { add, CARD, cross, dot, fackMitt, length, LIVE, LIVE_CAMERA, liveShoeCard, MARKEN, MARKERBRICKA, mul, sub, unit, type Vec3 } from '../figur/bordet.ts';
-import { bordetsTal } from './gor-facit.ts';
 
 const nara = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 1e-9);
 
@@ -50,11 +48,6 @@ test('markern är bordets, och brickans tolv fack ligger jämnt mellan kantvägg
   assert.ok(steg > 2 * MARKEN.radie);
   assert.ok(nara(facken, facken.map((_, i) => MARKERBRICKA.x + MARKERBRICKA.vagg + steg * (i + 0.5))));
   assert.ok(Math.abs(facken.at(-1)! + steg / 2 + MARKERBRICKA.vagg - (MARKERBRICKA.x + MARKERBRICKA.bredd)) < 1e-9);
-});
-
-test('varje tal i bordet.ts jämförs med games av gor-facit.ts', () => {
-  const raknar = new Set(['sub', 'add', 'mul', 'dot', 'cross', 'length', 'unit']);
-  assert.deepEqual(Object.keys(bordetsTal()).toSorted(), Object.keys(bordet).filter((namn) => !raknar.has(namn)).toSorted());
 });
 
 test('listorna är egna, så att ingen kan ändra bordets mått genom dem', () => {

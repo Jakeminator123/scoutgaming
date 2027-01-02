@@ -1,5 +1,4 @@
 // Handens punkter och fingrar.
-// Speglad ur games (gemensamt/rigg/hand.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 import standard from '../leder.json' with {type:"json"};
 

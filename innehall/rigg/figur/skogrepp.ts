@@ -1,5 +1,4 @@
 // Greppet om kortet i skons mynning: avstånd och vinklar.
-// Speglad ur games (rorelser/rigg/standarden/skogrepp.ts) av ta-in.ts. Ändra aldrig filen för hand: följ LAS-MIG.md.
 
 export const skogrepp = {
   revision: 1,
