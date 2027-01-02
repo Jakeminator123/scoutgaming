@@ -200,6 +200,23 @@ test('en trasig ruta nekas med rutans nummer', () => {
   assert.deepEqual(efter(giv(), (r) => { delete r.spar.frames[3]; }), ['Ruta 3: rutan saknas eller har fel form.']);
 });
 
+test('armens stöd mot kanten och kortets tre grepp är valfria tal', () => {
+  const FALT = [
+    ['R', 'kantstod', 'höger arm: stödet mot kortets kant'],
+    ['L', 'kantstod', 'vänster arm: stödet mot kortets kant'],
+    ['card', 'oppningsgrepp', 'kortet: greppet i vändningen'],
+    ['card', 'tumgrepp', 'kortet: tummens grepp i vändningen'],
+    ['card', 'langgrepp', 'kortet: långfingrets grepp i vändningen'],
+  ] as const;
+  assert.deepEqual(efter(giv(), (r) => { for (const [del, falt] of FALT) r.spar.frames[5][del][falt] = 0; }), []);
+  for (const [del, falt, ord] of FALT) {
+    assert.deepEqual(efter(giv(), (r) => { r.spar.frames[5][del][falt] = 0.5; }), [], falt);
+    for (const fel of ['0.5', null, NaN]) {
+      assert.deepEqual(efter(giv(), (r) => { r.spar.frames[5][del][falt] = fel; }), [`Ruta 5: ${ord} ska vara ett tal.`], falt);
+    }
+  }
+});
+
 test('samma fel i alla rutor blir en enda brist', () => {
   const antal = giv().spar.frames.length;
   assert.deepEqual(efter(giv(), (r) => { for (const f of r.spar.frames) f.L.p.pop(); }), [

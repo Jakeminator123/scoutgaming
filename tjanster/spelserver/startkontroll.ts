@@ -5,8 +5,12 @@ import { type Databaspool, kravSchema, Lagringsfel, provaAdress } from '@scout/g
 import { type Ingress, signera } from '@scout/grund-ingress';
 import { type Startmiljo, StartFel } from './miljo.ts';
 
-/** Databasfilerna som spelservern bygger på: konton, pengar, publicering, filer och spelbordet. */
-export const DATABASFILER: readonly number[] = [1, 10, 11, 30, 32, 33, 40];
+/**
+ * Databasfilerna som spelservern bygger på: konton, pengar, publicering, filer och spelbordet. 75 är indexet som
+ * driftkontrollen av bokföringen läser bordets senaste insats ur. Utan det ger frågan samma svar, men läser hela ledgern
+ * för varje runda utan avräkning, i samma databas som spelet.
+ */
+export const DATABASFILER: readonly number[] = [1, 10, 11, 30, 32, 33, 40, 75];
 const ROLL = 'spelserver';
 const ADRESS = 'SPELSERVER_DATABAS_URL';
 

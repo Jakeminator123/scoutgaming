@@ -137,6 +137,14 @@ test('raden om kärnans summa bär bara felets kod', () => {
   assert.equal(skriven({ ...rad, kod: "ENOENT: no such file or directory, scandir '/srv'" }), null);
 });
 
+test('raden om bokföringen har utfallet och antalet, aldrig vem eller hur mycket', () => {
+  const rad = { slag: 'bokforing', utfall: 'avviker', avvikelser: 3, tidMs: 41 };
+  assert.deepEqual(skriven({ ...rad, ...HEMLIGT, spelarId: HEMLIGT.aktor, rundaId: BORD, vantat: 100, fanns: 200 }), rad);
+  const fallen = { slag: 'bokforing', utfall: 'gick_inte', kod: '57014', tidMs: 15_000 };
+  assert.deepEqual(skriven({ ...fallen, ...HEMLIGT }), fallen);
+  assert.equal(skriven({ ...rad, utfall: HEMLIGT.aktor }), null);
+});
+
 test('ett okänt fel blir sin kod eller namnet på sin typ, aldrig sin text', () => {
   const text = Object.values(HEMLIGT).join(' ');
   const med = (falt: object): Error => Object.assign(new Error(text), falt);

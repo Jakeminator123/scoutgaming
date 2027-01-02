@@ -1,5 +1,6 @@
 // Orden på kartan i steg 3. Stegets namn och ingress står i studio.ts.
 import type { Stadium } from '@scout/spel-blackjack/kontrakt/handlingar';
+import type { Filmfel } from '../app/(studion)/3-rorelser/filmscen.ts';
 import type { Halskal, Lage, Metod, Ruta } from '../app/(studion)/3-rorelser/karta.ts';
 
 const stadier: Readonly<Record<Stadium, string>> = {
@@ -114,9 +115,38 @@ export const kartan = {
   sortOchLangd: (metod: Metod, ms: number) => `${metoder[metod]}, ${sekunder(ms)}`,
   inteInlagt: 'Klippet går inte att välja än.',
   spelasInteHar: 'Klippet går inte att spela här än.',
-  filmenSpelas: 'Filmer går inte att spela på kartan än. Dealerns godkända filmer spelas i Grå studio.',
+  filmenSpelas: 'Här ser du ett klipp i taget. Ett ja här ändrar inte det som spelas i Grå studio.',
+  /** I stället för förklaringen av valen, när dealern inte har något att spela i Grå studio. */
+  filmenSpelasInte: 'Klippen går inte att spela i Grå studio än. Det du godkänner och väljer här sparas.',
   tillGraStudio: 'Öppna Grå studio',
   mer: 'Mer',
+
+  // Flytten av ett klipp till ett annat kort: handtaget på klippets rad, raden medan man drar, och listan under Mer.
+  flytta: {
+    rubrik: 'Flytta till …',
+    rad: 'Ett klipp kan ligga på ett annat kort, om det passar där. Korten som passar lyser på kartan.',
+    handtag: (namn: string) => `Flytta ${namn}: dra till ett kort som lyser, eller tryck för att välja kort`,
+    oppna: (namn: string) => `Flytta ${namn} …`,
+    passar: (namn: string) => `Kort som passar för ${namn}`,
+    blirForval: 'Klippet blir förval där.',
+    blirVariant: 'Kortet har redan ett förval, så klippet blir variant där. Du kan göra det till förval efteråt.',
+    synsInte: 'Syns inte på kartan nu.',
+    // Klippet behåller sin början och sitt slut. Handen i steg 4 tar det bara när dealerns hand redan står där det börjar.
+    spelasNar: 'I en hel hand spelas klippet på sitt nya kort bara när dealerns hand står där klippet börjar.',
+    ingetPassar: { rorelse: 'Inget annat kort passar. En rörelse kan bara flyttas till ett kort för samma plats och samma kort.', film: 'Inget annat kort passar. Ett filmklipp kan bara ligga på kortet det är gjort för.' },
+    passarInte: (antal: number) => (antal === 1 ? 'Ett kort till passar inte.' : `${antal} andra kort passar inte.`),
+    garInte: 'Klippet går inte att flytta just nu.',
+    // På rutan, för den som lyssnar på sidan.
+    lyser: 'passar för klippet',
+    // Raden som följer med medan man drar.
+    lyft: (namn: string, antal: number) => (antal === 0 ? `${namn}: inget annat kort passar.` : antal === 1 ? `${namn}: ett kort passar och lyser.` : `${namn}: ${antal} kort passar och lyser.`),
+    dolda: (antal: number) => (antal === 1 ? 'Det syns inte på kartan nu. Släpp klippet här:' : `${antal} av dem syns inte på kartan nu. Släpp klippet här:`),
+    flerDolda: (antal: number) => `Och ${antal} till, under Mer och Flytta till …`,
+    slappHar: (kort: string) => `Släpp för att lägga klippet på ${kort}.`,
+    passarInteHar: (kort: string, skal: string) => `Passar inte på ${kort}${skal === '' ? '' : `, för ${skal}`}.`,
+    liggerHar: 'Klippet ligger redan här.',
+    slappUtanfor: 'Släpp på ett kort som lyser. Esc avbryter.',
+  },
 
   // Överst i klippkortet: spela klippet med dockan. Namnen är rutornas, ur rutnamn.
   spela: 'Spela',
@@ -131,6 +161,28 @@ export const kartan = {
   gickInte: 'Det gick inte att visa bordet.',
   dockanInteHar: 'Dockan går inte att visa här än.',
   forsokIgen: 'Försök igen',
+
+  // Klippet som film, för en filmdealer.
+  filmen: 'Klippet',
+  filmscenen: 'Klippet framför bordet',
+  hamtarFilmen: 'Hämtar filmen',
+  filmenInteHar: 'Filmen går inte att visa här än.',
+  filmenSaknas: 'Filmen till klippet saknas.',
+  filmenGorsOm: 'Tryck på Gör om och gör klippen igen.',
+  filmfel: {
+    saknas: 'Filmen till klippet saknas.',
+    trasig: 'Filmen går inte att visa.',
+    sen: 'Filmen kom inte fram.',
+    stannade: 'Filmen stannade innan den var slut.',
+  } satisfies Readonly<Record<Exclude<Filmfel, 'bordet'>, string>>,
+  omFilen: 'Mer om filen',
+  storlek: 'Storlek',
+  punkter: ({ bredd, hojd }: { readonly bredd: number; readonly hojd: number }) => `${bredd} × ${hojd} punkter`,
+  langdIBilder: (ms: number, bilder: number) => `${sekunder(ms)}, ${bilder} bilder`,
+  takt: 'Bilder per sekund',
+  landar: 'Kortet landar',
+  landarVid: (ms: number) => `efter ${sekunder(ms)}`,
+  landarSist: 'i den sista bilden',
 } as const;
 
 /** Rutans namn, till exempel "Kort 3 till plats 2, hand 2". Hand 1 skrivs inte ut. Kontraktet kräver kortets nummer där det står. */

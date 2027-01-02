@@ -1,5 +1,6 @@
 import type { Tx } from '@scout/grund-databas';
 import { lasDockor } from '@scout/innehall-dockor/lagring';
+import { lasDealernsKartfilmer, lasFilmdealrarnasKlipp } from '@scout/innehall-filmklipp/lagring';
 import { Lankknapp, Sida } from '@scout/visning-utseende';
 import type { Metadata } from 'next';
 import { Skal } from '../../../delar/skal.tsx';
@@ -15,8 +16,10 @@ import { studio } from '../../../texter/studio.ts';
 import { tagning } from '../../../texter/tagning.ts';
 import { byggUtbud } from '../../../utbud.ts';
 import type { Spelunderlag } from './dockscen.ts';
+import { Filmkarta } from './filmruta.tsx';
+import type { Filmunderlag } from './filmscen.ts';
 import { Kartan } from './kartan.tsx';
-import { type Egendocka, kartanFor, lasDealerkarta, lasKartdealrar, type Serverkarta } from './underlag.ts';
+import { type Egendocka, flyttmal, kartanFor, lasDealerkarta, lasKartdealrar, medFilmerna, type Serverkarta } from './underlag.ts';
 
 const text = studio.steg['3-rorelser'];
 
@@ -25,18 +28,21 @@ export const metadata: Metadata = { title: text.namn };
 const filadress = (id: string): string => studioadress(`/api/fil/${id}`);
 
 /**
- * Förvalen ur steg 4: det första bordet, den första skon och slasken. Null när bordet eller dockan saknar adress. En egen docka
- * spelas ur sina egna filer, och går inte att spela förrän hennes vila är färdig.
+ * Förvalen ur steg 4: det första bordet, den första skon och slasken. Null när bordet, dockan eller filmerna saknar adress. En egen
+ * docka spelas ur sina egna filer, och går inte att spela förrän hennes vila är färdig.
  */
-function spelunderlag(egen?: Egendocka): Spelunderlag | null {
-  const { bord: bordsfil, docka: scouts } = lasFiler();
+function spelunderlag(egen?: Egendocka): { dockan: Spelunderlag | null; filmen: Filmunderlag | null } {
+  const { bord: bordsfil, docka: scouts, film: filer } = lasFiler();
   const { bord: [bord], skor: [sko], slaskar: [slask] } = byggUtbud(null);
-  if (!(bordsfil && bord && sko && slask)) return null;
-  if (!egen) return scouts ? { bordsfil, dockfiler: scouts, bord, sko, slask } : null;
-  return egen.telefon && egen.vila ? { bordsfil, dockfiler: filadress(''), docka: filadress(egen.telefon), vila: egen.vila, bord, sko, slask } : null;
+  if (!bordsfil || !bord || !sko || !slask) return { dockan: null, filmen: null };
+  const bordet = { bordsfil, bord, sko, slask };
+  const filmen = filer === null ? null : { ...bordet, filer };
+  if (!egen) return { dockan: scouts ? { ...bordet, dockfiler: scouts } : null, filmen };
+  return { dockan: egen.telefon && egen.vila ? { ...bordet, dockfiler: filadress(''), docka: filadress(egen.telefon), vila: egen.vila } : null, filmen };
 }
 
-type Underlag = { dealrar: readonly Kartdealer[]; scouts: string | null; karta: Serverkarta | null; okand: boolean };
+/** `iGraStudio`: filmdealern har klipp som spelas i steg 4. Det har bara en godkänd version av henne. */
+type Underlag = { dealrar: readonly Kartdealer[]; scouts: string | null; karta: Serverkarta | null; iGraStudio: boolean; okand: boolean };
 
 /**
  * Scouts docka är förvald. Är hon inte inlagd, och ingen annan är vald, visas standardlistan utan något att välja. De egna dockorna
@@ -52,7 +58,13 @@ async function lasUnderlaget(tx: Tx, sok: URLSearchParams): Promise<Underlag> {
   const onskad = sok.get('dealer');
   const hittad = dealrar.find(({ id }) => id === onskad);
   const vald = hittad ?? dealrar.find(({ slag }) => slag === 'docka') ?? null;
-  return { dealrar, scouts, karta: vald && await lasDealerkarta(tx, vald, egna.find(({ id }) => id === vald.id)), okand: onskad !== null && !hittad };
+  const karta = vald && await lasDealerkarta(tx, vald, egna.find(({ id }) => id === vald.id));
+  const okand = onskad !== null && !hittad;
+  if (karta?.dealer.slag !== 'film') return { dealrar, scouts, karta, iGraStudio: false, okand };
+  const { id } = karta.dealer;
+  // Filmerna läses bara här. Steg 4 läser samma karta, och får aldrig ett ogranskat klipp.
+  const medFilm = medFilmerna(karta, await lasDealernsKartfilmer(tx, id));
+  return { dealrar, scouts, karta: medFilm, iGraStudio: (await lasFilmdealrarnasKlipp(tx)).some(({ dealer }) => dealer === id), okand };
 }
 
 /** Dealern som en docka att beställa klipp för. Null för en filmdealer och utan dealer. */
@@ -63,7 +75,7 @@ function dockan(karta: Serverkarta | null): (Kartdocka & { namn: string }) | nul
   return egen ? { slag: 'egen', namn, harDocka: egen.harDocka, fardiga: egen.fardiga } : { slag: 'standard', namn: bestall.scoutsDocka };
 }
 
-export default skyddadSida<Underlag>('/3-rorelser', ({ aktor, data: { dealrar, scouts, karta, okand } }) => {
+export default skyddadSida<Underlag>('/3-rorelser', ({ aktor, data: { dealrar, scouts, karta, iGraStudio, okand } }) => {
   const egen = karta?.egen;
   // Varför en egen docka inte går att spela än, med vägen dit det går att göra något åt.
   const saknar = egen && !egen.harDocka ? bestall.utanDocka : egen && egen.fardiga === 0 ? bestall.utanRorelser : null;
@@ -81,9 +93,7 @@ export default skyddadSida<Underlag>('/3-rorelser', ({ aktor, data: { dealrar, s
             </div>
           ) : null}
         </div>
-        <Kartan
-          {...kartanFor(karta)} spelas={spelunderlag(egen)} medSpar={egen ? [] : lasSparen()} dealerId={karta?.dealer.id ?? null} docka={dockan(karta)}
-        />
+        <Dealernskarta karta={karta} iGraStudio={iGraStudio} />
         <p className="text-base text-svag">{text.byggs}</p>
         <Stegnav id="3-rorelser" />
       </Sida>
@@ -115,4 +125,18 @@ function Dealrarna({ dealrar, scouts, vald }: { dealrar: readonly Kartdealer[]; 
       </ul>
     </nav>
   );
+}
+
+/** Kartan, och runt den det som en filmdealers klipp spelas med. */
+function Dealernskarta({ karta, iGraStudio }: Pick<Underlag, 'karta' | 'iGraStudio'>) {
+  const egen = karta?.egen;
+  const { dockan: spelas, filmen } = spelunderlag(egen);
+  const underlag = kartanFor(karta);
+  const kartan = (
+    <Kartan
+      {...underlag} spelas={spelas} medSpar={egen ? [] : lasSparen()} dealerId={karta?.dealer.id ?? null} flyttar={flyttmal(karta, underlag.rutor)}
+      docka={dockan(karta)}
+    />
+  );
+  return karta?.dealer.slag === 'film' ? <Filmkarta underlag={filmen} iGraStudio={iGraStudio}>{kartan}</Filmkarta> : kartan;
 }

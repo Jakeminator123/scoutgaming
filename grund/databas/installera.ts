@@ -7,9 +7,9 @@
 // Adressen står i miljövariabeln SCOUT_MIGRATOR_ADRESS.
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { Lagringsfel } from './fel.ts';
 import { skapaForstaScoutkonto } from './forsta-konto.ts';
-import { provaAdress, skapaPool } from './pool.ts';
+import { felrad, INSTALLATIONSLAS as LAS, lasMigratoradress } from './kommando.ts';
+import { skapaPool } from './pool.ts';
 import { jamforRattigheter, lasRollfil } from './roller/index.ts';
 import { SCHEMAN } from './roller/matris.ts';
 import { Installationsfel, lasSchemafiler, seriefel, versionsnamn } from './schemafiler.ts';
@@ -21,8 +21,6 @@ export { Installationsfel, lasSchemafiler, skapaForstaScoutkonto };
 export type { Installationskod } from './schemafiler.ts';
 
 const AGARE = 'migrator';
-/** Installationens eget lås: SCUT och INST i ASCII. */
-const LAS = [0x53435554, 0x494e5354];
 const LASVANTAN = '60s';
 
 /** Kör arbetet i en transaktion på en given klient. Ett commit som databasen gör om till rollback är ett fel. */
@@ -388,15 +386,7 @@ async function kommando(args: string[]): Promise<0 | 1> {
   if ((anvandarnamn === undefined) !== (visningsnamn === undefined)) {
     throw new Installationsfel('ogiltigt_val', '--forsta-konto och --visningsnamn anges tillsammans.');
   }
-  const adress = process.env['SCOUT_MIGRATOR_ADRESS'];
-  if (!adress) throw new Installationsfel('ogiltigt_val', 'Miljövariabeln SCOUT_MIGRATOR_ADRESS saknas.');
-  try {
-    provaAdress(adress);
-  } catch (fel) {
-    // Texten säger vilken del av adressen som är fel, aldrig vad den innehåller.
-    throw new Installationsfel('ogiltigt_val', (fel as Error).message);
-  }
-  const pool = skapaPool({ adress, max: 1, namn: 'scout-installera' });
+  const pool = skapaPool({ adress: lasMigratoradress().adress, max: 1, namn: 'scout-installera' });
   try {
     if (val.kor && mal) {
       const plan = await installera(pool, { mal, bekrafta: true, commit: lasCommit() });
@@ -417,14 +407,6 @@ async function kommando(args: string[]): Promise<0 | 1> {
   } finally {
     await pool.end();
   }
-}
-
-/** Drivrutinens egen text kan bära adressen eller ett värde, så bara koden visas. */
-function felrad(fel: unknown): string {
-  if (fel instanceof Installationsfel) return fel.message;
-  if (fel instanceof Lagringsfel) return `Databasen svarade nej (${[fel.kod, fel.regel].filter(Boolean).join(', ')}).`;
-  const { code } = (fel ?? {}) as { code?: unknown };
-  return `Kommandot avbröts (${typeof code === 'string' && /^[0-9A-Z_]{5,40}$/.test(code) ? code : 'okänt fel'}).`;
 }
 
 if (import.meta.main) {

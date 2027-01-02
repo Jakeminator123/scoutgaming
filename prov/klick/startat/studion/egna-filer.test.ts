@@ -1,19 +1,22 @@
 // Egna filer i den grå studion, steg 4 genom den startade webben: egna filmklipp, Prova egen docka och Prova eget bord. Filerna
-// stannar på datorn och laddas aldrig upp: node verktyg/prov.ts prov/klick/startat/studion/egna-filer.test.ts
+// stannar på datorn och laddas aldrig upp. Sist ett klipp som beställs från kartan i steg 3, som inte ryms i studion.test.ts:
+// node verktyg/prov.ts prov/klick/startat/studion/egna-filer.test.ts
 // Filen går i jobbet klick-studion-4. Var ett nytt fall läggs står i prov/klick/LAS-MIG.md. Här finns ingen person, och ingen dealer är
-// inlagd. Filen startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
+// inlagd förrän i det sista fallet. Filen startar sitt eget. Lösenorden finns bara i minnet, och inget fel får visa dem.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FASTA } from '@scout/innehall-bakgrunder/fasta';
 import { fyllOchSkicka, riktiga, startaProvet } from '../sidan/allt.ts';
 import { GRA_STUDION, vantaPaScenen } from '../sidan/gra-studio.ts';
 import { brister } from '../sidan/lobbyn.ts';
+import { provaBestallPaKartan } from './bestall-pa-kartan.ts';
 import { provaEgenDocka } from './egen-docka.ts';
 import { provaEgetBord } from './eget-bord.ts';
+import { laggInProvdockan } from './lagg-ut.ts';
 
 /** Egna portar, så att de andra filerna som startar allt kan köra samtidigt. Fem arbetskopior får plats. */
 const PORTAR = [4640, 4645, 4650, 4655, 4660];
-const { adress, scout, fonster, framme } = await startaProvet({ port: PORTAR });
+const { igang, adress, scout, fonster, framme, pool } = await startaProvet({ port: PORTAR });
 
 test('egna filmklipp i den grå studion: Film öppnar rutan, en fil av fel slag får en rad, och Docka tömmer den', async (t) => {
   const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
@@ -60,4 +63,19 @@ test('steg 4: ett eget bord provas med bara tangentbordet i 390 punkter: fel hö
   await fyllOchSkicka(sida, scout.namn, scout.losenord);
   await framme(sida, '/logga-in/roll');
   await provaEgetBord(sida, adress, () => riktiga(fel));
+});
+
+// Sist i filen: fallen ovan räknar med att ingen dealer är inlagd. Kartdockan får rörelserna ur startinnehållets lista, som läggs in
+// under inloggningen.
+test('steg 3: Gör klar från kartan med bara tangentbordet, två Enter ger ett jobb, och ett hål utan väg säger varför', async (t) => {
+  const loggaIn = async () => {
+    const { sida, fel, stang: stangFonster } = await fonster('/logga-in');
+    t.after(stangFonster);
+    await fyllOchSkicka(sida, scout.namn, scout.losenord);
+    await framme(sida, '/logga-in/roll');
+    return { sida, fel };
+  };
+  const [{ sida, fel }] = await Promise.all([loggaIn(), laggInProvdockan(igang, pool)]);
+  await provaBestallPaKartan(sida, adress, pool);
+  assert.deepEqual(riktiga(fel), []);
 });

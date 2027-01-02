@@ -5,10 +5,10 @@ import { ingressmiljo } from './spelservern.ts';
 import type { Koppling, Webb } from './typer.ts';
 import { byggYtan, grundmiljo, startaYtan } from './ytan.ts';
 
-/** Tom text, inte borta: Next fyller i det som saknas ur en lokal miljöfil. Mejlets två hade då skickat ett riktigt mejl. */
+/** Tom text, inte borta: Next fyller i det som saknas ur en lokal miljöfil. Mejlets tre, med nyckelns gamla namn, hade då skickat ett riktigt mejl. */
 const TOMMA = {
   INGRESS_LAGE: '', SPELSERVER_ADRESS: '', INGRESS_HEMLIGHET: '', STUDIO_ADRESS: '', FILVARD: '', FILVAG: '', VERCEL: '',
-  MEJL_NYCKEL: '', MEJL_AVSANDARE: '',
+  MEJL_NYCKEL: '', RESEND_API_KEY: '', MEJL_AVSANDARE: '',
 };
 
 /**

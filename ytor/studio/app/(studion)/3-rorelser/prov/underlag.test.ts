@@ -1,15 +1,17 @@
 // Det som kartan skickar till webbläsaren, och vem som läser listan.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { globSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { Kartfilm } from '@scout/innehall-filmklipp/lagring';
 import { LISTA } from '@scout/innehall-rorelser/paket/lista';
 import { FORSTA_RADERNA, STANDARD_1 } from '@scout/innehall-rorelsescheman/blackjack/standard-1';
 import type { Kartklipp, Klippkort, Klippref, Kortrad, Schemarad, Valrad } from '@scout/innehall-rorelsescheman/format';
+import { klippnyckeln } from '../../../../delar/klippforsok.ts';
 import { forstaVagen, grannarna } from '../grannar.ts';
 import { arEgetOgjort, arNytt, arOgjort, halskal, harFil, type Klipp, laget, type Ruta, STADIER, type Urval } from '../karta.ts';
 import { filnamn, planera } from '../leden.ts';
-import { kartanFor, kartunderlag, somKarta } from '../underlag.ts';
+import { flyttmal, kartanFor, kartunderlag, medFilmerna, somKarta } from '../underlag.ts';
 
 const STUDION = join(import.meta.dirname, '../../../..');
 
@@ -190,6 +192,44 @@ test('en filmdealer har bara sina egna klipp, och ett klipp med okänd handling 
   assert.ok(rutor.every((ruta) => laget(ruta, ALLT) === 'saknas'));
 });
 
+const SKON = { namn: 'A2.3', version: '1' } as const;
+const kartfilm = (id: string, falt: Partial<Kartfilm> = {}): Kartfilm => ({
+  id, dealer: FILMDEALERN.id, handling: 'ge-kort', plats: 2, hand: 1, kort: 1, riktning: null, fran: SKON, till: SKON, rutor: 48, bilderPerSekund: 24,
+  bild: { bredd: 960, hojd: 540 }, utsnitt: { x: 0, y: 0, bredd: 960, hojd: 540 }, genomskinlighet: 'mask', handbyte: null, slappruta: 30,
+  film: `filmklipp/${id}/film.webm`, spar: `filmklipp/${id}/spar.json`, tagning: nyttId(), version: 3, ...falt,
+});
+
+test('kartan har ingen films adress förrän filmerna läggs på, och då får varje klipp sin egen, också ett ogranskat', () => {
+  const film = (falt: Partial<Kartklipp>): Kartklipp => eget(GIVEN, { klipp: { slag: 'film', id: nyttId() }, ...falt });
+  const [ny, underkand, utan] = [film({}), film({ granskning: 'underkand' }), film({ granskning: 'godkand', val: 'forval' })];
+  const karta = somKarta(FILMDEALERN, [ny, underkand, utan]);
+  assert.deepEqual(karta.rader.map((rad) => rad.film), [null, null, null]);
+  assert.ok(klippen(kartanFor(karta).rutor).every((klipp) => !harFil(klipp)));
+
+  const [filmA, filmB] = [kartfilm(ny.klipp.id), kartfilm(underkand.klipp.id, { spar: null, tagning: null })];
+  // En film till ett klipp som inte står på kartan hamnar ingenstans.
+  const med = medFilmerna(karta, [kartfilm(nyttId()), filmB, filmA]);
+  const utanId = ({ id: _id, dealer: _dealer, version: _version, ...resten }: Kartfilm) => resten;
+  // Exakt lika: dealerns id, klippets id och snittets version är underlag och följer inte med.
+  assert.deepEqual(med.rader.map((rad) => rad.film), [utanId(filmA), utanId(filmB), null]);
+  assert.deepEqual(med.rader.map(({ film: _film, ...rad }) => rad), karta.rader.map(({ film: _film, ...rad }) => rad));
+  const spelbara = klippen(kartanFor(med).rutor).filter(harFil).map(({ rad }) => rad!.granskning);
+  assert.deepEqual(spelbara.toSorted(), ['ny', 'underkand']);
+  // Dockans klipp får aldrig en film, vad som än skickas in.
+  assert.ok(medFilmerna(somKarta(DOCKAN, INLAGDA), INLAGDA.map(({ klipp }) => kartfilm(klipp.id))).rader.every((rad) => rad.film === null));
+});
+
+test('bara kartan i steg 3 läser var ogranskade filmer ligger: aldrig steg 4, en scen eller en spelare', () => {
+  const REPOT = join(STUDION, '../..');
+  const filer = globSync('{innehall,spel,tjanster,visning,ytor}/**/*.{ts,tsx}', { cwd: REPOT, exclude: ['**/node_modules', '**/.next'] })
+    .map((fil) => fil.replaceAll('\\', '/')).filter((fil) => !/\/prov\/|\.test\.ts$/.test(fil));
+  const hamtar = (namn: string) => filer.filter((fil) => new RegExp(`^import [^;]*\\b${namn}\\b`, 'm').test(readFileSync(join(REPOT, fil), 'utf8')));
+  const kartan = ['ytor/studio/app/(studion)/3-rorelser/page.tsx'];
+  assert.deepEqual([hamtar('lasDealernsKartfilmer'), hamtar('medFilmerna')], [kartan, kartan]);
+  // Samma sökning hittar steg 4 i läsningen av de godkända. Steg 3 läser den också, bara för att säga om steg 4 har något att spela.
+  assert.deepEqual(hamtar('lasFilmdealrarnasKlipp').toSorted(), [...kartan, 'ytor/studio/app/(studion)/4-gra-studio/page.tsx']);
+});
+
 test('dealerns rader bär varken avtryck, ankarnas versioner eller något annat underlag', () => {
   const egna = [eget(GIVEN), eget(GIVEN, { val: 'variant', granskning: 'godkand' })].map((ett) => ({ ...ett, rad: sparad(ett) }));
   const karta = somKarta(DOCKAN, [...INLAGDA, ...egna]);
@@ -276,6 +316,18 @@ test('en egen docka spelar varje klipp ur filen som är gjord för henne, och de
   // Scouts docka har aldrig något som inte är färdigt, och ingen egen fil.
   const scouts = somKarta(DOCKAN, [...INLAGDA, eget(GIVEN)]);
   assert.deepEqual(['egen' in scouts, scouts.rader.filter(({ ofardig }) => ofardig)], [false, []]);
+});
+
+test('en egen rörelse som inte är färdig går inte att flytta, för servern nekar den på varje kort, och listans går som förut', () => {
+  const ofardigt = INLAGDA[FORSTA_RADERNA.indexOf(GIVEN)]!;
+  const [ogjort, fardigt] = [eget(GIVEN, { granskning: 'godkand' }), eget(GIVEN, { granskning: 'godkand' })];
+  const filer = new Map([...INLAGDA.filter((ett) => ett !== ofardigt), fardigt].map((ett) => [filnyckel(ett), nyttId()]));
+  const karta = somKarta(EGEN_DOCKA, [...INLAGDA, ogjort, fardigt], undefined, { filer, jobb: new Map(), telefon: nyttId(), harDocka: true });
+  const flyttas = new Set(flyttmal(karta, kartanFor(karta).rutor).map(({ klipp }) => klipp));
+  assert.deepEqual([ogjort, fardigt, ofardigt].map(({ klipp }) => flyttas.has(klippnyckeln({ klipp }))), [false, true, true]);
+  // Hos Scouts docka är inget ofärdigt, så samma klipp går att flytta där.
+  const scouts = somKarta(DOCKAN, [...INLAGDA, ogjort]);
+  assert.ok(flyttmal(scouts, kartanFor(scouts).rutor).some(({ klipp }) => klipp === klippnyckeln(ogjort)));
 });
 
 test('en egen docka utan version, eller utan färdig vila, går inte att spela, och då sägs inget klipp vara ofärdigt i onödan', () => {

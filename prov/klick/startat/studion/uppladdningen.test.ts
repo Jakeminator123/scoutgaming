@@ -32,6 +32,7 @@ import { LAGERVAG, oppnaFillagret } from '../../startprogram/fillagret.ts';
 import { loggaInMed } from '../../startprogram/spelen.ts';
 import { type Bestallstudion, provaBestallarkonton, provaBestallarperson, provaGorKlar, provaRaknaFram } from './bestallningen.ts';
 import { type Dealerstudion, provaDealerkontona, provaDealerlaget, provaDealerraderingen } from './dealrarutterna.ts';
+import { type Klippstudion, provaKlippersonen, provaKlippkontona, provaKlipptagningen, provaKlipptrycken } from './klipprutten.ts';
 import { provaDetSomInteGar, provaGorklarsKonton, provaGorklarsPerson, provaGorklarsTryck, type Rorelsestudion } from './gor-klara.ts';
 import { type Granskningen, provaBockarna, provaBockensFiler, provaGranskarna, provaGranskningensGrind } from './granskningen.ts';
 import {
@@ -105,6 +106,7 @@ const { POST: AVBRYT } = await studionsFil<{ POST: Rutt }>('app/api/jobb/[id]/av
 const { POST: PROVRUNDA } = await studionsFil<{ POST: Rutt }>('app/api/provrunda/route.ts');
 const { POST: TAGNINGAR } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/route.ts');
 const { PUT: SNITTET } = await studionsFil<{ PUT: Rutt }>('app/api/tagningar/[id]/snitt/route.ts');
+const { POST: KLIPPEN } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/[id]/klipp/route.ts');
 const { POST: TAGNINGEN_BORT } = await studionsFil<{ POST: Rutt }>('app/api/tagningar/[id]/radera/route.ts');
 const { POST: GORKLAR } = await studionsFil<{ POST: Rutt }>('app/api/dealrar/[id]/gor-klara/route.ts');
 const { koaRorelserna } = await studionsFil<{ koaRorelserna: Rorelsestudion['koa'] }>('gor-klara.ts');
@@ -1026,6 +1028,8 @@ test('dubbla tryck och en kollegas tryck ger ett jobb, och ett sent tryck ger ta
   assert.notEqual((await last(await las('scout', igen))).jobb, jobb);
 });
 
+/** Det syns kort i UPPGIFT, så den går aldrig att göra klipp av. */
+const UTAN_KLIPP = { hinder: 'kort-syns', jobb: null, klart: false, rader: [] };
 type Sidan = {
   dealrar: readonly { id: string }[]; vald: unknown; person: unknown; jobb: { id: string; lage: string; fraga: Tagningskropp | null } | null;
   tagningar: readonly { id: string; skapad: Date }[]; oppnad: unknown; filmer: readonly unknown[];
@@ -1103,11 +1107,11 @@ test('sidan visar bara den valda dealerns jobb och tagningar, och aldrig en rör
   assert.deepEqual(klar.oppnad, {
     ...rad, film: fil, stillbilder: bilder,
     snitt: [{ forsta: 0, sista: 40, handling: 'peka', plats: 3, hand: null, kort: null, riktning: null, fran: 'PROV', till: 'PROV' }],
-    version: 1, kanter: ledkanter(snitt), klipp: [],
+    version: 1, kanter: ledkanter(snitt), klipp: [], kapning: UTAN_KLIPP,
   });
   assert.ok(!JSON.stringify(klar).includes(hemligt));
   assert.deepEqual((await sidan({ dealer, tagning: fore })).oppnad, {
-    ...klar.tagningar[1], film: tidigare, stillbilder: [], snitt: null, version: 0, kanter: null, klipp: [],
+    ...klar.tagningar[1], film: tidigare, stillbilder: [], snitt: null, version: 0, kanter: null, klipp: [], kapning: UTAN_KLIPP,
   });
 
   await admin.query('UPDATE studio.film_takes SET removed_at = now(), removed_by = $2 WHERE id = $1', [fore, KONTON.scout]);
@@ -1394,6 +1398,18 @@ test('klipp som visar tagningen nekar raderingen och står i svaret, och när kl
     [dealer, klipp, avtryck(nyttInnehall()), KONTON.scout]);
   assert.deepEqual(await svarade(await taBort('scout', id, { dealer })), JA);
 });
+
+// Klippen ur en tagning ------------------------------------------------------------------------------------------
+
+const klippen: Klippstudion = {
+  ...studion, rutter: { KLIPPEN, BORT: TAGNINGEN_BORT }, arbetarens, nyFilmdealer,
+  kapningen: async (dealer, tagning) => ((await lasTagningssidan(studions, new URLSearchParams({ dealer, tagning }))).oppnad as { kapning: unknown }).kapning,
+};
+
+test('bara Scouts utvecklare gör klippen ur en tagning, och ett nej säger aldrig om tagningen finns', () => provaKlippkontona(klippen));
+test('en okänd, en borttagen och en annan dealers tagning ger samma svar, och ett hinder eller gamla streck köar inget', () => provaKlipptagningen(klippen));
+test('dubbla tryck på Gör klippen ger ett jobb, och ett tryck efter klart inget nytt', () => provaKlipptrycken(klippen));
+test('klippen av en person kräver grinden och hennes ja, och jobbet bär henne', () => provaKlippersonen(klippen));
 
 // Rörelserna görs klara ------------------------------------------------------------------------------------------
 

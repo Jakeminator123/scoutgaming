@@ -34,7 +34,12 @@ export function Tagningen({ dealer, tagning, filmer }: { dealer: string; tagning
       <section className="min-w-0">
         <h3 className="mb-3 text-lg">{ord.filmen}</h3>
         {/* Filmen har inget tal att texta: dealern delar bara kort. */}
-        <video controls muted playsInline preload="metadata" src={filadress(film)} aria-label={ord.filmen} className="max-h-[70svh] w-full max-w-4xl rounded-lg border border-linje bg-dampad" />
+        <video
+          controls muted playsInline preload="metadata" src={filadress(film)} aria-label={ord.filmen}
+          // Platsen är rätt från början, så att en länk till strecken inte flyttas när filmen kommer.
+          style={{ aspectRatio: `${bild.bredd} / ${bild.hojd}` }}
+          className="max-h-[70svh] w-full max-w-4xl rounded-lg border border-linje bg-dampad"
+        />
       </section>
       <Remsan key={tagning.id} dealer={dealer} tagning={tagning} filmer={filmer} />
       {snitt === null ? null : (

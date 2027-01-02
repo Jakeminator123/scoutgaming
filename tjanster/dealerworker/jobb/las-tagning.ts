@@ -34,7 +34,7 @@ const OMGANG = 25;
 const PEKARE = 100;
 
 /** Filmen ur registret, om jobbet får läsa den. */
-async function kravFilm({ db, hamtat }: Val, id: string): Promise<Fil> {
+export async function kravFilm({ db, hamtat }: Val, id: string): Promise<Fil> {
   const film = await lasFil(db, id).catch((fel: unknown) => {
     throw somUnderlag(fel);
   });
@@ -48,7 +48,7 @@ async function kravFilm({ db, hamtat }: Val, id: string): Promise<Fil> {
 }
 
 /** Personens ja, om dealern har en person, och att det är hon som filmen hör till. Låsen hålls till transaktionens slut. */
-async function kravDealern(tx: Tx, dealerId: string, film: Fil): Promise<void> {
+export async function kravDealern(tx: Tx, dealerId: string, film: Fil): Promise<void> {
   const bevis = await dealerbevis(tx, { dealerId, andamal: 'bygga', nu: new Date() }).catch((fel: unknown) => {
     throw fel instanceof PersonFel ? new Jobbstopp('samtycke') : fel;
   });
@@ -57,7 +57,7 @@ async function kravDealern(tx: Tx, dealerId: string, film: Fil): Promise<void> {
 }
 
 /** Filmen som en fil i jobbets mapp, som programmen kan läsa. */
-async function hamtaFilmen({ privat, mapp, avbryt }: Val, film: Fil): Promise<string> {
+export async function hamtaFilmen({ privat, mapp, avbryt }: Val, film: Fil): Promise<string> {
   const plats = await mapp.plats('in/film');
   await privat.medProvadFil(
     { ...film, store: 'blob' },

@@ -1,5 +1,5 @@
 // Filmklippen, filmdealerns versioner, tagningarna och deras snitt i databasen. Bara för servern. Klippen och versionerna är
-// rollen studios, utom lasScenklipp sist i filen som är rollen webbs. Vid tagningarnas dörrar står rollen.
+// rollen studios, utom lasScenklipp som är rollen webbs. Vid dörrarna för tagningarna och klippen ur dem står rollen.
 import { randomUUID } from 'node:crypto';
 import { kanoniskJson, type Las, SakertFel, saktDatabasfel, type Tx } from '@scout/grund-databas';
 import { begarRadering } from '@scout/grund-filer';
@@ -12,6 +12,7 @@ import { arStamning } from '@scout/innehall-rorelsescheman/kontroll';
 import { lasKlippval } from '@scout/innehall-rorelsescheman/lagring';
 import { provaUrvalet, type Urval, type Urvalsklipp, urvalet } from '@scout/innehall-rorelsescheman/urval';
 import type { Filmklipp, Scenklipp } from './format.ts';
+import { klippId } from './klippid.ts';
 import { provaBilden, provaKlipp } from './kontroll.ts';
 import { provaSnitt, provaTagning, type Snitt, type Tagningsuppgift } from './tagning.ts';
 import { somUppgift } from './uppgift.ts';
@@ -22,10 +23,12 @@ const FALTEN = `c.action, c.seat, c.hand, c.card, c.direction, c.start_anchor, c
     c.end_anchor_version, c.frames, c.fps, c.camera, c.table_shape, c.rights`;
 /** Databasen ser inte att ett klipps beställning gäller en annan dealer, så det prövas här. Ett klipp utan beställning går igenom. */
 const DEALERNS = 'c.dealer_id = $1 AND (c.order_id IS NULL OR o.dealer_id = c.dealer_id)';
-/** Klippet går att använda: inte underkänt eller spärrat, och varken raderat av ägaren eller tillbakadraget. */
-const ANVANDBART = `c.review <> 'rejected' AND c.rights <> 'blocked' AND NOT EXISTS (
+/** Klippet är kvar: inte spärrat, och varken raderat av ägaren eller tillbakadraget. */
+const KVAR = `c.rights <> 'blocked' AND NOT EXISTS (
       SELECT FROM studio.clip_choices v WHERE v.clip_id = c.id AND v.dealer_id = c.dealer_id AND num_nonnulls(v.withdrawn_at, v.removed_at) > 0
     )`;
+/** Klippet går att använda: kvar, och inte underkänt. */
+const ANVANDBART = `c.review <> 'rejected' AND ${KVAR}`;
 type Klipprad = {
   action: string; seat: Filmklipp['plats']; hand: Filmklipp['hand']; card: number | null; direction: Filmklipp['riktning'];
   start_anchor: string; start_anchor_version: string; end_anchor: string; end_anchor_version: string;
@@ -106,14 +109,16 @@ function krav(duger: boolean): void {
   if (!duger) throw new SakertFel('ogiltigt', 422);
 }
 
-/** Databasens eget fel kan bära hela raden. Det byts mot ett utan värden. Svaret är om alla rader kom in. */
-async function laggTill(tx: Tx, sql: string, varden: readonly unknown[], antal = 1): Promise<boolean> {
+/** Databasens eget fel kan bära hela raden. Det byts mot ett utan värden. Svaret är hur många rader som kom in. */
+async function skriv(tx: Tx, sql: string, varden: readonly unknown[]): Promise<number> {
   try {
-    return (await tx.query(sql, varden)).rows.length === antal;
+    return (await tx.query(sql, varden)).rows.length;
   } catch (fel) {
     throw saktDatabasfel(fel);
   }
 }
+/** Som `skriv`. Svaret är om alla rader kom in. */
+const laggTill = async (tx: Tx, sql: string, varden: readonly unknown[], antal = 1): Promise<boolean> => (await skriv(tx, sql, varden)) === antal;
 
 type Dealerrad = { person: string | null; slag: string };
 
@@ -343,7 +348,7 @@ const KLIPPET = [
   'quality', 'derived_clip_id', 'derived_by', 'release_frame', 'frames', 'fps', 'camera', 'table_shape', 'crop', 'transparency',
   'generation', 'film_asset_id', 'track_asset_id',
 ] as const;
-const kolumnerna = (tabell: string): string => KLIPPET.map((kolumn) => `${tabell}.${kolumn}`).join(', ');
+const kolumnerna = (tabell: string, namn: readonly string[] = KLIPPET): string => namn.map((kolumn) => `${tabell}.${kolumn}`).join(', ');
 type Fastrad = Omit<Klipprad, 'rights'> & {
   id: string; first_frame: number | null; last_frame: number | null;
   motion_id: string | null; motion_version: number | null; motion_first_frame: number | null; motion_last_frame: number | null;
@@ -529,13 +534,39 @@ export async function filmdealernKlar(db: Las, { dealerId, version }: { dealerId
   return rows.length > 0;
 }
 
+/** Filmen och kortspåret går att visa: publika och inte begärda bort. Ett klipp får sakna kortspår. */
+const PUBLIKA = `f.kind = 'filmklipp' AND f.store = 'public' AND f.delete_requested_at IS NULL
+      AND (s.id IS NULL OR s.kind = 'filmklipp' AND s.store = 'public' AND s.delete_requested_at IS NULL)`;
+type Filmrad = Helrad & { person: string | null; film: string; spar: string | null };
+
+/** Klippen som går att visa. En dealer vars person raderas eller är raderad är inte med, och inte ett klipp vars uppgifter inte håller. */
+async function visbara<R extends Filmrad>(db: Las, rader: readonly R[]): Promise<readonly { readonly rad: R; readonly klipp: Dealerklipp }[]> {
+  // Efter klippen, så att en radering som började emellan också räknas.
+  const borta = rader.some(({ person }) => person !== null) ? await raderade(db) : new Set<string>();
+  return rader.flatMap((rad) => {
+    if (rad.person !== null && borta.has(rad.person)) return [];
+    const klipp = somKlipp(rad);
+    if (provaKlipp(klipp).length > 0) return [];
+    const {
+      dealer, handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, bild, utsnitt, genomskinlighet, handbyte, slappruta,
+    } = klipp;
+    return [{
+      rad,
+      klipp: {
+        dealer, handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, bild, utsnitt, genomskinlighet, handbyte, slappruta,
+        film: rad.film, spar: rad.spar,
+      },
+    }];
+  });
+}
+
 /**
  * Förvalen i varje filmdealers högsta godkända version, som rollen studio. Ett klipp är inte med när det är spärrat, underkänt,
  * raderat eller tillbakadraget, när en av filerna är borttagen eller inte publik, eller när uppgifterna om det inte håller. En
  * dealer som är tagen ur bruk, eller vars person raderas eller är raderad, är inte med alls.
  */
 export async function lasFilmdealrarnasKlipp(db: Las): Promise<readonly Dealerklipp[]> {
-  const { rows } = await db.query<Helrad & { person: string | null; film: string; spar: string | null }>(
+  const { rows } = await db.query<Filmrad>(
     `SELECT ${kolumnerna('c')}, c.dealer_id, c.rights, c.review, d.person_id AS person, f.path AS film, s.path AS spar
     FROM studio.dealers d
     CROSS JOIN LATERAL (
@@ -546,25 +577,10 @@ export async function lasFilmdealrarnasKlipp(db: Las): Promise<readonly Dealerkl
     JOIN studio.assets f ON f.id = c.film_asset_id
     LEFT JOIN studio.assets s ON s.id = c.track_asset_id
     LEFT JOIN studio.orders o ON o.id = c.order_id
-    WHERE d.kind = 'film' AND d.status <> 'retired' AND (c.order_id IS NULL OR o.dealer_id = c.dealer_id) AND ${ANVANDBART}
-      AND f.kind = 'filmklipp' AND f.store = 'public' AND f.delete_requested_at IS NULL
-      AND (s.id IS NULL OR s.kind = 'filmklipp' AND s.store = 'public' AND s.delete_requested_at IS NULL)
+    WHERE d.kind = 'film' AND d.status <> 'retired' AND (c.order_id IS NULL OR o.dealer_id = c.dealer_id) AND ${ANVANDBART} AND ${PUBLIKA}
     ORDER BY d.id, k.position`,
   );
-  // Efter klippen, så att en radering som började emellan också räknas.
-  const borta = rows.some(({ person }) => person !== null) ? await raderade(db) : new Set<string>();
-  return rows.flatMap((rad): Dealerklipp[] => {
-    if (rad.person !== null && borta.has(rad.person)) return [];
-    const klipp = somKlipp(rad);
-    if (provaKlipp(klipp).length > 0) return [];
-    const {
-      dealer, handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, bild, utsnitt, genomskinlighet, handbyte, slappruta,
-    } = klipp;
-    return [{
-      dealer, handling, plats, hand, kort, riktning, fran, till, rutor, bilderPerSekund, bild, utsnitt, genomskinlighet, handbyte, slappruta,
-      film: rad.film, spar: rad.spar,
-    }];
-  });
+  return (await visbara(db, rows)).map(({ klipp }) => klipp);
 }
 
 // Granskningen av ett klipp, och dealerns val --------------------------------------------------------------------------------
@@ -944,4 +960,169 @@ export async function lasScenklipp(
       stamning: arStamning(stamning) ? stamning : null, styrs, film, spar,
     }];
   });
+}
+
+// Klippen som är kapade ur en tagning ------------------------------------------------------------------------------------
+
+/** Det som bara den som kapar vet om ett klipp. Resten läser dörren själv ur tagningen och snittet. */
+export type Kapatklipp = Pick<Filmklipp, 'rorelse' | 'handbyte' | 'slappruta' | 'bild' | 'utsnitt' | 'genomskinlighet'> & {
+  /** Ledets nummer i snittet, från 1. */
+  readonly led: number;
+  /** Filer i studio.assets: filmen och kortspåret. */
+  readonly film: string;
+  readonly spar: string | null;
+};
+type Snittval = { readonly tagningId: string; readonly dealerId: string; readonly version: number; readonly generation: string };
+
+/** Det i raden som säger var klippet kommer ifrån. Det ändras aldrig, och `sammaKlipp` ser det inte. */
+const URSPRUNGET = ['original_asset_id', 'processed_asset_id', 'order_id', 'take_id', 'cut_version', 'cut_position'] as const;
+type Kapadrad = Fastrad & {
+  original_asset_id: string; processed_asset_id: string | null; order_id: string | null; take_id: string; cut_version: number; cut_position: number;
+};
+
+/** Ett kort avtryck av hur filmen räknades. Aldrig ett id: två klipp möts bara i samma generation. */
+const arGeneration = (v: unknown): boolean => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v) && !UUID.test(v);
+const arSnittval = ({ tagningId, dealerId, version, generation }: Snittval): boolean =>
+  arId(tagningId) && arId(dealerId) && heltal(version, 1) && arGeneration(generation);
+
+/**
+ * Sparar klippen som är kapade ur en tagning, som rollen dealerworker. Allt eller inget, i en transaktion per tagning. Svaret har
+ * klippens id:n i samma ordning som `klipp`, och `fanns` när alla redan fanns och är lika. Har ett av dem annat innehåll blir det
+ * inaktuell. Ett klipp väntar alltid på granskning och har oklar rättighet: det är databasens förval, och rollen får inte skriva
+ * något annat.
+ *
+ * Ett led utan handling, ett led med kort utan kortspår, en film eller ett spår som inte är publikt och av rätt sort ger ogiltigt.
+ * En tagning som är okänd, borttagen eller en annan dealers, en okänd snittversion, ett led eller en rörelse som inte finns och en
+ * fil som är begärd bort ger saknas.
+ *
+ * **Personens ja prövas inte här**, precis som i `sparaTagning`. Den som anropar gör det med `dealerbevis` i samma transaktion.
+ */
+export async function sparaTagningensKlipp(
+  tx: Tx, ny: Snittval & { readonly klipp: readonly Kapatklipp[] },
+): Promise<{ readonly utfall: 'ny' | 'fanns'; readonly klipp: readonly string[] }> {
+  const { tagningId, dealerId, version, generation, klipp: alla } = ny;
+  krav(arSnittval(ny) && alla.length > 0);
+  krav(alla.every(({ led, film, spar, rorelse }) =>
+    heltal(led, 1) && [film, spar ?? film, rorelse?.id ?? film].every(arId) && (rorelse === null || heltal(rorelse.version, 1))));
+  krav(new Set(alla.map(({ led }) => led)).size === alla.length && new Set(alla.map(({ film }) => film)).size === alla.length);
+
+  // Den som tar bort tagningen tar låset ensam. Det som läses efter låset gäller därför tills klippen är sparade.
+  await taDealernsLas(tx, dealerId, 'delat');
+  const tagning = await lasTagning(tx, { id: tagningId, dealerId });
+  const snittet = tagning && !tagning.borttagen ? await lasSnitt(tx, { tagningId, version }) : null;
+  if (!tagning || !snittet) throw new SakertFel('saknas', 404);
+  const { original, bearbetad, bestallningId, metod, kvalitet, kamera, bordsform, bilderPerSekund } = tagning;
+  const klippen = alla.map(({ led: nr, film, spar, rorelse, handbyte, slappruta, bild, utsnitt, genomskinlighet }) => {
+    const led = snittet.snitt.led[nr - 1];
+    if (!led) throw new SakertFel('saknas', 404);
+    const { handling, plats, hand, kort, riktning, fran, till, forsta, sista } = led;
+    if (handling === null || (kort !== null && spar === null)) throw new SakertFel('ogiltigt', 422);
+    const klipp: Filmklipp = {
+      id: klippId({ tagning: tagningId, version, led: nr, generation }), dealer: dealerId, handling, plats, hand, kort, riktning, fran, till,
+      tagning: { forsta, sista }, rorelse, handbyte, slappruta, metod, kvalitet, gjordUr: null, rutor: sista - forsta + 1, bilderPerSekund,
+      bild, utsnitt, genomskinlighet, generation, kamera, bordsform, rattighet: 'unclear', granskning: 'pending',
+    };
+    return { nr, klipp, film, spar };
+  });
+
+  const { rows: okanda } = await tx.query(
+    `SELECT FROM jsonb_to_recordset($1::jsonb) AS r (id uuid, version integer)
+    WHERE NOT EXISTS (SELECT FROM studio.motion_versions m WHERE m.motion_id = r.id AND m.version = r.version)`,
+    [JSON.stringify(alla.flatMap(({ rorelse }) => (rorelse ? [{ id: rorelse.id, version: rorelse.version }] : [])))],
+  );
+  if (okanda.length > 0) throw new SakertFel('saknas', 404);
+  const visas = alla.flatMap(({ film, spar }) => [{ id: film, arSpar: false }, ...(spar === null ? [] : [{ id: spar, arSpar: true }])]);
+  const underlag = [original, ...(bearbetad === null ? [] : [bearbetad])];
+  const filer = await lasFilerForPekare(tx, [...visas.map(({ id }) => id), ...underlag].map((id) => ({ id, slag: 'filmklipp' as const })));
+  krav(filer.every(({ store, contentType }, plats) => {
+    const visad = visas[plats];
+    if (!visad) return store === 'blob';
+    return store === 'public' && (visad.arSpar ? contentType === 'application/json' : contentType.startsWith('video/'));
+  }));
+  krav(klippen.every(({ klipp }) => provaKlipp(klipp).length === 0));
+
+  const rader = klippen.map(({ nr, ...ett }): Kapadrad => ({
+    ...somRad(ett), original_asset_id: original, processed_asset_id: bearbetad, order_id: bestallningId, take_id: tagningId, cut_version: version,
+    cut_position: nr,
+  }));
+  const idn = rader.map(({ id }) => id);
+  const kolumner = [...KLIPPET, ...URSPRUNGET];
+  // Databasen låser varje rads filer. Alla tar dem i samma ordning, så att två som sparar samma filer inte väntar på varandra.
+  const nya = await skriv(
+    tx,
+    `INSERT INTO studio.film_clips (dealer_id, ${kolumner.join(', ')})
+    SELECT $1, ${kolumnerna('r', kolumner)} FROM jsonb_populate_recordset(NULL::studio.film_clips, $2::jsonb) AS r
+    ORDER BY hashtext(r.film_asset_id::text) ON CONFLICT (id) DO NOTHING RETURNING id`,
+    [dealerId, JSON.stringify(rader)],
+  );
+  if (nya < rader.length) {
+    const { rows: sparade } = await tx.query<Kapadrad>(
+      `SELECT ${kolumnerna('c', kolumner)} FROM studio.film_clips c
+      WHERE c.dealer_id = $1 AND c.id = ANY ($2::uuid[]) ORDER BY array_position($2::uuid[], c.id)`,
+      [dealerId, idn],
+    );
+    if (kanoniskJson(sparade) !== kanoniskJson(rader)) throw new SakertFel('inaktuell', 409);
+  }
+  return { utfall: nya > 0 ? 'ny' : 'fanns', klipp: idn };
+}
+
+/**
+ * Klippen som har en rad ur en tagnings snittversion i en generation, i ledens ordning, som rollen dealerworker. Också ett som ägaren
+ * har underkänt eller raderat. `film` och `spar` är filernas id:n. Raden skrivs före filerna, så den som frågar ser själv efter i
+ * lagret om de ligger där. Något okänt ger en tom lista.
+ */
+export async function lasGjordaKlipp(db: Las, sokt: Snittval): Promise<readonly {
+  readonly id: string; readonly led: number; readonly film: string; readonly spar: string | null;
+}[]> {
+  if (!arSnittval(sokt)) return [];
+  const { rows } = await db.query<{ id: string; led: number; film: string; spar: string | null }>(
+    `SELECT id, cut_position AS led, film_asset_id AS film, track_asset_id AS spar FROM studio.film_clips
+    WHERE take_id = $1 AND dealer_id = $2 AND cut_version = $3 AND generation = $4 ORDER BY cut_position, id`,
+    [sokt.tagningId, sokt.dealerId, sokt.version, sokt.generation],
+  );
+  return rows;
+}
+
+/**
+ * Alla klipp som är kapade ur tagningen, för tagningens sida, som rollen studio. Ordnade efter snittversion och led. Också ett
+ * underkänt är med, och ett som ägaren har raderat: `lasTagningensKlipp` säger vilka som låser tagningen. En okänd tagning och en
+ * annan dealers ger en tom lista.
+ */
+export async function lasKapadeKlipp(db: Las, sokt: { readonly id: string; readonly dealerId: string }): Promise<readonly {
+  readonly id: string; readonly led: number; readonly version: number; readonly generation: string; readonly granskning: Granskning;
+}[]> {
+  if (!arId(sokt.id) || !arId(sokt.dealerId)) return [];
+  const { rows } = await db.query<{ id: string; led: number; version: number; generation: string; review: Filmklipp['granskning'] }>(
+    `SELECT id, cut_position AS led, cut_version AS version, generation, review FROM studio.film_clips
+    WHERE take_id = $1 AND dealer_id = $2 ORDER BY cut_version, cut_position, created_at, id`,
+    [sokt.id, sokt.dealerId],
+  );
+  return rows.map(({ review, ...rad }) => ({ ...rad, granskning: GRANSKNINGEN[review] }));
+}
+
+/** `tagning` och `version` är null när klippet inte är kapat ur en tagning. */
+export type Kartfilm = Dealerklipp & { readonly id: string; readonly tagning: string | null; readonly version: number | null };
+
+/**
+ * En filmdealers klipp med filmens och kortspårets plats i lagret, som rollen studio. **Bara för kartan i steg 3**, så att ägaren kan
+ * se ett klipp innan hon svarar. Ogranskade och underkända klipp är med, så steg 4, en scen och en spelare får aldrig läsa den här:
+ * de har `lasFilmdealrarnasKlipp` och `lasScenklipp`.
+ *
+ * Ett spärrat, raderat eller tillbakadraget klipp är inte med, som i `lasDealernsFilmklipp`. Inte heller ett vars film eller
+ * kortspår är privat eller begärt bort, och inget alls när dealerns person raderas eller är raderad. En okänd dealer ger en tom lista.
+ */
+export async function lasDealernsKartfilmer(db: Las, dealerId: string): Promise<readonly Kartfilm[]> {
+  if (!arId(dealerId)) return [];
+  const { rows } = await db.query<Filmrad & { take_id: string | null; cut_version: number | null }>(
+    `SELECT ${kolumnerna('c')}, c.dealer_id, c.rights, c.review, c.take_id, c.cut_version, d.person_id AS person, f.path AS film, s.path AS spar
+    FROM studio.film_clips c
+    JOIN studio.dealers d ON d.id = c.dealer_id
+    JOIN studio.assets f ON f.id = c.film_asset_id
+    LEFT JOIN studio.assets s ON s.id = c.track_asset_id
+    LEFT JOIN studio.orders o ON o.id = c.order_id
+    WHERE ${DEALERNS} AND ${KVAR} AND ${PUBLIKA}
+    ORDER BY c.id`,
+    [dealerId],
+  );
+  return (await visbara(db, rows)).map(({ rad, klipp }) => ({ ...klipp, id: rad.id, tagning: rad.take_id, version: rad.cut_version }));
 }

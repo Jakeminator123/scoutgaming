@@ -25,7 +25,7 @@ const KVALITET = 80;
 /** Programmen sa nej till filen. Saknas programmet, tar tiden slut eller avbryts jobbet säger det inget om filmen. */
 const FILMENS: ReadonlySet<Stegskal> = new Set<Stegskal>(['slutkod', 'for_mycket_ut', 'for_manga_rader']);
 /** Läsningens egna fel, som en film utan bild eller en som tar slut för tidigt, är vanliga Error. */
-const somStopp = (fel: unknown): unknown => (fel instanceof Jobbstopp || (fel instanceof Stegfel && !FILMENS.has(fel.skal)) ? fel : new Jobbstopp('underlag'));
+export const somStopp = (fel: unknown): unknown => (fel instanceof Jobbstopp || (fel instanceof Stegfel && !FILMENS.has(fel.skal)) ? fel : new Jobbstopp('underlag'));
 
 /** Kastar Jobbstopp('underlag') för en film som inte duger. Felet bär aldrig ett filnamn eller en sökväg. */
 export async function lasTagningsfilm(fil: string, { foljd }: { readonly foljd: readonly string[] }, korning: Korning): Promise<Tagningsfilm> {

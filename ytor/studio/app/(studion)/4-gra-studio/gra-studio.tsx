@@ -14,7 +14,8 @@ import { type Egenlage, skapaEgenDocka } from './egen-docka.ts';
 import { skapaEgetBord } from './eget-bord.ts';
 import { type Filmunderlag, filmrader } from './filmhanden.ts';
 import { Korten } from './korten.tsx';
-import { bortvalda, dealernsKarta } from './ledklipp.ts';
+import { dealernsKarta, handensBort } from './ledklipp.ts';
+import { dealernsHandrader } from './handrader.ts';
 import type { Handrad, Handval, Provhandval } from './handtyper.ts';
 import { Kopiera } from './kopiera.tsx';
 import { minns, senastValda } from './minnet.ts';
@@ -89,7 +90,11 @@ function useTakten(svar: Egenlage['svar'], niva: Niva, ror: boolean): number | n
 export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFilmer, rutor, saknas, rader: nyaRader, kartor, hander }: Sidans) {
   // Ett sparat val läser om sidan, och då är varje objekt ett nytt. Scenen och handen byggs om när deras byts, så de första gäller så
   // länge sidan är öppen. Bara valen i kartor följer med.
-  const [{ utbud, filmer, rader }] = useState({ utbud: nyttUtbud, filmer: nyaFilmer, rader: nyaRader });
+  const [{ utbud, filmer, rader: listans }] = useState({ utbud: nyttUtbud, filmer: nyaFilmer, rader: nyaRader });
+  // Dockans klipp på korten de ligger på nu. Samma objekt så länge inget klipp har bytt kort.
+  const [rader, setRader] = useState(listans);
+  const dockans = dealernsHandrader(listans, dealernsKarta(kartor, 'docka')?.rader ?? [], rader);
+  if (dockans !== rader) setRader(dockans);
   const fraga = useSearchParams();
   // Adressen läses en gång. Sedan är det valen här som skriver den.
   const [{ val, okant }, setLage] = useState(() => lasValen(fraga, utbud));
@@ -105,7 +110,7 @@ export function GraStudio({ utbud: nyttUtbud, bordsfil, dockfiler, filmer: nyaFi
   const filmrad = useMemo(() => film && filmrader(film.klipp), [film]);
   const karta = dealernsKarta(kartor, val.dealer);
   // Det sparade gäller nästa hand. En filmdealers klipp ändras först när en ny version är låst.
-  const handval: Handval = { ...egna, bort: bortvalda(film ? [] : karta?.rader ?? [], rader) };
+  const handval: Handval = { ...egna, bort: handensBort({ karta, medFilm: film !== null, rader }) };
   const [egendocka] = useState(() => skapaEgenDocka({ dockfiler }));
   const egen = useSyncExternalStore(egendocka.vidAndring, egendocka.lage, egendocka.lage);
   const [egetbord] = useState(() => skapaEgetBord());

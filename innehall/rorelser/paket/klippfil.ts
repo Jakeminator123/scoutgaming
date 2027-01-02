@@ -2,7 +2,8 @@
 // numret på bilden vid skon, och sedan en rad per ruta. En ruta har samma fält som en rad i paketets spår och prövas av samma
 // kod. Bara formatets fält skrivs, så paketets id:n och filnamn följer aldrig med.
 //
-// En sparad fil ändras aldrig. Ändras något i hur filen skrivs höjs SPARFORMAT, och då får varje klipp en ny fil.
+// En sparad fil ändras aldrig. SPARFORMAT höjs när en fil som redan kan ligga i ett lager skulle få annat innehåll, och då får
+// varje klipp en ny fil. Ett nytt valfritt fält som utelämnas när det saknas höjer det inte.
 import { rutaUr, type Rad } from './format.ts';
 import { filmpekare, type Klippruta, type Sparkalla } from './kalla.ts';
 import { lasPost, Paketfel, SPARGRANSER } from './las.ts';

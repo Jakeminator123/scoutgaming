@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Beskedsida } from '../../../delar/beskedsida.tsx';
+import { bolagslagret } from '../../../bolagslager.ts';
 import { pool, saknade } from '../../../miljo.ts';
 import { inloggade, oppenSida } from '../../../sida.ts';
 import { lobbyadress } from '../../../sidor.ts';
@@ -26,7 +27,7 @@ export default oppenSida('/logga-in/registrera', async ({ sprak, sok, alla }) =>
   // Alla värden, aldrig sok: där är ett dubbelt bolag struket, och då hade kontot hamnat hos Scout.
   const begarda = alla.getAll('bolag');
   const huvuden = await headers();
-  const [last, ytor] = await Promise.all([lasTillSidan(pool, begarda), inloggade(huvuden)]);
+  const [last, ytor] = await Promise.all([lasTillSidan(pool, begarda, bolagslagret.hitta), inloggade(huvuden)]);
   if (last === 'fel') return <Besked slag="stangt" sprak={sprak} />;
   const { bolag } = last;
 

@@ -58,3 +58,19 @@ export function vagnamn({ handling }: Pick<Ruta, 'handling'>, vag: Pick<Vag, 'fr
   if (handling === 'ge-kort' && fran === HANDBYTET && till === HANDBYTET) return { slag: 'overlapp' };
   return { slag: 'mellan', fran, till };
 }
+
+/** En knapp per väg under Korten. `lage` är `spelas` när vägen har en rörelse att visa, och annars skälet till att den inte går att trycka på. */
+export type Vagknapp = { readonly vag: Vag; readonly grupp: 'hennes' | 'listans'; readonly lage: 'spelas' | 'bortvald' | 'ofardig' };
+
+/**
+ * Rutans vägar som knappar: dealerns egna först, och listans andra i sin egen grupp, som på kartan i steg 3. En väg där allt är
+ * bortvalt syns men spelas inte. Utan egna klipp på rutan är alla vägar hennes.
+ */
+export function vagknappar(ruta: Ruta): readonly Vagknapp[] {
+  const hennes = dealernsVagar(ruta.vagar);
+  const knapp = (grupp: Vagknapp['grupp']) => (vag: Vag): Vagknapp => {
+    if (harRorelse(vag)) return { vag, grupp, lage: 'spelas' };
+    return { vag, grupp, lage: halskal({ ...ruta, vagar: [vag] }, URVALET) === 'bortvald' ? 'bortvald' : 'ofardig' };
+  };
+  return [...hennes.map(knapp('hennes')), ...ruta.vagar.filter((vag) => !hennes.includes(vag)).map(knapp('listans'))];
+}

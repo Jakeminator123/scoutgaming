@@ -37,7 +37,7 @@ Direktivet skickas aldrig av skärmen. Servern läser det ur kortet och sparar d
 
 - Utan Chrome, i `3-rorelser/prov`: regeln i högerrutan, kartan för en egen docka, rutan och försökets minne.
 - Mot databasen, i `uppladdningen.test.ts` med `bestallningen.ts`: konton, två tryck och två samtidiga anrop, samma nyckel med annat innehåll, två nycklar på samma kort, ett klipp som redan görs, personens ja och grinden, okänd och raderad dealer, en annan dealers rörelse, ett hål som aldrig startar något, Räkna fram med påhittade spår och utan spår, och valet av ett klipp som inte är färdigt.
-- Klick, ett fall i `studion.test.ts` med `bestall-pa-kartan.ts`: Gör klar med bara tangentbord, två Enter ger ett jobb, och ett hål utan väg säger varför.
+- Klick, ett fall i `egna-filer.test.ts` (jobbet `klick-studion-4`, där det ryms) med `bestall-pa-kartan.ts`: Gör klar med bara tangentbord, två Enter ger ett jobb, och ett hål utan väg säger varför.
 
 ## granser.json
 

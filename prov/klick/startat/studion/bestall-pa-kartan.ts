@@ -1,4 +1,4 @@
-// Stegen när ett klipp beställs från kartan i steg 3, till studion.test.ts: Gör klar med bara tangentbordet, två Enter som blir ett
+// Stegen när ett klipp beställs från kartan i steg 3, till egna-filer.test.ts: Gör klar med bara tangentbordet, två Enter som blir ett
 // jobb, och ett hål där inget går. Inga egna prov. Dockan är kartdockan ur startprogrammet, med rörelserna ur startinnehållets lista. Provet spelar
 // arbetaren: jobbet tas över innan sidan får sitt svar, så att den riktiga dealerworkern aldrig hinner göra något som syns. Stegen
 // väntar på text och läge, aldrig på en tid. Rutterna prövas i uppladdningen.test.ts och rutan i ytor/studio.

@@ -6,6 +6,8 @@ import { MATT } from '@scout/innehall-bord/matt';
 import { PLATSVERSION } from '@scout/innehall-bord/platser';
 import { provbord, provdocka, PROVSPAR } from '@scout/prov-klick/provdocka';
 import { type Pose, skapaUppspelare, type Uppspelare, type Uppspelarval } from '@scout/visning-scen3d';
+import { type Material, Mesh } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { tillSkarm } from '../platser.ts';
 import { medYta, yta } from './grafik.ts';
 
@@ -54,6 +56,33 @@ test('stängs scenen medan bordet hämtas får den som väntar svar genast', asy
   assert.equal(await beskedet(klar), 'tyst');
   stang();
   assert.equal(await beskedet(klar), 'Scenen stängdes innan allt var hämtat.');
+});
+
+test('stängs scenen medan bordet väntar på tryckets typsnitt får den som väntar svar genast, och filen lämnas tillbaka', async (t) => {
+  // Sidan har typsnitt, men det kommer aldrig. Klockan står, så väntan tar aldrig slut av sig själv.
+  const sida = (globalThis as unknown as { document: { fonts?: { load(): Promise<never> } } }).document;
+  sida.fonts = { load: () => new Promise(() => {}) };
+  t.after(() => void delete sida.fonts);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const last = t.mock.method(GLTFLoader.prototype, 'parseAsync');
+  const { klar, minne, stang } = starta(BORDSFIL);
+
+  // Bordets fil är läst.
+  for (let varv = 0; varv < 2000 && last.mock.callCount() === 0; varv++) await new Promise(setImmediate);
+  const { scene: modell } = (await last.mock.calls[0]!.result)!;
+  const delar = new Set<Mesh['geometry'] | Material>();
+  modell.traverse((del) => {
+    if (del instanceof Mesh) for (const sak of [del.geometry, del.material as Material | Material[]].flat()) delar.add(sak);
+  });
+  const slappta = new Set<unknown>();
+  for (const del of delar) del.addEventListener('dispose', () => void slappta.add(del));
+  assert.ok(delar.size > 0);
+  assert.equal(await beskedet(klar), 'tyst');
+
+  stang();
+  assert.equal(await beskedet(klar), 'Scenen stängdes innan allt var hämtat.');
+  assert.equal(slappta.size, delar.size, 'filens nät och material är lämnade tillbaka');
+  assert.equal(minne(), 0);
 });
 
 test('stängs scenen medan dockan hämtas får den som väntar svar genast', async (t) => {
