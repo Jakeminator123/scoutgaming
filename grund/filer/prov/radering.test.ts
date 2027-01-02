@@ -114,6 +114,55 @@ test('är en fil i anropet använd, okänd eller i repot får ingen av dem en ti
   await begar(studio, forst.id, sist.id);
 });
 
+test('med fria versioner nekar en enda låst version utanför listan, och när alla är med begärs bara filerna i anropet bort', async (t) => {
+  const { pool, studio } = await medUnderlag(t);
+  const [fil, annan, granne] = [await laggInFil(studio, 911), await laggInFil(studio, 912), await laggInFil(studio, 913)];
+  const bakgrund = await nyBakgrund(studio, fil.id);
+  const pa = (sceneId: string, sceneVersion: number) => ({ sceneId, sceneVersion });
+  const [ett, tva, tre] = [pa(ID.scener.scen1, 3), pa(ID.scener.scen1, 4), pa(ID.scener.scen2, 3)] as const;
+  for (const { sceneId, sceneVersion } of [ett, tva, tre]) await lasScen(studio, { sceneId, version: sceneVersion, bakgrund });
+  const fjarde = pa(ID.scener.scen2, 5);
+  await lasScen(studio, { sceneId: fjarde.sceneId, version: fjarde.sceneVersion, bakgrund: await nyBakgrund(studio, annan.id) });
+
+  const begarMed = (friaVersioner: Parameters<typeof begarRadering>[1]['friaVersioner'], ...ids: string[]) =>
+    transaktion(studio, (tx) => begarRadering(tx, { ids, friaVersioner }));
+  const versioner = async (): Promise<unknown> => (await pool.query('SELECT * FROM studio.scene_versions ORDER BY scene_id, version')).rows;
+  const [fore, lasta] = [await lagen(pool), await versioner()];
+  for (const [vad, fria, ids] of [
+    ['ingen lista', undefined, [fil.id]],
+    ['en tom lista', [], [fil.id]],
+    ['utan den gamla versionen', [tva, tre], [fil.id]],
+    ['utan den nya versionen', [ett, tre], [fil.id]],
+    // Scenen och versionen hör ihop: båda finns i listan, men aldrig tillsammans.
+    ['utan den andra scenen', [ett, tva, pa(ID.scener.scen2, 4)], [fil.id]],
+    ['den ena filen är fri och den andra inte', [ett, tva, tre], [granne.id, fil.id, annan.id]],
+  ] as const) {
+    await assert.rejects(begarMed(fria, ...ids), medKod('anvands'), vad);
+    assert.deepEqual(andrade(fore, await lagen(pool)), [], vad);
+  }
+
+  await begarMed([tre, fjarde, ett, tva, ett], fil.id, annan.id);
+  assert.deepEqual(andrade(fore, await lagen(pool)).sort(), [fil.id, annan.id].sort());
+  assert.deepEqual(await versioner(), lasta, 'en låst version ändras aldrig');
+});
+
+test('en lista med fel form ger ogiltigt, också när inget annat hindrar', async (t) => {
+  const { pool, studio } = await medUnderlag(t);
+  const fil = await laggInFil(studio, 911);
+  const fore = await lagen(pool);
+  const sceneId = ID.scener.scen1;
+  for (const fel of [
+    { sceneId: 'scen-1', sceneVersion: 1 }, { sceneId: `${sceneId} `, sceneVersion: 1 }, { sceneId, sceneVersion: 0 },
+    { sceneId, sceneVersion: 1.5 }, { sceneId, sceneVersion: 2 ** 31 },
+  ]) {
+    for (const ids of [[fil.id], []]) {
+      const begaran = transaktion(studio, (tx) => begarRadering(tx, { ids, friaVersioner: [{ sceneId, sceneVersion: 1 }, fel] }));
+      await assert.rejects(begaran, medKod('ogiltigt'), JSON.stringify(fel));
+    }
+  }
+  assert.deepEqual(andrade(fore, await lagen(pool)), []);
+});
+
 test('en fil som ingen låst scen visar är fri: en bakgrund utan scen och dockans underlag', async (t) => {
   const { pool, studio } = await medUnderlag(t);
   const fil = await laggInFil(studio, 911);

@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as vila } from 'node:timers/promises';
-import { type Databaspool, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
+import { type Databaspool, type Las, type Rad, SakertFel, transaktion, type Tx } from '@scout/grund-databas';
 import type { Klippref, Klippval } from '@scout/innehall-rorelsescheman/format';
-import { lasKlippval, sparaDirektiv, sparaKlippval } from '@scout/innehall-rorelsescheman/lagring';
+import { lasKlippval, sparaDirektiv, sparaKlippval, taBortKlipp } from '@scout/innehall-rorelsescheman/lagring';
+import { eftertradaren } from '@scout/innehall-rorelsescheman/urval';
 import { nyPglite, nyProvdatabas } from '@scout/prov-databas';
 import { ID, laggInFixtur } from '@scout/prov-fixtur';
 import type { Filmklipp } from '../format.ts';
@@ -202,6 +203,27 @@ test('versionens förval utan eget val viker för dealerns, och kommer tillbaka 
   assert.deepEqual(await frys(), { utfall: 'oforandrad', version: 1, tomma: [] });
 });
 
+test('följden före raderingen är den som händer, också när versionen har låst förvalet som vek som variant', async (t) => {
+  const { studio, valj, granska, frys, valen, karta } = await start(t);
+  for (const id of [NYA, ANDRA]) await granska(id, 'ny', 'godkand');
+  await valj(ANDRA, 'variant');
+  await valj(NYA, 'forval');
+  assert.deepEqual(await frys(), { utfall: 'ny', version: 2, tomma: [] });
+  assert.ok((await valen(2)).includes(`${ETTAN} variant`));
+
+  const radera = async (id: string) => {
+    const [klipp, kartan] = [{ slag: 'film', id } as const, (db: Las) => lasDealernsFilmklipp(db, DEALER)];
+    const fore = await kartan(studio);
+    const [vantad, revision] = [eftertradaren(fore, klipp), fore.find((ett) => ett.klipp.id === id)!.rad?.revision ?? null];
+    const svar = await gor(studio, (tx) => taBortKlipp(tx, { dealerId: DEALER, klipp, revision, lage: 'raderad', av: KONTO, vantad }, { film: lasFilmuppgift, kartan }));
+    const nu = [...(await karta()).values()].filter((ett) => ett.val === 'forval' && ett.uppgift.mal.plats === 1);
+    return { foljd: vantad.slag === 'tar-over' ? vantad.klipp.id : vantad.slag, rader: svar.andrade.length, forval: nu.map((ett) => [ett.klipp.id, ett.rad?.val ?? null]) };
+  };
+  assert.deepEqual(await radera(NYA), { foljd: ETTAN, rader: 1, forval: [[ETTAN, null]] }, 'före den godkända varianten, och utan rad');
+  assert.deepEqual(await radera(ETTAN), { foljd: ANDRA, rader: 2, forval: [[ANDRA, 'forval']] });
+  assert.deepEqual(await radera(ANDRA), { foljd: 'hal', rader: 1, forval: [] });
+});
+
 test('ett underkänt klipp låses aldrig, och ett tömt kort är en brist bara när handlingen krävs', async (t) => {
   const { admin, valj, granska, frys, version, valen, antal } = await start(t);
   const forsta = await version(1);
@@ -268,18 +290,18 @@ test('kartan visar det som låses, med granskningen och valen, och inget om unde
   await valj(SVEPET, 'bortvald');
 
   const fore = await karta();
-  assert.deepEqual([...fore].map(([id, { granskning, val, listans, rad, foljerMed }]) => [id, granskning, val, listans, rad?.val ?? null, foljerMed]), [
-    [ETTAN, 'ny', 'variant', 'forval', null, true],
-    [TVAAN, 'ny', 'forval', 'forval', null, true],
-    [SVEPET, 'ny', 'bortvald', 'forval', 'bortvald', false],
-    [NYA, 'godkand', 'forval', null, 'forval', true],
-    // Valet står kvar i raden, men ett underkänt klipp spelas aldrig.
-    [ANDRA, 'underkand', 'bortvald', null, 'variant', false],
+  assert.deepEqual([...fore].map(([id, { granskning, val, listans, rad, foljerMed, garAttValja }]) => [id, granskning, val, listans, rad?.val ?? null, foljerMed, garAttValja]), [
+    [ETTAN, 'ny', 'variant', 'forval', null, true, true],
+    [TVAAN, 'ny', 'forval', 'forval', null, true, true],
+    [SVEPET, 'ny', 'bortvald', 'forval', 'bortvald', false, true],
+    [NYA, 'godkand', 'forval', null, 'forval', true, true],
+    // Valet står kvar i raden, men ett underkänt klipp spelas aldrig och går inte att välja.
+    [ANDRA, 'underkand', 'bortvald', null, 'variant', false, false],
     // Versionen har en enda kamera.
-    [kameran, 'ny', 'bortvald', null, 'variant', false],
+    [kameran, 'ny', 'bortvald', null, 'variant', false, true],
   ]);
   assert.deepEqual(fore.get(NYA)!.uppgift, (await lasFilmuppgift(studio, { id: NYA, dealerId: DEALER }))?.uppgift);
-  for (const ett of fore.values()) assert.deepEqual(Object.keys(ett).toSorted(), ['foljerMed', 'granskning', 'klipp', 'kort', 'listans', 'rad', 'uppgift', 'val']);
+  for (const ett of fore.values()) assert.deepEqual(Object.keys(ett).toSorted(), ['foljerMed', 'garAttValja', 'granskning', 'klipp', 'kort', 'listans', 'rad', 'uppgift', 'val', 'viker']);
   assert.ok(!JSON.stringify([...fore]).includes('blinkar'));
 
   assert.deepEqual(await frys(), { utfall: 'ny', version: 2, tomma: [SVEP] });

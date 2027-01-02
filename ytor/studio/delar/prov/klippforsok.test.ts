@@ -115,10 +115,11 @@ test('Ångra går en gång, med en begäran per ändrad rad i svarets ordning oc
   );
   await forsok.valj(rad({ revision: 2 }), 'forval');
   assert.equal(await forsok.angra(), true);
-  const lika = { slag: 'val', dealerId: DEALER, baraLedigt: true, stamning: null };
+  const lika = { slag: 'val', dealerId: DEALER, stamning: null };
   assert.deepEqual(anrop.slice(1).map(({ kropp }) => kropp), [
     { ...lika, klipp: rorelsen(1), revision: 3, val: 'variant', hurOfta: 'sallan', slutord: 'b', styrs: false, beskrivning: null },
-    { ...lika, klipp: rorelsen(2), revision: 8, val: 'forval', hurOfta: null, slutord: null, styrs: true, beskrivning: 'Lugnt.' },
+    // Bara raden som blir förval igen säger att kortet inte har något.
+    { ...lika, klipp: rorelsen(2), revision: 8, val: 'forval', visatForval: null, hurOfta: null, slutord: null, styrs: true, beskrivning: 'Lugnt.' },
   ]);
   assert.deepEqual(forsok.lage(), { ...VILAR, sist: { klipp: klippnyckeln(rad()), hande: { slag: 'angrat' } } });
   assert.equal(await forsok.angra(), false);
@@ -132,7 +133,7 @@ test('Ångra på en ny rad ger klippet det som gällde, också när listans är 
     const { anrop, forsok } = riggad(ja({ fore: null, efter: valrad({ klipp, val: 'bortvald' }) }), ja({ fore: null, efter: valrad({ klipp, revision: 2 }) }));
     await forsok.valj(rad({ klipp, listans, val: gallde }), 'bortvald');
     await forsok.angra();
-    assert.deepEqual(anrop[1]!.kropp, { slag: 'val', dealerId: DEALER, klipp, revision: 1, baraLedigt: true, val: gallde }, `${klipp.slag}, listans ${listans} och ${gallde}`);
+    assert.deepEqual(anrop[1]!.kropp, { slag: 'val', dealerId: DEALER, klipp, revision: 1, val: gallde, ...(gallde === 'forval' && { visatForval: null }) }, `${klipp.slag}, listans ${listans} och ${gallde}`);
   }
 });
 
@@ -203,7 +204,7 @@ test('en dockas rörelse: Godkänn är förval på ett kort utan förval och ann
     const { anrop, forsok } = riggad(ja({ fore: null, efter: valrad({ val }) }));
     assert.equal(await forsok.granska(ny, svar, [rad({ klipp: rorelsen(2), val: andra }), ny]), true);
     // Ett förval tar bara en ledig plats: kortet kan ha fått ett annat sedan det visades.
-    assert.deepEqual(anrop.map(({ vag, kropp }) => [vag, kropp.val, kropp.baraLedigt]), [['/studio/api/klippval', val, val === 'forval' || undefined]], `${svar} bredvid ${andra}`);
+    assert.deepEqual(anrop.map(({ vag, kropp }) => [vag, kropp.val, kropp.visatForval]), [['/studio/api/klippval', val, val === 'forval' ? null : undefined]], `${svar} bredvid ${andra}`);
     // Raden säger vad klippet blev. Ångra hade gjort det bortvalt, vad ägaren än svarade.
     assert.deepEqual(forsok.lage(), VILAR);
   }
