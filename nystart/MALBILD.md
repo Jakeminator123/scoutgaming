@@ -38,6 +38,7 @@ scoutgaming/
 │  ├─ dealerworker/            Gör dockor och bakar rörelser
 │  │  ├─ jobb/                 Hämtar jobb, gör lätta dockor och bakar; TypeScript
 │  │  └─ python/               Mätning och rigg; enda platsen för Python
+│  ├─ sprites/                 Dealerns ord, röst, mun och egna klipp på en egen maskin; föreslår, avgör aldrig
 │  └─ DRIFT.md                 Alla id:n i molnet, från etapp 8
 ├─ spel/                       Bara speltyper
 │  ├─ LAS-MIG.md               Mallen för nästa speltyp
@@ -539,6 +540,7 @@ Skyddet kommer först, sedan kärnan, sedan det man ser. Varje etapp slutar med 
 - **B saknar tre saker som ägaren har bett om:** beställa ett klipp, varianter och bygga en dealer. De byggs direkt efter B och stryks bara av ägaren. En dealer på film kommer i stopp C.
 - **Vågen 0 väntar inte på etapp 4 och 5:** 18 PR:er, omkring 9 700 rader (skattat). Först går de två som syns för ägaren: 6.8-1 (rörelseprovet) och 6.7-0 (den klickbara visningen av studion).
 - **Regissören utifrån (ledarens avgörande 30 december).** Det är en dörr, vare sig Sprites 2 eller OpenClaw sitter bakom den. Den som sitter där är dealerns personlighet i chatten: den minns spelare, ser det dörren visar (spelarens visningsnamn, saldo och bordets läge så som spelarna ser det), väljer ibland variant av ett klipp och väljer repliker. Den väljer bara bland varianterna och replikerna i den låsta scenversionen. Den påverkar aldrig utfall eller saldo och ser aldrig skon. En regissör som saknas eller är långsam försenar aldrig rundan: förvalet är en slumpad variant. I etapp 5 byggs bara sömmen: valet av variant är en funktion med slumpen som förval. Dörren och minnet byggs efter etapp 6, och då avgörs vilken tjänst som sitter bakom.
+- **Sprites 2 sitter bakom dörren (ägarens besked och ledarens avgörande 2 januari).** Tjänsten heter Sprites och bor i en enda mapp, `tjanster/sprites`. Den äger sitt eget på maskinens disk: AI:n som svarar i chatten, rösten, munnen, en egen bank av talklipp, cache och minne. Den får därmed säga egna meningar och spela egna talklipp i vilan, som ett lager ovanpå den låsta scenversionen, som den aldrig ändrar. Bara spelservern frågar den, och den når aldrig databasen. I grundstrukturen bär frågan varken spelarens namn eller saldo: spelaren är en plats. Ägaren avgör om dörren ska visa mer. Resten av avgörandet från 30 december står kvar: aldrig utfall, saldo eller sko, och rundan väntar aldrig.
 - Klart när: en utvecklare går från underlag till ett utlagt spel utan att ändra kod, ett bolag kan publicera ett eget spel med samma scen, och en person har raderats helt på prov.
 
 **Etapp 7, drift.** De gamla tjänsterna, lagren och hemligheterna raderas (GPU-workern och nycklarna till RunPod står kvar tills vidare), och en återställning av databasen provas. Steget *databasen döps om* är struket: produkten fick 31 december en ny databas som redan heter `scoutgaming`, och den gamla är raderad.

@@ -1,6 +1,9 @@
 // Prövar ett bord och ett tillbehör som kommer utifrån. Varje brist är en mening, och en tom lista betyder godkänt.
 // Hjälparna längst upp används också av innehall/scener. innehall/bakgrunder får inte läsa bordet och har egna.
-import type { Bordsmaterial } from './format.ts';
+import type { Bordsmaterial, Punkt } from './format.ts';
+import { slaskmitt } from './geometri.ts';
+import { MATT } from './matt.ts';
+import { DEALERN, HANDER } from './platser.ts';
 
 /** Prövar ett värde och svarar med det som är fel, utan fältets namn: "saknas" eller "ska vara ...". `null` är godkänt. */
 export type Prov = (v: unknown) => string | null;
@@ -85,4 +88,47 @@ export function provaBordsfilen({ material, filtHarFargbild, byte }: Bordsfilsfa
   // Också NaN nekas.
   if (!(byte <= HOGSTA_BORDSFIL)) brister.push(`Bordets 3D-fil får vara högst ${String(HOGSTA_BORDSFIL / 1e6).replace('.', ',')} MB.`);
   return brister;
+}
+
+// Ett eget bord i studions steg 4 ------------------------------------------------------------------------------------------
+
+/** Här mäts bordets yta: det första kortet i varje hand, dealerns kort 1 till 7, ringarna, skon och slasken. */
+export const BORDSPUNKTER: readonly Punkt[] = [
+  ...Object.values(HANDER).map(({ mitt }) => mitt[0]!), ...DEALERN.mitt.slice(0, 7), ...MATT.ringar.mitt.map(([x, , z]) => [x, z] as const),
+  [(MATT.sko.fot.motDealern[0] + MATT.sko.fot.bak[0]) / 2, (MATT.sko.fot.motDealern[2] + MATT.sko.fot.bak[2]) / 2] as const,
+  [slaskmitt(MATT).mitt[0], slaskmitt(MATT).mitt[2]] as const,
+].map(([x, z]): Punkt => [x, 0, z]);
+
+/** Så brett är bordet med sargen, i meter. */
+export const BORDSBREDD = 2 * (MATT.filt.radie + MATT.sarg.bredd);
+/** Utanför de här gränserna är filen nog i en annan enhet än meter. */
+const BREDD = { minst: 1, mest: 3 };
+/** Korten ligger på höjden 0. En yta strax över täcker dem, och en strax under märks knappt. I meter. */
+const YTAN = { over: 0.0002, under: 0.003 };
+
+/** Ytans höjd i varje punkt i `BORDSPUNKTER`, i meter. `null` där bordet inte finns. */
+export type Ythojder = readonly (number | null)[];
+/** `bredd` och `iFilen` är som filen är gjord. `flyttat` är höjderna när bordet har ställts där korten är, och null när det inte behövdes. */
+export type Bordsmatning = { readonly bredd: number; readonly iFilen: Ythojder; readonly flyttat: Ythojder | null };
+/** Varför korten hamnar fel, i den ordning det står på skärmen. */
+export type Bordsbrist = 'storlek' | 'plats' | 'hojd' | 'for-litet' | 'ojamnt';
+/** Inga brister är ett bord som passar. `hojd` är hur högt ytan ligger, och null när bordet inte finns under ett enda kort. */
+export type Bordsprov = { readonly brister: readonly Bordsbrist[]; readonly bredd: number; readonly hojd: number | null };
+
+export const punkterUtan = (hojder: Ythojder): number => hojder.filter((hojd) => hojd === null).length;
+
+/** Hamnar korten rätt på ett eget bord? */
+export function provaBordsmatt({ bredd, iFilen, flyttat }: Bordsmatning): Bordsprov {
+  const hojder = flyttat ?? iFilen;
+  const finns = hojder.filter((hojd) => hojd !== null).toSorted((a, b) => a - b);
+  const hojd = finns[Math.floor(finns.length / 2)] ?? null;
+  const jamnt = (fran: number, till: number): boolean => till - fran <= YTAN.over && fran - till <= YTAN.under;
+  // I fel enhet säger de andra måtten ingenting.
+  if (!(bredd >= BREDD.minst && bredd <= BREDD.mest)) return { brister: ['storlek'], bredd, hojd };
+  const brister: Bordsbrist[] = [];
+  if (punkterUtan(hojder) < punkterUtan(iFilen)) brister.push('plats');
+  if (hojd !== null && !jamnt(0, hojd)) brister.push('hojd');
+  if (finns.length < hojder.length) brister.push('for-litet');
+  if (hojd !== null && !finns.every((en) => jamnt(hojd, en))) brister.push('ojamnt');
+  return { brister, bredd, hojd };
 }

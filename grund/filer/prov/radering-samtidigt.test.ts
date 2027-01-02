@@ -74,6 +74,26 @@ test('begäran väntar på den som låser en scen, också när bakgrunden fanns 
   assert.equal(await antalVersioner(admin), 1);
 });
 
+test('en scen som låses under väntan nekar, fast alla versioner som fanns när listan gjordes är fria', async (t) => {
+  const { admin, ena, andra, lag, vantar } = await tvaSidor(t);
+  const bakgrund = await nyBakgrund(ena, lag.id);
+  await lasScen(ena, { sceneId: SCEN.sceneId, version: 5, bakgrund });
+  const friaVersioner = [{ sceneId: SCEN.sceneId, sceneVersion: 5 }];
+  const begarFri = (): Promise<void> => transaktion(andra, (tx) => begarRadering(tx, { ids: [lag.id], friaVersioner }));
+  const laser = await oppen(ena, (tx) => lasMedBakgrund(tx, bakgrund));
+  const nekas = assert.rejects(begarFri(), medKod('anvands'));
+  await vantar();
+  laser.slapp();
+  await laser.klar;
+  await nekas;
+  assert.equal((await lagen(admin)).get(lag.id)?.begard, null);
+
+  // Med den nya versionen i listan går samma begäran igenom.
+  friaVersioner.push({ sceneId: SCEN.sceneId, sceneVersion: SCEN.version });
+  await begarFri();
+  assert.ok((await lagen(admin)).get(lag.id)?.begard);
+});
+
 test('den som låser en scen väntar på begäran och nekas, och ingen scenversion sparas', async (t) => {
   const { admin, ena, andra, lag, vantar } = await tvaSidor(t);
   const bakgrund = await nyBakgrund(ena, lag.id);

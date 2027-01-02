@@ -1,0 +1,12 @@
+{
+  "name": "@scout/tjanster-sprites",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "exports": {
+    "./kontrakt": "./kontrakt.ts"
+  }
+}

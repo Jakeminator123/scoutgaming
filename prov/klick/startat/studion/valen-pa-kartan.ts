@@ -1,5 +1,5 @@
-// Stegen på valen: ett korts klipp på kartan i steg 3, och samma val under Rundan i steg 4. Dockans steg, till studion.test.ts, går med
-// bara tangentbordet. Filmklippets, till dealern.test.ts, går efter handen med film. Filen har inga egna prov.
+// Stegen på valen: ett korts klipp på kartan i steg 3, det man skriver på ett hål där, och samma val under Rundan i steg 4. Dockans steg,
+// till studion.test.ts, går med bara tangentbordet. Filmklippets, till dealern.test.ts, går efter handen med film. Filen har inga egna prov.
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright-core';
 import { DOCKFILER } from '../../startprogram/filerna.ts';
@@ -12,6 +12,8 @@ import { oppnaEnkel } from './klicka-kort.ts';
 
 const { handling, plats, hand, kort } = PROVKORTET;
 const RUTAN = `${handling}.p${plats}.h${hand}.k${kort}`;
+/** Ett hål hos dockan, som bara syns när allt visas. Det finns i Redo, som är en rad med knappar. */
+const HALET = 'vanta-vid-skon';
 const KORTETS_RAD = new RegExp(`^Kort ${kort} till plats ${plats}`);
 
 /**
@@ -70,7 +72,7 @@ function medTangenterna(sida: Page) {
 
 /**
  * Steg 3. Kräver en inloggad utvecklare, startinnehållet och provklippen, som ingen har granskat. `fel` är det som har stått i konsolen.
- * Lämnar det andra klippet som förval och listans som variant, till provaRundansVal.
+ * Lämnar det andra klippet som förval och listans som variant, till provaRundansVal, och en text på hålet.
  */
 export async function provaValen(sida: Page, adress: string, fel: () => readonly string[]): Promise<void> {
   const { innehall, tryck, tryckFore, knappen, vantaPaFokus, vantaPa } = medTangenterna(sida);
@@ -116,6 +118,36 @@ export async function provaValen(sida: Page, adress: string, fel: () => readonly
     await sida.setViewportSize({ width, height: 844 });
     assert.deepEqual(await brister(sida), [], `kartan i ${width} punkter`);
   }
+
+  // Ett hål går att skriva på. Laddas sidan om medan man skriver står texten kvar och blir sparad. Annars sparas den när fältet lämnas.
+  const text = innehall.getByRole('textbox', { name: 'Så här gör dealern', exact: true });
+  const oppnaHalet = async (): Promise<void> => {
+    const redo = innehall.locator('[data-stadium="redo"]');
+    await tabbaTill(sida, redo, 'Redo');
+    for (let forsok = 0; (await redo.getAttribute('aria-pressed')) !== 'true'; forsok++) {
+      assert.ok(forsok < 100, 'Kartan svarar inte på ett tryck.');
+      await sida.keyboard.press('Enter');
+      await sida.waitForTimeout(50);
+    }
+    await tabbaTill(sida, innehall.getByRole('radio', { name: 'Det som krävs', exact: true }), 'Det som krävs');
+    await sida.keyboard.press('ArrowRight');
+    await tryck(innehall.locator(`[data-ruta="${HALET}"][data-lage="saknas"]`), 'Hålet');
+    // På en smal skärm tar klippkortet fokus strax efter trycket. Skriver man innan dess hamnar texten ingenstans.
+    await vantaPaFokus(innehall.locator(`[data-vald="${HALET}"]`), 'Klippkortet');
+    await tabbaTill(sida, text, 'Så här gör dealern');
+  };
+  await sida.reload();
+  await oppnaHalet();
+  await sida.keyboard.type('Ser på spelaren');
+  await sida.reload();
+  await oppnaHalet();
+  assert.equal(await text.inputValue(), 'Ser på spelaren');
+  await innehall.getByRole('button', { name: 'Ångra', exact: true }).waitFor();
+  const svaret = sida.waitForResponse((svar) => svar.request().method() === 'PUT');
+  await sida.keyboard.press('End');
+  await sida.keyboard.type(' och ler');
+  await sida.keyboard.press('Tab');
+  assert.equal((await svaret).status(), 200);
 
   // Trycket utan nät ger ett fel. Inget annat har gått fel.
   assert.deepEqual(fel().filter((rad) => !rad.includes('ERR_INTERNET_DISCONNECTED')), []);

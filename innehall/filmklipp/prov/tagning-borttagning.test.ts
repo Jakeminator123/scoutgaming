@@ -1,15 +1,14 @@
 // Borttagningen av en tagning, som rollen studio. De fyra sista proven kör två anslutningar mot en riktig PostgreSQL.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Databaspool, Las, Rad, Tx } from '@scout/grund-databas';
+import type { Databaspool, Rad, Tx } from '@scout/grund-databas';
 import { lasFilerForPekare } from '@scout/grund-filer/pekare';
 import { nyProvdatabas } from '@scout/prov-databas';
 import { ID } from '@scout/prov-fixtur';
 import { lasSnitt, lasTagning, lasTagningensKlipp, sparaSnitt, sparaTagning, taBortTagning } from '../lagring.ts';
-import { KLIPP } from './provklipp.ts';
 import {
-  ANNAN, av, BILD_1, BILD_2, BORTA, DEALER, DOCKA, DOCKFILM, FILM, FILM_2, gor, KOPT, laggIn, laggInVarld, nekas, NY, nyFil, nyttId, OKAND,
-  samtidigt, snittet, varld,
+  ANNAN, av, BILD_1, BILD_2, BORTA, DEALER, DOCKA, DOCKFILM, FILM, FILM_2, gor, KLIPPFILM, KOPT, laggIn, laggInVarld, nekas, NY, nyAnkarbild, nyFil,
+  nyRorelse, nyttId, nyttKlipp, OKAND, samtidigt, snittet, valet, varld,
 } from './tagningsvarld.ts';
 
 const taBort = (id: string, dealerId = DEALER) => (tx: Tx) => taBortTagning(tx, { id, dealerId, av });
@@ -21,21 +20,6 @@ const laget = async (admin: Databaspool): Promise<unknown> => [
   (await admin.query('SELECT id, removed_at, removed_by FROM studio.film_takes ORDER BY id')).rows,
   (await admin.query('SELECT id, delete_requested_at FROM studio.assets ORDER BY id')).rows,
 ];
-
-const KLIPPFILM = nyttId(719);
-/** Ett klipp gjort ur ett led i tagningen. */
-const nyttKlipp = (admin: Las, nr: number, andrat: Rad): Promise<void> =>
-  laggIn(admin, 'studio.film_clips', {
-    id: nyttId(nr), dealer_id: DEALER, action: KLIPP.handling, seat: KLIPP.plats, hand: KLIPP.hand, card: KLIPP.kort, direction: KLIPP.riktning,
-    start_anchor: KLIPP.fran.namn, start_anchor_version: KLIPP.fran.version, end_anchor: KLIPP.till.namn, end_anchor_version: KLIPP.till.version,
-    method: KLIPP.metod, frames: KLIPP.rutor, fps: KLIPP.bilderPerSekund, camera: KLIPP.kamera, table_shape: KLIPP.bordsform, crop: '{}',
-    transparency: KLIPP.genomskinlighet, generation: KLIPP.generation, film_asset_id: KLIPPFILM, ...andrat,
-  });
-const valet = (admin: Databaspool, nr: number, andrat: Rad): Promise<void> =>
-  laggIn(admin, 'studio.clip_choices', {
-    dealer_id: DEALER, clip_id: nyttId(nr), sha256: 'ab'.repeat(32), action: KLIPP.handling, start_anchor: KLIPP.fran.namn, end_anchor: KLIPP.till.namn,
-    choice: 'bortvald', ...andrat,
-  });
 
 test('tagningen tas bort, och originalet, dockans film och stillbilderna begärs bort', async (t) => {
   const { admin, studio, tagning, bilder, snitt } = await varld(t);
@@ -131,23 +115,11 @@ test('ett klipp som har en av tagningens filer som underlag nekar, genom vilken 
 
 test('en ankarbild och en rörelse som pekar på tagningens fil stoppar allt', async (t) => {
   const { admin, studio, tagning } = await varld(t);
-  const jobb = nyttId(780);
-  await laggIn(admin, 'studio.jobs', { id: jobb, kind: 'prov-steg', payload: '{}', max_attempts: 1, lease_seconds: 60, created_by: av });
-  const ankarbild = (dockruta: string, bild: string): Promise<unknown> => admin.query(
-    `INSERT INTO studio.film_anchor_images (dealer_id, anchor, anchor_version, camera, table_shape, light, motion_id, motion_version, motion_frame,
-      dock_asset_id, image_asset_id, job_id)
-    SELECT $1, 'A1', 'v1', 'kamera-1', 'halvcirkel', 'ljus-1', motion_id, version, 0, $2, $3, $4 FROM studio.motion_versions ORDER BY motion_id LIMIT 1`,
-    [DEALER, dockruta, bild, jobb],
-  );
-  const rorelse = (version: number, fil: Rad): Promise<unknown> => admin.query(
-    `INSERT INTO studio.motion_versions SELECT (jsonb_populate_record(m, $1::jsonb)).* FROM studio.motion_versions m ORDER BY motion_id LIMIT 1`,
-    [JSON.stringify({ version, ...fil })],
-  );
   const fallen: readonly (readonly [vad: string, peka: (fil: string) => Promise<unknown>])[] = [
-    ['ankarbildens dockruta', (fil) => ankarbild(fil, BILD_2)],
-    ['ankarbilden', (fil) => ankarbild(BILD_1, fil)],
-    ['rörelsen', (fil) => rorelse(91, { asset_id: fil })],
-    ['rörelsens referens', (fil) => rorelse(92, { reference_asset_id: fil })],
+    ['ankarbildens dockruta', (fil) => nyAnkarbild(admin, fil, BILD_2)],
+    ['ankarbilden', (fil) => nyAnkarbild(admin, BILD_1, fil)],
+    ['rörelsen', (fil) => nyRorelse(admin, 91, { asset_id: fil })],
+    ['rörelsens referens', (fil) => nyRorelse(admin, 92, { reference_asset_id: fil })],
   ];
   for (const [nr, [vad, peka]] of fallen.entries()) {
     const original = nyttId(781 + nr);
